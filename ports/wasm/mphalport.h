@@ -59,9 +59,8 @@ bool mp_hal_is_interrupted(void);
 #endif
 
 // ── stdio ──
-// mp_hal_stdio_poll is not implemented (nothing polls stdin on WASM).
-// Retained so code that references it still compiles.
-#define mp_hal_stdio_poll unused
+// mp_hal_stdio_poll is implemented in supervisor/micropython.c (reports
+// whether serial input is waiting); py/mphal.h declares it.
 
 // Raw/cooked terminal mode.  On WASI these are no-ops (JS host controls
 // the terminal).  On native builds (standard board, Linux/macOS) these
