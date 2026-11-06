@@ -58,6 +58,7 @@ function drain() {
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 let frames = 0;
 async function frame() {
+    bus.tick(performance.now());
     ex.chassis_frame(Math.floor(performance.now() * 1000), BUDGET_US);
     frames++;
     await sleep(1);
@@ -69,9 +70,10 @@ for (const r of registrations) {
     const name = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, r.pathPtr, r.pathLen));
     if (name === '/hal/gpio') bus.attachGpio(r.dataPtr, r.dataSize);
 }
+let devices = null;
 if (devicesModule) {
-    const mod = await import(pathToFileURL(path.resolve(devicesModule)).href);
-    await mod.setup(bus);
+    devices = await import(pathToFileURL(path.resolve(devicesModule)).href);
+    await devices.setup(bus, { program: pyPath });
 }
 await frame();
 drain();
@@ -103,5 +105,9 @@ for (let quiet = 0; quiet < 3; ) {
 }
 const finished = ex.cp_state() === IDLE && sawRunning;
 process.stdout.write(out.replace(/\r/g, ''));
+// Devices can add lines about their own state (e.g. what a display shows).
+if (devices && devices.report) {
+    for (const line of await devices.report(bus, { program: pyPath })) console.log(line);
+}
 console.log(`\n[runner] frames=${frames} finished=${finished} ms=${Math.round(performance.now() - start)}`);
 process.exit(finished ? 0 : 2);

@@ -17,6 +17,11 @@
 //                    be NULL (discard what comes back).  The JS host delivers
 //                    the bytes to whichever device's chip-select pin is low.
 //
+//   hw.pin_update    called before C reads an input pin, so device models can
+//                    bring time-dependent outputs (a BUSY line that drops after
+//                    the refresh time) up to date even while C is busy-waiting
+//                    and JS gets no frame.
+//
 // Bus ids are pin numbers (I2C: SCL, SPI: clock), so several buses can
 // coexist.  Pin levels are shared through the /hal/gpio slots in port_mem;
 // C output changes also reach JS synchronously via ffi.notify.
@@ -32,3 +37,6 @@ int32_t hw_i2c_transfer(uint32_t bus, uint32_t addr,
 __attribute__((import_module("hw"), import_name("spi_transfer")))
 void hw_spi_transfer(uint32_t bus, const uint8_t *out, uint8_t *in,
     uint32_t len, uint32_t fill);
+
+__attribute__((import_module("hw"), import_name("pin_update")))
+void hw_pin_update(uint32_t pin);

@@ -17,7 +17,8 @@
 //   SPI   hw.spi_transfer -> the device whose csPin is driven low:
 //           device.spiTransfer(out: Uint8Array | null, len, fill) -> Uint8Array | void
 //
-// Devices may also implement onPinChanged(pin, value) and attach(bus).
+// Devices may also implement onPinChanged(pin, value), tick(nowMs) (called
+// once per frame by the host) and attach(bus).
 // Older register-file devices (js/hardware.mjs I2CDevice: registers,
 // onWrite, onRead) are adapted automatically.
 
@@ -38,6 +39,7 @@ export class HardwareBus {
         this.i2cDevices = new Map();     // address -> device
         this.spiDevices = [];            // devices with csPin (and optional clockPin)
         this.pinDevices = [];            // devices that want onPinChanged
+        this.tickers = [];               // devices that want tick(nowMs) once per frame
         this.i2cFallback = null;         // (address) -> device | null
         this.log = null;                 // optional (msg) => void, for tracing
     }
@@ -72,7 +74,17 @@ export class HardwareBus {
         if (device.onPinChanged && !this.pinDevices.includes(device)) {
             this.pinDevices.push(device);
         }
+        if (device.tick && !this.tickers.includes(device)) this.tickers.push(device);
         if (device.attach) device.attach(this);
+    }
+
+    /** Milliseconds on the host's monotonic clock. */
+    now() { return performance.now(); }
+
+    /** Call once per frame, before running the VM: lets devices time out
+     *  (BUSY lines, refresh durations). */
+    tick(nowMs) {
+        for (const d of this.tickers) d.tick(nowMs);
     }
 
     // ── memory helpers ──
@@ -123,6 +135,8 @@ export class HardwareBus {
                 this._i2c(bus, address, outPtr, outLen, inPtr, inLen),
             spi_transfer: (bus, outPtr, inPtr, len, fill) =>
                 this._spi(bus, outPtr, inPtr, len, fill),
+            // Before C reads an input: devices catch up with the clock.
+            pin_update: (pin) => this.tick(this.now()),
         };
     }
 

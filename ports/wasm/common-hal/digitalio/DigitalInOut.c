@@ -23,6 +23,7 @@
 //   [8-11] reserved
 
 #include "port/ffi_imports.h"
+#include "port/hw_imports.h"
 #include "common-hal/digitalio/DigitalInOut.h"
 #include "shared-bindings/digitalio/DigitalInOut.h"
 #include "shared-bindings/microcontroller/Pin.h"
@@ -123,6 +124,9 @@ digitalinout_result_t common_hal_digitalio_digitalinout_switch_to_output(
 
 bool common_hal_digitalio_digitalinout_get_value(digitalio_digitalinout_obj_t *self) {
     uint8_t *slot = gpio_slot(self->pin->number);
+    if (slot[GPIO_DIRECTION] == HAL_DIR_INPUT) {
+        hw_pin_update(self->pin->number);   // let devices update what they drive
+    }
     uint8_t flags = slot[GPIO_FLAGS];
 
     // If the port latched an input value (like a GPIO interrupt capture),
