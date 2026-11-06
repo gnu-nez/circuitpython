@@ -26,6 +26,7 @@
 
 #include <time.h>
 #include <stdlib.h>
+#include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -82,6 +83,23 @@ void port_finish_background_tick(void) {}
 
 // ── Memory allocation ──
 // Port-level malloc for non-GC allocations (e.g., display buffers).
+
+// The rest of supervisor/shared/port.c's allocation helpers (this port
+// doesn't use that file).  keypad allocates its scanners with these when
+// they must outlive the VM heap.
+void *port_malloc_zero(size_t size, bool dma_capable) {
+    void *ptr = port_malloc(size, dma_capable);
+    if (ptr) {
+        memset(ptr, 0, size);
+    }
+    return ptr;
+}
+
+MP_NOINLINE void *mp_obj_port_malloc_helper(size_t num_bytes, const mp_obj_type_t *type) {
+    mp_obj_base_t *base = (mp_obj_base_t *)port_malloc_zero(num_bytes, false);
+    base->type = type;
+    return base;
+}
 
 // Free an object that came from either the GC heap or port_malloc()
 // (same contract as supervisor/shared/port.c, which this port doesn't use).

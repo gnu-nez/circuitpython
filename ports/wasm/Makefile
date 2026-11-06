@@ -102,6 +102,10 @@ CFLAGS += \
 	-DCIRCUITPY_TOUCHIO=1 \
 	-DCIRCUITPY_TOUCHIO_USE_NATIVE=0 \
 	-DCIRCUITPY_ALARM=1 \
+	-DCIRCUITPY_KEYPAD=1 \
+	-DCIRCUITPY_KEYPAD_KEYS=1 \
+	-DCIRCUITPY_KEYPAD_KEYMATRIX=1 \
+	-DCIRCUITPY_KEYPAD_SHIFTREGISTERKEYS=1 \
 	-DCIRCUITPY_ALARM_TOUCH=0
 
 CIRCUITPY_BUSIO = 1
@@ -161,6 +165,7 @@ SRC_C += \
 	supervisor/stubs.c \
 	supervisor/compile.c \
 	supervisor/shared/serial.c \
+	supervisor/shared/lock.c \
 	supervisor/micropython.c \
 	supervisor/background_callback.c \
 	supervisor/tick.c \
@@ -224,6 +229,18 @@ SRC_C += \
 	common-hal/alarm/pin/PinAlarm.c \
 	common-hal/alarm/time/TimeAlarm.c \
 	shared-bindings/alarm/__init__.c \
+	shared-bindings/keypad/__init__.c \
+	shared-bindings/keypad/Event.c \
+	shared-bindings/keypad/EventQueue.c \
+	shared-bindings/keypad/Keys.c \
+	shared-bindings/keypad/KeyMatrix.c \
+	shared-bindings/keypad/ShiftRegisterKeys.c \
+	shared-module/keypad/__init__.c \
+	shared-module/keypad/Event.c \
+	shared-module/keypad/EventQueue.c \
+	shared-module/keypad/Keys.c \
+	shared-module/keypad/KeyMatrix.c \
+	shared-module/keypad/ShiftRegisterKeys.c \
 	shared-bindings/alarm/SleepMemory.c \
 	shared-bindings/alarm/pin/PinAlarm.c \
 	shared-bindings/alarm/time/TimeAlarm.c \

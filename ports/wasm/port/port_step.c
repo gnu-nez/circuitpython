@@ -52,6 +52,10 @@
 #include "shared/runtime/pyexec.h"
 #include "common-hal/microcontroller/Pin.h"
 
+#if CIRCUITPY_KEYPAD
+#include "shared-module/keypad/__init__.h"
+#endif
+
 #if CIRCUITPY_DISPLAYIO
 #include "board_display.h"
 #include "shared-bindings/displayio/__init__.h"
@@ -203,6 +207,9 @@ static void core_init(void) {
 // VM stays alive — GC heap, module cache, VFS, display all persist.
 
 static void cleanup_between_runs(void) {
+    #if CIRCUITPY_KEYPAD
+    keypad_reset();     // stop scanners left over from the last run
+    #endif
     MP_STATE_THREAD(mp_pending_exception) = MP_OBJ_NULL;
     #if MICROPY_ENABLE_VM_ABORT
     MP_STATE_VM(vm_abort) = false;
@@ -217,6 +224,9 @@ static void vm_restart(void) {
     #if CIRCUITPY_DISPLAYIO
     board_deinit();
     common_hal_displayio_release_displays();
+    #endif
+    #if CIRCUITPY_KEYPAD
+    keypad_reset();
     #endif
     reset_all_pins();
     hal_release_all();

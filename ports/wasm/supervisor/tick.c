@@ -21,6 +21,9 @@
 //   design/wasm-layer.md                    (Option A, timing primitives)
 //   design/behavior/06-runtime-environments.md  (frame budget)
 
+#if CIRCUITPY_KEYPAD
+#include "shared-module/keypad/__init__.h"
+#endif
 #include "supervisor/shared/tick.h"
 #include "supervisor/background_callback.h"
 #include "supervisor/port.h"
@@ -52,8 +55,10 @@ static void supervisor_background_tick(void *unused) {
 // ── supervisor_tick — LIGHTWEIGHT ──
 
 void supervisor_tick(void) {
-    // Lightweight module ticks go here (keypad_tick, filesystem_tick, etc.)
-    // Schedule heavyweight work as a callback.
+    // Lightweight module ticks go here; heavyweight work is a callback.
+    #if CIRCUITPY_KEYPAD
+    keypad_tick();      // schedules key scans at each scanner's interval
+    #endif
     background_callback_add(&tick_callback, supervisor_background_tick, NULL);
 }
 
