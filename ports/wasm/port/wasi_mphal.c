@@ -137,8 +137,11 @@ uint64_t port_get_raw_ticks(uint8_t *subticks) {
     struct timespec tv;
     clock_gettime(CLOCK_MONOTONIC, &tv);
     // Convert to 1/1024-second ticks
-    uint64_t total_subticks = (uint64_t)tv.tv_sec * 1024
-                            + (uint64_t)tv.tv_nsec * 1024 / 1000000000ULL;
+    // A tick is 1/1024 s and a subtick 1/32 of a tick, so count in
+    // 1/32768 s units.  (Counting in 1/1024 s and then shifting by 5 made
+    // the supervisor clock, and time.monotonic(), run 32x too slowly.)
+    uint64_t total_subticks = (uint64_t)tv.tv_sec * 32768
+                            + (uint64_t)tv.tv_nsec * 32768 / 1000000000ULL;
     if (subticks != NULL) {
         *subticks = (uint8_t)(total_subticks & 0x1F);  // lower 5 bits
     }
