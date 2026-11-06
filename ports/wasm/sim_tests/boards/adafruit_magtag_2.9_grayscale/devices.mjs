@@ -6,21 +6,12 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { SSD1680 } from '../../../js/devices/ssd1680.mjs';
-import { LIS3DH } from '../../../js/devices/lis3dh.mjs';
-import { Button } from '../../../js/devices/button.mjs';
-import { NeoPixelStrip } from '../../../js/devices/neopixel.mjs';
-import { LED } from '../../../js/devices/led.mjs';
-import { LightSensor, BatteryMonitor } from '../../../js/devices/analog.mjs';
+import { attachMagTag } from '../../../js/boards/adafruit_magtag_2.9_grayscale.mjs';
 
-const PANEL_PINS = { busy: 5, reset: 6, dc: 7, cs: 8, mosi: 35, sck: 36 };
-const ACCEL_ADDRESS = 0x19;
-const ACCEL_INT1_PIN = 9;                 // board.ACCELEROMETER_INTERRUPT
-const BUTTON_PINS = { A: 15, B: 14, C: 12, D: 11 };
 let panel = null;
 let accel = null;
 const buttons = {};
-let pixels = null, led = null, light = null, battery = null;
+let pixels = null, led = null, light = null, battery = null, buttonsAttached = null;
 
 // What happens to the board during each test: [ms after start, orientation].
 // Actions: an orientation name, 'press:A', 'release:A', 'light:0.9' (0..1),
@@ -59,21 +50,8 @@ class Scenario {
 }
 
 export function setup(bus, { program }) {
-    panel = new SSD1680(PANEL_PINS, { userId: 0x44 });
-    bus.addSPI(panel);
-    accel = new LIS3DH({ int1Pin: ACCEL_INT1_PIN });
-    bus.addI2C(ACCEL_ADDRESS, accel);
-    accel.setOrientation('upright');
-    for (const [letter, pin] of Object.entries(BUTTON_PINS)) {
-        buttons[letter] = bus.addPinDevice(new Button(pin));
-    }
-    // Four NeoPixels on GPIO1, powered when NEOPIXEL_POWER (GPIO21) is low;
-    // the red LED on GPIO13; the light sensor on GPIO3; the battery through a
-    // 1:2 divider on GPIO4.
-    pixels = bus.addPinDevice(new NeoPixelStrip(1, 4, { powerPin: 21, powerActiveLow: true }));
-    led = bus.addPinDevice(new LED(13));
-    light = bus.addPinDevice(new LightSensor(3, 0.5));
-    battery = bus.addPinDevice(new BatteryMonitor(4, 4.0));
+    ({ panel, accel, buttons: buttonsAttached, pixels, led, light, battery } = attachMagTag(bus));
+    Object.assign(buttons, buttonsAttached);
     const name = testName(program);
     if (SCENARIOS[name]) bus.addPinDevice(new Scenario(SCENARIOS[name], bus.now()));
 }

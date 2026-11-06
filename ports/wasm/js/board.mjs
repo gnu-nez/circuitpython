@@ -158,6 +158,9 @@ export class CircuitPython {
     /** The hardware bus: attach JS device models (see js/bus.mjs). */
     get bus() { return this._bus; }
 
+    /** Whatever options.setupDevices returned (the board's device models). */
+    get devices() { return this._devices; }
+
     constructor() {
         this._exports = null;
         this._wasi = null;
@@ -781,6 +784,9 @@ export class CircuitPython {
             this._bus.attachRegion(path, dataPtr, dataSize);
         }
         this._bus.setMemory(mem);
+        // The board's devices (options.setupDevices(bus)), attached before the
+        // first frame runs board_init().
+        if (options.setupDevices) this._devices = options.setupDevices(this._bus);
 
         // Apply custom board definition if provided.  The C default
         // (compiled into board_pins.c) is used when no definition is given.
@@ -1065,6 +1071,7 @@ export class CircuitPython {
 
     _loop() {
         const nowUs = (performance.now() * 1000) | 0;
+        this._bus.tick(performance.now());   // device models catch up first
 
         // Step 1: C does all port + supervisor + VM work
         const r = this._exports.chassis_frame(nowUs, 0);
