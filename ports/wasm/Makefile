@@ -17,11 +17,34 @@ ifeq ($(wildcard $(VARIANT_DIR)/.),)
 $(error Invalid VARIANT specified: $(VARIANT_DIR))
 endif
 
+# Select the board (boards/<name>/).  The default, wasm_browser, is the
+# port's generic board (common-hal/board/board_pins.c, board_display.c).
+# A board directory can provide:
+#   mpconfigboard.h   force-included first, so it overrides the defaults in
+#                     ./mpconfigboard.h (which use #ifndef where overridable)
+#   mpconfigboard.mk  extra module flags and sources (SRC_BOARD)
+#   pins.c            the board module's pin table (replaces board_pins.c)
+#   board.c           board_init(): the board's built-in devices, e.g.
+#                     board.DISPLAY (replaces the default board_init)
+BOARD ?= wasm_browser
+BOARD_DIR = boards/$(BOARD)
+ifeq ($(wildcard $(BOARD_DIR)/.),)
+$(error Invalid BOARD specified: $(BOARD_DIR))
+endif
+ifeq ($(BOARD),wasm_browser)
 BUILD ?= build-$(VARIANT)
+else
+BUILD ?= build-$(BOARD)-$(VARIANT)
+endif
 
 include ../../py/mkenv.mk
 -include mpconfigport.mk
 include $(VARIANT_DIR)/mpconfigvariant.mk
+-include $(BOARD_DIR)/mpconfigboard.mk
+ifneq ($(wildcard $(BOARD_DIR)/mpconfigboard.h),)
+CFLAGS += -include $(BOARD_DIR)/mpconfigboard.h
+QSTR_GLOBAL_DEPENDENCIES += $(BOARD_DIR)/mpconfigboard.h
+endif
 
 FROZEN_MANIFEST ?= variants/manifest.py
 
@@ -191,7 +214,9 @@ SRC_C += \
 	common-hal/microcontroller/Pin.c \
 	common-hal/microcontroller/Processor.c \
 	common-hal/board/__init__.c \
-	common-hal/board/board_pins.c \
+	$(if $(wildcard $(BOARD_DIR)/pins.c),$(BOARD_DIR)/pins.c,common-hal/board/board_pins.c) \
+	$(wildcard $(BOARD_DIR)/board.c) \
+	$(SRC_BOARD) \
 	common-hal/busio/I2C.c \
 	common-hal/busio/SPI.c \
 	common-hal/busio/UART.c \

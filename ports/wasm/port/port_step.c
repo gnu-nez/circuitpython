@@ -156,7 +156,7 @@ static void core_init(void) {
     mp_init();
 
     #if CIRCUITPY_DISPLAYIO
-    board_display_init();
+    board_init();   // the board's built-in devices (board.DISPLAY, ...)
     #endif
 
     #if CIRCUITPY_STATUS_BAR

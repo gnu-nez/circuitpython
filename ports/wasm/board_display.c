@@ -22,7 +22,9 @@
 #include "shared-module/displayio/__init__.h"
 #include "supervisor/shared/display.h"
 
-void board_display_init(void) {
+// The default board's built-in display.  Boards with their own board.c
+// (boards/<name>/board.c) replace this.
+MP_WEAK void board_init(void) {
     // 1. Initialize the framebuffer singleton (clears buffer to black)
     wasm_framebuffer_init();
 
@@ -59,7 +61,9 @@ void board_display_refresh(void) {
     // native_ms_per_frame rate limit. Called after terminal writes
     // to ensure the framebuffer is updated immediately.
     mp_obj_t primary = common_hal_displayio_get_primary_display();
-    if (primary != mp_const_none) {
+    // Only the default board's framebuffer display refreshes this way.
+    if (primary != mp_const_none
+        && mp_obj_get_type(primary) == &framebufferio_framebufferdisplay_type) {
         framebufferio_framebufferdisplay_obj_t *display =
             (framebufferio_framebufferdisplay_obj_t *)MP_OBJ_TO_PTR(primary);
         common_hal_framebufferio_framebufferdisplay_refresh(display, 0, 0);

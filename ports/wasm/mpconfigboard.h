@@ -15,14 +15,22 @@
 // Port heap — must be visible to all shared code that calls port_malloc/port_free
 #include "supervisor/port_heap.h"
 
+#ifndef MICROPY_HW_BOARD_NAME
 #define MICROPY_HW_BOARD_NAME       "WASM-WASI"
+#endif
+#ifndef MICROPY_HW_MCU_NAME
 #define MICROPY_HW_MCU_NAME         "wasm32"
+#endif
+#ifndef CIRCUITPY_BOARD_ID
 #define CIRCUITPY_BOARD_ID          "wasm_wasi"
+#endif
 
 // ---- Board definition ----
 // Static board table in board_pins.c. Pin categories populated at init
 // via hal_init_pin_categories() from the board dict name patterns.
+#ifndef CIRCUITPY_MUTABLE_BOARD
 #define CIRCUITPY_MUTABLE_BOARD     (1)  /* keep for dict API compat */
+#endif
 
 // ---- Filesystem ----
 // No flash filesystem — we use VFS POSIX over WASI fd_* syscalls.
@@ -106,8 +114,12 @@
 
 // Bus display drivers disabled everywhere (no SPI/I2C/parallel hardware)
 #define CIRCUITPY_BUSDISPLAY        (0)
+#ifndef CIRCUITPY_FOURWIRE
 #define CIRCUITPY_FOURWIRE          (0)
+#endif
+#ifndef CIRCUITPY_EPAPERDISPLAY
 #define CIRCUITPY_EPAPERDISPLAY     (0)
+#endif
 #define CIRCUITPY_I2CDISPLAYBUS     (0)
 #define CIRCUITPY_PARALLELDISPLAYBUS (0)
 
@@ -118,7 +130,9 @@
 #define CIRCUITPY_BITMAPTOOLS       (0)
 #define CIRCUITPY_LVFONTIO          (0)
 #define CIRCUITPY_TILEPALETTEMAPPER (0)
+#ifndef CIRCUITPY_ONDISKBITMAP
 #define CIRCUITPY_ONDISKBITMAP      (0)
+#endif
 
 // ---- Status bar (displayed on terminal) ----
 #define CIRCUITPY_STATUS_BAR        (0)
