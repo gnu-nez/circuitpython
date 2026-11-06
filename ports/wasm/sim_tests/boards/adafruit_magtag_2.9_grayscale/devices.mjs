@@ -8,26 +8,42 @@ import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { SSD1680 } from '../../../js/devices/ssd1680.mjs';
 import { LIS3DH } from '../../../js/devices/lis3dh.mjs';
+import { Button } from '../../../js/devices/button.mjs';
 
 const PANEL_PINS = { busy: 5, reset: 6, dc: 7, cs: 8, mosi: 35, sck: 36 };
 const ACCEL_ADDRESS = 0x19;
 const ACCEL_INT1_PIN = 9;                 // board.ACCELEROMETER_INTERRUPT
+const BUTTON_PINS = { A: 15, B: 14, C: 12, D: 11 };
 let panel = null;
 let accel = null;
+const buttons = {};
 
 // What happens to the board during each test: [ms after start, orientation].
+// Actions: an orientation name, 'press:A', 'release:A'.
 const SCENARIOS = {
     t06_lis3dh_orientations: [[300, 'upside_down'], [600, 'rotated_cw']],
     t07_int1_flip: [[500, 'upside_down']],
+    t08_guide_wake_on_flip: [[2500, 'upside_down'], [6000, 'upright']],
+    t09_guide_wake_on_button: [[2500, 'press:A'], [2700, 'release:A'], [6000, 'press:B'], [6200, 'release:B']],
 };
+// Tests that keep running (deep sleep) are stopped after this long.
+const RUN_FOR = { t08_guide_wake_on_flip: 9000, t09_guide_wake_on_button: 9000 };
+
+const testName = (program) => path.basename(program) === 'code.py'
+    ? path.basename(path.dirname(program)) : path.basename(program, '.py');
+
+export function runFor({ program }) { return RUN_FOR[testName(program)]; }
 
 class Scenario {
     constructor(events, start) { this.events = events.slice(); this.start = start; this.log = []; }
     tick(now) {
         while (this.events.length && now - this.start >= this.events[0][0]) {
-            const [, orientation] = this.events.shift();
-            accel.setOrientation(orientation);
-            this.log.push(orientation);
+            const [, action] = this.events.shift();
+            const [verb, arg] = action.split(':');
+            if (verb === 'press') buttons[arg].press();
+            else if (verb === 'release') buttons[arg].release();
+            else accel.setOrientation(action);
+            this.log.push(action);
         }
     }
 }
@@ -38,7 +54,10 @@ export function setup(bus, { program }) {
     accel = new LIS3DH({ int1Pin: ACCEL_INT1_PIN });
     bus.addI2C(ACCEL_ADDRESS, accel);
     accel.setOrientation('upright');
-    const name = path.basename(program, '.py');
+    for (const [letter, pin] of Object.entries(BUTTON_PINS)) {
+        buttons[letter] = bus.addPinDevice(new Button(pin));
+    }
+    const name = testName(program);
     if (SCENARIOS[name]) bus.addPinDevice(new Scenario(SCENARIOS[name], bus.now()));
 }
 
@@ -116,7 +135,7 @@ export function report(bus, { program }) {
     const view = panel.landscape();
     lines.push(`[panel] ${panel.detectedBy || 'User ID never read'}`);
     lines.push(`[panel] refreshes ${panel.refreshCount}`);
-    const name = path.basename(program, '.py');
+    const name = testName(program);
     if (process.env.SIM_DUMP_DIR) {
         mkdirSync(process.env.SIM_DUMP_DIR, { recursive: true });
         png(path.join(process.env.SIM_DUMP_DIR, `${name}.png`), view);
@@ -126,6 +145,23 @@ export function report(bus, { program }) {
     }
     if (name === 't03_orientation') {
         lines.push(`[panel] black ${bbox(view, 0)}, dark gray ${bbox(view, 1)}`);
+    }
+    if (name.includes('_guide_')) {
+        // What each refresh put on the glass, compared with the guide's images.
+        const images = path.join(path.dirname(program), 'images');
+        const known = ['clean', 'dirty'].map((n) => [n, bmpLevels(path.join(images, `${n}.bmp`))]);
+        panel.history.forEach((glass, i) => {
+            const view = panel.landscape(glass).levels;
+            let what = 'something else';
+            for (const [n, img] of known) {
+                const n0 = img.levels.length;
+                if (img.levels.every((v, k) => v === view[k])) what = `${n}.bmp`;
+                else if (img.levels.every((v, k) => v === view[n0 - 1 - k])) {
+                    what = `${n}.bmp upside down (readable with the board turned over)`;
+                }
+            }
+            lines.push(`[panel] refresh ${i + 1}: ${what}`);
+        });
     }
     const m = name.match(/bitmap_(\w+)$/);
     if (m) {
