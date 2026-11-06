@@ -278,10 +278,33 @@ $(BUILD)/supervisor:
 
 NODE ?= $(shell which node)
 
-test: $(BUILD)/$(PROG)
+# ── GC safety: make pointers in WebAssembly locals visible to the GC ──
+#
+# gc_collect() finds live objects by scanning memory conservatively, but
+# clang keeps many pointers in WebAssembly locals, which aren't in linear
+# memory.  An object referenced only from a local can then be freed while
+# still in use (sim_tests/t17_gc_pressure.py).  Binaryen's --spill-pointers
+# pass copies pointer-typed locals to the C stack, where the GC scans.
+# It costs roughly 20-40% speed; WASM_OPT=none skips it (unsafe).
+WASM_OPT ?= $(shell command -v wasm-opt 2>/dev/null)
+WASM_OPT_FLAGS ?= --spill-pointers
+
+all: $(BUILD)/.gc-safe
+
+$(BUILD)/.gc-safe: $(BUILD)/$(PROG)
+ifeq ($(WASM_OPT),none)
+	$(ECHO) "WARNING: WASM_OPT=none, $(PROG) is not GC-safe"
+else
+	@if [ -z "$(WASM_OPT)" ]; then echo "wasm-opt (binaryen) not found: set WASM_OPT=/path/to/wasm-opt (or WASM_OPT=none to skip the GC fix)"; exit 1; fi
+	$(ECHO) "WASM-OPT $(WASM_OPT_FLAGS) $<"
+	$(Q)$(WASM_OPT) $(WASM_OPT_FLAGS) $< -o $<
+endif
+	$(Q)touch $@
+
+test: $(BUILD)/.gc-safe
 	$(NODE) tests/test_standard.mjs
 	$(NODE) tests/test_hardware.mjs
 
-test-all: build-standard/circuitpython.wasm build-browser/circuitpython.wasm
+test-all: build-standard/.gc-safe build-browser/.gc-safe
 	$(NODE) tests/test_standard.mjs
 	$(NODE) tests/test_hardware.mjs
