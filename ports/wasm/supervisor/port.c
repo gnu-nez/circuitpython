@@ -83,6 +83,21 @@ void port_finish_background_tick(void) {}
 // ── Memory allocation ──
 // Port-level malloc for non-GC allocations (e.g., display buffers).
 
+// Free an object that came from either the GC heap or port_malloc()
+// (same contract as supervisor/shared/port.c, which this port doesn't use).
+// Display buses such as fourwire call this when they are released.
+void circuitpy_free_obj(mp_obj_t obj) {
+    if (obj == mp_const_none) {
+        return;
+    }
+    void *ptr = MP_OBJ_TO_PTR(obj);
+    if (gc_alloc_possible() && gc_ptr_on_heap(ptr)) {
+        gc_free(ptr);
+    } else {
+        port_free(ptr);
+    }
+}
+
 void *port_malloc(size_t size, bool dma_capable) {
     (void)dma_capable;  // No DMA on WASM
     return malloc(size);
