@@ -1,0 +1,12 @@
+t1_sleep_nested|inner 0;inner 1;inner 2;outer got 30;result 31
+t2_budget_nested|sum 39999800000
+t3_generator_sleep|gen [0, 1, 4]
+t4_c_callback_budget|sorted [19, 18, 17]
+t5_c_callback_sleep|sorted2 [3, 2, 1]
+t6_asyncio|gather [3, 1, 2]
+t7_try_except_sleep|caught x
+t8_property_sleep|prop 42
+t9_module_loop_sleep|tick 0;tick 1;tick 2
+t10_sleep_timing|slept 0.2
+t11_blink_order|[('on', 0.0), ('off', 0.3), ('on', 0.6), ('off', 0.9)]
+t0_basic_call|f() 5;len 3;comp [0, 1, 4, 9]
