@@ -45,6 +45,7 @@ export class SSD1680 {
         this.red = new Uint8Array(RAM_BYTES_PER_ROW * RAM_ROWS);
         this.glass = new Uint8Array(PANEL_WIDTH * PANEL_HEIGHT).fill(3);  // white
         this.refreshCount = 0;
+        this.history = [];               // the glass after each refresh
         this.detectedBy = null;          // how the last User ID read went
         this.log = [];
         this._bus = null;
@@ -87,9 +88,11 @@ export class SSD1680 {
                 this.glass = this._pendingImage;
                 this._pendingImage = null;
                 this.refreshCount++;
+                this.history.push(this.glass);
             }
-            if (this._bus) this._bus.drivePin(this.pins.busy, 0);
         }
+        // Re-assert BUSY every frame (a pin reset in C must not lose it).
+        if (this._bus) this._bus.drivePin(this.pins.busy, this._busyUntil ? 1 : 0);
     }
 
     // ── pins: reset, and the bit-banged User ID read ──
