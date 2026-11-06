@@ -44,6 +44,12 @@ size_t serial_rx_available(void);
 // Check if TX ring has space for len bytes.
 bool serial_tx_has_space(size_t len);
 
+// Move spilled TX output into the ring (call once JS may have drained it).
+void serial_tx_flush_pending(void);
+
+// True while spilled TX output is waiting for ring space.
+bool serial_tx_pending(void);
+
 // Write a C string to TX (convenience wrapper).
 void serial_tx_print(const char *str);
 

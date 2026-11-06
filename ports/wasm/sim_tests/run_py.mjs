@@ -74,6 +74,13 @@ while (performance.now() - start < TIMEOUT_MS) {
     if (sawRunning && st === IDLE) break;
 }
 out += drain();
+// Spilled serial output keeps arriving for a few frames after the program ends.
+for (let quiet = 0; quiet < 3; ) {
+    await frame();
+    const more = drain();
+    out += more;
+    quiet = more ? 0 : quiet + 1;
+}
 const finished = ex.cp_state() === IDLE && sawRunning;
 process.stdout.write(out.replace(/\r/g, ''));
 console.log(`\n[runner] frames=${frames} finished=${finished} ms=${Math.round(performance.now() - start)}`);

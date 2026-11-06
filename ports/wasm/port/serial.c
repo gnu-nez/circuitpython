@@ -21,11 +21,27 @@
 #define RING_DATA_SIZE (PORT_SERIAL_BUF_SIZE - 8)
 
 // ── TX — C writes, JS reads ──
+//
+// JS drains the ring once per frame, so a program that prints more than
+// the ring holds within one frame used to lose the rest.  Overflow now goes
+// to a spill buffer that is moved into the ring at the start and end of
+// every frame (serial_tx_flush_pending), keeping the byte order.  The spill
+// is bounded so a runaway print loop can't exhaust memory; past the bound,
+// output is dropped and a marker says so.
 
-size_t serial_tx_write(const uint8_t *data, size_t len) {
+#include <stdlib.h>
+
+#define TX_SPILL_MAX (256 * 1024)
+static const char tx_dropped_marker[] = "\r\n[serial output dropped: printing faster than the host reads]\r\n";
+
+static uint8_t *tx_spill;
+static size_t tx_spill_len;
+static size_t tx_spill_cap;
+static bool tx_spill_dropping;
+
+static size_t ring_put(const uint8_t *data, size_t len) {
     serial_ring_t *tx = &port_mem.serial_tx;
     size_t written = 0;
-
     while (written < len) {
         uint32_t next_head = (tx->write_head + 1) % RING_DATA_SIZE;
         if (next_head == tx->read_head) {
@@ -35,8 +51,57 @@ size_t serial_tx_write(const uint8_t *data, size_t len) {
         tx->write_head = next_head;
         written++;
     }
-
     return written;
+}
+
+static void spill_append(const uint8_t *data, size_t len) {
+    if (tx_spill_dropping) {
+        return;
+    }
+    if (tx_spill_len + len > TX_SPILL_MAX) {
+        data = (const uint8_t *)tx_dropped_marker;
+        len = sizeof(tx_dropped_marker) - 1;
+        tx_spill_dropping = true;
+    }
+    if (tx_spill_len + len > tx_spill_cap) {
+        size_t cap = tx_spill_cap ? tx_spill_cap : 4096;
+        while (cap < tx_spill_len + len) {
+            cap *= 2;
+        }
+        uint8_t *grown = realloc(tx_spill, cap);
+        if (grown == NULL) {
+            tx_spill_dropping = true;
+            return;
+        }
+        tx_spill = grown;
+        tx_spill_cap = cap;
+    }
+    memcpy(tx_spill + tx_spill_len, data, len);
+    tx_spill_len += len;
+}
+
+size_t serial_tx_write(const uint8_t *data, size_t len) {
+    size_t written = tx_spill_len == 0 ? ring_put(data, len) : 0;
+    if (written < len) {
+        spill_append(data + written, len - written);
+    }
+    return len;     // everything was accepted (ring or spill)
+}
+
+void serial_tx_flush_pending(void) {
+    if (tx_spill_len == 0) {
+        return;
+    }
+    size_t moved = ring_put(tx_spill, tx_spill_len);
+    memmove(tx_spill, tx_spill + moved, tx_spill_len - moved);
+    tx_spill_len -= moved;
+    if (tx_spill_len == 0) {
+        tx_spill_dropping = false;
+    }
+}
+
+bool serial_tx_pending(void) {
+    return tx_spill_len > 0;
 }
 
 bool serial_tx_has_space(size_t len) {

@@ -108,6 +108,10 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     (void)budget_us;
     budget_frame_start();
 
+    // Phase 0: JS drained the TX ring since the last frame; refill it
+    // from the spill buffer first so output stays in order.
+    serial_tx_flush_pending();
+
     // Phase 1: Drain JS→C events
     if (event_ring_pending() > 0) {
         event_ring_drain();
@@ -227,7 +231,9 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     // C takes what it needs (up to 8ms soft), JS fills the rest
     // of the ~16ms frame.  Always request ASAP (hint=0) unless
     // fully idle — JS maintains the 60fps cadence via rAF.
-    ffi_request_frame(st->phase == PHASE_IDLE ? 0xFFFFFFFF : 0);
+    // Keep frames coming while spilled serial output is still waiting.
+    serial_tx_flush_pending();
+    ffi_request_frame((st->phase == PHASE_IDLE && !serial_tx_pending()) ? 0xFFFFFFFF : 0);
 
     return result;
 }
