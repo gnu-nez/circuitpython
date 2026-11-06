@@ -1,0 +1,5 @@
+t01_board|adafruit_magtag_2.9_grayscale | Adafruit MagTag with ESP32S2;EPaperDisplay 296 128 270;board.EPD_MOSI board.ACCELEROMETER_INTERRUPT board.BUTTON_A;[panel] User ID read: answered 0x44;[panel] refreshes 0
+t02_gray_levels|busy after refresh: True;busy: False;[panel] User ID read: answered 0x44;[panel] refreshes 1;[panel] band levels 0 1 2 3
+t03_orientation|[panel] User ID read: answered 0x44;[panel] refreshes 1;[panel] black (0,0)-(9,9), dark gray (280,120)-(295,127)
+t04_bitmap_clean|[panel] User ID read: answered 0x44;[panel] refreshes 1;[panel] clean.bmp: 0 pixels differ from the file
+t04_bitmap_dirty|[panel] User ID read: answered 0x44;[panel] refreshes 1;[panel] dirty.bmp: 0 pixels differ from the file

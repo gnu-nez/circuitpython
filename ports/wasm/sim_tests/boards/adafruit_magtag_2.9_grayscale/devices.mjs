@@ -1,0 +1,111 @@
+// Devices for the simulated MagTag's tests: the SSD1680 e-paper panel on the
+// board's real pins.  report() describes what the glass shows, checked
+// against expectations computed independently of CircuitPython.
+
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { deflateSync } from 'node:zlib';
+import { SSD1680 } from '../../../js/devices/ssd1680.mjs';
+
+const PANEL_PINS = { busy: 5, reset: 6, dc: 7, cs: 8, mosi: 35, sck: 36 };
+let panel = null;
+
+export function setup(bus) {
+    panel = new SSD1680(PANEL_PINS, { userId: 0x44 });
+    bus.addSPI(panel);
+}
+
+// ── independent expectations ──
+
+const luma = (r, g, b) => Math.floor((r * 19 + g * 182 + b * 54) / 255);
+
+/** Panel levels (luma >> 6) for an uncompressed indexed BMP, viewer order. */
+function bmpLevels(file) {
+    const b = readFileSync(file);
+    const off = b.readUInt32LE(10), hdr = b.readUInt32LE(14);
+    const w = b.readInt32LE(18), h = b.readInt32LE(22), bpp = b.readUInt16LE(28);
+    const ncol = b.readUInt32LE(46) || (1 << bpp);
+    const pal = [];
+    for (let i = 0; i < ncol; i++) {
+        const p = 14 + hdr + 4 * i;
+        pal.push(luma(b[p + 2], b[p + 1], b[p]) >> 6);
+    }
+    const stride = Math.ceil((w * bpp) / 32) * 4;
+    const out = new Uint8Array(w * Math.abs(h));
+    for (let y = 0; y < Math.abs(h); y++) {
+        const row = off + (h > 0 ? Math.abs(h) - 1 - y : y) * stride;
+        for (let x = 0; x < w; x++) {
+            const bit = x * bpp;
+            const idx = (b[row + (bit >> 3)] >> (8 - bpp - (bit & 7))) & ((1 << bpp) - 1);
+            out[y * w + x] = pal[idx];
+        }
+    }
+    return { width: w, height: Math.abs(h), levels: out };
+}
+
+// ── output helpers ──
+
+function png(file, { width, height, levels }) {
+    const gray = [0, 85, 170, 255];
+    const raw = Buffer.alloc((width + 1) * height);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) raw[y * (width + 1) + 1 + x] = gray[levels[y * width + x]];
+    }
+    const crcTable = Array.from({ length: 256 }, (_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+        return c >>> 0;
+    });
+    const crc = (buf) => { let c = 0xFFFFFFFF; for (const x of buf) c = crcTable[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    const chunk = (type, data) => {
+        const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+        const td = Buffer.concat([Buffer.from(type), data]);
+        const c = Buffer.alloc(4); c.writeUInt32BE(crc(td));
+        return Buffer.concat([len, td, c]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+    ihdr[8] = 8; ihdr[9] = 0;      // 8-bit grayscale
+    writeFileSync(file, Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+        chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+    ]));
+}
+
+const levelAt = (img, x, y) => img.levels[y * img.width + x];
+
+function bbox(img, level) {
+    let x0 = img.width, y0 = img.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+        if (levelAt(img, x, y) === level) {
+            x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+        }
+    }
+    return x1 < 0 ? 'none' : `(${x0},${y0})-(${x1},${y1})`;
+}
+
+export function report(bus, { program }) {
+    const lines = [];
+    const view = panel.landscape();
+    lines.push(`[panel] ${panel.detectedBy || 'User ID never read'}`);
+    lines.push(`[panel] refreshes ${panel.refreshCount}`);
+    const name = path.basename(program, '.py');
+    if (process.env.SIM_DUMP_DIR) {
+        mkdirSync(process.env.SIM_DUMP_DIR, { recursive: true });
+        png(path.join(process.env.SIM_DUMP_DIR, `${name}.png`), view);
+    }
+    if (name.includes('gray_levels')) {
+        lines.push(`[panel] band levels ${[37, 111, 185, 259].map((x) => levelAt(view, x, 64)).join(' ')}`);
+    }
+    if (name.includes('orientation')) {
+        lines.push(`[panel] black ${bbox(view, 0)}, dark gray ${bbox(view, 1)}`);
+    }
+    const m = name.match(/bitmap_(\w+)$/);
+    if (m) {
+        const expected = bmpLevels(path.join(path.dirname(program), 'images', `${m[1]}.bmp`));
+        let diff = 0;
+        for (let i = 0; i < expected.levels.length; i++) if (expected.levels[i] !== view.levels[i]) diff++;
+        lines.push(`[panel] ${m[1]}.bmp: ${diff} pixels differ from the file`);
+    }
+    return lines;
+}
