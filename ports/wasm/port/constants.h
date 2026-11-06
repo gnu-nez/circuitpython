@@ -76,7 +76,7 @@
 // defaults; this layer only supplies the index/position.
 // See design/behavior/01-hardware-init.md.
 #define GPIO_SLOT_SIZE      12
-#define GPIO_MAX_PINS       32
+#define GPIO_MAX_PINS       48   // ESP32-S2/S3 numbering reaches GPIO46
 
 #define GPIO_ENABLED         0
 #define GPIO_DIRECTION       1  // C owns: 0=input, 1=output

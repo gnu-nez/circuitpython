@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// Pin.c — 32 virtual GPIO pins (GPIO_MAX_PINS) for WASM port.
+// Pin.c — 48 virtual GPIO pins (GPIO_MAX_PINS) for WASM port.
 //
 // Pin state lives in port_mem.hal_gpio (MEMFS-in-linear-memory).
 
@@ -18,7 +18,7 @@
 #include <string.h>
 
 // ---- Pin definitions ----
-// All 32 pins start with full capabilities. The board layout in
+// All pins start with full capabilities. The board layout in
 // board/board_pins.c assigns names (D0, A0, SDA, LED, etc.).
 
 #define PIN_DEF(n) \
@@ -31,25 +31,33 @@
         .never_reset = false, \
     }
 
-PIN_DEF(0);  PIN_DEF(1);  PIN_DEF(2);  PIN_DEF(3);
-PIN_DEF(4);  PIN_DEF(5);  PIN_DEF(6);  PIN_DEF(7);
-PIN_DEF(8);  PIN_DEF(9);  PIN_DEF(10); PIN_DEF(11);
+PIN_DEF(0); PIN_DEF(1); PIN_DEF(2); PIN_DEF(3);
+PIN_DEF(4); PIN_DEF(5); PIN_DEF(6); PIN_DEF(7);
+PIN_DEF(8); PIN_DEF(9); PIN_DEF(10); PIN_DEF(11);
 PIN_DEF(12); PIN_DEF(13); PIN_DEF(14); PIN_DEF(15);
 PIN_DEF(16); PIN_DEF(17); PIN_DEF(18); PIN_DEF(19);
 PIN_DEF(20); PIN_DEF(21); PIN_DEF(22); PIN_DEF(23);
 PIN_DEF(24); PIN_DEF(25); PIN_DEF(26); PIN_DEF(27);
 PIN_DEF(28); PIN_DEF(29); PIN_DEF(30); PIN_DEF(31);
+PIN_DEF(32); PIN_DEF(33); PIN_DEF(34); PIN_DEF(35);
+PIN_DEF(36); PIN_DEF(37); PIN_DEF(38); PIN_DEF(39);
+PIN_DEF(40); PIN_DEF(41); PIN_DEF(42); PIN_DEF(43);
+PIN_DEF(44); PIN_DEF(45); PIN_DEF(46); PIN_DEF(47);
 
 // Lookup table for pin_number -> pin object
 static const mcu_pin_obj_t *const pin_table[GPIO_MAX_PINS] = {
-    &pin_GPIO0,  &pin_GPIO1,  &pin_GPIO2,  &pin_GPIO3,
-    &pin_GPIO4,  &pin_GPIO5,  &pin_GPIO6,  &pin_GPIO7,
-    &pin_GPIO8,  &pin_GPIO9,  &pin_GPIO10, &pin_GPIO11,
+    &pin_GPIO0, &pin_GPIO1, &pin_GPIO2, &pin_GPIO3,
+    &pin_GPIO4, &pin_GPIO5, &pin_GPIO6, &pin_GPIO7,
+    &pin_GPIO8, &pin_GPIO9, &pin_GPIO10, &pin_GPIO11,
     &pin_GPIO12, &pin_GPIO13, &pin_GPIO14, &pin_GPIO15,
     &pin_GPIO16, &pin_GPIO17, &pin_GPIO18, &pin_GPIO19,
     &pin_GPIO20, &pin_GPIO21, &pin_GPIO22, &pin_GPIO23,
     &pin_GPIO24, &pin_GPIO25, &pin_GPIO26, &pin_GPIO27,
     &pin_GPIO28, &pin_GPIO29, &pin_GPIO30, &pin_GPIO31,
+    &pin_GPIO32, &pin_GPIO33, &pin_GPIO34, &pin_GPIO35,
+    &pin_GPIO36, &pin_GPIO37, &pin_GPIO38, &pin_GPIO39,
+    &pin_GPIO40, &pin_GPIO41, &pin_GPIO42, &pin_GPIO43,
+    &pin_GPIO44, &pin_GPIO45, &pin_GPIO46, &pin_GPIO47,
 };
 
 // ---- Pin management ----

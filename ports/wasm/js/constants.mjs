@@ -59,7 +59,7 @@ export const EVENT_SIZE      = 8;
 export const RING_HEADER_SIZE = 8;
 
 // ── GPIO ──
-export const GPIO_MAX_PINS  = 32;
+export const GPIO_MAX_PINS  = 48;
 export const GPIO_SLOT_SIZE = 12;
 export const GPIO_ENABLED   = 0;
 export const GPIO_DIRECTION = 1;

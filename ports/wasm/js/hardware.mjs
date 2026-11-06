@@ -25,7 +25,7 @@
 
 // GPIO: 12 bytes/pin — [enabled, direction, value, pull, role, flags, category, latched, reserved×4]
 export const GPIO_SLOT = 12;
-export const GPIO_MAX_PINS = 32;
+export const GPIO_MAX_PINS = 48;
 
 // NeoPixel: single flat region — [pin:u8, enabled:u8, num_bytes:u16le, data...]
 export const NEOPIXEL_HEADER = 4;

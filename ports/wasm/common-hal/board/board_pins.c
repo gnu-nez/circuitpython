@@ -45,16 +45,24 @@ extern const mcu_pin_obj_t pin_GPIO16, pin_GPIO17, pin_GPIO18, pin_GPIO19;
 extern const mcu_pin_obj_t pin_GPIO20, pin_GPIO21, pin_GPIO22, pin_GPIO23;
 extern const mcu_pin_obj_t pin_GPIO24, pin_GPIO25, pin_GPIO26, pin_GPIO27;
 extern const mcu_pin_obj_t pin_GPIO28, pin_GPIO29, pin_GPIO30, pin_GPIO31;
+extern const mcu_pin_obj_t pin_GPIO32, pin_GPIO33, pin_GPIO34, pin_GPIO35;
+extern const mcu_pin_obj_t pin_GPIO36, pin_GPIO37, pin_GPIO38, pin_GPIO39;
+extern const mcu_pin_obj_t pin_GPIO40, pin_GPIO41, pin_GPIO42, pin_GPIO43;
+extern const mcu_pin_obj_t pin_GPIO44, pin_GPIO45, pin_GPIO46, pin_GPIO47;
 
 static const mcu_pin_obj_t *const _gpio_table[GPIO_MAX_PINS] = {
-    &pin_GPIO0,  &pin_GPIO1,  &pin_GPIO2,  &pin_GPIO3,
-    &pin_GPIO4,  &pin_GPIO5,  &pin_GPIO6,  &pin_GPIO7,
-    &pin_GPIO8,  &pin_GPIO9,  &pin_GPIO10, &pin_GPIO11,
+    &pin_GPIO0, &pin_GPIO1, &pin_GPIO2, &pin_GPIO3,
+    &pin_GPIO4, &pin_GPIO5, &pin_GPIO6, &pin_GPIO7,
+    &pin_GPIO8, &pin_GPIO9, &pin_GPIO10, &pin_GPIO11,
     &pin_GPIO12, &pin_GPIO13, &pin_GPIO14, &pin_GPIO15,
     &pin_GPIO16, &pin_GPIO17, &pin_GPIO18, &pin_GPIO19,
     &pin_GPIO20, &pin_GPIO21, &pin_GPIO22, &pin_GPIO23,
     &pin_GPIO24, &pin_GPIO25, &pin_GPIO26, &pin_GPIO27,
     &pin_GPIO28, &pin_GPIO29, &pin_GPIO30, &pin_GPIO31,
+    &pin_GPIO32, &pin_GPIO33, &pin_GPIO34, &pin_GPIO35,
+    &pin_GPIO36, &pin_GPIO37, &pin_GPIO38, &pin_GPIO39,
+    &pin_GPIO40, &pin_GPIO41, &pin_GPIO42, &pin_GPIO43,
+    &pin_GPIO44, &pin_GPIO45, &pin_GPIO46, &pin_GPIO47,
 };
 
 // ---- Default board dict (mutable, full pin table) ----
