@@ -776,6 +776,15 @@ typedef uint64_t mp_uint_t;
 #define MICROPY_VM_HOOK_RETURN
 #endif
 
+// Hook for the VM to execute just before it calls a function object from a
+// CALL_FUNCTION / CALL_METHOD opcode (and their *args/**kwargs forms).  At
+// this point `ip` points past the call instruction and `sp` points at the
+// stack slot that will receive the call's result, so a port that suspends
+// the VM inside the call can later resume it as if the call had returned.
+#ifndef MICROPY_VM_HOOK_CALL
+#define MICROPY_VM_HOOK_CALL
+#endif
+
 // Hook for mp_sched_schedule when a function gets scheduled on sched_queue
 // (this macro executes within an atomic section)
 #ifndef MICROPY_SCHED_HOOK_SCHEDULED
