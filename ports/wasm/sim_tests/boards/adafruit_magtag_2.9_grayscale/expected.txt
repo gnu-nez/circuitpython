@@ -3,3 +3,6 @@ t02_gray_levels|busy after refresh: True;busy: False;[panel] User ID read: answe
 t03_orientation|[panel] User ID read: answered 0x44;[panel] refreshes 1;[panel] black (0,0)-(9,9), dark gray (280,120)-(295,127)
 t04_bitmap_clean|[panel] User ID read: answered 0x44;[panel] refreshes 1;[panel] clean.bmp: 0 pixels differ from the file
 t04_bitmap_dirty|[panel] User ID read: answered 0x44;[panel] refreshes 1;[panel] dirty.bmp: 0 pixels differ from the file
+t05_lis3dh_driver|upright [0.0, 9.8, 0.0];8 g range True [0.0, 9.8, 0.0];100 Hz True;[panel] User ID read: answered 0x44;[panel] refreshes 0
+t06_lis3dh_orientations|[0.0, 9.8, 0.0];[0.0, -9.8, 0.0];[-9.8, 0.0, 0.0];[panel] User ID read: answered 0x44;[panel] refreshes 0
+t07_int1_flip|right side up: True;INT1 before: False;INT1 after the flip: True at 0.5 s;INT1_SRC: 0x44;INT1 after reading INT1_SRC: False;[panel] User ID read: answered 0x44;[panel] refreshes 0

@@ -1,18 +1,45 @@
-// Devices for the simulated MagTag's tests: the SSD1680 e-paper panel on the
-// board's real pins.  report() describes what the glass shows, checked
+// Devices for the simulated MagTag's tests: the SSD1680 e-paper panel and the
+// LIS3DH accelerometer on the board's real pins, plus scripted handling of the
+// board (orientation changes at set times, per test).  report() describes what the glass shows, checked
 // against expectations computed independently of CircuitPython.
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { SSD1680 } from '../../../js/devices/ssd1680.mjs';
+import { LIS3DH } from '../../../js/devices/lis3dh.mjs';
 
 const PANEL_PINS = { busy: 5, reset: 6, dc: 7, cs: 8, mosi: 35, sck: 36 };
+const ACCEL_ADDRESS = 0x19;
+const ACCEL_INT1_PIN = 9;                 // board.ACCELEROMETER_INTERRUPT
 let panel = null;
+let accel = null;
 
-export function setup(bus) {
+// What happens to the board during each test: [ms after start, orientation].
+const SCENARIOS = {
+    t06_lis3dh_orientations: [[300, 'upside_down'], [600, 'rotated_cw']],
+    t07_int1_flip: [[500, 'upside_down']],
+};
+
+class Scenario {
+    constructor(events, start) { this.events = events.slice(); this.start = start; this.log = []; }
+    tick(now) {
+        while (this.events.length && now - this.start >= this.events[0][0]) {
+            const [, orientation] = this.events.shift();
+            accel.setOrientation(orientation);
+            this.log.push(orientation);
+        }
+    }
+}
+
+export function setup(bus, { program }) {
     panel = new SSD1680(PANEL_PINS, { userId: 0x44 });
     bus.addSPI(panel);
+    accel = new LIS3DH({ int1Pin: ACCEL_INT1_PIN });
+    bus.addI2C(ACCEL_ADDRESS, accel);
+    accel.setOrientation('upright');
+    const name = path.basename(program, '.py');
+    if (SCENARIOS[name]) bus.addPinDevice(new Scenario(SCENARIOS[name], bus.now()));
 }
 
 // ── independent expectations ──
@@ -97,7 +124,7 @@ export function report(bus, { program }) {
     if (name.includes('gray_levels')) {
         lines.push(`[panel] band levels ${[37, 111, 185, 259].map((x) => levelAt(view, x, 64)).join(' ')}`);
     }
-    if (name.includes('orientation')) {
+    if (name === 't03_orientation') {
         lines.push(`[panel] black ${bbox(view, 0)}, dark gray ${bbox(view, 1)}`);
     }
     const m = name.match(/bitmap_(\w+)$/);

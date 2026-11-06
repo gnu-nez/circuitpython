@@ -22,3 +22,7 @@
 // board.DISPLAY is an EPaperDisplay on a FourWire bus (board.c).
 #define CIRCUITPY_FOURWIRE          (1)
 #define CIRCUITPY_EPAPERDISPLAY     (1)
+
+// Single-precision floats, as on the real board (py/circuitpy_mpconfig.h);
+// the port's generic board uses double precision.
+#define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)
