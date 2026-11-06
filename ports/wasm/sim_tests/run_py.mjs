@@ -8,8 +8,18 @@
 import { readFile } from 'node:fs/promises';
 import { WASI } from 'node:wasi';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { HardwareBus } from '../js/bus.mjs';
 
-const [wasmPath, pyPath, budgetArg] = process.argv.slice(2);
+// Optional: --devices <module.mjs>, a module exporting setup(bus) that
+// attaches JS device models (see js/bus.mjs) before the program runs.
+const argv = process.argv.slice(2);
+let devicesModule = null;
+const di = argv.indexOf('--devices');
+if (di >= 0) { devicesModule = argv[di + 1]; argv.splice(di, 2); }
+const [wasmPath, pyPath, budgetArg] = argv;
+const bus = new HardwareBus();
+const registrations = [];
 const BUDGET_US = Number(budgetArg || 8000);   // ~8 ms per frame, like the browser
 const TIMEOUT_MS = 20000;
 
@@ -17,7 +27,8 @@ const wasm = await WebAssembly.compile(await readFile(wasmPath));
 const wasi = new WASI({ version: 'preview1', preopens: { '/': process.cwd() } });
 const imports = {
     ...wasi.getImportObject(),
-    ffi: { request_frame: () => {}, notify: () => {} },
+    ffi: { request_frame: () => {}, notify: (type, pin, arg, data) => bus.notify(type, pin, arg, data) },
+    hw: bus.imports(),
     port: {
         getCpuTemperature: () => 25000,
         getCpuVoltage: () => 3300,
@@ -25,7 +36,7 @@ const imports = {
         registerPinListener: () => {},
         unregisterPinListener: () => {},
     },
-    memfs: { register: () => {} },
+    memfs: { register: (pathPtr, pathLen, dataPtr, dataSize) => registrations.push({ pathPtr, pathLen, dataPtr, dataSize }) },
     jsffi: new Proxy({}, { get: () => () => 0 }),  // stubs; only the browser variant imports these
 };
 const instance = await WebAssembly.instantiate(wasm, imports);
@@ -53,6 +64,15 @@ async function frame() {
 }
 
 ex.chassis_init();
+bus.setMemory(ex.memory);
+for (const r of registrations) {
+    const name = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, r.pathPtr, r.pathLen));
+    if (name === '/hal/gpio') bus.attachGpio(r.dataPtr, r.dataSize);
+}
+if (devicesModule) {
+    const mod = await import(pathToFileURL(path.resolve(devicesModule)).href);
+    await mod.setup(bus);
+}
 await frame();
 drain();
 

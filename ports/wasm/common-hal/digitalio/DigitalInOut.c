@@ -22,6 +22,7 @@
 //   [7] latched    (uint8: captured input value)
 //   [8-11] reserved
 
+#include "port/ffi_imports.h"
 #include "common-hal/digitalio/DigitalInOut.h"
 #include "shared-bindings/digitalio/DigitalInOut.h"
 #include "shared-bindings/microcontroller/Pin.h"
@@ -116,6 +117,7 @@ digitalinout_result_t common_hal_digitalio_digitalinout_switch_to_output(
         ? HAL_DIR_OUTPUT_OPEN_DRAIN : HAL_DIR_OUTPUT;
     slot[GPIO_VALUE] = value ? 1 : 0;
     slot[GPIO_ROLE] = ROLE_DIGITAL_OUT;
+    ffi_notify(NOTIFY_PIN_CHANGED, self->pin->number, slot[GPIO_VALUE], 0);
     return DIGITALINOUT_OK;
 }
 
@@ -143,8 +145,15 @@ bool common_hal_digitalio_digitalinout_get_value(digitalio_digitalinout_obj_t *s
 void common_hal_digitalio_digitalinout_set_value(digitalio_digitalinout_obj_t *self,
     bool value) {
     uint8_t *slot = gpio_slot(self->pin->number);
-    slot[GPIO_VALUE] = value ? 1 : 0;
+    uint8_t v = value ? 1 : 0;
+    bool changed = slot[GPIO_VALUE] != v;
+    slot[GPIO_VALUE] = v;
     slot[GPIO_FLAGS] |= GF_C_WROTE;
+    if (changed) {
+        // Tell the JS device models now, so they see pin changes in the
+        // same order as bus traffic (bit-banged protocols, chip selects).
+        ffi_notify(NOTIFY_PIN_CHANGED, self->pin->number, v, 0);
+    }
 }
 
 digitalio_pull_t common_hal_digitalio_digitalinout_get_pull(

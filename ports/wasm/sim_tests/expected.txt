@@ -16,3 +16,4 @@ t14_uncaught_exception|before;Traceback (most recent call last):;  File "/sim_te
 t15_sleep_in_init|init waited 0.2
 t16_sleep_then_except|caught 1;done
 t17_gc_pressure|ok 2000 [1999, '1999']
+t18_hw_bus|scan ['0x42'];auto-inc [1, 2, 3];no-inc [1, 1, 1];missing 19;spi [2, 3, 4];unselected [255];mirror True;mirror False

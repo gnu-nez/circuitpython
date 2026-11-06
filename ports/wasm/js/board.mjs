@@ -25,6 +25,7 @@ import { env } from './env.mjs';
 import { Fwip } from './fwip.js';
 import { Display } from './display.mjs';
 import { HardwareState, I2CDevice } from './hardware.mjs';
+import { HardwareBus } from './bus.mjs';
 import { HardwareTarget, WebUSBTarget, WebSerialTarget, TeeTarget } from './targets.mjs';
 
 // ── Frame result unpacking ──
@@ -154,6 +155,9 @@ export class CircuitPython {
         return board;
     }
 
+    /** The hardware bus: attach JS device models (see js/bus.mjs). */
+    get bus() { return this._bus; }
+
     constructor() {
         this._exports = null;
         this._wasi = null;
@@ -173,6 +177,11 @@ export class CircuitPython {
         this._codeDoneFired = false;
         this._waitingForKey = false;
         this._hw = new HardwareState();
+        // Hardware bus to JS device models (I2C/SPI transactions, pins).
+        // Register-file devices added via hardware('i2c').addDevice() are
+        // reached through the fallback.
+        this._bus = new HardwareBus();
+        this._bus.i2cFallback = (address) => this._hw.getDevice(address);
         this._autoReloadTimer = null;
         this._autoReloadEnabled = false;
         this._ctx0IsCode = false; // true when ctx0 is running a file (vs expr)
@@ -706,10 +715,14 @@ export class CircuitPython {
                 imports.port.requestFrame(hintMs);
             },
             notify: (type, pin, arg, data) => {
-                // C→JS notification (pin changed, serial data, etc.)
-                // JS reads actual state from MEMFS — this is just a nudge.
+                // C→JS notification (pin changed, serial data, etc.).
+                // Pin changes go to the device models synchronously.
+                this._bus.notify(type, pin, arg, data);
             },
         };
+
+        // ── hw import module (port/hw_imports.h): I2C/SPI transactions ──
+        imports.hw = this._bus.imports();
 
         // ── memfs import module (port/memfs_imports.h) ──
         // C calls memfs.register(path_ptr, path_len, data_ptr, data_size)
@@ -765,7 +778,9 @@ export class CircuitPython {
             const path = new TextDecoder().decode(
                 new Uint8Array(mem.buffer, pathPtr, pathLen));
             this._wasi.registerLiveView(path, mem, dataPtr, dataSize);
+            if (path === '/hal/gpio') this._bus.attachGpio(dataPtr, dataSize);
         }
+        this._bus.setMemory(mem);
 
         // Apply custom board definition if provided.  The C default
         // (compiled into board_pins.c) is used when no definition is given.

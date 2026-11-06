@@ -28,18 +28,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#define I2C_DEV_DIR "/hal/i2c/dev"
-
-// Build the device file path for a given address.
-static void _dev_path(char *buf, size_t buflen, uint16_t addr) {
-    snprintf(buf, buflen, I2C_DEV_DIR "/%u", (unsigned)addr);
-}
-
-// Ensure /hal/i2c/dev/ directory exists.
-static void _ensure_dirs(void) {
-    mkdir("/hal/i2c", 0777);
-    mkdir(I2C_DEV_DIR, 0777);
-}
+#include "port/hw_imports.h"
 
 void common_hal_busio_i2c_construct(busio_i2c_obj_t *self,
     const mcu_pin_obj_t *scl, const mcu_pin_obj_t *sda,
@@ -52,7 +41,6 @@ void common_hal_busio_i2c_construct(busio_i2c_obj_t *self,
 
     claim_pin(scl);
     claim_pin(sda);
-    _ensure_dirs();
 }
 
 void common_hal_busio_i2c_deinit(busio_i2c_obj_t *self) {
@@ -94,103 +82,36 @@ void common_hal_busio_i2c_unlock(busio_i2c_obj_t *self) {
     self->has_lock = false;
 }
 
+// ── Transfers ──
+//
+// Each transaction goes whole to the JS host (hw.i2c_transfer), which hands
+// it to the device model at that address.  Chip behaviour (register
+// pointers, auto-increment, read side effects) belongs to the model.
+
+static mp_negative_errno_t _transfer(busio_i2c_obj_t *self, uint16_t addr,
+    const uint8_t *out, size_t out_len, uint8_t *in, size_t in_len) {
+    int32_t rc = hw_i2c_transfer(self->scl->number, addr, out, out_len, in, in_len);
+    return rc < 0 ? (mp_negative_errno_t)rc : 0;
+}
+
 bool common_hal_busio_i2c_probe(busio_i2c_obj_t *self, uint8_t addr) {
-    // Device exists if its register file exists in MEMFS.
-    char path[64];
-    _dev_path(path, sizeof(path), addr);
-    struct stat st;
-    return stat(path, &st) == 0;
+    return _transfer(self, addr, NULL, 0, NULL, 0) == 0;
 }
 
 mp_negative_errno_t common_hal_busio_i2c_write(busio_i2c_obj_t *self,
-    uint16_t address, const uint8_t *data, size_t len) {
-    if (len == 0) {
-        return 0;
-    }
-    char path[64];
-    _dev_path(path, sizeof(path), address);
-
-    // First byte is the register address; remaining bytes are data.
-    // If only 1 byte, it's just setting the register pointer (no data).
-    int fd = open(path, O_WRONLY | O_CREAT, 0666);
-    if (fd < 0) {
-        return -MP_EIO;
-    }
-
-    uint8_t reg = data[0];
-    lseek(fd, reg, SEEK_SET);
-
-    if (len > 1) {
-        ssize_t n = write(fd, data + 1, len - 1);
-        if (n < 0) {
-            close(fd);
-            return -MP_EIO;
-        }
-    }
-    close(fd);
-    return 0;
+    uint16_t addr, const uint8_t *data, size_t len) {
+    return _transfer(self, addr, data, len, NULL, 0);
 }
 
 mp_negative_errno_t common_hal_busio_i2c_read(busio_i2c_obj_t *self,
-    uint16_t address, uint8_t *data, size_t len) {
-    char path[64];
-    _dev_path(path, sizeof(path), address);
-
-    int fd = open(path, O_RDONLY);
-    if (fd < 0) {
-        return -MP_ENODEV;
-    }
-
-    // Read from current position (set by previous write's register byte).
-    ssize_t n = read(fd, data, len);
-    close(fd);
-
-    if (n < 0) {
-        return -MP_EIO;
-    }
-    // Pad with 0xFF if file is shorter than requested (uninitialized regs).
-    if ((size_t)n < len) {
-        memset(data + n, 0xFF, len - n);
-    }
-    return 0;
+    uint16_t addr, uint8_t *data, size_t len) {
+    return _transfer(self, addr, NULL, 0, data, len);
 }
 
 mp_negative_errno_t common_hal_busio_i2c_write_read(busio_i2c_obj_t *self,
-    uint16_t address,
-    uint8_t *out_data, size_t out_len,
+    uint16_t addr, uint8_t *out_data, size_t out_len,
     uint8_t *in_data, size_t in_len) {
-    // Combined write-then-read in one "transaction".
-    // The write sets the register pointer; the read returns data from there.
-    char path[64];
-    _dev_path(path, sizeof(path), address);
-
-    int fd = open(path, O_RDWR | O_CREAT, 0666);
-    if (fd < 0) {
-        return -MP_EIO;
-    }
-
-    // Write phase: first byte is register address.
-    if (out_len > 0) {
-        uint8_t reg = out_data[0];
-        lseek(fd, reg, SEEK_SET);
-        if (out_len > 1) {
-            write(fd, out_data + 1, out_len - 1);
-            // Re-seek to register address for read phase.
-            lseek(fd, reg, SEEK_SET);
-        }
-    }
-
-    // Read phase.
-    ssize_t n = read(fd, in_data, in_len);
-    close(fd);
-
-    if (n < 0) {
-        return -MP_EIO;
-    }
-    if ((size_t)n < in_len) {
-        memset(in_data + n, 0xFF, in_len - n);
-    }
-    return 0;
+    return _transfer(self, addr, out_data, out_len, in_data, in_len);
 }
 
 void common_hal_busio_i2c_never_reset(busio_i2c_obj_t *self) {

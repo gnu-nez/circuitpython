@@ -16,6 +16,7 @@ const wasi = new WASI({ version: 'preview1', preopens: { '/': '.' } });
 let frameRequested = false;
 const imports = {
     ...wasi.getImportObject(),
+    hw: { i2c_transfer: () => -19, spi_transfer: () => {} },  // no devices
     ffi: {
         request_frame: () => { frameRequested = true; },
         notify: () => {},

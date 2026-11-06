@@ -22,11 +22,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#define SPI_XFER_PATH "/hal/spi/xfer"
-
-static void _ensure_dirs(void) {
-    mkdir("/hal/spi", 0777);
-}
+#include "port/hw_imports.h"
 
 void common_hal_busio_spi_construct(busio_spi_obj_t *self,
     const mcu_pin_obj_t *clock, const mcu_pin_obj_t *mosi,
@@ -44,7 +40,6 @@ void common_hal_busio_spi_construct(busio_spi_obj_t *self,
     claim_pin(clock);
     if (mosi) claim_pin(mosi);
     if (miso) claim_pin(miso);
-    _ensure_dirs();
 }
 
 void common_hal_busio_spi_deinit(busio_spi_obj_t *self) {
@@ -89,53 +84,27 @@ void common_hal_busio_spi_unlock(busio_spi_obj_t *self) {
     self->has_lock = false;
 }
 
+// ── Transfers ──
+//
+// Bytes go to the JS host (hw.spi_transfer), which delivers them to the
+// device whose chip-select pin is low; the device sees the other pins it
+// cares about (D/C, BUSY, ...) through the shared pin slots.
+
 bool common_hal_busio_spi_write(busio_spi_obj_t *self,
     const uint8_t *data, size_t len) {
-    int fd = open(SPI_XFER_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (fd < 0) return false;
-    write(fd, data, len);
-    close(fd);
+    hw_spi_transfer(self->clock->number, data, NULL, len, 0);
     return true;
 }
 
 bool common_hal_busio_spi_read(busio_spi_obj_t *self,
     uint8_t *data, size_t len, uint8_t write_value) {
-    int fd = open(SPI_XFER_PATH, O_RDONLY);
-    if (fd < 0) {
-        // No response file — fill with write_value (loopback).
-        memset(data, write_value, len);
-        return true;
-    }
-    ssize_t n = read(fd, data, len);
-    close(fd);
-    if ((size_t)n < len) {
-        memset(data + n, write_value, len - n);
-    }
+    hw_spi_transfer(self->clock->number, NULL, data, len, write_value);
     return true;
 }
 
 bool common_hal_busio_spi_transfer(busio_spi_obj_t *self,
     const uint8_t *data_out, uint8_t *data_in, size_t len) {
-    // Write out data, then read response.
-    if (data_out) {
-        int fd = open(SPI_XFER_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-        if (fd >= 0) {
-            write(fd, data_out, len);
-            close(fd);
-        }
-    }
-    if (data_in) {
-        int fd = open(SPI_XFER_PATH, O_RDONLY);
-        if (fd >= 0) {
-            ssize_t n = read(fd, data_in, len);
-            close(fd);
-            if ((size_t)n < len) {
-                memset(data_in + n, 0x00, len - n);
-            }
-        } else {
-            memset(data_in, 0x00, len);
-        }
-    }
+    hw_spi_transfer(self->clock->number, data_out, data_in, len, 0);
     return true;
 }
 

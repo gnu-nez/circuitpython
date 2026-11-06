@@ -1,0 +1,180 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/bus.mjs — the JS side of the hardware bus (C side: port/hw_imports.h).
+//
+// C emulates the microcontroller; everything outside it (sensors, displays,
+// buttons) is a JS device model attached here.  The boundary is the pins and
+// the bus wires:
+//
+//   pins  /hal/gpio slots in WASM memory.  Devices read MCU outputs
+//         (readPin) and drive MCU inputs (drivePin).  C output changes arrive
+//         through ffi.notify -> onPinChanged, synchronously.
+//   I2C   hw.i2c_transfer -> the device registered at that address:
+//           device.i2cTransfer(out: Uint8Array, inLen) -> Uint8Array | null
+//         null means the address wasn't acknowledged (ENODEV).
+//   SPI   hw.spi_transfer -> the device whose csPin is driven low:
+//           device.spiTransfer(out: Uint8Array | null, len, fill) -> Uint8Array | void
+//
+// Devices may also implement onPinChanged(pin, value) and attach(bus).
+// Older register-file devices (js/hardware.mjs I2CDevice: registers,
+// onWrite, onRead) are adapted automatically.
+
+const GPIO_SLOT_SIZE = 12;
+const GPIO_VALUE = 2;
+const GPIO_FLAGS = 5;
+const GPIO_LATCHED = 7;
+const GF_JS_WROTE = 0x01;
+const NOTIFY_PIN_CHANGED = 1;
+
+const MP_ENODEV = 19;
+
+export class HardwareBus {
+    constructor() {
+        this._memory = null;
+        this._gpioPtr = 0;
+        this._gpioSize = 0;
+        this.i2cDevices = new Map();     // address -> device
+        this.spiDevices = [];            // devices with csPin (and optional clockPin)
+        this.pinDevices = [];            // devices that want onPinChanged
+        this.i2cFallback = null;         // (address) -> device | null
+        this.log = null;                 // optional (msg) => void, for tracing
+    }
+
+    // ── setup ──
+
+    setMemory(memory) { this._memory = memory; }
+
+    attachGpio(ptr, size) {
+        this._gpioPtr = ptr;
+        this._gpioSize = size;
+    }
+
+    addI2C(address, device) {
+        this.i2cDevices.set(address, device);
+        this._attach(device);
+        return device;
+    }
+
+    addSPI(device) {
+        this.spiDevices.push(device);
+        this._attach(device);
+        return device;
+    }
+
+    addPinDevice(device) {
+        this._attach(device);
+        return device;
+    }
+
+    _attach(device) {
+        if (device.onPinChanged && !this.pinDevices.includes(device)) {
+            this.pinDevices.push(device);
+        }
+        if (device.attach) device.attach(this);
+    }
+
+    // ── memory helpers ──
+
+    _bytes(ptr, len) {
+        return new Uint8Array(this._memory.buffer, ptr, len);
+    }
+
+    _slot(pin) {
+        if (!this._gpioPtr || pin * GPIO_SLOT_SIZE >= this._gpioSize) return null;
+        return new Uint8Array(this._memory.buffer, this._gpioPtr + pin * GPIO_SLOT_SIZE, GPIO_SLOT_SIZE);
+    }
+
+    // ── pins ──
+
+    /** Level the MCU is driving on `pin` (for outputs such as CS or D/C). */
+    readPin(pin) {
+        const s = this._slot(pin);
+        return s ? s[GPIO_VALUE] : 0;
+    }
+
+    /** Drive an MCU input from outside (button, interrupt line, BUSY). */
+    drivePin(pin, level) {
+        const s = this._slot(pin);
+        if (!s) return;
+        const v = level ? 1 : 0;
+        if (s[GPIO_VALUE] === v && s[GPIO_LATCHED] === v) return;
+        s[GPIO_VALUE] = v;
+        s[GPIO_LATCHED] = v;   // visible to C immediately, not just next frame
+        s[GPIO_FLAGS] |= GF_JS_WROTE;
+    }
+
+    onPinChanged(pin, value) {
+        for (const d of this.pinDevices) d.onPinChanged(pin, value, this);
+    }
+
+    // ── ffi.notify hook ──
+
+    notify(type, pin, arg) {
+        if (type === NOTIFY_PIN_CHANGED) this.onPinChanged(pin, arg);
+    }
+
+    // ── WASM imports (module "hw") ──
+
+    imports() {
+        return {
+            i2c_transfer: (bus, address, outPtr, outLen, inPtr, inLen) =>
+                this._i2c(bus, address, outPtr, outLen, inPtr, inLen),
+            spi_transfer: (bus, outPtr, inPtr, len, fill) =>
+                this._spi(bus, outPtr, inPtr, len, fill),
+        };
+    }
+
+    _i2c(bus, address, outPtr, outLen, inPtr, inLen) {
+        let device = this.i2cDevices.get(address);
+        if (!device && this.i2cFallback) device = this.i2cFallback(address);
+        if (!device) return -MP_ENODEV;
+        const out = outLen ? this._bytes(outPtr, outLen).slice() : new Uint8Array(0);
+        const result = device.i2cTransfer
+            ? device.i2cTransfer(out, inLen, this)
+            : registerFileTransfer(device, out, inLen);
+        if (result === null || result === undefined) {
+            if (inLen === 0 && result !== null) return 0;
+            return -MP_ENODEV;
+        }
+        if (inLen) {
+            const dst = this._bytes(inPtr, inLen);
+            dst.fill(0xFF);
+            dst.set(result.subarray(0, inLen));
+        }
+        if (this.log) this.log(`i2c 0x${address.toString(16)} w[${[...out]}] r${inLen}`);
+        return 0;
+    }
+
+    _spi(bus, outPtr, inPtr, len, fill) {
+        const out = outPtr ? this._bytes(outPtr, len).slice() : null;
+        const device = this.spiDevices.find((d) =>
+            (d.clockPin === undefined || d.clockPin === bus) && this.readPin(d.csPin) === 0);
+        let result = null;
+        if (device) result = device.spiTransfer(out, len, fill, this);
+        if (inPtr) {
+            const dst = this._bytes(inPtr, len);
+            dst.fill(0xFF);              // nothing driving MISO reads as high
+            if (result) dst.set(result.subarray(0, len));
+        }
+    }
+}
+
+/** Adapter for register-file devices: first written byte sets the register. */
+function registerFileTransfer(device, out, inLen) {
+    if (out.length > 0) {
+        device._registerPointer = out[0];
+        const payload = out.subarray(1);
+        for (let i = 0; i < payload.length; i++) {
+            const r = out[0] + i;
+            if (r < device.registers.length) device.registers[r] = payload[i];
+        }
+        if (payload.length && device.onWrite) device.onWrite(out[0], payload);
+    }
+    if (inLen === 0) return new Uint8Array(0);
+    const start = device._registerPointer || 0;
+    return device.onRead
+        ? Uint8Array.from(device.onRead(start, inLen))
+        : device.registers.slice(start, start + inLen);
+}

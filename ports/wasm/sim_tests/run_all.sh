@@ -3,7 +3,8 @@
 WASM=$1/circuitpython.wasm
 pass=0; fail=0
 while IFS='|' read -r name expect; do
-  out=$(timeout 30 node sim_tests/run_py.mjs "$WASM" "sim_tests/$name.py" 2>/dev/null)
+  dev=""; [ -f "sim_tests/$name.devices.mjs" ] && dev="--devices sim_tests/$name.devices.mjs"
+  out=$(timeout 30 node sim_tests/run_py.mjs $dev "$WASM" "sim_tests/$name.py" 2>/dev/null)
   rc=$?
   got=$(echo "$out" | grep -v '^\[runner\]' | sed '/^$/d' | paste -sd';' -)
   info=$(echo "$out" | grep '^\[runner\]')
