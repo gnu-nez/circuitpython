@@ -69,6 +69,14 @@ $(AUTOGEN_DISPLAY): ../../tools/gen_display_resources.py $(TOP)/locale/$(TRANSLA
 		--extra_characters $(CIRCUITPY_FONT_EXTRA_CHARACTERS) \
 		--output_c_file $@
 
+# displayio.OnDiskBitmap: the real module, reading files from the POSIX VFS
+# through supervisor/fatfs_posix.c.
+CFLAGS += -DCIRCUITPY_ONDISKBITMAP=1
+SRC_DISPLAYIO += \
+	shared-bindings/displayio/OnDiskBitmap.c \
+	shared-module/displayio/OnDiskBitmap.c \
+	supervisor/fatfs_posix.c
+
 SRC_C += $(SRC_DISPLAYIO)
 
 # ── Port-specific display files ──

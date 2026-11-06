@@ -22,4 +22,3 @@
 // board.DISPLAY is an EPaperDisplay on a FourWire bus (board.c).
 #define CIRCUITPY_FOURWIRE          (1)
 #define CIRCUITPY_EPAPERDISPLAY     (1)
-#define CIRCUITPY_ONDISKBITMAP      (1)

@@ -5,9 +5,9 @@ ifneq ($(VARIANT),browser)
 $(error The MagTag needs the browser variant (displayio): add VARIANT=browser)
 endif
 
-CFLAGS += -DCIRCUITPY_FOURWIRE=1 -DCIRCUITPY_EPAPERDISPLAY=1 -DCIRCUITPY_ONDISKBITMAP=1
+CFLAGS += -DCIRCUITPY_FOURWIRE=1 -DCIRCUITPY_EPAPERDISPLAY=1
 
-# (OnDiskBitmap's sources are already in the browser variant's displayio list.)
+# (OnDiskBitmap comes with the browser variant.)
 SRC_BOARD += \
 	shared-bindings/fourwire/__init__.c \
 	shared-bindings/fourwire/FourWire.c \
@@ -16,8 +16,7 @@ SRC_BOARD += \
 	shared-bindings/epaperdisplay/__init__.c \
 	shared-bindings/epaperdisplay/EPaperDisplay.c \
 	shared-module/epaperdisplay/__init__.c \
-	shared-module/epaperdisplay/EPaperDisplay.c \
-	supervisor/fatfs_posix.c
+	shared-module/epaperdisplay/EPaperDisplay.c
 
 # Like the real board, freeze the LIS3DH driver (the accelerometer is on board).
 GIT_SUBMODULES += frozen/Adafruit_CircuitPython_LIS3DH

@@ -181,29 +181,6 @@ void nlr_jump_fail(void *val) {
     abort();
 }
 
-// ── OnDiskBitmap stub ──
-// WHO: displayio TileGrid, displayio/__init__
-// WHAT: Loads BMP files from FatFS via FIL objects
-// WHY STUB: We use VFS POSIX, not FatFS.  OnDiskBitmap can't read
-//   POSIX file objects with the current implementation.
-// FUTURE: Adapt OnDiskBitmap for POSIX file objects, or provide a
-//   frozen Python BMP loader.
-
-#if CIRCUITPY_DISPLAYIO
-#include "shared-module/displayio/OnDiskBitmap.h"
-
-const mp_obj_type_t displayio_ondiskbitmap_type = {
-    .base = { .type = &mp_type_type },
-    .name = MP_QSTR_OnDiskBitmap,
-};
-
-uint32_t common_hal_displayio_ondiskbitmap_get_pixel(displayio_ondiskbitmap_t *self,
-    int16_t x, int16_t y) {
-    (void)self; (void)x; (void)y;
-    return 0;
-}
-#endif
-
 // ── VfsFat stub ──
 // WHO: storage module (shared-bindings/storage)
 // WHAT: The FatFS VFS type used for USB mass storage
