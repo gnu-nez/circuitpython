@@ -142,10 +142,18 @@ uint64_t port_get_raw_ticks(uint8_t *subticks) {
     // the supervisor clock, and time.monotonic(), run 32x too slowly.)
     uint64_t total_subticks = (uint64_t)tv.tv_sec * 32768
                             + (uint64_t)tv.tv_nsec * 32768 / 1000000000ULL;
+    // Count from power-on (the first call), as a board does, rather than
+    // from the host's boot: time.monotonic() starts near 0, and the 64-bit
+    // tick count doesn't need truncating.
+    static uint64_t power_on_subticks;
+    if (power_on_subticks == 0) {
+        power_on_subticks = total_subticks;
+    }
+    total_subticks -= power_on_subticks;
     if (subticks != NULL) {
         *subticks = (uint8_t)(total_subticks & 0x1F);  // lower 5 bits
     }
-    return (uint32_t)(total_subticks >> 5);
+    return total_subticks >> 5;
 }
 
 // Store the wakeup deadline in port_mem so JS knows when to
