@@ -121,20 +121,8 @@ int console_uart_printf(const char *fmt, ...);
 #endif
 #endif
 
-// Type definitions for the specific machine based on the word size.
-#ifndef MICROPY_OBJ_REPR
-#ifdef __LP64__
-typedef long mp_int_t; // must be pointer size
-typedef unsigned long mp_uint_t; // must be pointer size
-#else
-// These are definitions for machines where sizeof(int) == sizeof(void*),
-// regardless of actual size.
-typedef int mp_int_t; // must be pointer size
-typedef unsigned int mp_uint_t; // must be pointer size
-#endif
-#else
-// Assume that if we already defined the obj repr then we also defined types.
-#endif
+// mp_int_t / mp_uint_t: defined by py/mpconfig.h since MicroPython v1.27
+// (intptr_t / size_t), so the port no longer defines them.
 
 // Cannot include <sys/types.h>, as it may lead to symbol name clashes
 #if _FILE_OFFSET_BITS == 64 && !defined(__LP64__)
@@ -301,9 +289,7 @@ extern void background_callback_run_all(void);
 #define RUN_BACKGROUND_TASKS    (background_callback_run_all())
 #define MICROPY_VM_HOOK_RETURN  RUN_BACKGROUND_TASKS;
 
-// Override mp_hal_delay_ms — cooperative yield instead of busy-wait.
-// wasm_wfe stores the deadline in port_mem and calls mp_sched_vm_abort.
-// The VM dispatch loop sees the abort flag at the next mp_handle_pending
-// and fires nlr_jump_abort.  step_code gates VM re-entry on the deadline.
-void mp_hal_delay_ms(mp_uint_t ms);
-#define mp_hal_delay_ms mp_hal_delay_ms
+// mp_hal_delay_ms is implemented in port/vm_abort.c (pauses a direct
+// time.sleep() call, blocks otherwise); py/mphal.h declares it.  It can't be
+// declared here because mp_uint_t isn't defined yet (py/mpconfig.h defines
+// it after including this file, since MicroPython v1.27).
