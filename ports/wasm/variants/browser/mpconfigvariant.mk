@@ -4,6 +4,18 @@
 
 FROZEN_MANIFEST ?= $(VARIANT_DIR)/manifest.py
 
+# Submodules this variant needs beyond the base port (font tool + frozen libraries).
+GIT_SUBMODULES += \
+	tools/bitmap_font \
+	frozen/Adafruit_CircuitPython_NeoPixel \
+	frozen/Adafruit_CircuitPython_framebuf \
+	frozen/Adafruit_CircuitPython_Ticks \
+	frozen/Adafruit_CircuitPython_BusDevice \
+	frozen/Adafruit_CircuitPython_Display_Shapes \
+	frozen/Adafruit_CircuitPython_Display_Text \
+	frozen/Adafruit_CircuitPython_HID \
+	frozen/Adafruit_CircuitPython_Register
+
 # ── DisplayIO rendering pipeline ──
 CIRCUITPY_DISPLAYIO = 1
 

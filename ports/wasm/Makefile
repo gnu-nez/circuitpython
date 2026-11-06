@@ -39,9 +39,10 @@ INC += -I$(TOP)
 INC += -I$(BUILD)
 
 # ── wasi-sdk ──
-WASI_SDK ?= $(HOME)/.local/bin/wasi-sdk-32.0-x86_64-linux
+WASI_SDK ?= $(HOME)/.local/bin/wasi-sdk-34.0-x86_64-linux
 WASI_SYSROOT = $(WASI_SDK)/share/wasi-sysroot
-WASI_CC = $(WASI_SDK)/bin/clang-22
+# Unversioned clang so any wasi-sdk release works (sdk 32 ships clang-22, sdk 34 clang-23).
+WASI_CC ?= $(WASI_SDK)/bin/clang
 CC  = $(WASI_CC)
 LD  = $(WASI_CC)
 
