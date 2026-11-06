@@ -38,9 +38,12 @@
 #undef MICROPY_PY_OS_SYSTEM
 #define MICROPY_PY_OS_SYSTEM        (0)
 
-// RingIO — pollable ring buffer stream, used for MEMFS communication endpoints
+// micropython.RingIO is off, as on real CircuitPython boards (they build at
+// the core-features ROM level, where it defaults to off).  Nothing in the
+// port uses it, and py/objringio.c is written against MicroPython's ringbuf
+// API, which CircuitPython's py/ringbuf.h doesn't provide.
 #undef MICROPY_PY_MICROPYTHON_RINGIO
-#define MICROPY_PY_MICROPYTHON_RINGIO (1)
+#define MICROPY_PY_MICROPYTHON_RINGIO (0)
 
 // Force print() through mp_hal_stdout_tx_strn (HAL) instead of VFS fd.
 // This ensures all output flows through our routing in supervisor/micropython.c.

@@ -141,7 +141,6 @@ SRC_C += \
 	supervisor/tick.c \
 	gccollect.c \
 	mpthreadport.c \
-	modringio.c \
 	ffi/proxy_c.c \
 	ffi/objjsproxy.c \
 	ffi/modjsffi.c \
@@ -238,10 +237,7 @@ SHARED_SRC_C += $(addprefix shared/,\
 
 SRC_CXX += \
 
-# py/objringio.c (back in py.mk since the MicroPython v1.27 merge) uses
-# MicroPython's ringbuf API; this port provides RingIO in modringio.c on top
-# of CircuitPython's ringbuf instead.
-OBJ = $(filter-out $(BUILD)/py/objringio.o,$(PY_O))
+OBJ = $(PY_O)
 OBJ += $(addprefix $(BUILD)/, $(SRC_C:.c=.o))
 OBJ += $(addprefix $(BUILD)/, $(SRC_CXX:.cpp=.o))
 OBJ += $(addprefix $(BUILD)/, $(SHARED_SRC_C:.c=.o))
