@@ -19,6 +19,7 @@
 #include "shared-bindings/neopixel_write/__init__.h"
 #include "shared-bindings/digitalio/DigitalInOut.h"
 #include "port/hal.h"
+#include "port/hw_imports.h"
 #include "port/port_memory.h"
 #include "port/constants.h"
 #include "py/runtime.h"
@@ -53,4 +54,6 @@ void common_hal_neopixel_write(const digitalio_digitalinout_obj_t *digitalinout,
     uint8_t *slot = gpio_slot(pin);
     slot[GPIO_FLAGS] |= GF_C_WROTE;
     hal_mark_gpio_dirty(pin);
+    // And hand the bytes to the strip model on this pin, as they're sent.
+    hw_pixels(pin, pixels, numBytes);
 }

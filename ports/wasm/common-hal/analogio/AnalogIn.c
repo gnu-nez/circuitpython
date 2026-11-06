@@ -12,6 +12,7 @@
 //   [1] is_output  (uint8)
 //   [2-3] value    (uint16 LE)
 
+#include "port/hw_imports.h"
 #include "common-hal/analogio/AnalogIn.h"
 #include "shared-bindings/analogio/AnalogIn.h"
 #include "shared-bindings/microcontroller/Pin.h"
@@ -53,6 +54,7 @@ bool common_hal_analogio_analogin_deinited(analogio_analogin_obj_t *self) {
 }
 
 uint16_t common_hal_analogio_analogin_get_value(analogio_analogin_obj_t *self) {
+    hw_pin_update(self->pin->number);   // time-dependent sources catch up
     uint8_t *slot = analog_slot(self->pin->number);
     uint8_t flags = hal_get_flags(self->pin->number);
     if (flags & GF_JS_WROTE) {

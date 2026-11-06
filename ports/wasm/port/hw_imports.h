@@ -17,6 +17,8 @@
 //                    be NULL (discard what comes back).  The JS host delivers
 //                    the bytes to whichever device's chip-select pin is low.
 //
+//   hw.pixels        neopixel_write(): the bytes clocked out on `pin`
+//                    (GRB or GRBW per pixel), for the strip model on it.
 //   hw.pin_update    called before C reads an input pin, so device models can
 //                    bring time-dependent outputs (a BUSY line that drops after
 //                    the refresh time) up to date even while C is busy-waiting
@@ -40,3 +42,6 @@ void hw_spi_transfer(uint32_t bus, const uint8_t *out, uint8_t *in,
 
 __attribute__((import_module("hw"), import_name("pin_update")))
 void hw_pin_update(uint32_t pin);
+
+__attribute__((import_module("hw"), import_name("pixels")))
+void hw_pixels(uint32_t pin, const uint8_t *data, uint32_t len);

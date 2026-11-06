@@ -778,7 +778,7 @@ export class CircuitPython {
             const path = new TextDecoder().decode(
                 new Uint8Array(mem.buffer, pathPtr, pathLen));
             this._wasi.registerLiveView(path, mem, dataPtr, dataSize);
-            if (path === '/hal/gpio') this._bus.attachGpio(dataPtr, dataSize);
+            this._bus.attachRegion(path, dataPtr, dataSize);
         }
         this._bus.setMemory(mem);
 

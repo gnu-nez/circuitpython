@@ -77,7 +77,7 @@ ex.chassis_init();
 bus.setMemory(ex.memory);
 for (const r of registrations) {
     const name = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, r.pathPtr, r.pathLen));
-    if (name === '/hal/gpio') bus.attachGpio(r.dataPtr, r.dataSize);
+    bus.attachRegion(name, r.dataPtr, r.dataSize);
 }
 const programFile = root ? path.join(root, pyPath) : pyPath;
 let devices = null;

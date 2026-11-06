@@ -13,7 +13,7 @@ const wasi = new WASI({ version: 'preview1', preopens: { '/': '.' } });
 
 const imports = {
     ...wasi.getImportObject(),
-    hw: { i2c_transfer: () => -19, spi_transfer: () => {}, pin_update: () => {} },  // no devices
+    hw: { i2c_transfer: () => -19, spi_transfer: () => {}, pin_update: () => {}, pixels: () => {} },  // no devices
     ffi: {
         request_frame: () => {},
         notify: (type, pin, arg, data) => {},

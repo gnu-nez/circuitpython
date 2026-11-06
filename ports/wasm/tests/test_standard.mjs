@@ -18,7 +18,7 @@ const wasi = new WASI({
 // Build import object: WASI + our port imports (stubs for now)
 const imports = {
     ...wasi.getImportObject(),
-    hw: { i2c_transfer: () => -19, spi_transfer: () => {}, pin_update: () => {} },  // no devices
+    hw: { i2c_transfer: () => -19, spi_transfer: () => {}, pin_update: () => {}, pixels: () => {} },  // no devices
     ffi: {
         request_frame: () => {},
         notify: (type, pin, arg, data) => {},

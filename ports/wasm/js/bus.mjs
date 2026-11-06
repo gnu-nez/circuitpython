@@ -17,6 +17,10 @@
 //   SPI   hw.spi_transfer -> the device whose csPin is driven low:
 //           device.spiTransfer(out: Uint8Array | null, len, fill) -> Uint8Array | void
 //
+//   NeoPixels  hw.pixels -> devices with dataPin === pin:
+//           device.pixelData(bytes)
+//   analog   /hal/analog slots: devices set MCU analog inputs (driveAnalog).
+//
 // Devices may also implement onPinChanged(pin, value), tick(nowMs) (called
 // once per frame by the host) and attach(bus).
 // Older register-file devices (js/hardware.mjs I2CDevice: registers,
@@ -40,6 +44,9 @@ export class HardwareBus {
         this.spiDevices = [];            // devices with csPin (and optional clockPin)
         this.pinDevices = [];            // devices that want onPinChanged
         this.tickers = [];               // devices that want tick(nowMs) once per frame
+        this.pixelDevices = [];          // devices with dataPin and pixelData()
+        this._analogPtr = 0;
+        this._analogSize = 0;
         this.i2cFallback = null;         // (address) -> device | null
         this.log = null;                 // optional (msg) => void, for tracing
     }
@@ -51,6 +58,27 @@ export class HardwareBus {
     attachGpio(ptr, size) {
         this._gpioPtr = ptr;
         this._gpioSize = size;
+    }
+
+    attachAnalog(ptr, size) {
+        this._analogPtr = ptr;
+        this._analogSize = size;
+    }
+
+    /** Attach the regions the C side registers (memfs.register paths). */
+    attachRegion(path, ptr, size) {
+        if (path === '/hal/gpio') this.attachGpio(ptr, size);
+        else if (path === '/hal/analog') this.attachAnalog(ptr, size);
+    }
+
+    /** Set the 16-bit value an MCU analog input reads (0..65535). */
+    driveAnalog(pin, value) {
+        const off = pin * 4;
+        if (!this._analogPtr || off + 4 > this._analogSize) return;
+        const v = Math.max(0, Math.min(65535, Math.round(value)));
+        const s = new Uint8Array(this._memory.buffer, this._analogPtr + off, 4);
+        s[2] = v & 0xFF;
+        s[3] = v >> 8;
     }
 
     addI2C(address, device) {
@@ -75,6 +103,7 @@ export class HardwareBus {
             this.pinDevices.push(device);
         }
         if (device.tick && !this.tickers.includes(device)) this.tickers.push(device);
+        if (device.pixelData && !this.pixelDevices.includes(device)) this.pixelDevices.push(device);
         if (device.attach) device.attach(this);
     }
 
@@ -135,6 +164,10 @@ export class HardwareBus {
                 this._i2c(bus, address, outPtr, outLen, inPtr, inLen),
             spi_transfer: (bus, outPtr, inPtr, len, fill) =>
                 this._spi(bus, outPtr, inPtr, len, fill),
+            pixels: (pin, ptr, len) => {
+                const bytes = this._bytes(ptr, len).slice();
+                for (const d of this.pixelDevices) if (d.dataPin === pin) d.pixelData(bytes, this);
+            },
             // Before C reads an input: devices catch up with the clock.
             pin_update: (pin) => this.tick(this.now()),
         };
