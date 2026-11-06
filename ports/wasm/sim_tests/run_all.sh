@@ -11,3 +11,4 @@ while IFS='|' read -r name expect; do
   else echo "FAIL $name (rc=$rc) $info"; echo "     expected: $expect"; echo "     got:      $got"; fail=$((fail+1)); fi
 done < sim_tests/expected.txt
 echo "== $pass passed, $fail failed"
+[ "$fail" -eq 0 ]
