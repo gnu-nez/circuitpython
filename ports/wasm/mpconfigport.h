@@ -38,6 +38,13 @@
 #undef MICROPY_PY_OS_SYSTEM
 #define MICROPY_PY_OS_SYSTEM        (0)
 
+// Shared modules written for FAT (displayio.OnDiskBitmap) accept only
+// FatFs file objects; here files come from the POSIX VFS, whose binary file
+// objects have a compatible layout.  See supervisor/fatfs_posix.c.
+struct _mp_obj_type_t;
+extern const struct _mp_obj_type_t mp_type_vfs_posix_fileio;
+#define mp_type_fileio mp_type_vfs_posix_fileio
+
 // micropython.RingIO is off, as on real CircuitPython boards (they build at
 // the core-features ROM level, where it defaults to off).  Nothing in the
 // port uses it, and py/objringio.c is written against MicroPython's ringbuf
