@@ -66,14 +66,20 @@ jobs:
       - name: Build browser variant
         run: make -C ports/wasm VARIANT=browser WASI_SDK=$HOME/wasi-sdk -j"$(nproc)"
 
+      - name: Build the simulated Adafruit MagTag
+        run: |
+          make -C ports/wasm VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale submodules
+          make -C ports/wasm VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=$HOME/wasi-sdk -j"$(nproc)"
+
       - name: Port tests
         run: make -C ports/wasm VARIANT=standard WASI_SDK=$HOME/wasi-sdk test
 
-      - name: sim_tests (suspend/resume, sleep timing)
+      - name: sim_tests (generic and MagTag)
         working-directory: ports/wasm
         run: |
           sim_tests/run_all.sh build-standard
           sim_tests/run_all.sh build-browser
+          sim_tests/run_all.sh build-adafruit_magtag_2.9_grayscale-browser sim_tests/boards/adafruit_magtag_2.9_grayscale
 
       - uses: actions/upload-artifact@v4
         with:
@@ -81,3 +87,4 @@ jobs:
           path: |
             ports/wasm/build-standard/circuitpython.wasm
             ports/wasm/build-browser/circuitpython.wasm
+            ports/wasm/build-adafruit_magtag_2.9_grayscale-browser/circuitpython.wasm
