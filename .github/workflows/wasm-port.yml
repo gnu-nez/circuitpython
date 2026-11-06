@@ -18,7 +18,7 @@ jobs:
         with:
           fetch-depth: 0          # the version string comes from `git describe`
 
-      - name: Fetch upstream tags (forks have none)
+      - name: Fetch upstream tags (forks may have none)
         run: git fetch --tags --force https://github.com/adafruit/circuitpython
 
       - uses: actions/setup-python@v5
@@ -43,6 +43,13 @@ jobs:
           curl -sSL -o /tmp/wasi.tgz \
             "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$V/wasi-sdk-$V.0-x86_64-linux.tar.gz"
           mkdir -p ~/wasi-sdk && tar xzf /tmp/wasi.tgz -C ~/wasi-sdk --strip-components=1
+
+      - name: Install binaryen (wasm-opt, for the GC fix)
+        run: |
+          V=version_133
+          curl -sSL "https://github.com/WebAssembly/binaryen/releases/download/$V/binaryen-$V-x86_64-linux.tar.gz" \
+            | tar xz -C ~
+          echo "$HOME/binaryen-$V/bin" >> "$GITHUB_PATH"
 
       - name: Python build dependencies
         run: pip install cascadetoml jinja2 typer sh "click<8.2.0" polib pyyaml intelhex pyelftools minify_html jsmin tomlkit huffman
