@@ -24,6 +24,10 @@
 
 // The default board's built-in display.  Boards with their own board.c
 // (boards/<name>/board.c) replace this.
+// Boards with built-in devices release them here before a restart.
+MP_WEAK void board_deinit(void) {
+}
+
 MP_WEAK void board_init(void) {
     // 1. Initialize the framebuffer singleton (clears buffer to black)
     wasm_framebuffer_init();

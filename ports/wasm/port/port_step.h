@@ -45,6 +45,7 @@
 #define SUB_COMPILE      1  // compile the script
 #define SUB_EXECUTE      2  // VM executing (abort-resume loop)
 #define SUB_CLEANUP      3  // cleanup_after_vm
+#define SUB_DEEP_SLEEP   4  // code.py asked for deep sleep: waiting for an alarm
 
 // Sub-phases for PHASE_REPL:
 #define SUB_REPL_PROMPT  0  // waiting for input

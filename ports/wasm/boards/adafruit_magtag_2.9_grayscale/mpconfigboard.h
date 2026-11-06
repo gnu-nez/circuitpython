@@ -26,3 +26,11 @@
 // Single-precision floats, as on the real board (py/circuitpy_mpconfig.h);
 // the port's generic board uses double precision.
 #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)
+
+// ESP32-S2 deep-sleep wake rules (ports/espressif/common-hal/alarm):
+// only the RTC GPIOs (0-21) can wake it, pin alarms are level-only, and at
+// most one low pin can be combined with high pins.  4 KB of sleep memory.
+#define WASM_ALARM_DEEP_SLEEP_PINS    (0x3FFFFFull)
+#define WASM_ALARM_LEVEL_ONLY         (1)
+#define WASM_ALARM_ESP32S2_PIN_RULES  (1)
+#define WASM_ALARM_SLEEP_MEMORY_LENGTH (4 * 1024)

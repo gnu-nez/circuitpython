@@ -17,3 +17,5 @@ t15_sleep_in_init|init waited 0.2
 t16_sleep_then_except|caught 1;done
 t17_gc_pressure|ok 2000 [1999, '1999']
 t18_hw_bus|scan ['0x42'];auto-inc [1, 2, 3];no-inc [1, 1, 1];missing 19;spi [2, 3, 4];unselected [255];mirror True;mirror False
+t19_light_sleep|slept 0.3 True True
+t20_deep_sleep_time|boot 1 microcontroller.ResetReason.POWER_ON None;Deep sleep (simulated) until: TimeAlarm in 0.2 s;boot 2 microcontroller.ResetReason.DEEP_SLEEP_ALARM TimeAlarm;Deep sleep (simulated) until: TimeAlarm in 0.2 s;boot 3 microcontroller.ResetReason.DEEP_SLEEP_ALARM TimeAlarm;done

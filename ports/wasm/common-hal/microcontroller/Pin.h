@@ -59,3 +59,6 @@ bool common_hal_mcu_pin_is_free(const mcu_pin_obj_t *pin);
 
 // Validation
 const mcu_pin_obj_t *validate_obj_is_free_pin(mp_obj_t obj, qstr arg_name);
+
+// The pin object for a GPIO number (NULL if out of range).
+const mcu_pin_obj_t *mcu_pin_by_number(uint8_t number);

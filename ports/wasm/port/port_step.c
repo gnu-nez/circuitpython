@@ -54,6 +54,7 @@
 
 #if CIRCUITPY_DISPLAYIO
 #include "board_display.h"
+#include "shared-bindings/displayio/__init__.h"
 #endif
 
 #if CIRCUITPY_STATUS_BAR
@@ -84,7 +85,17 @@ extern int  vm_yield_delay_active(void);
 
 static bool _repl_initialized = false;
 
+// Deep sleep (common-hal/alarm): code.py ends, the port waits for an alarm,
+// then boots again with a fresh VM and runs the same file.
+#if CIRCUITPY_ALARM
+#include "shared-bindings/alarm/__init__.h"
+#include "common-hal/alarm/__init__.h"
+#endif
+static char _code_path[256];
+static bool _waking;
+
 // VM pause/resume bookkeeping (port/vm_abort.c).
+extern bool wasm_vm_pause_ready(void);
 extern void wasm_vm_set_top(mp_code_state_t *cs);
 extern mp_code_state_t *wasm_vm_take_resume(void);
 
@@ -200,6 +211,19 @@ static void cleanup_between_runs(void) {
     hal_release_all();
 }
 
+// Start over as after a reset: release the board's devices, then a fresh GC
+// heap, VM and board_init().  Used when the chip wakes from deep sleep.
+static void vm_restart(void) {
+    #if CIRCUITPY_DISPLAYIO
+    board_deinit();
+    common_hal_displayio_release_displays();
+    #endif
+    reset_all_pins();
+    hal_release_all();
+    port_mem.vm_flags &= ~VM_FLAG_INITIALIZED;
+    core_init();
+}
+
 // ── Frame dispatch ──
 
 static uint32_t step_init(void) {
@@ -290,12 +314,19 @@ static uint32_t step_code(void) {
         // Compilation is synchronous C code that runs to completion.
         // Only bytecode execution (SUB_EXECUTE) is abort-resumable.
         cleanup_between_runs();
-        {
-            char *path = port_input_buf();
-            _code_state = (path[0] != '\0')
-                ? cp_compile_file(path)
-                : NULL;
+        if (!_waking) {
+            // A new run: remember the file, so a deep-sleep wake can run it again.
+            strncpy(_code_path, port_input_buf(), sizeof(_code_path) - 1);
+            _code_path[sizeof(_code_path) - 1] = '\0';
         }
+        _code_state = (_code_path[0] != '\0')
+            ? cp_compile_file(_code_path)
+            : NULL;
+        #if CIRCUITPY_ALARM
+        wasm_alarm_boot(_waking);
+        shared_alarm_save_wake_alarm(common_hal_alarm_record_wake_alarm());
+        #endif
+        _waking = false;
         if (!_code_state) {
             port_step_go_idle();
             return RC_DONE;
@@ -312,6 +343,11 @@ static uint32_t step_code(void) {
             return RC_YIELD;
         }
         port_mem.wakeup_ms = 0;
+        // A paused call that waits for something (light sleep) resumes only
+        // once it has its result.
+        if (!wasm_vm_pause_ready()) {
+            return RC_YIELD;
+        }
 
         // Execute compiled bytecode.  Runs inside port_frame's
         // nlr_set_abort boundary.  If the VM aborts (budget expired),
@@ -329,6 +365,17 @@ static uint32_t step_code(void) {
             if (kind == MP_VM_RETURN_EXCEPTION) {
                 // The VM leaves the exception in the top frame's state[0].
                 mp_obj_t exc = _code_state->state[0];
+                #if CIRCUITPY_ALARM
+                if (mp_obj_get_type(exc) == &mp_type_DeepSleepRequest) {
+                    char alarms[160];
+                    mp_printf(&mp_plat_print, "\nDeep sleep (simulated) until: %s\n",
+                        wasm_alarm_describe(alarms, sizeof(alarms)));
+                    _code_state = NULL;
+                    wasm_vm_set_top(NULL);
+                    port_mem.state.sub_phase = SUB_DEEP_SLEEP;
+                    return RC_YIELD;
+                }
+                #endif
                 if (!mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
                     MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
                     mp_obj_print_exception(&mp_plat_print, exc);
@@ -339,6 +386,26 @@ static uint32_t step_code(void) {
         }
         port_mem.state.sub_phase = SUB_CLEANUP;
         return RC_YIELD;
+
+    #if CIRCUITPY_ALARM
+    case SUB_DEEP_SLEEP:
+        // The chip sleeps; the device models keep running.  Ctrl-C cancels.
+        if (MP_STATE_THREAD(mp_pending_exception) != MP_OBJ_NULL) {
+            MP_STATE_THREAD(mp_pending_exception) = MP_OBJ_NULL;
+            alarm_reset();
+            mp_printf(&mp_plat_print, "\nKeyboardInterrupt: deep sleep cancelled\n");
+            port_step_go_idle();
+            return RC_DONE;
+        }
+        if (!wasm_alarm_deep_sleep_poll()) {
+            return RC_YIELD;
+        }
+        alarm_reset();
+        vm_restart();                   // like a reset: fresh heap, VM and board
+        _waking = true;
+        port_mem.state.sub_phase = SUB_START_MP;
+        return RC_YIELD;
+    #endif
 
     case SUB_CLEANUP:
         _code_state = NULL;

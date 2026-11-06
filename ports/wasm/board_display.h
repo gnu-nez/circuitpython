@@ -12,6 +12,7 @@
 // Initialize the framebuffer display and supervisor terminal.
 // Must be called after mp_init() and GC setup.
 void board_init(void);
+void board_deinit(void);
 
 // Force a display refresh (renders terminal content to framebuffer).
 void board_display_refresh(void);

@@ -60,14 +60,16 @@ wasm_call_site_t wasm_call_site;
 
 static mp_code_state_t *top_cs;      // top-level frame of the running code.py
 static mp_code_state_t *resume_cs;   // innermost frame to resume, NULL = none
-static bool resume_push_none;        // resume as if the call at resume_cs returned None
+static mp_obj_t resume_value;        // stored in the paused call's result slot on resume
+static mp_obj_t (*pause_poll)(void); // while set: resume only once it returns a value
 static bool suspend_pending;         // a deferred pause (WFE/idle) is waiting for a safe point
 static int background_depth;         // >0 while background callbacks run
 
 void wasm_vm_set_top(mp_code_state_t *cs) {
     top_cs = cs;
     resume_cs = NULL;
-    resume_push_none = false;
+    resume_value = MP_OBJ_NULL;
+    pause_poll = NULL;
     suspend_pending = false;
     wasm_call_site.code_state = NULL;
     wasm_call_site.sp = NULL;
@@ -75,12 +77,27 @@ void wasm_vm_set_top(mp_code_state_t *cs) {
 
 mp_code_state_t *wasm_vm_take_resume(void) {
     mp_code_state_t *cs = resume_cs;
-    if (cs != NULL && resume_push_none) {
-        *cs->sp = mp_const_none;    // the paused call (time.sleep) returns None
+    if (cs != NULL && resume_value != MP_OBJ_NULL) {
+        *cs->sp = resume_value;     // what the paused call returns
     }
     resume_cs = NULL;
-    resume_push_none = false;
+    resume_value = MP_OBJ_NULL;
     return cs;
+}
+
+// Called by port_step before resuming: false while a paused call (for
+// example alarm.light_sleep_until_alarms) is still waiting.
+bool wasm_vm_pause_ready(void) {
+    if (pause_poll == NULL) {
+        return true;
+    }
+    mp_obj_t result = pause_poll();
+    if (result == MP_OBJ_NULL) {
+        return false;
+    }
+    pause_poll = NULL;
+    resume_value = result;
+    return true;
 }
 
 bool wasm_vm_code_running(void) {
@@ -156,7 +173,7 @@ void wasm_vm_hook_loop(void *p) {
         return;     // Python called from C: not safe, keep running
     }
     resume_cs = cs;
-    resume_push_none = false;
+    resume_value = MP_OBJ_NULL;
     uint32_t reason = suspend_pending ? VM_ABORT_WFE : VM_ABORT_BUDGET;
     suspend_pending = false;
     request_abort(reason);
@@ -204,29 +221,58 @@ static mp_obj_t time_sleep_fn(void) {
     return fn;
 }
 
-static bool try_pause_for_sleep(mp_uint_t ms) {
+// Pause at the Python call that is running right now, if that call is to
+// `callee` and the calling frame is on the main chain.  Doesn't return when
+// it pauses (the VM unwinds to port_frame).
+static bool pause_at_call(mp_obj_t callee) {
     #if MICROPY_ENABLE_VM_ABORT
     mp_code_state_t *cs = wasm_call_site.code_state;
     mp_obj_t *sp = wasm_call_site.sp;
     if (top_cs == NULL || background_depth > 0 || cs == NULL || sp == NULL) {
         return false;
     }
-    if (sp[0] != time_sleep_fn() || !on_main_chain(cs)) {
-        return false;   // not a direct time.sleep() call, or Python called from C
+    if (sp[0] != callee || !on_main_chain(cs)) {
+        return false;   // called from C, or Python called from C
     }
     cs->ip = wasm_call_site.ip;
     cs->sp = sp;
     cs->exc_sp_idx = wasm_call_site.exc_sp_idx;
     resume_cs = cs;
-    resume_push_none = true;
     suspend_pending = false;
-    port_mem.wakeup_ms = mp_hal_ticks_ms() + ms;
     request_abort(VM_ABORT_WFE);
     mp_handle_pending(true);    // jumps to the abort landing in port_frame
     #else
-    (void)ms;
+    (void)callee;
     #endif
     return false;   // only reached if the abort couldn't fire
+}
+
+static bool try_pause_for_sleep(mp_uint_t ms) {
+    if (top_cs == NULL) {
+        return false;
+    }
+    port_mem.wakeup_ms = mp_hal_ticks_ms() + ms;
+    resume_value = mp_const_none;            // time.sleep() returns None
+    if (pause_at_call(time_sleep_fn())) {
+        return true;
+    }
+    resume_value = MP_OBJ_NULL;
+    port_mem.wakeup_ms = 0;
+    return false;
+}
+
+// Pause the call to `callee` until poll() returns a value, which becomes the
+// call's result.  Returns false (without pausing) if it can't pause here.
+bool wasm_vm_pause_call(mp_obj_t callee, mp_obj_t (*poll)(void)) {
+    if (top_cs == NULL) {
+        return false;
+    }
+    pause_poll = poll;
+    if (pause_at_call(callee)) {
+        return true;
+    }
+    pause_poll = NULL;
+    return false;
 }
 
 void mp_hal_delay_ms(mp_uint_t ms) {

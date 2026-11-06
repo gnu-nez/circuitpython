@@ -100,7 +100,9 @@ CFLAGS += \
 	-DCIRCUITPY_BUSIO_UART=1 \
 	-DCIRCUITPY_RAINBOWIO=1 \
 	-DCIRCUITPY_TOUCHIO=1 \
-	-DCIRCUITPY_TOUCHIO_USE_NATIVE=0
+	-DCIRCUITPY_TOUCHIO_USE_NATIVE=0 \
+	-DCIRCUITPY_ALARM=1 \
+	-DCIRCUITPY_ALARM_TOUCH=0
 
 CIRCUITPY_BUSIO = 1
 
@@ -217,6 +219,14 @@ SRC_C += \
 	$(if $(wildcard $(BOARD_DIR)/pins.c),$(BOARD_DIR)/pins.c,common-hal/board/board_pins.c) \
 	$(wildcard $(BOARD_DIR)/board.c) \
 	$(SRC_BOARD) \
+	common-hal/alarm/__init__.c \
+	common-hal/alarm/SleepMemory.c \
+	common-hal/alarm/pin/PinAlarm.c \
+	common-hal/alarm/time/TimeAlarm.c \
+	shared-bindings/alarm/__init__.c \
+	shared-bindings/alarm/SleepMemory.c \
+	shared-bindings/alarm/pin/PinAlarm.c \
+	shared-bindings/alarm/time/TimeAlarm.c \
 	common-hal/busio/I2C.c \
 	common-hal/busio/SPI.c \
 	common-hal/busio/UART.c \

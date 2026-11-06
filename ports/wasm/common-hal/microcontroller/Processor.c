@@ -11,6 +11,9 @@
 // stores the value, get_frequency returns it with a note on first
 // access that this is simulated.
 
+#if CIRCUITPY_ALARM
+#include "common-hal/alarm/__init__.h"
+#endif
 #include "common-hal/microcontroller/Processor.h"
 #include "shared-bindings/microcontroller/Processor.h"
 #include "shared-bindings/microcontroller/ResetReason.h"
@@ -61,5 +64,10 @@ void common_hal_mcu_processor_get_uid(uint8_t raw_id[]) {
 }
 
 mcu_reset_reason_t common_hal_mcu_processor_get_reset_reason(void) {
+    #if CIRCUITPY_ALARM
+    if (wasm_alarm_woke_this_boot()) {
+        return MCU_RESET_REASON_DEEP_SLEEP_ALARM;
+    }
+    #endif
     return MCU_RESET_REASON_POWER_ON;
 }

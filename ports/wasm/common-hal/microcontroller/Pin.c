@@ -60,6 +60,10 @@ static const mcu_pin_obj_t *const pin_table[GPIO_MAX_PINS] = {
     &pin_GPIO44, &pin_GPIO45, &pin_GPIO46, &pin_GPIO47,
 };
 
+const mcu_pin_obj_t *mcu_pin_by_number(uint8_t number) {
+    return number < GPIO_MAX_PINS ? pin_table[number] : NULL;
+}
+
 // ---- Pin management ----
 
 void reset_all_pins(void) {
