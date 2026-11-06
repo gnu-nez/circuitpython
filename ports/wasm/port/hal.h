@@ -116,7 +116,7 @@ void hal_mark_analog_dirty(uint8_t pin);
 bool hal_gpio_changed(uint8_t pin);
 bool hal_analog_changed(uint8_t pin);
 
-uint32_t hal_gpio_drain_dirty(void);
-uint32_t hal_analog_drain_dirty(void);
+uint64_t hal_gpio_drain_dirty(void);
+uint64_t hal_analog_drain_dirty(void);
 
 #endif // PORT_HAL_H

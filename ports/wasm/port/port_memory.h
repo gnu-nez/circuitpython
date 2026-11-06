@@ -195,8 +195,8 @@ typedef struct {
     // Bitmask: bit N = pin N changed since last hal_step().
     // JS sets these when writing to /hal/ endpoints.
     // C reads and clears them in hal_step().
-    volatile uint32_t hal_gpio_dirty;     // 32 pins → 32 bits
-    volatile uint32_t hal_analog_dirty;   // 32 channels → 32 bits
+    volatile uint64_t hal_gpio_dirty;     // one bit per pin (GPIO_MAX_PINS <= 64)
+    volatile uint64_t hal_analog_dirty;   // one bit per channel
     volatile uint32_t hal_change_count;   // monotonic, any change
 
     // ── Supervisor state ──

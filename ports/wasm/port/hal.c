@@ -199,36 +199,36 @@ void hal_init_pin_categories(void) {
 
 void hal_mark_gpio_dirty(uint8_t pin) {
     if (pin < GPIO_MAX_PINS) {
-        port_mem.hal_gpio_dirty |= (1U << pin);
+        port_mem.hal_gpio_dirty |= (1ULL << pin);
         port_mem.hal_change_count++;
     }
 }
 
 void hal_mark_analog_dirty(uint8_t pin) {
     if (pin < GPIO_MAX_PINS) {
-        port_mem.hal_analog_dirty |= (1U << pin);
+        port_mem.hal_analog_dirty |= (1ULL << pin);
         port_mem.hal_change_count++;
     }
 }
 
 bool hal_gpio_changed(uint8_t pin) {
     if (pin >= GPIO_MAX_PINS) return false;
-    return (port_mem.hal_gpio_dirty & (1U << pin)) != 0;
+    return (port_mem.hal_gpio_dirty & (1ULL << pin)) != 0;
 }
 
 bool hal_analog_changed(uint8_t pin) {
     if (pin >= GPIO_MAX_PINS) return false;
-    return (port_mem.hal_analog_dirty & (1U << pin)) != 0;
+    return (port_mem.hal_analog_dirty & (1ULL << pin)) != 0;
 }
 
-uint32_t hal_gpio_drain_dirty(void) {
-    uint32_t d = port_mem.hal_gpio_dirty;
+uint64_t hal_gpio_drain_dirty(void) {
+    uint64_t d = port_mem.hal_gpio_dirty;
     port_mem.hal_gpio_dirty = 0;
     return d;
 }
 
-uint32_t hal_analog_drain_dirty(void) {
-    uint32_t d = port_mem.hal_analog_dirty;
+uint64_t hal_analog_drain_dirty(void) {
+    uint64_t d = port_mem.hal_analog_dirty;
     port_mem.hal_analog_dirty = 0;
     return d;
 }
@@ -236,14 +236,14 @@ uint32_t hal_analog_drain_dirty(void) {
 // ── HAL step — scan dirty, latch inputs, clear ──
 
 void hal_step(void) {
-    uint32_t dirty = port_mem.hal_gpio_dirty;
+    uint64_t dirty = port_mem.hal_gpio_dirty;
     if (dirty) {
         port_mem.hal_change_count++;
         port_mem.hal_gpio_dirty = 0;
         port_mem.state.flags |= PF_HAL_DIRTY;
 
         while (dirty) {
-            int pin = __builtin_ctz(dirty);
+            int pin = __builtin_ctzll(dirty);
             dirty &= dirty - 1;
 
             uint8_t *slot = gpio_slot(pin);
@@ -256,7 +256,7 @@ void hal_step(void) {
         }
     }
 
-    uint32_t analog_dirty = port_mem.hal_analog_dirty;
+    uint64_t analog_dirty = port_mem.hal_analog_dirty;
     if (analog_dirty) {
         port_mem.hal_change_count++;
         port_mem.hal_analog_dirty = 0;
