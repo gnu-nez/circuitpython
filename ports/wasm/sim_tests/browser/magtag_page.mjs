@@ -1,0 +1,115 @@
+// Browser test of magtag.html in a real Chromium (Electron), driven by
+// Playwright.  Serves ports/wasm over HTTP, runs the demos, flips the board,
+// presses buttons, and checks what the panel shows against the BMP files.
+//
+//   xvfb-run -a node sim_tests/browser/magtag_page.mjs [screenshot-dir]
+//
+// Needs (outside the repo): npm install electron playwright-core, and
+// ELECTRON_DIR pointing at the folder holding node_modules (default: cwd).
+// Run from ports/wasm after building BOARD=adafruit_magtag_2.9_grayscale.
+
+import http from 'node:http';
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const root = process.cwd();
+const shots = process.argv[2] || null;
+const electronDir = process.env.ELECTRON_DIR || root;
+const require = createRequire(path.join(electronDir, 'package.json'));
+const { _electron: electron } = require('playwright-core');
+const electronPath = require('electron');
+
+const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript',
+    '.wasm': 'application/wasm', '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp' };
+const server = http.createServer((req, res) => {
+    const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    res.end(readFileSync(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+// Panel levels for an indexed BMP (luma >> 6), viewer order.
+function bmpLevels(file) {
+    const b = readFileSync(file);
+    const off = b.readUInt32LE(10), hdr = b.readUInt32LE(14), w = b.readInt32LE(18), h = b.readInt32LE(22);
+    const bpp = b.readUInt16LE(28), ncol = b.readUInt32LE(46) || (1 << bpp);
+    const pal = [];
+    for (let i = 0; i < ncol; i++) { const p = 14 + hdr + 4 * i; pal.push(Math.floor((b[p + 2] * 19 + b[p + 1] * 182 + b[p] * 54) / 255) >> 6); }
+    const stride = Math.ceil((w * bpp) / 32) * 4, out = new Uint8Array(w * Math.abs(h));
+    for (let y = 0; y < Math.abs(h); y++) for (let x = 0; x < w; x++) {
+        const bit = x * bpp, row = off + (h > 0 ? Math.abs(h) - 1 - y : y) * stride;
+        out[y * w + x] = pal[(b[row + (bit >> 3)] >> (8 - bpp - (bit & 7))) & ((1 << bpp) - 1)];
+    }
+    return out;
+}
+const images = 'boards/adafruit_magtag_2.9_grayscale/demos/wake_on_flip/images/';
+const known = { 'clean.bmp': bmpLevels(images + 'clean.bmp'), 'dirty.bmp': bmpLevels(images + 'dirty.bmp') };
+function identify(levels) {
+    for (const [n, img] of Object.entries(known)) {
+        if (img.every((v, k) => v === levels[k])) return n;
+        if (img.every((v, k) => v === levels[img.length - 1 - k])) return `${n} upside down`;
+    }
+    return 'something else';
+}
+
+const app = await electron.launch({ executablePath: electronPath, args: ['--no-sandbox', '--disable-gpu',
+    path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const page = await app.firstWindow();
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const waitFor = (fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
+const shot = async (name) => { if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, name) }); } };
+const glass = () => page.evaluate(() => Array.from(magtag.devices.panel.landscape().levels));
+
+console.log('browser:', await page.evaluate(() => navigator.userAgent));
+
+// 1. wake_on_flip: clean -> flip -> dirty upside down -> flip back -> clean
+await page.goto(`${base}/magtag.html?demo=wake_on_flip&autorun`);
+await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
+check(identify(await glass()) === 'clean.bmp', 'wake_on_flip: shows clean.bmp, then deep sleep');
+await shot('1-wake_on_flip-clean.png');
+await page.keyboard.press('f');
+await waitFor(() => magtag.state().refreshes >= 2 && /Deep sleep/.test(magtag.state().status));
+check(identify(await glass()) === 'dirty.bmp upside down', 'flip (F key): wakes, shows dirty.bmp upside down');
+await shot('2-wake_on_flip-dirty-flipped.png');
+await page.click('#flip');
+await waitFor(() => magtag.state().refreshes >= 3 && /Deep sleep/.test(magtag.state().status));
+check(identify(await glass()) === 'clean.bmp', 'flip back (button): wakes, shows clean.bmp');
+
+// 2. wake_on_button: clean -> A -> dirty -> B -> clean
+await page.goto(`${base}/magtag.html?demo=wake_on_button&autorun`);
+await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
+check(identify(await glass()) === 'clean.bmp', 'wake_on_button: shows clean.bmp');
+const press = async (k) => { await page.dispatchEvent(`.btn-hw[data-key="${k}"]`, 'pointerdown');
+    await page.waitForTimeout(200); await page.dispatchEvent(`.btn-hw[data-key="${k}"]`, 'pointerup'); };
+await press('A');
+await waitFor(() => magtag.state().refreshes >= 2 && /Deep sleep/.test(magtag.state().status));
+check(identify(await glass()) === 'dirty.bmp', 'button A: wakes, shows dirty.bmp');
+await page.keyboard.down('b'); await page.waitForTimeout(200); await page.keyboard.up('b');
+await waitFor(() => magtag.state().refreshes >= 3 && /Deep sleep/.test(magtag.state().status));
+check(identify(await glass()) === 'clean.bmp', 'button B (keyboard): wakes, shows clean.bmp');
+
+// 3. layout_check: swatches, then button C lights NeoPixel C (blue)
+await page.goto(`${base}/magtag.html?demo=layout_check&autorun`);
+await waitFor(() => window.magtag && magtag.state().refreshes >= 1);
+const swatches = await page.evaluate(() => { const v = magtag.devices.panel.landscape();
+    return [0, 1, 2, 3].map((k) => v.levels[108 * v.width + 8 + 44 * k + 22]); });
+check(swatches.join(' ') === '0 1 2 3', `layout_check: gray swatches ${swatches.join(' ')}`);
+await page.waitForTimeout(5200);      // the panel's 5 s minimum between refreshes
+await press('C');
+await waitFor(() => magtag.state().refreshes >= 2);
+const px = await page.evaluate(() => magtag.state().pixels);
+check(px[2][2] > 0 && px[0].every((c) => c === 0), `button C: NeoPixel C blue ${JSON.stringify(px[2])}`);
+await shot('3-layout_check.png');
+
+check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+await app.close();
+server.close();
+console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
+process.exit(failed ? 1 : 0);
