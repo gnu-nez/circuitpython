@@ -9,6 +9,9 @@ import { deflateSync } from 'node:zlib';
 import { SSD1680 } from '../../../js/devices/ssd1680.mjs';
 import { LIS3DH } from '../../../js/devices/lis3dh.mjs';
 import { Button } from '../../../js/devices/button.mjs';
+import { NeoPixelStrip } from '../../../js/devices/neopixel.mjs';
+import { LED } from '../../../js/devices/led.mjs';
+import { LightSensor, BatteryMonitor } from '../../../js/devices/analog.mjs';
 
 const PANEL_PINS = { busy: 5, reset: 6, dc: 7, cs: 8, mosi: 35, sck: 36 };
 const ACCEL_ADDRESS = 0x19;
@@ -17,17 +20,22 @@ const BUTTON_PINS = { A: 15, B: 14, C: 12, D: 11 };
 let panel = null;
 let accel = null;
 const buttons = {};
+let pixels = null, led = null, light = null, battery = null;
 
 // What happens to the board during each test: [ms after start, orientation].
-// Actions: an orientation name, 'press:A', 'release:A'.
+// Actions: an orientation name, 'press:A', 'release:A', 'light:0.9' (0..1),
+// 'battery:3.7' (volts).
 const SCENARIOS = {
+    t11_keypad: [[300, 'press:A'], [400, 'release:A'], [600, 'press:D'], [700, 'press:B'], [800, 'release:D'], [900, 'release:B']],
+    t13_light_battery: [[250, 'light:0.9'], [250, 'battery:3.7']],
+    t14_layout_check: [[6000, 'press:B'], [6200, 'release:B']],
     t06_lis3dh_orientations: [[300, 'upside_down'], [600, 'rotated_cw']],
     t07_int1_flip: [[500, 'upside_down']],
     t08_guide_wake_on_flip: [[2500, 'upside_down'], [6000, 'upright']],
     t09_guide_wake_on_button: [[2500, 'press:A'], [2700, 'release:A'], [6000, 'press:B'], [6200, 'release:B']],
 };
 // Tests that keep running (deep sleep) are stopped after this long.
-const RUN_FOR = { t08_guide_wake_on_flip: 9000, t09_guide_wake_on_button: 9000 };
+const RUN_FOR = { t08_guide_wake_on_flip: 9000, t09_guide_wake_on_button: 9000, t14_layout_check: 8000 };
 
 const testName = (program) => path.basename(program) === 'code.py'
     ? path.basename(path.dirname(program)) : path.basename(program, '.py');
@@ -42,6 +50,8 @@ class Scenario {
             const [verb, arg] = action.split(':');
             if (verb === 'press') buttons[arg].press();
             else if (verb === 'release') buttons[arg].release();
+            else if (verb === 'light') light.setBrightness(Number(arg));
+            else if (verb === 'battery') battery.setBattery(Number(arg));
             else accel.setOrientation(action);
             this.log.push(action);
         }
@@ -57,6 +67,13 @@ export function setup(bus, { program }) {
     for (const [letter, pin] of Object.entries(BUTTON_PINS)) {
         buttons[letter] = bus.addPinDevice(new Button(pin));
     }
+    // Four NeoPixels on GPIO1, powered when NEOPIXEL_POWER (GPIO21) is low;
+    // the red LED on GPIO13; the light sensor on GPIO3; the battery through a
+    // 1:2 divider on GPIO4.
+    pixels = bus.addPinDevice(new NeoPixelStrip(1, 4, { powerPin: 21, powerActiveLow: true }));
+    led = bus.addPinDevice(new LED(13));
+    light = bus.addPinDevice(new LightSensor(3, 0.5));
+    battery = bus.addPinDevice(new BatteryMonitor(4, 4.0));
     const name = testName(program);
     if (SCENARIOS[name]) bus.addPinDevice(new Scenario(SCENARIOS[name], bus.now()));
 }
@@ -142,6 +159,13 @@ export function report(bus, { program }) {
     }
     if (name.includes('gray_levels')) {
         lines.push(`[panel] band levels ${[37, 111, 185, 259].map((x) => levelAt(view, x, 64)).join(' ')}`);
+    }
+    if (name === 't12_neopixels_led' || name === 't14_layout_check') {
+        lines.push(`[pixels] ${pixels.shown().map((c) => `(${c.join(',')})`).join(' ')}${pixels.ignoredWhileUnpowered ? ', data ignored while unpowered' : ''}`);
+    }
+    if (name === 't12_neopixels_led') lines.push(`[led] ${led.on ? 'on' : 'off'}, ${led.changes} changes`);
+    if (name === 't14_layout_check') {
+        lines.push(`[panel] swatch levels ${[0, 1, 2, 3].map((k) => levelAt(view, 8 + 44 * k + 22, 108)).join(' ')}`);
     }
     if (name === 't03_orientation') {
         lines.push(`[panel] black ${bbox(view, 0)}, dark gray ${bbox(view, 1)}`);
