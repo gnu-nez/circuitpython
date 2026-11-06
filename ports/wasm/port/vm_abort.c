@@ -33,80 +33,228 @@
 #include "py/mphal.h"
 #include "port/port_memory.h"
 #include "port/budget.h"
+#include "py/bc.h"
+#include "py/objfun.h"
+#include "py/objmodule.h"
+
+// ── Where it is safe to pause ──
+//
+// The C stack does not survive an abort, so the VM may only be paused
+// while every active Python frame is part of one *stackless chain* that
+// starts at the top-level code of code.py (top_cs).  Python→Python calls
+// of ordinary functions extend that chain (MICROPY_STACKLESS); anything
+// that runs Python *from C* — generators, sorted(key=...), property
+// getters, class constructors, asyncio task steps, imports — starts a new
+// chain whose root is not top_cs.  Pausing there would throw away the C
+// caller, so inside such frames we keep running instead:
+//   - budget overruns are ignored until control is back on the main chain,
+//   - time.sleep() blocks (busy-waits) for the requested time.
+//
+// Resume always re-enters the *innermost* paused frame; when it returns,
+// the stackless VM walks back up the chain by itself.
+//
+// When no top_cs is set (REPL, boot.py via pyexec) the previous behaviour
+// is kept unchanged; making those paths resumable is follow-up work.
+
+wasm_call_site_t wasm_call_site;
+
+static mp_code_state_t *top_cs;      // top-level frame of the running code.py
+static mp_code_state_t *resume_cs;   // innermost frame to resume, NULL = none
+static bool resume_push_none;        // resume as if the call at resume_cs returned None
+static bool suspend_pending;         // a deferred pause (WFE/idle) is waiting for a safe point
+static int background_depth;         // >0 while background callbacks run
+
+void wasm_vm_set_top(mp_code_state_t *cs) {
+    top_cs = cs;
+    resume_cs = NULL;
+    resume_push_none = false;
+    suspend_pending = false;
+    wasm_call_site.code_state = NULL;
+    wasm_call_site.sp = NULL;
+}
+
+mp_code_state_t *wasm_vm_take_resume(void) {
+    mp_code_state_t *cs = resume_cs;
+    if (cs != NULL && resume_push_none) {
+        *cs->sp = mp_const_none;    // the paused call (time.sleep) returns None
+    }
+    resume_cs = NULL;
+    resume_push_none = false;
+    return cs;
+}
+
+bool wasm_vm_code_running(void) {
+    return top_cs != NULL;
+}
+
+void wasm_vm_background_enter(void) {
+    background_depth++;
+}
+
+void wasm_vm_background_exit(void) {
+    background_depth--;
+}
+
+static bool on_main_chain(mp_code_state_t *cs) {
+    if (top_cs == NULL || cs == NULL) {
+        return false;
+    }
+    #if MICROPY_STACKLESS
+    while (cs->prev != NULL) {
+        cs = cs->prev;
+    }
+    #endif
+    return cs == top_cs;
+}
+
+// nlr_jump_abort() lands at the nlr_push in port_frame, and nlr restores
+// the Python stack pointer saved there — which would silently free every
+// frame pushed since (all the frames we are about to resume).  Remember
+// where the Python stack really was so the landing can put it back.
+static void *abort_pystack_cur;
+
+static void request_abort(uint32_t reason) {
+    #if MICROPY_ENABLE_PYSTACK
+    abort_pystack_cur = MP_STATE_THREAD(pystack_cur);
+    #endif
+    port_mem.vm_abort_reason = reason;
+    mp_sched_vm_abort();
+}
+
+// Called from the abort landing in port_frame (port/main.c).
+void wasm_vm_abort_landed(void) {
+    #if MICROPY_ENABLE_PYSTACK
+    if (resume_cs != NULL && abort_pystack_cur != NULL) {
+        MP_STATE_THREAD(pystack_cur) = abort_pystack_cur;   // keep paused frames alive
+    }
+    abort_pystack_cur = NULL;
+    #endif
+}
 
 // ── wasm_vm_hook_loop ──
 //
-// Called at every backwards branch in vm.c via MICROPY_VM_HOOK_LOOP.
-//
-// IMPORTANT: ip/sp have ALREADY been saved to code_state by the
-// MICROPY_VM_HOOK_LOOP macro before this function is called.
-// See mpconfigport.h:
-//   #define MICROPY_VM_HOOK_LOOP \
-//       code_state->ip = ip; \
-//       code_state->sp = sp; \
-//       wasm_vm_hook_loop();
+// Called at every backwards branch (MICROPY_VM_HOOK_LOOP), right before
+// the VM's pending-event check.  ip/sp/exc_sp_idx of `cs` were just saved,
+// so if we schedule the abort here it fires in that same check, with the
+// frame fully resumable.
 
-void wasm_vm_hook_loop(void) {
+void wasm_vm_hook_loop(void *p) {
     #if MICROPY_ENABLE_VM_ABORT
-    if (budget_soft_expired()) {
-        port_mem.vm_abort_reason = VM_ABORT_BUDGET;
-        mp_sched_vm_abort();
+    mp_code_state_t *cs = p;
+    if (top_cs == NULL) {
+        // Legacy path (REPL / boot.py): unchanged behaviour.
+        if (budget_soft_expired()) {
+            request_abort(VM_ABORT_BUDGET);
+        }
+        return;
     }
+    bool budget = budget_soft_expired();
+    if (!budget && !suspend_pending) {
+        return;
+    }
+    if (!on_main_chain(cs)) {
+        return;     // Python called from C: not safe, keep running
+    }
+    resume_cs = cs;
+    resume_push_none = false;
+    uint32_t reason = suspend_pending ? VM_ABORT_WFE : VM_ABORT_BUDGET;
+    suspend_pending = false;
+    request_abort(reason);
+    #else
+    (void)p;
     #endif
 }
 
 // ── wasm_wfe ──
 //
-// Wait For Event.  Called from mp_event_wait_ms / mp_event_wait_indefinite
-// via MICROPY_INTERNAL_WFE when the VM is idle (asyncio sleep, blocking I/O).
-//
-// Stores the wakeup deadline in port_mem so JS knows when to schedule
-// the next frame, then triggers abort to return to JS.
+// Wait For Event.  Called via MICROPY_INTERNAL_WFE when the VM is idle
+// (e.g. select/poll timeouts).  This runs inside a C function whose return
+// value we can't supply, so the pause is deferred to the next safe
+// backwards branch; wakeup_ms gates the resume.
 
 void wasm_wfe(int timeout_ms) {
     #if MICROPY_ENABLE_VM_ABORT
-    if (timeout_ms < 0) {
-        port_mem.wakeup_ms = 0;
+    port_mem.wakeup_ms = timeout_ms < 0 ? 0 : mp_hal_ticks_ms() + (uint32_t)timeout_ms;
+    if (top_cs == NULL) {
+        request_abort(VM_ABORT_WFE);    // legacy path
     } else {
-        port_mem.wakeup_ms = mp_hal_ticks_ms() + (uint32_t)timeout_ms;
+        suspend_pending = true;
     }
-    port_mem.vm_abort_reason = VM_ABORT_WFE;
-    // Set the flag — don't call nlr_jump_abort() directly.
-    // Let the C stack unwind normally back to the VM dispatch loop,
-    // where mp_handle_pending() will fire nlr_jump_abort at a point
-    // where ip/sp are correct (saved by HOOK_LOOP at the backwards
-    // branch).  Calling nlr_jump_abort() from here would destroy
-    // the C stack from inside a C function call, losing context.
-    mp_sched_vm_abort();
     #else
     (void)timeout_ms;
     #endif
 }
 
-// Override mp_hal_delay_ms — cooperative yield instead of busy-wait.
-// wasm_wfe stores the wakeup deadline in port_mem and sets vm_abort.
-// mp_hal_delay_ms returns, the VM dispatch loop checks mp_handle_pending,
-// nlr_jump_abort fires, and step_code gates VM re-entry on the deadline.
+// ── mp_hal_delay_ms ──
+//
+// time.sleep() and every internal delay (display start-up, bus timing)
+// end up here.  Only a direct time.sleep() call from a frame on the main
+// chain is paused — exactly at the call, so code after the sleep runs
+// after the delay, and time.monotonic() has advanced.  Everything else
+// blocks for the requested time, because its C caller must keep running.
+
+static mp_obj_t time_sleep_fn(void) {
+    static mp_obj_t fn = MP_OBJ_NULL;
+    if (fn == MP_OBJ_NULL) {
+        extern const mp_obj_module_t time_module;
+        mp_map_elem_t *e = mp_map_lookup(&time_module.globals->map,
+            MP_OBJ_NEW_QSTR(MP_QSTR_sleep), MP_MAP_LOOKUP);
+        fn = e ? e->value : mp_const_none;
+    }
+    return fn;
+}
+
+static bool try_pause_for_sleep(mp_uint_t ms) {
+    #if MICROPY_ENABLE_VM_ABORT
+    mp_code_state_t *cs = wasm_call_site.code_state;
+    mp_obj_t *sp = wasm_call_site.sp;
+    if (top_cs == NULL || background_depth > 0 || cs == NULL || sp == NULL) {
+        return false;
+    }
+    if (sp[0] != time_sleep_fn() || !on_main_chain(cs)) {
+        return false;   // not a direct time.sleep() call, or Python called from C
+    }
+    cs->ip = wasm_call_site.ip;
+    cs->sp = sp;
+    cs->exc_sp_idx = wasm_call_site.exc_sp_idx;
+    resume_cs = cs;
+    resume_push_none = true;
+    suspend_pending = false;
+    port_mem.wakeup_ms = mp_hal_ticks_ms() + ms;
+    request_abort(VM_ABORT_WFE);
+    mp_handle_pending(true);    // jumps to the abort landing in port_frame
+    #else
+    (void)ms;
+    #endif
+    return false;   // only reached if the abort couldn't fire
+}
+
 void mp_hal_delay_ms(mp_uint_t ms) {
-    wasm_wfe((int)ms);
+    if (top_cs == NULL) {
+        wasm_wfe((int)ms);      // legacy path (REPL / boot.py): unchanged
+        return;
+    }
+    if (try_pause_for_sleep(ms)) {
+        return;
+    }
+    mp_uint_t start = mp_hal_ticks_ms();
+    while ((mp_uint_t)(mp_hal_ticks_ms() - start) < ms) {
+        RUN_BACKGROUND_TASKS;
+        mp_handle_pending(true);    // lets Ctrl-C raise KeyboardInterrupt
+    }
 }
 
 // ── port_idle_until_interrupt ──
 //
-// Called by the upstream supervisor's mp_hal_delay_ms loop in
-// supervisor/shared/tick.c (Option A).  On real boards, this puts
-// the CPU to sleep until a timer interrupt wakes it.  For us,
-// "sleep" = abort back to JS, "timer interrupt" = next frame.
-//
-// The supervisor has already set up port_interrupt_after_ticks()
-// with the remaining delay.  We just need to yield.
-//
-// Unlike wasm_wfe, we don't set wakeup_ms here — the supervisor
-// manages the deadline via port_interrupt_after_ticks().
+// Called from the supervisor's idle loops.  The supervisor has already set
+// the deadline (port_interrupt_after_ticks), so just defer a pause.
 
 void port_idle_until_interrupt(void) {
     #if MICROPY_ENABLE_VM_ABORT
-    port_mem.vm_abort_reason = VM_ABORT_WFE;
-    mp_sched_vm_abort();
+    if (top_cs == NULL) {
+        request_abort(VM_ABORT_WFE);    // legacy path
+    } else {
+        suspend_pending = true;
+    }
     #endif
 }

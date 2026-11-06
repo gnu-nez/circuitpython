@@ -44,12 +44,24 @@
 int mp_hal_stdin_rx_chr(void) {
     for (;;) {
         #if MICROPY_ENABLE_VM_ABORT
-        wasm_vm_hook_loop();
+        // No Python frame here: in the REPL this keeps the old budget
+        // behaviour; while code.py runs it never pauses (see vm_abort.c).
+        wasm_vm_hook_loop(NULL);
         #endif
         mp_handle_pending(true);
         if (serial_bytes_available()) {
             return serial_read();
         }
+        #if MICROPY_ENABLE_VM_ABORT
+        // Waiting for input inside code.py would need the VM to pause in
+        // the middle of this C call and retry it later, which the port
+        // can't do yet.  In the browser that would block the worker for
+        // good (input can only arrive between frames), so say so instead.
+        extern bool wasm_vm_code_running(void);
+        if (!port_mem.cli_mode && wasm_vm_code_running()) {
+            mp_raise_NotImplementedError(MP_ERROR_TEXT("input() while code.py runs isn't supported in the simulator yet"));
+        }
+        #endif
         // No input available.  In browser mode, the hook above will
         // abort when budget is spent, returning control to JS.
         // In CLI mode, serial_bytes_available() includes

@@ -268,11 +268,34 @@ void wasm_wfe(int timeout_ms);
 //   VM burst   → HOOK_LOOP saves ip/sp, checks budget
 //   return     → HOOK_RETURN drains callbacks
 //   JS idle    → UI rendering, user input
-extern void wasm_vm_hook_loop(void);
+// HOOK_LOOP saves the complete resume point of the *current* frame
+// (ip, sp and the try/except stack index) and hands that frame to the
+// port, which decides whether it is safe to pause here (see
+// port/vm_abort.c).  exc_stack/exc_sp are locals of mp_execute_bytecode.
+extern void wasm_vm_hook_loop(void *code_state);
 #define MICROPY_VM_HOOK_LOOP \
     code_state->ip = ip; \
     code_state->sp = sp; \
-    wasm_vm_hook_loop();
+    code_state->exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp); \
+    wasm_vm_hook_loop(code_state);
+
+// HOOK_CALL records the call site of every Python-level call (just a few
+// stores; nothing is written to code_state).  If the callee is time.sleep
+// and the frame can be paused, the port pauses *at the call* and later
+// resumes with the call's result (None) — see port/vm_abort.c.
+#include <stdint.h>
+typedef struct {
+    void *code_state;       // mp_code_state_t * of the calling frame
+    const void *ip;         // just past the call instruction
+    void *sp;               // stack slot that receives the result; sp[0] is the callee
+    uint32_t exc_sp_idx;    // try/except stack depth at the call
+} wasm_call_site_t;
+extern wasm_call_site_t wasm_call_site;
+#define MICROPY_VM_HOOK_CALL \
+    wasm_call_site.code_state = code_state; \
+    wasm_call_site.ip = ip; \
+    wasm_call_site.sp = sp; \
+    wasm_call_site.exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp);
 
 extern void background_callback_run_all(void);
 #define RUN_BACKGROUND_TASKS    (background_callback_run_all())

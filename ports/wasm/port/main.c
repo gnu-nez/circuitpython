@@ -135,6 +135,8 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
         nlr_pop();
     } else {
         // Landed here via nlr_jump_abort (budget, WFE, or idle)
+        extern void wasm_vm_abort_landed(void);
+        wasm_vm_abort_landed();
         rc = RC_YIELD;
     }
     #else

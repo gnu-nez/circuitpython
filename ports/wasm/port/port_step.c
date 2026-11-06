@@ -44,6 +44,7 @@
 #include "py/runtime.h"
 #include "py/gc.h"
 #include "py/bc.h"
+#include "py/objfun.h"
 #include "py/mphal.h"
 #include "py/cstack.h"
 #include "supervisor/compile.h"
@@ -83,6 +84,10 @@ extern int  vm_yield_delay_active(void);
 
 static bool _repl_initialized = false;
 
+// VM pause/resume bookkeeping (port/vm_abort.c).
+extern void wasm_vm_set_top(mp_code_state_t *cs);
+extern mp_code_state_t *wasm_vm_take_resume(void);
+
 // Only used in Option 3 (abort-resume).  Option 1 uses vm_yield's state.
 #if MICROPY_ENABLE_VM_ABORT
 static mp_code_state_t *_code_state = NULL;
@@ -119,6 +124,7 @@ void port_step_soft_reboot(void) {
     #endif
     #if MICROPY_ENABLE_VM_ABORT
     _code_state = NULL;
+    wasm_vm_set_top(NULL);
     #endif
     port_step_go_idle();
 }
@@ -294,6 +300,7 @@ static uint32_t step_code(void) {
             port_step_go_idle();
             return RC_DONE;
         }
+        wasm_vm_set_top(_code_state);   // frames chained to this one may pause
         port_mem.state.sub_phase = SUB_EXECUTE;
         return RC_YIELD;
 
@@ -311,14 +318,31 @@ static uint32_t step_code(void) {
         // code_state->ip/sp were saved by HOOK_LOOP, and next frame
         // we re-enter here to resume via mp_execute_bytecode.
         if (_code_state) {
-            mp_execute_bytecode(_code_state, MP_OBJ_NULL);
+            // Resume the innermost paused frame if there is one; the
+            // stackless VM returns up the chain to _code_state by itself.
+            mp_code_state_t *cs = wasm_vm_take_resume();
+            if (cs == NULL) {
+                cs = _code_state;
+            }
+            mp_globals_set(cs->fun_bc->context->module.globals);
+            mp_vm_return_kind_t kind = mp_execute_bytecode(cs, MP_OBJ_NULL);
+            if (kind == MP_VM_RETURN_EXCEPTION) {
+                // The VM leaves the exception in the top frame's state[0].
+                mp_obj_t exc = _code_state->state[0];
+                if (!mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
+                    MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
+                    mp_obj_print_exception(&mp_plat_print, exc);
+                }
+            }
             _code_state = NULL;
+            wasm_vm_set_top(NULL);
         }
         port_mem.state.sub_phase = SUB_CLEANUP;
         return RC_YIELD;
 
     case SUB_CLEANUP:
         _code_state = NULL;
+        wasm_vm_set_top(NULL);
         port_step_go_idle();
         return RC_DONE;
 

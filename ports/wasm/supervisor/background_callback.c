@@ -73,7 +73,7 @@ bool background_callback_pending(void) {
 
 static int background_prevention_count;
 
-void background_callback_run_all(void) {
+static void background_callback_run_all_impl(void) {
     // Port background tasks (tick simulation) run first
     port_background_task();
 
@@ -149,4 +149,15 @@ void background_callback_gc_collect(void) {
         gc_collect_ptr(cb->data);
         cb = cb->next;
     }
+}
+
+// Wrapper so the VM-pause logic (port/vm_abort.c) knows when background
+// callbacks are running: delays inside them must block, never pause.
+extern void wasm_vm_background_enter(void);
+extern void wasm_vm_background_exit(void);
+
+void background_callback_run_all(void) {
+    wasm_vm_background_enter();
+    background_callback_run_all_impl();
+    wasm_vm_background_exit();
 }
