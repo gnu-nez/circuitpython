@@ -258,19 +258,19 @@ include $(TOP)/py/mkrules.mk
 
 # ── Build directory rules for subdirectories ──
 $(BUILD)/port/%.o: port/%.c | $(BUILD)/port
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(call compile_c)
 
 $(BUILD)/port:
 	mkdir -p $(BUILD)/port
 
 $(BUILD)/ffi/%.o: ffi/%.c | $(BUILD)/ffi
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(call compile_c)
 
 $(BUILD)/ffi:
 	mkdir -p $(BUILD)/ffi
 
 $(BUILD)/supervisor/%.o: supervisor/%.c | $(BUILD)/supervisor
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(call compile_c)
 
 $(BUILD)/supervisor:
 	mkdir -p $(BUILD)/supervisor
