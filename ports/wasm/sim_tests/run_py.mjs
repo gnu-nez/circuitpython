@@ -75,6 +75,6 @@ while (performance.now() - start < TIMEOUT_MS) {
 }
 out += drain();
 const finished = ex.cp_state() === IDLE && sawRunning;
-process.stdout.write(out.replace(/\r\n/g, '\n'));
+process.stdout.write(out.replace(/\r/g, ''));
 console.log(`\n[runner] frames=${frames} finished=${finished} ms=${Math.round(performance.now() - start)}`);
 process.exit(finished ? 0 : 2);

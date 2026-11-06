@@ -64,8 +64,6 @@ jobs:
 
       - name: sim_tests (suspend/resume, sleep timing)
         working-directory: ports/wasm
-        # Known failures on the current port; make this blocking once they're fixed.
-        continue-on-error: true
         run: |
           sim_tests/run_all.sh build-standard
           sim_tests/run_all.sh build-browser

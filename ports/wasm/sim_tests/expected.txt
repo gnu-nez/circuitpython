@@ -10,3 +10,8 @@ t9_module_loop_sleep|tick 0;tick 1;tick 2
 t10_sleep_timing|slept 0.2
 t11_blink_order|[('on', 0.0), ('off', 0.3), ('on', 0.6), ('off', 0.9)]
 t0_basic_call|f() 5;len 3;comp [0, 1, 4, 9]
+t12_small_int_loop|masked 210960 210960
+t13_bigint_toplevel|top 19999900000
+t14_uncaught_exception|before;Traceback (most recent call last):;  File "/sim_tests/t14_uncaught_exception.py", line 4, in <module>;  File "/sim_tests/t14_uncaught_exception.py", line 2, in f;ValueError: boom
+t15_sleep_in_init|init waited 0.2
+t16_sleep_then_except|caught 1;done
