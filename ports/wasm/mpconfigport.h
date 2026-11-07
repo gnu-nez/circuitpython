@@ -61,9 +61,15 @@ extern const struct _mp_obj_type_t mp_type_vfs_posix_fileio;
 #undef MICROPY_PLAT_DEV_MEM
 #define MICROPY_PLAT_DEV_MEM        (0)
 
-// Platform string
+// Platform string: a board sets the real chip's (WASM_SYS_PLATFORM in its
+// mpconfigboard.h, e.g. "Atmel SAMD21", "Espressif"), which libraries such
+// as adafruit_circuitplayground check; otherwise "wasi".
 #undef MICROPY_PY_SYS_PLATFORM
+#ifdef WASM_SYS_PLATFORM
+#define MICROPY_PY_SYS_PLATFORM     WASM_SYS_PLATFORM
+#else
 #define MICROPY_PY_SYS_PLATFORM     "wasi"
+#endif
 #endif
 
 // Console UART printf — upstream's diagnostic channel.
@@ -303,3 +309,9 @@ extern void background_callback_run_all(void);
 // time.sleep() call, blocks otherwise); py/mphal.h declares it.  It can't be
 // declared here because mp_uint_t isn't defined yet (py/mpconfig.h defines
 // it after including this file, since MicroPython v1.27).
+
+// os.uname(), as every CircuitPython board has.
+#ifndef MICROPY_PY_OS_UNAME
+#define MICROPY_PY_OS_UNAME (1)
+#endif
+

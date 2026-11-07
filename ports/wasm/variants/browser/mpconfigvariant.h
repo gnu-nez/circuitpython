@@ -31,11 +31,14 @@
 
 // ── Default bus pin assignments (match definition.json) ──
 
-// Default I2C bus: SDA=A4(GPIO18), SCL=A5(GPIO19)
+// Default I2C bus: SDA=A4(GPIO18), SCL=A5(GPIO19), unless the board has its
+// own (the MagTag's is SCL GPIO34 / SDA GPIO33).
 #define CIRCUITPY_BOARD_I2C         (1)
-#define CIRCUITPY_BOARD_I2C_PIN     {{ .scl = &pin_GPIO19, .sda = &pin_GPIO18 }}
+#ifndef DEFAULT_I2C_BUS_SCL
 #define DEFAULT_I2C_BUS_SCL         (&pin_GPIO19)
 #define DEFAULT_I2C_BUS_SDA         (&pin_GPIO18)
+#endif
+#define CIRCUITPY_BOARD_I2C_PIN     {{ .scl = DEFAULT_I2C_BUS_SCL, .sda = DEFAULT_I2C_BUS_SDA }}
 
 // Default SPI bus: SCK=D13(GPIO13), MOSI=D11(GPIO11), MISO=D12(GPIO12)
 #define CIRCUITPY_BOARD_SPI         (1)

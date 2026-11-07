@@ -34,3 +34,6 @@
 #define WASM_ALARM_LEVEL_ONLY         (1)
 #define WASM_ALARM_ESP32S2_PIN_RULES  (1)
 #define WASM_ALARM_SLEEP_MEMORY_LENGTH (4 * 1024)
+
+// sys.platform, as on the real chip (libraries check it).
+#define WASM_SYS_PLATFORM           "Espressif"
