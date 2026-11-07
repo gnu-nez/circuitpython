@@ -55,6 +55,9 @@
 #if CIRCUITPY_KEYPAD
 #include "shared-module/keypad/__init__.h"
 #endif
+#if CIRCUITPY_RTC
+#include "shared-bindings/rtc/__init__.h"
+#endif
 
 #if CIRCUITPY_DISPLAYIO
 #include "board_display.h"
@@ -212,6 +215,9 @@ static void core_init(void) {
 // VM stays alive — GC heap, module cache, VFS, display all persist.
 
 static void cleanup_between_runs(void) {
+    #if CIRCUITPY_RTC
+    rtc_reset();        // rtc.set_time_source() lasts one run, as on a board
+    #endif
     #if CIRCUITPY_KEYPAD
     keypad_reset();     // stop scanners left over from the last run
     #endif
