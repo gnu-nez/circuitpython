@@ -1,0 +1,203 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// sim_tests/survey/survey.mjs — run Adafruit Learning Guide programs on a
+// simulated board and sort what happens.  The method follows cp-desktop-lab's
+// tools/survey_learning_guides.py (MIT, Vladimir Smitka): copy each project
+// with the libraries it imports, give it made-up settings, run it for a few
+// seconds, classify the outcome.
+//
+//   node sim_tests/survey/survey.mjs --guides DIR --bundle LIBDIR --out OUT
+//        [--board adafruit_magtag_2.9_grayscale] [--panel ssd1680|il0373]
+//        [--seconds 12] [--only PATTERN] [--redo]
+//
+//   DIR     a checkout of adafruit/Adafruit_Learning_System_Guides (the
+//           projects to run: every folder with a code.py, filtered by --only)
+//   LIBDIR  the lib/ folder of an Adafruit CircuitPython Bundle (py or mpy)
+//   OUT     results: one JSON per project (kept, so a run can resume), the
+//           display image of each, and report.md / results.json
+//
+// Outcomes: runs (still running, in deep sleep, or finished cleanly),
+// missing-module (a CircuitPython module the port lacks), missing-library
+// (not in the bundle), missing-device (an I2C/SPI device not modeled),
+// needs-network, error (any other exception), no-code.
+
+import { readdir, readFile, writeFile, mkdir, rm, cp, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { Simulator } from '../../mcp/simulator.mjs';
+import { encodePng, PANEL_PALETTES } from '../../mcp/png.mjs';
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
+    if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : true]);
+    return acc;
+}, []));
+const GUIDES = path.resolve(args.guides), BUNDLE = path.resolve(args.bundle), OUT = path.resolve(args.out);
+const BOARD = args.board || 'adafruit_magtag_2.9_grayscale', PANEL = args.panel || 'ssd1680';
+const SECONDS = Number(args.seconds || 12);
+
+// CircuitPython modules that guides import and this port doesn't have yet.
+const NETWORK_MODULES = new Set(['wifi', 'socketpool', 'ssl', 'ipaddress', 'mdns', 'espnow', 'adafruit_requests', 'adafruit_ntp']);
+const IMPORT = /^\s*(?:import\s+([\w., ]+)|from\s+([\w.]+)\s+import\b)/gm;
+
+function importsOf(source) {
+    const names = new Set();
+    for (const m of source.matchAll(IMPORT)) {
+        if (m[2]) { if (!m[2].startsWith('.')) names.add(m[2].split('.')[0]); }
+        else for (const part of m[1].split(',')) names.add(part.trim().split(/\s+/)[0].split('.')[0]);
+    }
+    return names;
+}
+
+let bundleIndex = null;
+async function bundle() {
+    if (!bundleIndex) {
+        bundleIndex = new Map();
+        for (const e of await readdir(BUNDLE, { withFileTypes: true })) {
+            const name = e.isDirectory() ? e.name : e.name.replace(/\.(py|mpy)$/, '');
+            bundleIndex.set(name, path.join(BUNDLE, e.name));
+        }
+    }
+    return bundleIndex;
+}
+
+async function pyFiles(p) {
+    const s = await stat(p);
+    if (!s.isDirectory()) return p.endsWith('.py') ? [p] : [];
+    const out = [];
+    for (const e of await readdir(p)) out.push(...await pyFiles(path.join(p, e)));
+    return out;
+}
+
+/** The bundle libraries a project needs, following imports inside the libraries too. */
+async function librariesFor(sources) {
+    const index = await bundle();
+    const needed = new Set(), queue = [];
+    for (const src of sources) for (const n of importsOf(src)) queue.push(n);
+    while (queue.length) {
+        const n = queue.pop();
+        if (needed.has(n) || !index.has(n)) continue;
+        needed.add(n);
+        for (const f of await pyFiles(index.get(n))) for (const m of importsOf(await readFile(f, 'utf8'))) queue.push(m);
+    }
+    return needed;
+}
+
+const SETTINGS = `# Made up by the survey: no real network or accounts.
+CIRCUITPY_WIFI_SSID = "survey-ssid"
+CIRCUITPY_WIFI_PASSWORD = "survey-password"
+ADAFRUIT_AIO_USERNAME = "survey"
+ADAFRUIT_AIO_KEY = "aio_survey"
+AIO_USERNAME = "survey"
+AIO_KEY = "aio_survey"
+TIMEZONE = "America/New_York"
+`;
+const SECRETS = `# Made up by the survey: no real network or accounts.
+secrets = {"ssid": "survey-ssid", "password": "survey-password", "aio_username": "survey",
+           "aio_key": "aio_survey", "timezone": "America/New_York", "openweather_token": "x",
+           "openweather_location": "New York, US"}
+`;
+
+function classify(consoleText, state, libsMissing) {
+    const tb = consoleText.lastIndexOf('Traceback (most recent call last):');
+    if (tb < 0) {
+        if (state.deepSleep) return { outcome: 'runs', detail: `deep sleep until ${state.deepSleep}` };
+        if (state.running) return { outcome: 'runs', detail: 'still running' };
+        return { outcome: 'runs', detail: 'finished' };
+    }
+    const lines = consoleText.slice(tb).split('\n').map((l) => l.trim()).filter(Boolean);
+    const last = lines.find((l, i) => i > 0 && /^[A-Za-z_.]+(Error|Exception|Exit|Interrupt|Request)\b/.test(l)) || lines[lines.length - 1];
+    const where = [...lines].reverse().find((l) => l.startsWith('File ')) || '';
+    const mod = last.match(/^ImportError: no module named '([\w.]+)'/);
+    if (mod) {
+        const name = mod[1].split('.')[0];
+        if (NETWORK_MODULES.has(name)) return { outcome: 'needs-network', detail: last, where };
+        if (libsMissing.has(name)) return { outcome: 'missing-library', detail: last, where };
+        return { outcome: 'missing-module', detail: last, where };
+    }
+    if (/Errno 19|No I2C device|No such device|ENODEV/.test(last)) return { outcome: 'missing-device', detail: last, where };
+    if (/wifi|socket|network|ConnectionError|radio/i.test(last)) return { outcome: 'needs-network', detail: last, where };
+    return { outcome: 'error', detail: last, where };
+}
+
+async function runProject(rel) {
+    const projectDir = path.join(GUIDES, rel);
+    const drive = path.join(OUT, 'drive');
+    await rm(drive, { recursive: true, force: true });
+    await cp(projectDir, drive, { recursive: true });
+    const sources = [];
+    for (const f of await pyFiles(drive)) sources.push(await readFile(f, 'utf8'));
+    const all = sources.join('\n');
+    try { await stat(path.join(drive, 'settings.toml')); } catch { await writeFile(path.join(drive, 'settings.toml'), SETTINGS); }
+    if (/\bsecrets\b/.test(all)) { try { await stat(path.join(drive, 'secrets.py')); } catch { await writeFile(path.join(drive, 'secrets.py'), SECRETS); } }
+    const index = await bundle();
+    const libs = await librariesFor(sources);
+    await mkdir(path.join(drive, 'lib'), { recursive: true });
+    for (const n of libs) await cp(index.get(n), path.join(drive, 'lib', path.basename(index.get(n))), { recursive: true });
+    const wanted = new Set([...sources.flatMap((s) => [...importsOf(s)])]);
+    const libsMissing = new Set([...wanted].filter((n) => !index.has(n) && /^adafruit_|^circuitpython_/.test(n)));
+
+    const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {} });
+    await sim.start();
+    sim.runFile('/code.py');
+    await sim.waitFor({ timeoutMs: SECONDS * 1000, until: () => sim.state().phase !== 'code' && sim.state().uptimeS > 1 });
+    const state = sim.state();
+    const consoleText = sim.readConsole({ all: true });
+    sim.close();
+    const result = { project: rel, board: BOARD, panel: PANEL, seconds: SECONDS, libraries: [...libs].sort(),
+        ...classify(consoleText, state, libsMissing), refreshes: sim.devices.panel?.refreshCount ?? null,
+        console_tail: consoleText.split('\n').slice(-25).join('\n') };
+    if (sim.devices.panel?.refreshCount) {
+        const { width, height, levels } = sim.devices.panel.landscape();
+        const img = `${rel.replace(/[\\/]/g, '__')}.png`;
+        await writeFile(path.join(OUT, 'images', img), encodePng(width, height, (x, y) => PANEL_PALETTES.exact[levels[y * width + x]], 2));
+        result.image = `images/${img}`;
+    }
+    return result;
+}
+
+async function main() {
+    await mkdir(path.join(OUT, 'results'), { recursive: true });
+    await mkdir(path.join(OUT, 'images'), { recursive: true });
+    const projects = [];
+    async function walk(d) {
+        for (const e of await readdir(path.join(GUIDES, d), { withFileTypes: true })) {
+            if (e.name.startsWith('.')) continue;
+            const rel = path.join(d, e.name);
+            if (e.isDirectory()) await walk(rel);
+            else if (e.name === 'code.py') projects.push(d);
+        }
+    }
+    await walk('');
+    const only = args.only ? new RegExp(args.only, 'i') : null;
+    const todo = projects.filter((p) => !only || only.test(p)).sort();
+    for (const rel of todo) {
+        const file = path.join(OUT, 'results', `${rel.replace(/[\\/]/g, '__')}.json`);
+        if (!args.redo) { try { await stat(file); continue; } catch { /* not done yet */ } }
+        let r;
+        try { r = await runProject(rel); } catch (e) { r = { project: rel, outcome: 'survey-error', detail: String(e.message || e) }; }
+        await writeFile(file, JSON.stringify(r, null, 2));
+        console.log(`${r.outcome.padEnd(16)} ${rel}  ${r.detail || ''}`);
+    }
+    await report();
+}
+
+async function report() {
+    const results = [];
+    for (const f of (await readdir(path.join(OUT, 'results'))).sort()) results.push(JSON.parse(await readFile(path.join(OUT, 'results', f), 'utf8')));
+    const counts = {};
+    for (const r of results) counts[r.outcome] = (counts[r.outcome] || 0) + 1;
+    const lines = [`# Learning Guide survey: ${BOARD} (${PANEL}), ${SECONDS} s each`, '',
+        `${results.length} programs. ` + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join(', '), '',
+        '| Project | Outcome | Detail | Refreshes |', '|---|---|---|---|'];
+    for (const r of results) {
+        const detail = (r.detail || '').replace(/\|/g, '\\|');
+        lines.push(`| ${r.project} | ${r.outcome} | ${detail}${r.image ? ` ([display](${r.image}))` : ''} | ${r.refreshes ?? ''} |`);
+    }
+    await writeFile(path.join(OUT, 'report.md'), lines.join('\n') + '\n');
+    await writeFile(path.join(OUT, 'results.json'), JSON.stringify({ board: BOARD, panel: PANEL, seconds: SECONDS, counts, results }, null, 2));
+    console.log(`== ${results.length} programs: ${JSON.stringify(counts)}`);
+}
+
+await main();
+process.exit(0);
