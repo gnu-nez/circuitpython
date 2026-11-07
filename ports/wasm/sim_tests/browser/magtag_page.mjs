@@ -24,6 +24,7 @@ const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/ja
     '.wasm': 'application/wasm', '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp',
     '.svg': 'image/svg+xml', '.png': 'image/png' };
 const server = http.createServer((req, res) => {
+    if (req.url.startsWith('/api/')) { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(`hello from the page's server ${req.url}`); return; }
     const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
@@ -189,6 +190,27 @@ await shot('9-circuitplayground-express.png');
 await page.dispatchEvent('.cpx-button[data-key="A"]', 'pointerup');
 await page.dispatchEvent('.cpx-pad[data-pad="A1"]', 'pointerup');
 check(ring === 10 && ledOn, `CPX: button A lights all ${ring} NeoPixels; touching A1 lights the red LED (${ledOn})`);
+
+// 7. The network card: off by default; on (through fetch), a guide-style GET works.
+await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+const netCode = ['import time, wifi, socketpool, adafruit_requests',
+    'try:', '    wifi.radio.connect("my-network", "pw")', 'except ConnectionError as e:', '    print("wifi:", e)', '    raise SystemExit',
+    'pool = socketpool.SocketPool(wifi.radio)', 'requests = adafruit_requests.Session(pool)',
+    `print("got:", requests.get("${base}/api/magtag").text)`].join('\n');
+await page.fill('#code', netCode);
+await page.click('#run');
+await waitFor(() => /wifi: No network with that ssid/.test(document.getElementById('console').textContent));
+check(true, 'network card: off by default (the board finds no network)');
+await page.check('#netOn');
+await page.fill('#netAllow', '127.0.0.1');
+await page.dispatchEvent('#netAllow', 'change');
+await page.click('#run');
+await waitFor(() => /got: hello from the page's server \/api\/magtag/.test(document.getElementById('console').textContent), null, 20000);
+const netLog = await page.$eval('#netLog', (el) => el.textContent);
+check(/network on, through fetch; allow: 127\.0\.0\.1/.test(netLog) && /connect 127\.0\.0\.1:\d+ -> open/.test(netLog), 'network card: on through fetch, a GET answers, the card logs it');
+await page.locator('#netLog').scrollIntoViewIfNeeded();
+await shot('10-network-card.png');
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();

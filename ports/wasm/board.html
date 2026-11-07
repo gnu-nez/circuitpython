@@ -98,6 +98,9 @@
   .board-item b { display: block; }
   .board-item span { color: var(--muted); font-size: 12px; }
   .board-none { padding: 8px 10px; color: var(--muted); }
+  .net-card { grid-column: 1 / -1; }
+  .net-controls { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; margin-top: 8px; }
+  .net-controls input[size] { width: 100%; max-width: 520px; }
   .generic-display { image-rendering: pixelated; width: 100%; max-width: 800px; height: auto; background: #000; border-radius: 6px; }
   #status.sleep { color: #3f7fe0; } #status.error { color: #d23c3c; }
   textarea { width: 100%; min-height: 360px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;
@@ -149,6 +152,9 @@
 import { CircuitPython } from './js/board.mjs';
 import { BOARDS, byId, filterBoards } from './js/boards/index.mjs';
 import { BoardPose } from './js/ui/pose.mjs';
+import { NetworkBridge, offlineBackend } from './js/net/bridge.mjs';
+import { relayBackend } from './js/net/relay-client.mjs';
+import { fetchBackend } from './js/net/fetch-http.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -156,6 +162,9 @@ const entry = byId(params.get('board')) || BOARDS[0];
 let board, dev, ui;
 const pose = new BoardPose();
 const log = [];
+// The network (DECISIONS.md D14): boards with Wi-Fi get a bridge, off until
+// the user turns it on in the Network card.
+const network = entry.features.includes('wifi') ? new NetworkBridge({ enabled: false, backend: offlineBackend() }) : null;
 
 function setStatus(text, cls = '') { $('status').textContent = text; $('status').className = cls; }
 const status = () => $('status').textContent;
@@ -196,6 +205,44 @@ $('boardFilter').addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { $('boardList').hidden = true; e.target.blur(); }
     if (e.key === 'Enter') { const first = $('boardList').querySelector('.board-item'); if (first) first.click(); }
 });
+
+// ── the Network card (Wi-Fi boards): off by default, the user's lists, the log ──
+function mountNetworkCard() {
+    const card = document.createElement('div');
+    card.className = 'card net-card';
+    card.innerHTML = `
+      <h2>Network <span class="muted" id="netState">(off)</span></h2>
+      <label><input type="checkbox" id="netOn"> Allow this board to use the network</label>
+      <div class="net-controls">
+        <span class="muted">Through</span>
+        <div class="row"><select id="netBackend">
+          <option value="fetch">this browser (HTTP and HTTPS only; the site must allow it)</option>
+          <option value="relay">the local relay (everything: run tools/netrelay.mjs)</option>
+        </select></div>
+        <span class="muted">Relay</span><div class="row"><input id="netRelay" size="44" placeholder="ws://127.0.0.1:8765/?token=..." aria-label="Relay address"></div>
+        <span class="muted">Allow</span><div class="row"><input id="netAllow" size="44" placeholder="empty: any public host · e.g. api.example.com, *.adafruit.io" aria-label="Allow list"></div>
+        <span class="muted">Deny</span><div class="row"><input id="netDeny" size="44" placeholder="e.g. ads.example.com" aria-label="Deny list"></div>
+      </div>
+      <p class="muted" style="margin:6px 0">Private and local addresses stay blocked unless you list them under Allow. Every connection is logged here and in the console.</p>
+      <pre id="netLog" aria-label="Network log" style="height:110px;overflow:auto;margin:0;font:12px ui-monospace,monospace;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:6px"></pre>`;
+    $('lower').appendChild(card);
+    const list = (v) => v.split(',').map((x) => x.trim()).filter(Boolean);
+    const apply = () => {
+        network.enabled = $('netOn').checked;
+        network.backend = !network.enabled ? offlineBackend()
+            : $('netBackend').value === 'relay' ? relayBackend($('netRelay').value.trim()) : fetchBackend();
+        network.setLists({ allow: list($('netAllow').value), deny: list($('netDeny').value) });
+        $('netState').textContent = network.enabled ? `(on, through ${network.backend.name})` : '(off)';
+        network.log(network.enabled ? `network on, through ${network.backend.name}; allow: ${list($('netAllow').value).join(', ') || 'any public host'}${list($('netDeny').value).length ? '; deny: ' + list($('netDeny').value).join(', ') : ''}` : 'network off');
+    };
+    for (const id of ['netOn', 'netBackend', 'netRelay', 'netAllow', 'netDeny']) $(id).addEventListener('change', apply);
+    network.onLog = (line) => {
+        writeConsole(line + '\n');
+        const el = $('netLog');
+        el.textContent += line + '\n';
+        el.scrollTop = el.scrollHeight;
+    };
+}
 
 // ── demos and running code ──
 async function loadDemo(name) {
@@ -260,15 +307,16 @@ async function start() {
         autoLifecycle: false,
         onStdout: writeConsole,
         onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },
-        setupDevices: (bus) => (boardModule ? boardModule.attachBoard(bus, options) : {}),
+        setupDevices: (bus) => { if (network) bus.attachNetwork(network); return boardModule ? boardModule.attachBoard(bus, options) : {}; },
     });
     dev = board.devices || {};
     const uiModule = await import('./' + entry.ui);
     ui = uiModule.mount({ board, dev, pose, entry, canvas, params,
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
+    if (network) mountNetworkCard();
     window.sim = window.magtag = {       // for automated tests and the console
-        board, devices: dev, log, pose, entry,
+        board, devices: dev, log, pose, entry, network,
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
     };

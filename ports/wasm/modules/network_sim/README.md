@@ -10,3 +10,11 @@ There are three situations:
 Blocking calls wait by polling the bridge with `time.sleep()`, which pauses the VM so the bridge can work. They honor `settimeout()`: `None` waits, `0` doesn't, and a number of seconds then raises `OSError(ETIMEDOUT)`.
 
 Every lookup and connection is logged by the bridge (`[net] ...` in the console).
+
+The bridge's backends (`js/net/`):
+- **Node** (`bridge.mjs`, `nodeBackend`): real DNS, TCP, TLS and UDP. MCP and the tests use it.
+- **The local relay** (`relay-client.mjs` with `tools/netrelay.mjs`): the same, for a browser page, over a WebSocket to 127.0.0.1 with a token.
+- **fetch()** (`fetch-http.mjs`): a browser page without the relay. HTTP(S) only, where the site's CORS rules allow it.
+- **Offline.**
+
+On the page, the Network card turns it on (off by default), chooses fetch or the relay, and holds the allow and deny lists.
