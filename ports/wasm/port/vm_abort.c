@@ -247,17 +247,24 @@ static bool pause_at_call(mp_obj_t callee) {
     return false;   // only reached if the abort couldn't fire
 }
 
+// The pause state is set before pause_at_call(), which doesn't return when
+// it pauses.  If it can't pause (a delay in C, or in a background task while
+// code.py is already paused in a sleep), put back what was there: clearing
+// it would end that other, paused sleep early.  (Found through the MagTag
+// Slideshow guide: the e-paper's background work cut a time.sleep(8) to ~1 s.)
 static bool try_pause_for_sleep(mp_uint_t ms) {
     if (top_cs == NULL) {
         return false;
     }
+    uint32_t saved_wakeup = port_mem.wakeup_ms;
+    mp_obj_t saved_value = resume_value;
     port_mem.wakeup_ms = mp_hal_ticks_ms() + ms;
     resume_value = mp_const_none;            // time.sleep() returns None
     if (pause_at_call(time_sleep_fn())) {
         return true;
     }
-    resume_value = MP_OBJ_NULL;
-    port_mem.wakeup_ms = 0;
+    resume_value = saved_value;
+    port_mem.wakeup_ms = saved_wakeup;
     return false;
 }
 
@@ -267,11 +274,12 @@ bool wasm_vm_pause_call(mp_obj_t callee, mp_obj_t (*poll)(void)) {
     if (top_cs == NULL) {
         return false;
     }
+    mp_obj_t (*saved_poll)(void) = pause_poll;
     pause_poll = poll;
     if (pause_at_call(callee)) {
         return true;
     }
-    pause_poll = NULL;
+    pause_poll = saved_poll;                 // see try_pause_for_sleep()
     return false;
 }
 

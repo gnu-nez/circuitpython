@@ -16,3 +16,4 @@ t14_layout_check|[panel] User ID read: no answer (reads 0xff), so board.c chose 
 t15_rtc|power-on 2000 1 1 0;set 2026 11 7 12 0;time() True;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
 t16_offline_wifi|radio Radio True False None;scan [];connect: No network with that ssid;getaddrinfo: gaierror (-2, 'Name or service not known');connect socket: (23,);ip 192.168.1.2 127.0.0.1;requests.get: gaierror (-2, 'Name or service not known');[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
 t17_runtime_display|True EPaperDisplay;0 128 296;270 296 128;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
+t18_sleep_during_refresh|slept 3.0;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 1
