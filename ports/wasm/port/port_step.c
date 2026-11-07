@@ -97,6 +97,7 @@ static bool _repl_initialized = false;
 #endif
 static char _code_path[256];
 static bool _waking;
+static bool _rerun;               // supervisor.reload(): run _code_path again
 
 // VM pause/resume bookkeeping (port/vm_abort.c).
 extern bool wasm_vm_pause_ready(void);
@@ -191,11 +192,15 @@ static void core_init(void) {
     }
     #endif
 
+    // sys.path as CircuitPython's main.c sets it: '', '/', '.frozen', '/lib',
+    // so libraries in CIRCUITPY/lib import as they do on a board.
     mp_sys_path = mp_obj_new_list(0, NULL);
     mp_obj_list_append(mp_sys_path, MP_OBJ_NEW_QSTR(MP_QSTR_));
-    mp_obj_list_append(mp_sys_path,
-        mp_obj_new_str_via_qstr(MICROPY_PY_SYS_PATH_DEFAULT,
-            strlen(MICROPY_PY_SYS_PATH_DEFAULT)));
+    mp_obj_list_append(mp_sys_path, MP_OBJ_NEW_QSTR(MP_QSTR__slash_));
+    #if MICROPY_MODULE_FROZEN
+    mp_obj_list_append(mp_sys_path, MP_OBJ_NEW_QSTR(MP_QSTR__dot_frozen));
+    #endif
+    mp_obj_list_append(mp_sys_path, MP_OBJ_NEW_QSTR(MP_QSTR__slash_lib));
     mp_obj_list_init(MP_OBJ_TO_PTR(mp_sys_argv), 0);
 
     port_mem.vm_flags |= VM_FLAG_INITIALIZED;
@@ -324,7 +329,7 @@ static uint32_t step_code(void) {
         // Compilation is synchronous C code that runs to completion.
         // Only bytecode execution (SUB_EXECUTE) is abort-resumable.
         cleanup_between_runs();
-        if (!_waking) {
+        if (!_waking && !_rerun) {
             // A new run: remember the file, so a deep-sleep wake can run it again.
             strncpy(_code_path, port_input_buf(), sizeof(_code_path) - 1);
             _code_path[sizeof(_code_path) - 1] = '\0';
@@ -337,6 +342,7 @@ static uint32_t step_code(void) {
         shared_alarm_save_wake_alarm(common_hal_alarm_record_wake_alarm());
         #endif
         _waking = false;
+        _rerun = false;
         if (!_code_state) {
             port_step_go_idle();
             return RC_DONE;
@@ -375,6 +381,19 @@ static uint32_t step_code(void) {
             if (kind == MP_VM_RETURN_EXCEPTION) {
                 // The VM leaves the exception in the top frame's state[0].
                 mp_obj_t exc = _code_state->state[0];
+                #if CIRCUITPY_SUPERVISOR
+                if (mp_obj_get_type(exc) == &mp_type_ReloadException) {
+                    // supervisor.reload(): a fresh VM runs the same file again.
+                    mp_printf(&mp_plat_print, "\nsoft reboot\n");
+                    _code_state = NULL;
+                    wasm_vm_set_top(NULL);
+                    vm_restart();
+                    _waking = false;
+                    _rerun = true;
+                    port_mem.state.sub_phase = SUB_START_MP;
+                    return RC_YIELD;
+                }
+                #endif
                 #if CIRCUITPY_ALARM
                 if (mp_obj_get_type(exc) == &mp_type_DeepSleepRequest) {
                     char alarms[160];
