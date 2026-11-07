@@ -62,6 +62,13 @@ const page = await app.firstWindow();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+// The page probes a board's build locations with HEAD requests; a missing one
+// is expected (Chromium still logs it as an error).
+let probes404 = 0;
+page.on('response', (r) => {
+    if (r.status() === 404 && r.request().method() === 'HEAD' && r.url().endsWith('/circuitpython.wasm')) probes404++;
+});
+const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/Failed to load resource.*404/.test(e) && skip-- > 0)); };
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const waitFor = (fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
@@ -71,8 +78,9 @@ const glass = () => page.evaluate(() => Array.from(magtag.devices.panel.landscap
 console.log('browser:', await page.evaluate(() => navigator.userAgent));
 
 // 1. wake_on_flip: clean -> flip -> dirty upside down -> flip back -> clean
-await page.goto(`${base}/magtag.html?demo=wake_on_flip&autorun`);
+await page.goto(`${base}/magtag.html?demo=wake_on_flip&autorun`);   // the old link redirects to board.html
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
+check(/board\.html\?.*board=adafruit_magtag/.test(page.url()), `magtag.html redirects to ${page.url().replace(base, '')}`);
 check(identify(await glass()) === 'clean.bmp', 'wake_on_flip: shows clean.bmp, then deep sleep');
 await shot('1-wake_on_flip-clean.png');
 await page.keyboard.press('f');
@@ -84,7 +92,7 @@ await waitFor(() => magtag.state().refreshes >= 3 && /Deep sleep/.test(magtag.st
 check(identify(await glass()) === 'clean.bmp', 'flip back (button): wakes, shows clean.bmp');
 
 // 2. wake_on_button: clean -> A -> dirty -> B -> clean
-await page.goto(`${base}/magtag.html?demo=wake_on_button&autorun`);
+await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&demo=wake_on_button&autorun`);
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
 check(identify(await glass()) === 'clean.bmp', 'wake_on_button: shows clean.bmp');
 const press = async (k) => { await page.dispatchEvent(`.mt-button[data-key="${k}"]`, 'pointerdown');
@@ -97,7 +105,7 @@ await waitFor(() => magtag.state().refreshes >= 3 && /Deep sleep/.test(magtag.st
 check(identify(await glass()) === 'clean.bmp', 'button B (keyboard): wakes, shows clean.bmp');
 
 // 3. layout_check: swatches, then button C lights NeoPixel C (blue)
-await page.goto(`${base}/magtag.html?demo=layout_check&autorun`);
+await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&demo=layout_check&autorun`);
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1);
 const swatches = await page.evaluate(() => { const v = magtag.devices.panel.landscape();
     return [0, 1, 2, 3].map((k) => v.levels[108 * v.width + 8 + 44 * k + 22]); });
@@ -110,7 +118,7 @@ check(px[2][2] > 0 && px[0].every((c) => c === 0), `button C: NeoPixel C blue ${
 await shot('3-layout_check.png');
 
 // 4. The board view, wiring and 3D control.
-await page.goto(`${base}/magtag.html?demo=wake_on_flip&autorun`);
+await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&demo=wake_on_flip&autorun`);
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
 const labels = await page.evaluate(() => [...document.querySelectorAll('.mt-label')].map((t) => t.textContent));
 check(labels.some((t) => t.includes('A · D15 · GPIO15')) && labels.some((t) => t.includes('STEMMA QT')),
@@ -146,7 +154,28 @@ check(reset.orientation === 'upright' && Math.abs(reset.accelG[1] - 1) < 1e-6, '
 await page.locator('#wiring').scrollIntoViewIfNeeded();
 await shot('6-wiring.png');
 
-check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+// 5. The board picker: type to filter, pick the generic board, run its demo.
+await page.click('#boardFilter');
+await page.fill('#boardFilter', 'e-paper');
+const ePaper = await page.$$eval('.board-item', (els) => els.map((e) => e.dataset.board));
+await page.fill('#boardFilter', 'webassembly framebuffer');
+const wasmBoards = await page.$$eval('.board-item', (els) => els.map((e) => e.dataset.board));
+await page.fill('#boardFilter', 'no-such-board');
+const none = await page.$eval('#boardList', (el) => el.textContent);
+check(ePaper.join() === 'adafruit_magtag_2.9_grayscale' && wasmBoards.join() === 'generic' && /No board matches/.test(none),
+    `board filter: e-paper -> ${ePaper}, "webassembly framebuffer" -> ${wasmBoards}, no match -> message`);
+await page.fill('#boardFilter', '');
+await shot('7-board-picker.png');
+await page.fill('#boardFilter', 'generic');
+await page.click('.board-item[data-board="generic"]');
+await page.waitForURL(/board=generic/);
+await waitFor(() => window.sim && window.sim.entry.id === 'generic' && /Ready/.test(document.getElementById('status').textContent));
+await page.click('#run');
+await waitFor(() => /Hello from CircuitPython!/.test(document.getElementById('console').textContent));
+check(true, 'picking the generic board loads it, and its demo prints Hello');
+await shot('8-generic-board.png');
+
+check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);

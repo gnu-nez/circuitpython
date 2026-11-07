@@ -12,28 +12,27 @@ import { readFile, mkdir, writeFile, access, rm } from 'node:fs/promises';
 import { openSync } from 'node:fs';
 import { WASI } from 'node:wasi';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HardwareBus } from '../js/bus.mjs';
-import { attachMagTag, PINS as MAGTAG_PINS } from '../js/boards/adafruit_magtag_2.9_grayscale.mjs';
+import { BOARDS as REGISTRY } from '../js/boards/index.mjs';
 import { BoardPose } from '../js/ui/pose.mjs';
 
 export const PORT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Boards the server can run: where to find each build, and its devices.
-export const BOARDS = {
-    'adafruit_magtag_2.9_grayscale': {
-        title: 'Adafruit MagTag 2.9" Grayscale (ESP32-S2, e-paper, LIS3DH, buttons A-D, 4 NeoPixels)',
-        wasm: ['build-adafruit_magtag_2.9_grayscale-browser/circuitpython.wasm'],
-        attach: (bus, options) => attachMagTag(bus, options),
-        pins: MAGTAG_PINS,
-    },
-    generic: {
-        title: "The WASM port's generic board (no display, no built-in devices)",
-        wasm: ['build-standard/circuitpython.wasm', 'build-standard-sdk34/circuitpython.wasm'],
-        attach: () => ({}),
-        pins: null,
-    },
-};
+// Boards the server can run come from the shared registry (js/boards/index.mjs,
+// DECISIONS.md D12): where to find each build, and the module that attaches
+// its devices.
+export const BOARDS = {};
+for (const entry of REGISTRY) {
+    const mod = entry.module ? await import(pathToFileURL(path.join(PORT_DIR, entry.module)).href) : null;
+    BOARDS[entry.id] = {
+        title: `${entry.name} (${entry.chip}): ${entry.summary}`,
+        wasm: entry.nodeWasm || entry.wasm,
+        attach: mod ? (bus, options) => mod.attachBoard(bus, options) : () => ({}),
+        pins: mod?.PINS || null,
+        options: entry.options || {},
+    };
+}
 
 const CP_EXEC_FILE = 1;
 const EXEC_FILE = '.mcp-exec.py';     // where exec puts its snippet on the drive

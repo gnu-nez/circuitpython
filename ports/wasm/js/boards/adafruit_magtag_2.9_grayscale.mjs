@@ -62,3 +62,6 @@ export function attachMagTag(bus, {
     const battery = bus.addPinDevice(new BatteryMonitor(PINS.battery, batteryVolts));
     return { panel, accel, buttons, pixels, led, light: lightSensor, battery };
 }
+
+/** The registry's entry point (js/boards/index.mjs): every board module exports attachBoard. */
+export const attachBoard = attachMagTag;

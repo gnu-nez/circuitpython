@@ -1,0 +1,74 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/boards/index.mjs — the simulated boards (DECISIONS.md D12).  One list,
+// shared by the page (board.html), the MCP server (mcp/simulator.mjs) and
+// the tests, so they can't drift apart.  Paths are relative to ports/wasm:
+// URLs for the page, files for Node.
+//
+// Each board:
+//   id           CircuitPython's board id (BOARD=... for make), used in ?board=
+//   name, maker, chip, summary, features (for the picker and its filter)
+//   wasm         the build to load (and a fallback list for Node)
+//   module       the board module: attach(bus, options) wires its devices
+//   ui           the page's board-specific UI: mount(ctx)
+//   art          artwork for the board view and the 3D model, if any
+//   options      board options (choices shown on the page, MCP launch args)
+//   demos        demo programs: name -> {title, files}, under demoBase
+//   canvas       the page should give CircuitPython a canvas (framebuffer display)
+
+export const BOARDS = [
+    {
+        id: 'adafruit_magtag_2.9_grayscale',
+        name: 'Adafruit MagTag 2.9" Grayscale',
+        maker: 'Adafruit',
+        chip: 'ESP32-S2',
+        summary: '2.9" 4-gray e-paper, LIS3DH accelerometer, buttons A-D, 4 NeoPixels, light sensor, Wi-Fi (offline)',
+        features: ['e-paper', 'display', 'accelerometer', 'lis3dh', 'buttons', 'neopixels', 'light sensor',
+            'battery', 'wifi', 'deep sleep', 'stemma qt', 'i2c', 'speaker'],
+        wasm: ['build-adafruit_magtag_2.9_grayscale-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_magtag_2.9_grayscale.mjs',
+        ui: 'js/ui/boards/adafruit_magtag_2.9_grayscale.mjs',
+        art: 'boards/adafruit_magtag_2.9_grayscale/art/magtag-front.svg',
+        options: {
+            panel: { label: 'Panel', default: 'ssd1680',
+                choices: { ssd1680: 'MagTag 2025 (SSD1680)', il0373: 'MagTag original (IL0373)' } },
+        },
+        demoBase: 'boards/adafruit_magtag_2.9_grayscale/demos/',
+        demos: {
+            wake_on_flip: { title: 'Dishwasher status: wake on flip', files: ['code.py', 'images/clean.bmp', 'images/dirty.bmp'] },
+            wake_on_button: { title: 'Dishwasher status: wake on button', files: ['code.py', 'images/clean.bmp', 'images/dirty.bmp'] },
+            layout_check: { title: 'Layout check', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'generic',
+        name: 'Generic WASM board',
+        maker: 'CircuitPython WASM port',
+        chip: 'WebAssembly',
+        summary: "The port's own board: a 400x220 framebuffer display, pins and buses for wiring parts in code",
+        features: ['display', 'framebuffer', 'i2c', 'spi', 'gpio'],
+        wasm: ['build-browser/circuitpython.wasm', 'build-browser-sdk34/circuitpython.wasm'],
+        nodeWasm: ['build-standard/circuitpython.wasm', 'build-standard-sdk34/circuitpython.wasm'],
+        module: null,
+        ui: 'js/ui/boards/generic.mjs',
+        canvas: true,
+        options: {},
+        demoBase: null,
+        demos: {
+            hello: { title: 'Hello', source: 'import board, time\nprint("Hello from CircuitPython!")\nprint(dir(board))\n' },
+        },
+    },
+];
+
+export const byId = (id) => BOARDS.find((b) => b.id === id) || null;
+
+/** Boards whose name, maker, chip, summary or features contain every word of `text`. */
+export function filterBoards(text) {
+    const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return BOARDS.filter((b) => {
+        const hay = [b.id, b.name, b.maker, b.chip, b.summary, ...b.features].join(' ').toLowerCase();
+        return words.every((w) => hay.includes(w));
+    });
+}

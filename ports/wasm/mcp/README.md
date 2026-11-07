@@ -1,6 +1,6 @@
 # MCP server for the CircuitPython WASM simulator
 
-`server.mjs` is an [MCP](https://modelcontextprotocol.io) server that runs a simulated board in Node.js (no browser) and gives an AI assistant the controls a person has on `magtag.html`:
+`server.mjs` is an [MCP](https://modelcontextprotocol.io) server that runs a simulated board in Node.js (no browser) and gives an AI assistant the controls a person has on `board.html`:
 - the drive's files;
 - running code, the console and the REPL;
 - the buttons;
@@ -58,8 +58,9 @@ To check it end to end (the dishwasher guide's wake-on-flip driven only through 
 
 When a feature is added to the page or the simulated hardware, update this table and, where it makes sense, the server (DECISIONS.md D11). A feature that's presentation only can stay out, but say so here.
 
-| Feature on `magtag.html` | MCP |
+| Feature on `board.html` | MCP |
 |---|---|
+| Board picker (type to filter), `?board=` | `boards` (the same registry, `js/boards/index.mjs`), `launch` (`board`) |
 | Demos, Run `code.py` | `launch` (`demo`, `code`), `run_file` |
 | MagTag 2025 / original selector | `launch` (`panel`) |
 | (no page control yet) the board's clock | `launch` (`clock`) |
