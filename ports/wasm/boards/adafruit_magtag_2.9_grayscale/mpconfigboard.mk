@@ -19,5 +19,9 @@ SRC_BOARD += \
 	shared-module/epaperdisplay/EPaperDisplay.c
 
 # Like the real board, freeze the LIS3DH driver (the accelerometer is on board).
-GIT_SUBMODULES += frozen/Adafruit_CircuitPython_LIS3DH
+GIT_SUBMODULES += frozen/Adafruit_CircuitPython_LIS3DH \
+	frozen/Adafruit_CircuitPython_ConnectionManager \
+	frozen/Adafruit_CircuitPython_Requests \
+	frozen/Adafruit_CircuitPython_FakeRequests \
+	frozen/Adafruit_CircuitPython_PortalBase
 FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
