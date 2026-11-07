@@ -21,6 +21,6 @@ usb_midi.ports[1].write(bytes([0x90, 60, 100]))
 usb_midi.ports[1].write(bytes([0x80, 60, 0, 99]), 3)   # a stream: write(buf, size), as adafruit_midi calls it
 print("midi", [list(m) for m in usb_midi._sent])
 from adafruit_bus_device.i2c_device import I2CDevice
-print("bus_device", I2CDevice.__name__)
+print("bus_device", type(I2CDevice) is type)   # (no class __name__ on a small build, as on the CPX)
 pulseio.PulseOut(board.IR_TX, frequency=38000).send(array.array("H", [9000, 4500]))
 print("ir", pulseio._sent)

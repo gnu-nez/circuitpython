@@ -315,14 +315,69 @@ extern void background_callback_run_all(void);
 #define MICROPY_PY_OS_UNAME (1)
 #endif
 
-// As CircuitPython's py/circuitpy_mpconfig.h (which this port doesn't include):
-// built-in modules can have submodules ('from adafruit_bus_device.i2c_device
-// import I2CDevice'), and full builds chain exceptions ('raise ... from e').
-// A board without CIRCUITPY_FULL_BUILD (the CPX) sets the latter to 0.
+// ── CircuitPython's language settings ──
+// This port began as MicroPython's Unix port and doesn't include
+// py/circuitpy_mpconfig.h, so the settings that change what Python code can
+// do are set here with CircuitPython's own formulas (tools/audit_mpconfig.py
+// compares them).  Most depend on CIRCUITPY_FULL_BUILD: 1 for boards such as
+// the MagTag, 0 for small builds such as the Circuit Playground Express (its
+// mpconfigboard.h), where str.center(), OrderedDict, complex numbers,
+// exception chaining and more don't exist, as on the real board.
+#ifndef CIRCUITPY_FULL_BUILD
+#define CIRCUITPY_FULL_BUILD (1)
+#endif
+#undef MICROPY_ERROR_REPORTING
+#define MICROPY_ERROR_REPORTING (CIRCUITPY_FULL_BUILD ? MICROPY_ERROR_REPORTING_NORMAL : MICROPY_ERROR_REPORTING_TERSE)
+#undef MICROPY_CPYTHON_COMPAT
+#define MICROPY_CPYTHON_COMPAT (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_CPYTHON_EXCEPTION_CHAIN
+#define MICROPY_CPYTHON_EXCEPTION_CHAIN (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_BUILTIN_METHOD_CHECK_SELF_ARG
+#define MICROPY_BUILTIN_METHOD_CHECK_SELF_ARG (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_ALL_SPECIAL_METHODS
+#define MICROPY_PY_ALL_SPECIAL_METHODS (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_REVERSE_SPECIAL_METHODS
+#define MICROPY_PY_REVERSE_SPECIAL_METHODS (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_BUILTINS_COMPLEX
+#define MICROPY_PY_BUILTINS_COMPLEX (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_BUILTINS_FROZENSET
+#define MICROPY_PY_BUILTINS_FROZENSET (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_BUILTINS_NOTIMPLEMENTED
+#define MICROPY_PY_BUILTINS_NOTIMPLEMENTED (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_BUILTINS_STR_CENTER
+#define MICROPY_PY_BUILTINS_STR_CENTER (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_BUILTINS_STR_PARTITION
+#define MICROPY_PY_BUILTINS_STR_PARTITION (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_BUILTINS_STR_SPLITLINES
+#define MICROPY_PY_BUILTINS_STR_SPLITLINES (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_COLLECTIONS_DEQUE
+#define MICROPY_PY_COLLECTIONS_DEQUE (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_COLLECTIONS_DEQUE_ITER
+#define MICROPY_PY_COLLECTIONS_DEQUE_ITER (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_COLLECTIONS_DEQUE_SUBSCR
+#define MICROPY_PY_COLLECTIONS_DEQUE_SUBSCR (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_COLLECTIONS_ORDEREDDICT
+#define MICROPY_PY_COLLECTIONS_ORDEREDDICT (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_DELATTR_SETATTR
+#define MICROPY_PY_DELATTR_SETATTR (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_FUNCTION_ATTRS
+#define MICROPY_PY_FUNCTION_ATTRS (CIRCUITPY_FULL_BUILD)
+#undef MICROPY_PY_DOUBLE_TYPECODE
+#define MICROPY_PY_DOUBLE_TYPECODE (CIRCUITPY_FULL_BUILD ? 1 : 0)
+#undef MICROPY_PY_CMATH
+#define MICROPY_PY_CMATH (0)                    // CircuitPython has no cmath
+#undef MICROPY_PY_STRUCT_UNSAFE_TYPECODES
+#define MICROPY_PY_STRUCT_UNSAFE_TYPECODES (0)
+#undef MICROPY_PY_MICROPYTHON_MEM_INFO
+#define MICROPY_PY_MICROPYTHON_MEM_INFO (0)
+// Built-in modules can have submodules ('from adafruit_bus_device.i2c_device
+// import I2CDevice').
 #ifndef MICROPY_MODULE_BUILTIN_SUBPACKAGES
 #define MICROPY_MODULE_BUILTIN_SUBPACKAGES (1)
 #endif
-#ifndef MICROPY_CPYTHON_EXCEPTION_CHAIN
-#define MICROPY_CPYTHON_EXCEPTION_CHAIN (1)
-#endif
+// Not matched on purpose (see tools/audit_mpconfig.py's output): the port's
+// own machinery (GC, lexer, REPL, FatFs vs. the POSIX VFS, sizes), and
+// math/random/struct, which CircuitPython builds as its own modules
+// (CIRCUITPY_MATH etc.) while this port uses MicroPython's (so
+// MICROPY_PY_RANDOM_EXTRA_FUNCS stays on for randint() and friends).
 

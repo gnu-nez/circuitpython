@@ -144,7 +144,9 @@
 // Set to 1 to enable: re, binascii, json, msgpack, zlib, traceback,
 // warnings, errno, getpass, atexit, locale, codeop, builtins_pow3,
 // string methods, frozenset, deque, complex, special methods, etc.
+#ifndef CIRCUITPY_FULL_BUILD        // a board's own value wins (the CPX: 0)
 #define CIRCUITPY_FULL_BUILD        (1)
+#endif
 
 // Modules always on in CircuitPython
 #define CIRCUITPY_SYS               (1)
