@@ -203,6 +203,6 @@ export function mount({ dev, pose, board, params, boardArea, controls, lower }) 
             orientation: pose.nearestNamed(), accelG: pose.accelerometerG() }),
         api: { press: (k) => dev.buttons[k].press(), release: (k) => dev.buttons[k].release(),
             touch: (pad, on = true) => dev.touch[pad].touch(on), toggleSwitch, turnEncoder: (n) => parts[0]?.turn(n) },
-        help: 'Buttons: click them, or hold <kbd>A</kbd>/<kbd>B</kbd>. <kbd>S</kbd> slides the switch. Hold a pad to touch it. Drawn board; sound is silent for now.',
+        help: 'Buttons: click them, or hold <kbd>A</kbd>/<kbd>B</kbd>. <kbd>S</kbd> slides the switch. Hold a pad to touch it. Sound plays through this computer (the sound switch mutes it). Drawn board.',
     };
 }

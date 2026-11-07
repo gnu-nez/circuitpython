@@ -19,6 +19,7 @@ import { BoardPose } from '../js/ui/pose.mjs';
 import { NetworkBridge, nodeBackend, offlineBackend } from '../js/net/bridge.mjs';
 import { relayBackend } from '../js/net/relay-client.mjs';
 import { fetchBackend } from '../js/net/fetch-http.mjs';
+import { AudioSink } from '../js/audio/sink.mjs';
 
 export const PORT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -132,6 +133,7 @@ export class Simulator {
             if (name === '/port/state') this._statePtr = r.dataPtr;
         }
         this.bus = bus;
+        this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
         this.devices = BOARDS[this.board].attach(bus, this.boardOptions) || {};
         if (keep?.panel && this.devices.panel) {          // e-paper keeps its image without power
             this.devices.panel.glass = keep.panel.glass;

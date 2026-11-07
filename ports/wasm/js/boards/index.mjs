@@ -51,6 +51,7 @@ export const BOARDS = [
         features: ['neopixels', 'accelerometer', 'lis3dh', 'buttons', 'slide switch', 'touch', 'capacitive touch',
             'light sensor', 'temperature', 'thermistor', 'speaker', 'audio', 'i2c', 'cpx', 'samd21'],
         wasm: ['build-circuitplayground_express-standard/circuitpython.wasm'],
+        speakerEnablePin: 30,        // PA30: the speaker only sounds while it's high
         module: 'js/boards/circuitplayground_express.mjs',
         ui: 'js/ui/boards/circuitplayground_express.mjs',
         art: null,

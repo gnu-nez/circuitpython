@@ -2,6 +2,9 @@
 // handling of the board per test.
 import path from 'node:path';
 import { attachBoard, attachPart } from '../../../js/boards/circuitplayground_express.mjs';
+import { AudioSink } from '../../../js/audio/sink.mjs';
+
+let sink = null;
 
 let dev = null;
 // [ms after start, action]: press:A, release:A, switch:right, touch:A1, untouch:A1,
@@ -34,6 +37,7 @@ class Scenario {
 
 export function setup(bus, { program }) {
     dev = attachBoard(bus);
+    sink = bus.attachAudio(new AudioSink());     // no speaker here: recorded, with a pitch estimate
     if (testName(program) === 't05_rotary_encoder') dev.encoder = attachPart(bus, 'rotary_encoder', ['A2', 'A3']);
     const s = SCENARIOS[testName(program)];
     if (s) bus.addPinDevice(new Scenario(s, bus.now()));
@@ -44,6 +48,8 @@ export function report(bus, { program }) {
     if (name === 't03_cp_outputs') {
         lines.push(`[pixels] ${dev.pixels.shown().map((c) => c.join(',')).join(' ')}`);
         lines.push(`[led] ${dev.led.on ? 'on' : 'off'}`);
+        const t = sink.history[0];
+        lines.push(t ? `[audio] ${t.frequency} Hz tone, ${t.loop ? 'looping' : 'once'}; still playing: ${sink.status().playing.length}` : '[audio] nothing played');
     }
     return lines;
 }

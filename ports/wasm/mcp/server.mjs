@@ -73,6 +73,7 @@ function devicesInfo() {
     if (d.thermistor) out.temperature = { celsius: d.thermistor.celsius, pin_volts: +d.thermistor.volts.toFixed(3) };
     if (d.slideSwitch) out.switch = d.slideSwitch.position;
     if (d.microphone) out.sound = { level: d.microphone.level };
+    if (need().audio?.history.length) out.audio = need().audio.status();
     if (d.touch) out.touch = Object.fromEntries(Object.entries(d.touch).map(([k, p]) => [k, p.touched]));
     return out;
 }

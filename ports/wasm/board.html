@@ -139,6 +139,7 @@
         <span id="optionsArea" style="display:contents"></span>
         <select id="demo"></select>
         <button class="primary" id="run">Run code.py</button>
+        <label id="soundWrap" hidden title="Play the board's speaker through this computer"><input type="checkbox" id="sound" checked> sound</label>
         <button id="stop" title="Ctrl-C">Stop</button>
         <button id="reset" title="Power cycle the board">Reset</button>
       </div>
@@ -155,6 +156,7 @@ import { BoardPose } from './js/ui/pose.mjs';
 import { NetworkBridge, offlineBackend } from './js/net/bridge.mjs';
 import { relayBackend } from './js/net/relay-client.mjs';
 import { fetchBackend } from './js/net/fetch-http.mjs';
+import { AudioSink } from './js/audio/sink.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -165,6 +167,16 @@ const log = [];
 // The network (DECISIONS.md D14): boards with Wi-Fi get a bridge, off until
 // the user turns it on in the Network card.
 const network = entry.features.includes('wifi') ? new NetworkBridge({ enabled: false, backend: offlineBackend() }) : null;
+// Sound (boards with a speaker): WebAudio, once a click has allowed it; the
+// board's speaker-enable pin and the page's sound switch must both be on.
+let audioBus = null;
+const audio = entry.features.includes('speaker') ? new AudioSink({
+    enabled: () => $('sound')?.checked !== false && (entry.speakerEnablePin === undefined || audioBus?.readPin(entry.speakerEnablePin) === 1),
+}) : null;
+const startAudio = () => {
+    if (!audio || audio.context) return;
+    try { audio.context = new AudioContext(); audio.context.resume(); } catch { /* no WebAudio */ }
+};
 
 function setStatus(text, cls = '') { $('status').textContent = text; $('status').className = cls; }
 const status = () => $('status').textContent;
@@ -257,6 +269,12 @@ async function loadDemo(name) {
 }
 
 async function run() {
+    // Like saving code.py on a board: a program that's still running is
+    // stopped first, then the new one starts.
+    if (board.state === 'executing') {
+        board.ctrlC();
+        for (let i = 0; i < 100 && board.state === 'executing'; i++) await new Promise((r) => setTimeout(r, 20));
+    }
     const files = await loadDemo($('demo').value);
     files['code.py'] = $('code').value;
     for (const [path, data] of Object.entries(files)) board.writeFile('/' + path, data);
@@ -307,7 +325,7 @@ async function start() {
         autoLifecycle: false,
         onStdout: writeConsole,
         onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },
-        setupDevices: (bus) => { if (network) bus.attachNetwork(network); return boardModule ? boardModule.attachBoard(bus, options) : {}; },
+        setupDevices: (bus) => { if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return boardModule ? boardModule.attachBoard(bus, options) : {}; },
     });
     dev = board.devices || {};
     const uiModule = await import('./' + entry.ui);
@@ -316,7 +334,7 @@ async function start() {
     $('help').innerHTML = ui.help || '';
     if (network) mountNetworkCard();
     window.sim = window.magtag = {       // for automated tests and the console
-        board, devices: dev, log, pose, entry, network,
+        board, devices: dev, log, pose, entry, network, audio,
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
     };
@@ -329,7 +347,8 @@ async function start() {
         ui.key(e, false);
     });
     $('demo').onchange = async () => { $('code').value = (await loadDemo($('demo').value))['code.py']; };
-    $('run').onclick = run;
+    $('run').onclick = () => { startAudio(); run(); };
+    if (audio) $('soundWrap').hidden = false;
     $('stop').onclick = () => { board.ctrlC(); setStatus('Stopped'); };
     $('reset').onclick = () => location.reload();
     if (params.get('demo') && entry.demos[params.get('demo')]) $('demo').value = params.get('demo');

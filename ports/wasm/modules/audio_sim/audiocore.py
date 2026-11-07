@@ -11,10 +11,15 @@ class RawSample:
         self._buffer = buffer
         self.channel_count = channel_count
         self.sample_rate = sample_rate
-        self.bits_per_sample = 8 * getattr(buffer, "itemsize", 1) if hasattr(buffer, "itemsize") else 16
+        # Bits and signedness come from the buffer's type, as in the C
+        # RawSample; _simaudio reads it (Python can't see an array's typecode).
+        self.bits_per_sample = 8 * (len(bytes(buffer)) // max(1, len(buffer)))
 
     def _frames(self):
         return len(self._buffer) // self.channel_count
+
+    def _pcm(self):
+        return self._buffer, self.sample_rate, 0, self.channel_count, False     # 0: from the buffer's type
 
     def deinit(self):
         self._buffer = None
@@ -41,9 +46,16 @@ class WaveFile:
         self.bits_per_sample = header[34] | (header[35] << 8)
         size = int.from_bytes(header[40:44], "little")
         self._frame_count = size // max(1, self.channel_count * self.bits_per_sample // 8)
+        self._data_size = size
 
     def _frames(self):
         return self._frame_count
+
+    def _pcm(self):
+        # The whole data chunk (WAV: 16-bit samples are signed, 8-bit unsigned).
+        self._file.seek(44)
+        data = self._file.read(self._data_size)
+        return data, self.sample_rate, self.bits_per_sample, self.channel_count, self.bits_per_sample == 16
 
     def deinit(self):
         if self._file:

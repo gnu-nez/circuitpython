@@ -41,6 +41,9 @@ const NO_NETWORK = {
     net_state: () => -23, net_send: () => -23, net_recv: () => -23, net_close: () => 0,
 };
 
+// hw.audio_* without an audio sink: the sound goes nowhere.
+const NO_AUDIO = { audio_play: () => 0, audio_stop: () => 0, audio_pause: () => 0 };
+
 export class HardwareBus {
     constructor() {
         this._memory = null;
@@ -110,6 +113,24 @@ export class HardwareBus {
             };
         }
         return out;
+    }
+
+    _audioImports() {
+        const out = {};
+        for (const name of Object.keys(NO_AUDIO)) {
+            out[name] = (...args) => {
+                if (!this.audio) return NO_AUDIO[name](...args);
+                if (this._audioFor !== this.audio) { this._audioFor = this.audio; this._aud = this.audio.imports(this); }
+                return this._aud[name](...args);
+            };
+        }
+        return out;
+    }
+
+    /** Where the board's sound goes (js/audio/sink.mjs); any time. */
+    attachAudio(sink) {
+        this.audio = sink;
+        return sink;
     }
 
     /** Give the board a way to the network (js/net/bridge.mjs); any time. */
@@ -208,6 +229,7 @@ export class HardwareBus {
             },
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
+            ...this._audioImports(),
             // Before C reads an input: devices catch up with the clock.
             pin_update: (pin) => {
                 this.tick(this.now());

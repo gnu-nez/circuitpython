@@ -189,6 +189,12 @@ await page.waitForTimeout(400);
 const ledOn = await page.evaluate(() => sim.state().led);
 await shot('9-circuitplayground-express.png');
 await page.dispatchEvent('.cpx-button[data-key="A"]', 'pointerup');
+// Sound: a tone from the CPX goes to WebAudio.
+await page.evaluate(() => { document.getElementById('code').value = 'from adafruit_circuitplayground import cp\ncp.play_tone(523, 0.3)\nprint("toned")'; });
+await page.click('#run');
+await waitFor(() => /toned/.test(document.getElementById('console').textContent));
+const tone = await page.evaluate(() => ({ last: sim.audio.status().last, context: sim.audio.context?.state }));
+check(tone.last?.frequency === 523 && tone.context === 'running', `CPX sound: play_tone(523) reaches WebAudio (${tone.last?.frequency} Hz, context ${tone.context})`);
 await page.dispatchEvent('.cpx-pad[data-pad="A1"]', 'pointerup');
 check(ring === 10 && ledOn, `CPX: button A lights all ${ring} NeoPixels; touching A1 lights the red LED (${ledOn})`);
 

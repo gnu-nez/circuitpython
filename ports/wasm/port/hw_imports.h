@@ -67,3 +67,14 @@ __attribute__((import_module("hw"), import_name("net_recv")))
 int32_t hw_net_recv(int32_t id, uint8_t *buf, uint32_t cap);
 __attribute__((import_module("hw"), import_name("net_close")))
 int32_t hw_net_close(int32_t id);
+
+// ── audio out (js/audio/sink.mjs) ──
+// audio_play: PCM samples (bits 8 or 16, signed or not, 1-2 channels,
+// interleaved) at a sample rate, once or looping; returns an id.
+__attribute__((import_module("hw"), import_name("audio_play")))
+int32_t hw_audio_play(const uint8_t *data, uint32_t len, uint32_t sample_rate, uint32_t bits,
+    uint32_t channels, uint32_t is_signed, uint32_t loop);
+__attribute__((import_module("hw"), import_name("audio_stop")))
+int32_t hw_audio_stop(int32_t id);
+__attribute__((import_module("hw"), import_name("audio_pause")))
+int32_t hw_audio_pause(int32_t id, uint32_t paused);

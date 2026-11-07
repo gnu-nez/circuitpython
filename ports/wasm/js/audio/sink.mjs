@@ -1,0 +1,86 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/audio/sink.mjs — where a simulated board's audio goes.  _simaudio
+// (port/simaudio.c) calls hw.audio_* with PCM samples; an AudioSink keeps
+// what's playing (with a frequency estimate, for tests and MCP) and, in a
+// browser, plays it through WebAudio.
+
+export class AudioSink {
+    /** @param {object} o {context: an AudioContext (browser) or null, enabled: () => bool} */
+    constructor({ context = null, enabled = () => true, log = null } = {}) {
+        this.context = context;
+        this.enabled = enabled;
+        this.onLog = log;
+        this.playing = new Map();     // id -> {rate, channels, loop, frames, frequency, startedAt, node}
+        this.history = [];            // everything played (newest last, up to 50)
+        this._next = 1;
+    }
+
+    play(samples, rate, bits, channels, signed, loop) {
+        const id = this._next++;
+        const frames = Math.floor(samples.length / (bits / 8) / channels);
+        const mono = new Float32Array(frames);
+        const view = new DataView(samples.buffer, samples.byteOffset, samples.byteLength);
+        for (let i = 0; i < frames; i++) {
+            const at = i * channels * (bits / 8);
+            let v;
+            if (bits === 16) v = signed ? view.getInt16(at, true) / 32768 : (view.getUint16(at, true) - 32768) / 32768;
+            else v = signed ? view.getInt8(at) / 128 : (view.getUint8(at) - 128) / 128;
+            mono[i] = v;
+        }
+        // A frequency estimate from zero crossings (a tone's pitch).
+        let crossings = 0;
+        for (let i = 1; i < frames; i++) if ((mono[i - 1] < 0) !== (mono[i] < 0)) crossings++;
+        if (loop && frames > 1 && (mono[frames - 1] < 0) !== (mono[0] < 0)) crossings++;   // where a looping sample wraps around
+        const frequency = frames ? Math.round((crossings / 2) * (rate / frames)) : 0;
+        const entry = { id, rate, channels, bits, loop: Boolean(loop), frames, frequency, startedAt: Date.now(), node: null };
+        this.playing.set(id, entry);
+        this.history.push({ rate, frames, loop: entry.loop, frequency, seconds: +(frames / rate).toFixed(3) });
+        if (this.history.length > 50) this.history.shift();
+        if (this.onLog) this.onLog(`[audio] play ${frames} samples at ${rate} Hz${loop ? ', looping' : ''}${frequency ? ` (~${frequency} Hz tone)` : ''}`);
+        if (this.context && this.enabled()) {
+            const ab = this.context.createBuffer(1, Math.max(1, frames), Math.min(Math.max(rate, 3000), 768000));
+            ab.copyToChannel(mono, 0);
+            const node = this.context.createBufferSource();
+            node.buffer = ab;
+            node.loop = Boolean(loop);
+            node.connect(this.context.destination);
+            node.start();
+            node.onended = () => { if (!entry.loop) this.playing.delete(id); };
+            entry.node = node;
+        } else if (!loop) {
+            setTimeout(() => this.playing.delete(id), (frames / rate) * 1000);
+        }
+        return id;
+    }
+
+    stop(id) {
+        const e = this.playing.get(id);
+        if (!e) return;
+        try { e.node?.stop(); } catch { /* already stopped */ }
+        this.playing.delete(id);
+    }
+
+    pause(id, paused) {
+        const e = this.playing.get(id);
+        if (!e || !this.context) return;
+        if (paused) this.context.suspend(); else this.context.resume();
+    }
+
+    /** What's playing now (for MCP state and tests). */
+    status() {
+        return { playing: [...this.playing.values()].map(({ rate, frames, loop, frequency }) => ({ rate, frames, loop, frequency })),
+            last: this.history[this.history.length - 1] || null };
+    }
+
+    imports(bus) {
+        return {
+            audio_play: (ptr, len, rate, bits, channels, signed, loop) =>
+                this.play(bus._bytes(ptr, len).slice(), rate, bits, channels, signed, loop),
+            audio_stop: (id) => { this.stop(id); return 0; },
+            audio_pause: (id, paused) => { this.pause(id, paused); return 0; },
+        };
+    }
+}
