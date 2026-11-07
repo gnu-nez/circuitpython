@@ -6,8 +6,9 @@
 // with the mouse, driving a BoardPose (pose.mjs) and so the accelerometer.
 //
 //   Rotate mode: drag left/right to yaw, up/down to pitch, Shift-drag to roll.
-//   Move mode:   drag to move in X/Y, Shift-drag up/down for Z; on release the
-//                board springs back, so a quick drag is a jolt the
+//   Move mode:   drag to move in X/Y, Shift-drag up/down for Z.  The board
+//                stays where it's left, unless "spring back" is ticked: then
+//                it returns on release, so a quick drag is a jolt the
 //                accelerometer feels.
 //   Reset puts it upright and still; Shake moves it side to side briefly.
 //
@@ -24,6 +25,7 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
         <button type="button" data-mode="move" title="Drag to move in X and Y; Shift-drag for Z">Move</button>
         <button type="button" data-act="reset" title="Upright and still">Reset</button>
         <button type="button" data-act="shake" title="Shake side to side">Shake</button>
+        <label class="pose-spring" title="In Move mode, return to the start when released"><input type="checkbox" data-opt="spring"> spring back</label>
       </div>
       <div class="pose-stage" tabindex="0" aria-label="3D board: drag to turn it">
         <div class="pose-board">
@@ -53,7 +55,9 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
     if (frontArtUrl) $('.pose-front').style.backgroundImage = `url("${frontArtUrl}")`;
 
     let mode = 'rotate';
-    const hints = { rotate: 'Drag to pitch and yaw · Shift-drag to roll', move: 'Drag to move in X/Y · Shift-drag for Z · it springs back when released' };
+    const hints = { rotate: 'Drag to pitch and yaw · Shift-drag to roll',
+        move: 'Drag to move in X/Y · Shift-drag for Z · stays put unless "spring back" is ticked' };
+    const springBox = container.querySelector('[data-opt="spring"]');
     $('.pose-hint').textContent = hints[mode];
     for (const b of container.querySelectorAll('[data-mode]')) {
         b.addEventListener('click', () => {
@@ -89,7 +93,7 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
         }
     });
     const end = () => {
-        if (drag && mode === 'move') springFrom = [performance.now(), pose.position.slice()];
+        if (drag && mode === 'move' && springBox.checked) springFrom = [performance.now(), pose.position.slice()];
         drag = null;
     };
     stage.addEventListener('pointerup', end);
@@ -121,6 +125,8 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
     render();
 
     return {
+        /** Whether Move mode springs back on release (default: off). */
+        setSpringBack(on) { springBox.checked = Boolean(on); },
         /** Grey the control out (with a reason) when the board has no accelerometer. */
         setEnabled(on, why = 'No accelerometer on this board') {
             container.classList.toggle('off', !on);
