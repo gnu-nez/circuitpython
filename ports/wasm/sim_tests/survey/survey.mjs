@@ -10,7 +10,7 @@
 //
 //   node sim_tests/survey/survey.mjs --guides DIR --bundle LIBDIR --out OUT
 //        [--board adafruit_magtag_2.9_grayscale] [--panel ssd1680|il0373]
-//        [--seconds 12] [--only PATTERN] [--redo]
+//        [--seconds 20] [--only PATTERN] [--redo]
 //
 //   DIR     a checkout of adafruit/Adafruit_Learning_System_Guides (the
 //           projects to run: every folder with a code.py, filtered by --only)
@@ -35,7 +35,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
 }, []));
 const GUIDES = path.resolve(args.guides), BUNDLE = path.resolve(args.bundle), OUT = path.resolve(args.out);
 const BOARD = args.board || 'adafruit_magtag_2.9_grayscale', PANEL = args.panel || 'ssd1680';
-const SECONDS = Number(args.seconds || 12);
+const SECONDS = Number(args.seconds || 20);   // long enough for guides that sleep before their first slide
 
 // CircuitPython modules that guides import and this port doesn't have yet.
 const NETWORK_MODULES = new Set(['wifi', 'socketpool', 'ssl', 'ipaddress', 'mdns', 'espnow', 'adafruit_requests', 'adafruit_ntp']);
