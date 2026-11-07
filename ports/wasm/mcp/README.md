@@ -96,7 +96,7 @@ When a feature is added to the page or the simulated hardware, update this table
 | Board view with pins; wiring view | `pins` |
 | NeoPixels, LED, status line | `state` (devices, deep sleep) |
 | "Turn with the board", "show pins" | Not in MCP: how the page draws things |
-| (page network option: next) | `launch` (`network`), `network` (status and log) |
+| The Network card (off by default; allow/deny lists; the log) | `launch` (`network`; the lists are the user's, set when starting the server), `network` (status and log) |
 
 Not yet: a display image for boards without a panel model (the generic browser board's framebuffer).
 

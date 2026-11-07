@@ -46,14 +46,31 @@ export function isPrivateAddress(addr) {
         (b0 === 192 && b1 === 168) || (b0 === 169 && b1 === 254);
 }
 
+/** The allow/deny/private-address rules (D14), shared by the bridge and the relay. */
+export class Policy {
+    constructor({ allow = [], deny = [] } = {}) { this.set({ allow, deny }); }
+    set({ allow = [], deny = [] }) {
+        this.allowList = allow.map(String);
+        this.denyList = deny.map(String);
+        this.allow = this.allowList.map(parsePattern).filter(Boolean);
+        this.deny = this.denyList.map(parsePattern).filter(Boolean);
+    }
+    blocked(host, port) {
+        if (this.deny.some((p) => matches(p, host, port))) return 'on the deny list';
+        const explicitly = this.allow.some((p) => matches(p, host, port));
+        if (this.allow.length && !explicitly) return 'not on the allow list';
+        if (isPrivateAddress(host) && !explicitly) return 'a private or loopback address (allow it explicitly to reach it)';
+        return null;
+    }
+}
+
 export class NetworkBridge {
     /**
      * @param {object} o {enabled, allow: [patterns], deny: [patterns], backend, log(line)}
      */
     constructor({ enabled = false, allow = [], deny = [], backend = offlineBackend(), log = null } = {}) {
         this.enabled = Boolean(enabled);
-        this.allow = allow.map(parsePattern).filter(Boolean);
-        this.deny = deny.map(parsePattern).filter(Boolean);
+        this.policy = new Policy({ allow, deny });
         this.backend = backend;
         this.logLines = [];
         this.onLog = log;
@@ -69,16 +86,13 @@ export class NetworkBridge {
     }
 
     /** Why a connection to host:port isn't allowed, or null if it is. */
-    blocked(host, port) {
-        if (this.deny.some((p) => matches(p, host, port))) return 'on the deny list';
-        const explicitly = this.allow.some((p) => matches(p, host, port));
-        if (this.allow.length && !explicitly) return 'not on the allow list';
-        if (isPrivateAddress(host) && !explicitly) return 'a private or loopback address (allow it explicitly to reach it)';
-        return null;
-    }
+    blocked(host, port) { return this.policy.blocked(host, port); }
+
+    /** Change the lists (the page's network panel). */
+    setLists({ allow = [], deny = [] }) { this.policy.set({ allow, deny }); }
 
     status() {
-        return { enabled: this.enabled, backend: this.backend.name, allow: this.allow.length, deny: this.deny.length,
+        return { enabled: this.enabled, backend: this.backend.name, allow: this.policy.allowList, deny: this.policy.denyList,
             open: [...this._handles.values()].filter((h) => h.state === STATE.OPEN).length };
     }
 

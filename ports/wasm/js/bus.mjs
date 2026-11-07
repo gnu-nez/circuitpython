@@ -99,7 +99,20 @@ export class HardwareBus {
         return device;
     }
 
-    /** Give the board a way to the network (js/net/bridge.mjs).  Call before instantiating. */
+    // hw.net_* that use whatever bridge is attached when they're called.
+    _networkImports() {
+        const out = {};
+        for (const name of Object.keys(NO_NETWORK)) {
+            out[name] = (...args) => {
+                if (!this.network) return NO_NETWORK[name](...args);
+                if (this._netFor !== this.network) { this._netFor = this.network; this._net = this.network.imports(this); }
+                return this._net[name](...args);
+            };
+        }
+        return out;
+    }
+
+    /** Give the board a way to the network (js/net/bridge.mjs); any time. */
     attachNetwork(bridge) {
         this.network = bridge;
         return bridge;
@@ -194,7 +207,7 @@ export class HardwareBus {
                 for (const d of this.pixelDevices) if (d.dataPin === pin) d.pixelData(bytes, this);
             },
             // The network bridge (js/net/bridge.mjs); without one, no network.
-            ...(this.network ? this.network.imports(this) : NO_NETWORK),
+            ...this._networkImports(),
             // Before C reads an input: devices catch up with the clock.
             pin_update: (pin) => {
                 this.tick(this.now());

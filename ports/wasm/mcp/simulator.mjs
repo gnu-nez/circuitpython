@@ -17,6 +17,8 @@ import { HardwareBus } from '../js/bus.mjs';
 import { BOARDS as REGISTRY } from '../js/boards/index.mjs';
 import { BoardPose } from '../js/ui/pose.mjs';
 import { NetworkBridge, nodeBackend, offlineBackend } from '../js/net/bridge.mjs';
+import { relayBackend } from '../js/net/relay-client.mjs';
+import { fetchBackend } from '../js/net/fetch-http.mjs';
 
 export const PORT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -92,7 +94,9 @@ export class Simulator {
         this.network = bus.attachNetwork(new NetworkBridge({
             enabled: Boolean(n),
             allow: n?.allow || [], deny: n?.deny || [],
-            backend: n ? await nodeBackend({ caCerts: n.caCerts || null }) : offlineBackend(),
+            // backend: 'node' (default), 'relay' (n.relayUrl, as a browser page would), 'fetch' (HTTP only)
+            backend: !n ? offlineBackend() : n.backend === 'relay' ? relayBackend(n.relayUrl) : n.backend === 'fetch' ? fetchBackend()
+                : await nodeBackend({ caCerts: n.caCerts || null }),
             log: (line) => this._write(line + '\n'),
         }));
         if (!keep) this._write(n ? `[net] network on (allow: ${(n.allow || []).join(', ') || 'any public host'}${(n.deny || []).length ? '; deny: ' + n.deny.join(', ') : ''})\n` : '');
