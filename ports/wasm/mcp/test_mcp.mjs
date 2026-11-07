@@ -1,0 +1,91 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// mcp/test_mcp.mjs — talks to server.mjs over stdio the way an MCP client
+// (Claude Code, Claude Desktop) does, and checks each tool on the simulated
+// MagTag, including the dishwasher guide's wake-on-flip driven only through
+// MCP.  Run from ports/wasm/mcp after building the MagTag:  node test_mcp.mjs
+
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const client = new Client({ name: 'circuitpython-wasm-test', version: '0.1.0' });
+await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, 'server.mjs')], stderr: 'ignore' }));
+
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+async function call(name, args = {}) {
+    const r = await client.callTool({ name, arguments: args });
+    const t = r.content.find((c) => c.type === 'text')?.text;
+    let json = null;
+    try { json = JSON.parse(t); } catch { /* plain text */ }
+    return { r, text: t, json, error: Boolean(r.isError), image: r.content.find((c) => c.type === 'image') };
+}
+
+const tools = (await client.listTools()).tools.map((t) => t.name).sort();
+console.log('tools:', tools.join(', '));
+check(tools.length >= 15, `${tools.length} tools listed`);
+
+const b = await call('boards');
+check(b.json.boards.some((x) => x.board === 'adafruit_magtag_2.9_grayscale' && x.build), 'boards: the MagTag is built');
+
+// The dishwasher guide, driven only through MCP.
+const l = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_flip' });
+check(!l.error && l.json.running_code_py, `launch: wake_on_flip running on ${l.json.drive}`);
+const w1 = await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
+check(w1.json.met && w1.json.state.deepSleep === 'GPIO9 high', `wait: deep sleep until ${w1.json.state.deepSleep}`);
+const d1 = await call('display', { scale: 1 });
+check(d1.image && d1.image.mimeType === 'image/png' && JSON.parse(d1.r.content[1].text).refreshes === 1, 'display: a PNG after 1 refresh');
+const p1 = await call('pose', { orientation: 'upside_down' });
+check(p1.json.orientation === 'upside_down' && p1.json.accelerometer_ms2[1] < -9, `pose: upside down, y ${p1.json.accelerometer_ms2[1]} m/s²`);
+await call('wait', { until: 'refreshes', refreshes: 2, timeout_ms: 15000 });
+const w2 = await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
+const st = await call('state');
+check(w2.json.met && st.json.devices.display.refreshes === 2, 'flip through MCP wakes the board: 2 refreshes, asleep again');
+const p2 = await call('pose', { reset: true, rotate: { x: -30 } });
+check(p2.json.angles.pitch === -30 && p2.json.orientation === 'upright', `pose: rotate pitch -30 -> ${JSON.stringify(p2.json.angles)}`);
+const mv = await call('pose', { move_to: { x: 5 } });
+check(Math.abs(mv.json.position_cm[0] - 5) < 1e-6, 'pose: move_to keeps the board where it was moved');
+
+// Files, stop, exec, buttons, sensors, pins.
+const stop = await call('stop');
+check(stop.json.state.phase !== 'code' && !stop.json.state.deepSleep, 'stop: cancels the deep sleep');
+const files = await call('list_files');
+check(files.json.includes('code.py') && files.json.includes('images/'), `list_files: ${files.json.join(' ')}`);
+const code = await call('read_file', { path: 'code.py' });
+check(code.text.includes('adafruit_lis3dh'), 'read_file: code.py');
+const ex = await call('exec', { code: 'import board, microcontroller\nprint(board.board_id, microcontroller.cpu.reset_reason)' });
+check(ex.json.finished && /adafruit_magtag_2.9_grayscale microcontroller.ResetReason/.test(ex.json.output), `exec: ${ex.json.output.trim()}`);
+await call('write_file', { path: 'code.py', content: [
+    'import time, board, keypad, analogio',
+    'keys = keypad.Keys((board.BUTTON_A, board.BUTTON_B), value_when_pressed=False, pull=True)',
+    'light = analogio.AnalogIn(board.LIGHT)',
+    'while True:',
+    '    e = keys.events.get()',
+    '    if e and e.pressed:',
+    '        print("pressed", "AB"[e.key_number], "light", round(light.value / 65535, 1))',
+    '    time.sleep(0.01)',
+].join('\n'), restart: true });
+await call('sensor', { name: 'light', value: 0.8 });
+await call('button', { name: 'B' });
+const c = await call('console', { wait_ms: 3000, pattern: 'pressed B' });
+check(/pressed B light 0.8/.test(c.text), `button + sensor + console: ${c.text.trim().split('\n').pop()}`);
+const pins = await call('pins');
+check(pins.json.pins.some((p) => p.signal === 'INT1' && p.gpio === 9), 'pins: INT1 on GPIO9');
+await call('stop');
+const repl = await call('repl', { line: '1 + 2' });
+check(/\n3\n/.test(repl.text), `repl: 1 + 2 -> ${JSON.stringify(repl.text.trim().split('\n').slice(-2))}`);
+const pc = await call('power_cycle', { run: false });
+check(!pc.error && pc.json.state.phase !== 'code', 'power_cycle');
+const d2 = await call('display', { scale: 1 });
+check(JSON.parse(d2.r.content[1].text).refreshes === 2, 'the e-paper keeps its image through a power cycle');
+const bad = await call('read_file', { path: '../../etc/passwd' });
+check(bad.error && /outside the drive/.test(bad.text), 'files outside the drive are refused');
+
+await client.close();
+console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
+process.exit(failed ? 1 : 0);

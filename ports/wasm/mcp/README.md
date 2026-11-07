@@ -1,0 +1,85 @@
+# MCP server for the CircuitPython WASM simulator
+
+`server.mjs` is an [MCP](https://modelcontextprotocol.io) server that runs a simulated board in Node.js (no browser) and gives an AI assistant the controls a person has on `magtag.html`:
+- the drive's files;
+- running code, the console and the REPL;
+- the buttons;
+- the board's pose (orientation and movement), which drives the accelerometer;
+- the sensors;
+- the display as an image;
+- every pin's live level.
+
+It's a separate program. It does nothing unless an MCP client starts it, and it doesn't change the firmware or the page.
+
+## Setup
+
+1. Build the MagTag (from `ports/wasm`): `make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=... WASM_OPT=...`. For the generic board, build `VARIANT=standard` as well.
+2. Install the server's two dependencies, the MCP SDK and zod (Node.js 22 or later):
+
+   ```
+   cd ports/wasm/mcp
+   npm install
+   ```
+
+3. Add it to your client. Use absolute paths.
+   - **Claude Code:** `claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs`
+   - **Claude Desktop** (`claude_desktop_config.json`):
+
+     ```json
+     { "mcpServers": { "circuitpython-wasm": { "command": "node", "args": ["/path/to/ports/wasm/mcp/server.mjs"] } } }
+     ```
+
+The server finds builds in `ports/wasm` (`build-adafruit_magtag_2.9_grayscale-browser/`, `build-standard/`). Set `CPWASM_BUILD_DIR` to look elsewhere, or pass `wasm` to `launch`.
+
+To check it end to end (the dishwasher guide's wake-on-flip driven only through MCP, plus every tool): `npm test`.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `boards` | The boards it can run, whether each is built, and the MagTag demos |
+| `launch` | Power on a board with a drive folder (or a new temporary one), optionally writing `code`, or copying a `demo`, then run `code.py` |
+| `state` | Running, deep sleep (and what it waits for), REPL or idle; devices; pose |
+| `console` | Console output since the last read; can wait for more, or for a pattern |
+| `wait` | Wait for deep sleep, idle, N display refreshes, or a console pattern |
+| `run_file` | Run a file from the drive as the program (default `/code.py`) |
+| `exec` | Run a Python snippet and return its output (the board must be stopped first) |
+| `repl` | Type a line at the REPL and return its output |
+| `stop` | Ctrl-C: interrupt the program, or cancel a deep sleep |
+| `power_cycle` | Off and on: a fresh chip, sleep memory lost, the e-paper keeps its image |
+| `list_files`, `read_file`, `write_file` | The drive's files (text or base64). `write_file` with `restart` reruns `code.py`, as saving does on a board. Paths outside the drive are refused. |
+| `button` | Tap, press or release a button (MagTag: A–D) |
+| `pose` | Set a named orientation, rotate about the world axes (pitch x, yaw y, roll z), `move_to` a position (it stays there), `shake`, or `reset`. Returns the angles and the accelerometer reading. |
+| `sensor` | MagTag: `light` (0–1), `battery` (volts) |
+| `display` | The display as a PNG (MagTag e-paper, exact grays or the e-paper look) |
+| `pins` | Every pin with its GPIO, the part it connects to, and its live level or voltage; bus activity |
+
+## Feature parity with the page
+
+When a feature is added to the page or the simulated hardware, update this table and, where it makes sense, the server (DECISIONS.md D11). A feature that's presentation only can stay out, but say so here.
+
+| Feature on `magtag.html` | MCP |
+|---|---|
+| Demos, Run `code.py` | `launch` (`demo`, `code`), `run_file` |
+| The `code.py` editor | `read_file`, `write_file` (with `restart`) |
+| Stop, Reset | `stop`, `power_cycle` |
+| Serial console | `console`, `wait` (console pattern) |
+| The REPL (the page has none yet) | `repl` |
+| Buttons A–D (click or keys) | `button` |
+| Flip, turn, lay flat | `pose` (`orientation`) |
+| 3D control: Rotate (pitch, yaw, roll) | `pose` (`rotate`) |
+| 3D control: Move (X, Y, Z) | `pose` (`move_to`). The move itself is the jolt; there's no spring back in MCP, since a second `move_to` puts the board back. |
+| 3D control: Shake, Reset | `pose` (`shake`, `reset`) |
+| Light and battery sliders | `sensor` |
+| The e-paper panel (exact / e-paper look) | `display` (`palette`) |
+| Board view with pins; wiring view | `pins` |
+| NeoPixels, LED, status line | `state` (devices, deep sleep) |
+| "Turn with the board", "show pins" | Not in MCP: how the page draws things |
+
+Not yet: a display image for boards without a panel model (the generic browser board's framebuffer).
+
+## Notes
+
+- **`exec` runs its snippet as a file on the drive** (`.mcp-exec.py`, removed afterwards). The port's `cp_exec()` doesn't run source strings yet (ISSUES.md #23).
+- **One board at a time.** `launch` replaces the board that's running.
+- **Real time.** The board runs in real time: about one frame per millisecond.

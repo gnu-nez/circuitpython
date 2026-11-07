@@ -1,0 +1,335 @@
+#!/usr/bin/env node
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// mcp/server.mjs — an MCP server (stdio) for the CircuitPython WASM
+// simulator.  It runs a simulated board in this process (no browser) and
+// gives an AI assistant the same controls a person has on magtag.html:
+// files on the drive, running code, the console and REPL, the buttons, the
+// board's pose (orientation and movement), sensors, the display as an image,
+// and every pin's live level.
+//
+// It's a separate program and does nothing unless an MCP client starts it:
+//   claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs
+// Keep it in step with the page: see mcp/README.md, "Feature parity".
+
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { readdir, readFile, stat, cp, mkdtemp } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Simulator, BOARDS, PORT_DIR, findBuild } from './simulator.mjs';
+import { NAMED, LABELS } from '../js/ui/pose.mjs';
+import { encodePng, PANEL_PALETTES } from './png.mjs';
+
+const VERSION = '0.1.0';
+const DEMOS_DIR = path.join(PORT_DIR, 'boards/adafruit_magtag_2.9_grayscale/demos');
+let sim = null;
+
+const text = (t) => ({ content: [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) }] });
+const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
+function need() {
+    if (!sim) throw new Error('no board is running: call launch first');
+    return sim;
+}
+async function guarded(fn) {
+    try { return await fn(); } catch (e) { return fail(String(e.message || e)); }
+}
+function poseInfo() {
+    const p = need().pose;
+    const g = p.accelerometerG();
+    return { orientation: p.nearestNamed(), label: LABELS[p.nearestNamed()], angles: { pitch: p.angles()[0], yaw: p.angles()[1], roll: p.angles()[2] },
+        position_cm: p.position.map((v) => +v.toFixed(2)), accelerometer_ms2: g.map((v) => +(v * 9.80665).toFixed(2)) };
+}
+function devicesInfo() {
+    const d = need().devices;
+    const out = {};
+    if (d.panel) out.display = { kind: 'SSD1680 e-paper 296x128, 4 grays', refreshes: d.panel.refreshCount, busy: Boolean(d.panel._busyUntil), detected: d.panel.detectedBy };
+    if (d.accel) out.accelerometer = { kind: 'LIS3DH at I2C 0x19, INT1 -> GPIO9', reading_g: d.accel.accelG.map((v) => +v.toFixed(3)), int1: d.accel.int1Level };
+    if (d.buttons) out.buttons = Object.fromEntries(Object.entries(d.buttons).map(([k, b]) => [k, b.pressed ? 'pressed' : 'released']));
+    if (d.pixels) out.neopixels = { powered: d.pixels.powered, colors: d.pixels.shown() };
+    if (d.led) out.led = d.led.on ? 'on' : 'off';
+    if (d.light) out.light = { brightness: d.light.brightness, volts: +d.light.volts.toFixed(3) };
+    if (d.battery) out.battery = { volts: d.battery.batteryVolts, pin_volts: +d.battery.volts.toFixed(3) };
+    return out;
+}
+
+const server = new McpServer({ name: 'circuitpython-wasm', version: VERSION });
+
+server.registerTool('boards', {
+    title: 'List simulated boards',
+    description: 'The boards this server can run, and whether each one is built.',
+    inputSchema: {},
+}, async () => guarded(async () => {
+    const out = [];
+    for (const [id, b] of Object.entries(BOARDS)) out.push({ board: id, title: b.title, build: await findBuild(id) });
+    let demos = [];
+    try { demos = await readdir(DEMOS_DIR); } catch { /* none */ }
+    return text({ boards: out, magtag_demos: demos.filter((d) => !d.includes('.')) });
+}));
+
+server.registerTool('launch', {
+    title: 'Start a simulated board',
+    description: 'Power on a simulated board with a drive (CIRCUITPY) folder and run its code.py. Replaces any board already running. '
+        + 'Give `code` to write code.py, or `demo` (MagTag: wake_on_flip, wake_on_button, layout_check) to copy a demo onto the drive. '
+        + 'Without `drive`, a new temporary folder is used.',
+    inputSchema: {
+        board: z.enum(Object.keys(BOARDS)).default('adafruit_magtag_2.9_grayscale'),
+        drive: z.string().optional().describe('folder on this computer to use as CIRCUITPY'),
+        code: z.string().optional().describe('source for code.py'),
+        demo: z.string().optional(),
+        run: z.boolean().default(true).describe('run code.py after power-on'),
+        wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
+    },
+}, async ({ board, drive, code, demo, run, wasm }) => guarded(async () => {
+    if (sim) sim.close();
+    const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
+    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null });
+    await sim.start();
+    if (demo) await cp(path.join(DEMOS_DIR, demo), dir, { recursive: true });
+    if (code !== undefined) await sim.writeDriveFile('code.py', code);
+    let started = false;
+    if (run) {
+        try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
+    }
+    await sim.waitFor({ timeoutMs: 300 });
+    return text({ board, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
+}));
+
+server.registerTool('state', {
+    title: 'Board state',
+    description: 'Whether code is running, in deep sleep (and what it waits for), or idle; the devices and the pose.',
+    inputSchema: {},
+}, async () => guarded(async () => text({ ...need().state(), devices: devicesInfo(), pose: poseInfo() })));
+
+server.registerTool('console', {
+    title: 'Read the serial console',
+    description: 'Console output since the last read. wait_ms waits for more first; pattern (a regular expression) waits until it appears.',
+    inputSchema: { wait_ms: z.number().int().min(0).max(60000).default(0), pattern: z.string().optional(), all: z.boolean().default(false) },
+}, async ({ wait_ms, pattern, all }) => guarded(async () => {
+    const s = need();
+    if (wait_ms) await s.waitFor({ timeoutMs: wait_ms, pattern: pattern ? new RegExp(pattern) : null, from: s._readPos });
+    return text(s.readConsole({ all }) || '(no new output)');
+}));
+
+server.registerTool('run_file', {
+    title: 'Run a file',
+    description: 'Run a file from the drive as the program (default /code.py). The board must not be running a program (use stop).',
+    inputSchema: { path: z.string().default('/code.py'), wait_ms: z.number().int().min(0).max(60000).default(500) },
+}, async ({ path: file, wait_ms }) => guarded(async () => {
+    const s = need();
+    s.readConsole();
+    s.runFile(file);
+    await s.waitFor({ timeoutMs: wait_ms, minMs: 30, until: () => s.state().phase !== 'code' });
+    return text({ state: s.state(), console: s.readConsole() });
+}));
+
+server.registerTool('exec', {
+    title: 'Run Python code',
+    description: 'Run a snippet of Python on the board and return what it printed. The board must not be running a program (use stop first).',
+    inputSchema: { code: z.string(), timeout_ms: z.number().int().min(10).max(60000).default(5000) },
+}, async ({ code, timeout_ms }) => guarded(async () => {
+    const s = need();
+    s.readConsole();
+    await s.execString(code);
+    const done = await s.waitFor({ timeoutMs: timeout_ms, minMs: 30, until: () => s.state().phase !== 'code' });
+    if (done) await s.cleanUpExec();
+    return text({ finished: done, output: s.readConsole() });
+}));
+
+server.registerTool('repl', {
+    title: 'Type a line into the REPL',
+    description: 'Type one line at the REPL prompt (starting the REPL if needed) and return what it printed, up to the next prompt.',
+    inputSchema: { line: z.string(), timeout_ms: z.number().int().min(10).max(60000).default(3000) },
+}, async ({ line, timeout_ms }) => guarded(async () => {
+    const s = need();
+    const from = s.log.length;
+    s.replLine(line);
+    await s.waitFor({ timeoutMs: timeout_ms, pattern: /\n(>>>|\.\.\.) $/, from });
+    s._readPos = s.log.length;
+    return text(s.log.slice(from));
+}));
+
+server.registerTool('stop', {
+    title: 'Stop (Ctrl-C)',
+    description: 'Interrupt the running program with Ctrl-C (also cancels a deep sleep).',
+    inputSchema: {},
+}, async () => guarded(async () => {
+    const s = need();
+    s.interrupt();
+    await s.waitFor({ timeoutMs: 1000, until: () => s.state().phase !== 'code' });
+    return text({ state: s.state(), console: s.readConsole() });
+}));
+
+server.registerTool('power_cycle', {
+    title: 'Power cycle',
+    description: 'Turn the board off and on (a fresh chip; sleep memory is lost; the e-paper keeps its image). Optionally run code.py.',
+    inputSchema: { run: z.boolean().default(true) },
+}, async ({ run }) => guarded(async () => {
+    const s = need();
+    await s.powerCycle();
+    if (run) { try { await stat(s.drivePath('code.py')); s.runFile('/code.py'); } catch { /* none */ } }
+    await s.waitFor({ timeoutMs: 300 });
+    return text({ state: s.state(), console: s.readConsole() });
+}));
+
+server.registerTool('list_files', {
+    title: 'List files on the drive',
+    inputSchema: { path: z.string().default('/') },
+}, async ({ path: rel }) => guarded(async () => {
+    const dir = need().drivePath(rel);
+    const entries = await readdir(dir, { withFileTypes: true });
+    return text(entries.map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort());
+}));
+
+server.registerTool('read_file', {
+    title: 'Read a file on the drive',
+    inputSchema: { path: z.string(), base64: z.boolean().default(false) },
+}, async ({ path: rel, base64 }) => guarded(async () => {
+    const data = await readFile(need().drivePath(rel));
+    return text(base64 ? data.toString('base64') : data.toString('utf8'));
+}));
+
+server.registerTool('write_file', {
+    title: 'Write a file on the drive',
+    description: 'Write a file (text, or base64 with base64=true). With restart=true, stop the program and run code.py again, like saving on a real board.',
+    inputSchema: { path: z.string(), content: z.string(), base64: z.boolean().default(false), restart: z.boolean().default(false) },
+}, async ({ path: rel, content, base64, restart }) => guarded(async () => {
+    const s = need();
+    const p = await s.writeDriveFile(rel, base64 ? Buffer.from(content, 'base64') : content);
+    if (restart) {
+        s.interrupt();
+        await s.waitFor({ timeoutMs: 1000, until: () => s.state().phase !== 'code' });
+        s.readConsole();
+        s.runFile('/code.py');
+        await s.waitFor({ timeoutMs: 300 });
+    }
+    return text({ written: p, state: s.state(), console: restart ? s.readConsole() : undefined });
+}));
+
+server.registerTool('button', {
+    title: 'Press a button',
+    description: 'Press, release or tap (press, wait ms, release) one of the board\'s buttons (MagTag: A, B, C, D).',
+    inputSchema: { name: z.string(), action: z.enum(['tap', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(10000).default(200) },
+}, async ({ name, action, ms }) => guarded(async () => {
+    const b = need().devices.buttons?.[name.toUpperCase()];
+    if (!b) throw new Error(`no button ${name} on this board`);
+    if (action === 'release') b.release();
+    else { b.press(); if (action === 'tap') { await new Promise((r) => setTimeout(r, ms)); b.release(); } }
+    return text({ [name.toUpperCase()]: b.pressed ? 'pressed' : 'released' });
+}));
+
+server.registerTool('pose', {
+    title: 'Turn or move the board',
+    description: 'Change how the board is held, as the page\'s 3D control does, then return the pose and what the accelerometer reads. '
+        + 'orientation: upright, upside_down, rotated_cw, rotated_ccw, face_up, face_down. rotate: degrees about the world axes '
+        + '(x = pitch, y = yaw, z = roll; world x right, y up, z towards the viewer). move_to: position in cm (it stays there). '
+        + 'shake: shake side to side for 0.7 s. reset: upright and still.',
+    inputSchema: {
+        orientation: z.enum(Object.keys(NAMED)).optional(),
+        rotate: z.object({ x: z.number().default(0), y: z.number().default(0), z: z.number().default(0) }).optional(),
+        move_to: z.object({ x: z.number().default(0), y: z.number().default(0), z: z.number().default(0) }).optional(),
+        shake: z.boolean().default(false),
+        reset: z.boolean().default(false),
+    },
+}, async ({ orientation, rotate, move_to, shake, reset }) => guarded(async () => {
+    const s = need();
+    if (!s.devices.accel) throw new Error('this board has no accelerometer');
+    const p = s.pose;
+    if (reset) p.reset();
+    if (orientation) p.setNamed(orientation);
+    if (rotate) { if (rotate.x) p.rotate('x', rotate.x); if (rotate.y) p.rotate('y', rotate.y); if (rotate.z) p.rotate('z', rotate.z); }
+    if (move_to) {   // a short, smooth move, so the accelerometer feels it
+        const from = p.position.slice(), to = [move_to.x, move_to.y, move_to.z], t0 = performance.now();
+        while (performance.now() - t0 < 300) {
+            const t = (performance.now() - t0) / 300, k = t * t * (3 - 2 * t);
+            p.setPosition(from.map((v, i) => v + (to[i] - v) * k));
+            await new Promise((r) => setTimeout(r, 8));
+        }
+        p.setPosition(to);
+    }
+    if (shake) {
+        const t0 = performance.now();
+        while (performance.now() - t0 < 700) {
+            p.setPosition([3 * Math.sin((2 * Math.PI * 6 * (performance.now() - t0)) / 1000), 0, 0]);
+            await new Promise((r) => setTimeout(r, 8));
+        }
+        p.setPosition([0, 0, 0]);
+    }
+    return text(poseInfo());
+}));
+
+server.registerTool('sensor', {
+    title: 'Set a sensor',
+    description: 'Set what a built-in sensor senses. MagTag: light (0..1 brightness), battery (volts, e.g. 3.7).',
+    inputSchema: { name: z.enum(['light', 'battery']), value: z.number() },
+}, async ({ name, value }) => guarded(async () => {
+    const d = need().devices;
+    if (name === 'light' && d.light) d.light.setBrightness(value);
+    else if (name === 'battery' && d.battery) d.battery.setBattery(value);
+    else throw new Error(`no ${name} sensor on this board`);
+    return text(devicesInfo()[name]);
+}));
+
+server.registerTool('display', {
+    title: 'See the display',
+    description: 'The display as a PNG, as a viewer sees it with the board upright (MagTag: the e-paper glass, 296x128).',
+    inputSchema: { scale: z.number().int().min(1).max(6).default(2), palette: z.enum(['exact', 'paper']).default('exact') },
+}, async ({ scale, palette }) => guarded(async () => {
+    const panel = need().devices.panel;
+    if (!panel) throw new Error('this board has no display model yet');
+    const { width, height, levels } = panel.landscape();
+    const pal = PANEL_PALETTES[palette];
+    const png = encodePng(width, height, (x, y) => pal[levels[y * width + x]], scale);
+    return { content: [
+        { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+        { type: 'text', text: JSON.stringify({ width, height, refreshes: panel.refreshCount, busy: Boolean(panel._busyUntil) }) },
+    ] };
+}));
+
+server.registerTool('pins', {
+    title: 'Pins and what they connect to',
+    description: 'Every board pin with its GPIO, the part it connects to, and its live level (as the page\'s wiring view shows).',
+    inputSchema: {},
+}, async () => guarded(async () => {
+    const s = need();
+    const P = BOARDS[s.board].pins;
+    if (!P) return text('this board has no built-in parts; pins read as the program sets them');
+    const lv = (g) => s.bus.readPin(g);
+    const rows = [
+        ...['sck', 'mosi', 'cs', 'dc', 'reset', 'busy'].map((k) => ['E-paper (SSD1680)', k.toUpperCase(), P.panel[k]]),
+        ...Object.entries(P.buttons).map(([k, g]) => ['Button', k, g]),
+        ['LIS3DH', 'INT1', P.accelInt1], ['LIS3DH / STEMMA QT', 'SDA', 33], ['LIS3DH / STEMMA QT', 'SCL', 34],
+        ['NeoPixels', 'NEOPIXEL', P.neopixel], ['NeoPixels', 'NEOPIXEL_POWER', P.neopixelPower], ['Red LED', 'LED', P.led],
+        ['Speaker', 'SPEAKER', 17], ['Speaker', 'SPEAKER_ENABLE', 16], ['STEMMA', 'D10', 10],
+    ].map(([part, signal, gpio]) => ({ part, signal, gpio, level: lv(gpio) ? 'high' : 'low' }));
+    rows.push({ part: 'Light sensor', signal: 'LIGHT (A3)', gpio: P.light, volts: +s.devices.light.volts.toFixed(3) });
+    rows.push({ part: 'Battery monitor', signal: 'VOLTAGE_MONITOR', gpio: P.battery, volts: +s.devices.battery.volts.toFixed(3) });
+    return text({ pins: rows, bus_activity: { ...s.bus.activity } });
+}));
+
+server.registerTool('wait', {
+    title: 'Wait for something',
+    description: 'Wait until the board is in deep sleep, idle, has refreshed its display N times, or the console shows a pattern.',
+    inputSchema: {
+        until: z.enum(['deep_sleep', 'idle', 'refreshes', 'console']),
+        refreshes: z.number().int().min(1).optional(),
+        pattern: z.string().optional(),
+        timeout_ms: z.number().int().min(10).max(120000).default(10000),
+    },
+}, async ({ until, refreshes, pattern, timeout_ms }) => guarded(async () => {
+    const s = need();
+    const tests = {
+        deep_sleep: () => Boolean(s.state().deepSleep),
+        idle: () => s.state().phase !== 'code',
+        refreshes: () => (s.devices.panel?.refreshCount || 0) >= (refreshes || 1),
+        console: null,
+    };
+    const ok = await s.waitFor({ timeoutMs: timeout_ms, until: tests[until], pattern: until === 'console' && pattern ? new RegExp(pattern) : null, from: s._readPos });
+    return text({ met: ok, state: s.state() });
+}));
+
+const transport = new StdioServerTransport();
+await server.connect(transport);
