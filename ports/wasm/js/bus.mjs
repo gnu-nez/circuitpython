@@ -45,6 +45,7 @@ export class HardwareBus {
         this.pinDevices = [];            // devices that want onPinChanged
         this.tickers = [];               // devices that want tick(nowMs) once per frame
         this.pixelDevices = [];          // devices with dataPin and pixelData()
+        this.readListeners = [];         // devices with onPinRead(pin)
         this._analogPtr = 0;
         this._analogSize = 0;
         this.i2cFallback = null;         // (address) -> device | null
@@ -83,9 +84,17 @@ export class HardwareBus {
         s[3] = v >> 8;
     }
 
-    addI2C(address, device) {
-        this.i2cDevices.set(address, device);
+    /** An I2C device at `address`; with {bus: sclPin} only on the bus with that SCL pin
+     *  (boards with an internal and an external bus, like the Circuit Playground). */
+    addI2C(address, device, { bus = null } = {}) {
+        this.i2cDevices.set(bus === null ? address : `${bus}:${address}`, device);
         this._attach(device);
+        return device;
+    }
+
+    /** Devices told about each input read (onPinRead(pin)), e.g. a touch pad discharging. */
+    addReadListener(device) {
+        this.readListeners.push(device);
         return device;
     }
 
@@ -172,14 +181,17 @@ export class HardwareBus {
                 for (const d of this.pixelDevices) if (d.dataPin === pin) d.pixelData(bytes, this);
             },
             // Before C reads an input: devices catch up with the clock.
-            pin_update: (pin) => this.tick(this.now()),
+            pin_update: (pin) => {
+                this.tick(this.now());
+                for (const d of this.readListeners) d.onPinRead(pin, this);
+            },
         };
     }
 
     _i2c(bus, address, outPtr, outLen, inPtr, inLen) {
         this.activity.i2c++;
         this.activity.lastI2C = address;
-        let device = this.i2cDevices.get(address);
+        let device = this.i2cDevices.get(`${bus}:${address}`) || this.i2cDevices.get(address);
         if (!device && this.i2cFallback) device = this.i2cFallback(address);
         if (!device) return -MP_ENODEV;
         const out = outLen ? this._bytes(outPtr, outLen).slice() : new Uint8Array(0);

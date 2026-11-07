@@ -1,0 +1,44 @@
+// Devices for the simulated Circuit Playground Express's tests, and scripted
+// handling of the board per test.
+import path from 'node:path';
+import { attachBoard } from '../../../js/boards/circuitplayground_express.mjs';
+
+let dev = null;
+// [ms after start, action]: press:A, release:A, switch:right, touch:A1, untouch:A1,
+// orientation (upright, face_down...), temp:30, light:0.8
+const SCENARIOS = {
+    t02_cp_inputs: [[300, 'press:A'], [300, 'switch:right'], [300, 'touch:A3'], [300, 'temp:30'], [300, 'light:0.9'], [300, 'upright']],
+};
+const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
+
+class Scenario {
+    constructor(events, start) { this.events = events.slice(); this.start = start; }
+    tick(now) {
+        while (this.events.length && now - this.start >= this.events[0][0]) {
+            const [verb, arg] = this.events.shift()[1].split(':');
+            if (verb === 'press') dev.buttons[arg].press();
+            else if (verb === 'release') dev.buttons[arg].release();
+            else if (verb === 'switch') dev.slideSwitch.set(arg);
+            else if (verb === 'touch') dev.touch[arg].touch(true);
+            else if (verb === 'untouch') dev.touch[arg].touch(false);
+            else if (verb === 'temp') dev.thermistor.setTemperature(Number(arg));
+            else if (verb === 'light') dev.light.setBrightness(Number(arg));
+            else dev.accel.setOrientation(verb);
+        }
+    }
+}
+
+export function setup(bus, { program }) {
+    dev = attachBoard(bus);
+    const s = SCENARIOS[testName(program)];
+    if (s) bus.addPinDevice(new Scenario(s, bus.now()));
+}
+
+export function report(bus, { program }) {
+    const name = testName(program), lines = [];
+    if (name === 't03_cp_outputs') {
+        lines.push(`[pixels] ${dev.pixels.shown().map((c) => c.join(',')).join(' ')}`);
+        lines.push(`[led] ${dev.led.on ? 'on' : 'off'}`);
+    }
+    return lines;
+}

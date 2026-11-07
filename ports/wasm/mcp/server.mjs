@@ -53,6 +53,9 @@ function devicesInfo() {
     if (d.led) out.led = d.led.on ? 'on' : 'off';
     if (d.light) out.light = { brightness: d.light.brightness, volts: +d.light.volts.toFixed(3) };
     if (d.battery) out.battery = { volts: d.battery.batteryVolts, pin_volts: +d.battery.volts.toFixed(3) };
+    if (d.thermistor) out.temperature = { celsius: d.thermistor.celsius, pin_volts: +d.thermistor.volts.toFixed(3) };
+    if (d.slideSwitch) out.switch = d.slideSwitch.position;
+    if (d.touch) out.touch = Object.fromEntries(Object.entries(d.touch).map(([k, p]) => [k, p.touched]));
     return out;
 }
 
@@ -269,14 +272,38 @@ server.registerTool('pose', {
 
 server.registerTool('sensor', {
     title: 'Set a sensor',
-    description: 'Set what a built-in sensor senses. MagTag: light (0..1 brightness), battery (volts, e.g. 3.7).',
-    inputSchema: { name: z.enum(['light', 'battery']), value: z.number() },
+    description: 'Set what a built-in sensor senses: light (0..1 brightness; MagTag, CPX), battery (volts; MagTag), temperature (°C; CPX).',
+    inputSchema: { name: z.enum(['light', 'battery', 'temperature']), value: z.number() },
 }, async ({ name, value }) => guarded(async () => {
     const d = need().devices;
     if (name === 'light' && d.light) d.light.setBrightness(value);
     else if (name === 'battery' && d.battery) d.battery.setBattery(value);
+    else if (name === 'temperature' && d.thermistor) d.thermistor.setTemperature(value);
     else throw new Error(`no ${name} sensor on this board`);
     return text(devicesInfo()[name]);
+}));
+
+server.registerTool('touch', {
+    title: 'Touch a pad',
+    description: 'Touch or let go of a capacitive touch pad (CPX: A1-A7). With ms, touch for that long, then let go.',
+    inputSchema: { pad: z.string(), on: z.boolean().default(true), ms: z.number().int().min(1).max(60000).optional() },
+}, async ({ pad, on, ms }) => guarded(async () => {
+    const p = need().devices.touch?.[pad.toUpperCase()];
+    if (!p) throw new Error(`no touch pad ${pad} on this board`);
+    p.touch(on);
+    if (ms !== undefined) { await new Promise((r) => setTimeout(r, ms)); p.touch(!on); }
+    return text({ [pad.toUpperCase()]: p.touched ? 'touched' : 'not touched' });
+}));
+
+server.registerTool('switch', {
+    title: 'Slide the switch',
+    description: 'Set the slide switch (CPX: left reads True, right False).',
+    inputSchema: { position: z.enum(['left', 'right']) },
+}, async ({ position }) => guarded(async () => {
+    const sw = need().devices.slideSwitch;
+    if (!sw) throw new Error('no slide switch on this board');
+    sw.set(position);
+    return text({ switch: sw.position });
 }));
 
 server.registerTool('display', {

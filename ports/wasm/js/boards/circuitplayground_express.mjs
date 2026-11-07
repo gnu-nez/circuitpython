@@ -1,0 +1,58 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/boards/circuitplayground_express.mjs — everything on the Adafruit
+// Circuit Playground Express that isn't the SAMD21, on the chip's pins
+// (CircuitPython's boards/circuitplayground_express/pins.c; PAxx = xx,
+// PBxx = 32 + xx):
+//
+//   accel    LIS3DH at 0x19 on its own I2C (SDA PA00, SCL PA01), INT1 -> PA13
+//   buttons  A PA28, B PA14 (to 3.3 V, pulled down: pressed reads True)
+//   switch   PA15 (True to the left)
+//   pixels   10 NeoPixels on PB23 (always powered)
+//   LED      red LED on PA17 (D13)
+//   light    phototransistor on PA11 (A8)
+//   temp     10 kΩ NTC thermistor on PA09 (A9), high side, 10 kΩ series
+//   touch    A1-A7: PA05 PA06 PA07 PB03 PB02 PB09 PB08 (A0 is the speaker)
+//   speaker  A0 (PA02, DAC), enable PA30
+
+import { LIS3DH } from '../devices/lis3dh.mjs';
+import { Button } from '../devices/button.mjs';
+import { SlideSwitch } from '../devices/switch.mjs';
+import { NeoPixelStrip } from '../devices/neopixel.mjs';
+import { LED } from '../devices/led.mjs';
+import { LightSensor, Thermistor } from '../devices/analog.mjs';
+import { TouchPad } from '../devices/touchpad.mjs';
+
+const PA = (n) => n, PB = (n) => 32 + n;
+
+export const PINS = {
+    accelSda: PA(0), accelScl: PA(1), accelInt1: PA(13), accelAddress: 0x19,
+    buttons: { A: PA(28), B: PA(14) },
+    slideSwitch: PA(15),
+    neopixel: PB(23),
+    led: PA(17),
+    light: PA(11),
+    temperature: PA(9),
+    touch: { A1: PA(5), A2: PA(6), A3: PA(7), A4: PB(3), A5: PB(2), A6: PB(9), A7: PB(8) },
+    speaker: PA(2), speakerEnable: PA(30),
+    sda: PB(2), scl: PB(3),
+};
+
+export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius = 22 } = {}) {
+    const accel = bus.addI2C(PINS.accelAddress, new LIS3DH({ int1Pin: PINS.accelInt1 }), { bus: PINS.accelScl });
+    accel.setOrientation(orientation);
+    const buttons = {};
+    for (const [k, pin] of Object.entries(PINS.buttons)) buttons[k] = bus.addPinDevice(new Button(pin, { activeLow: false }));
+    const slideSwitch = bus.addPinDevice(new SlideSwitch(PINS.slideSwitch));
+    const pixels = bus.addPinDevice(new NeoPixelStrip(PINS.neopixel, 10));
+    const led = bus.addPinDevice(new LED(PINS.led));
+    const lightSensor = bus.addPinDevice(new LightSensor(PINS.light, light));
+    const thermistor = bus.addPinDevice(new Thermistor(PINS.temperature, celsius));
+    const touch = {};
+    for (const [k, pin] of Object.entries(PINS.touch)) {
+        touch[k] = bus.addReadListener(bus.addPinDevice(new TouchPad(pin)));
+    }
+    return { accel, buttons, slideSwitch, pixels, led, light: lightSensor, thermistor, touch };
+}

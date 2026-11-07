@@ -38,3 +38,20 @@ export class BatteryMonitor extends AnalogSource {
     }
     setBattery(v) { this.batteryVolts = v; this.set(v / this.divider); }
 }
+
+/** An NTC thermistor and series resistor (B-parameter model).  highSide: the
+ *  thermistor is between the input and 3.3 V, as on the Circuit Playground. */
+export class Thermistor extends AnalogSource {
+    constructor(pin, celsius = 22, { r0 = 10000, t0 = 25, b = 3950, series = 10000, highSide = true, ...options } = {}) {
+        super(pin, 0, options);
+        Object.assign(this, { r0, t0, b, series, highSide });
+        this.setTemperature(celsius);
+    }
+    setTemperature(c) {
+        this.celsius = c;
+        const r = this.r0 * Math.exp(this.b * (1 / (c + 273.15) - 1 / (this.t0 + 273.15)));
+        const fraction = this.highSide ? this.series / (r + this.series) : r / (r + this.series);
+        this.set(fraction * this.vref);
+    }
+}
+

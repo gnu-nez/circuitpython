@@ -175,6 +175,21 @@ await waitFor(() => /Hello from CircuitPython!/.test(document.getElementById('co
 check(true, 'picking the generic board loads it, and its demo prints Hello');
 await shot('8-generic-board.png');
 
+// 6. The Circuit Playground Express: its demo, a button lighting the ring, a touch pad lighting D13.
+await page.goto(`${base}/board.html?board=circuitplayground_express&demo=blink_buttons&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await page.waitForTimeout(800);
+await page.dispatchEvent('.cpx-button[data-key="A"]', 'pointerdown');
+await page.waitForTimeout(400);
+const ring = await page.evaluate(() => sim.state().pixels.filter((c) => c.some((v) => v > 0)).length);
+await page.dispatchEvent('.cpx-pad[data-pad="A1"]', 'pointerdown');
+await page.waitForTimeout(400);
+const ledOn = await page.evaluate(() => sim.state().led);
+await shot('9-circuitplayground-express.png');
+await page.dispatchEvent('.cpx-button[data-key="A"]', 'pointerup');
+await page.dispatchEvent('.cpx-pad[data-pad="A1"]', 'pointerup');
+check(ring === 10 && ledOn, `CPX: button A lights all ${ring} NeoPixels; touching A1 lights the red LED (${ledOn})`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

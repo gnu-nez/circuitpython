@@ -96,6 +96,27 @@ check(il.json.panel === 'IL0373' && ils.json.devices.display.refreshes === 1 && 
 const ck = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', clock: 'host', run: false });
 const yr = await call('exec', { code: 'import time\nprint(time.localtime().tm_year)' });
 check(!ck.error && Number(yr.json.output.trim()) === new Date().getFullYear(), `launch clock=host: year ${yr.json.output.trim()}`);
+// The Circuit Playground Express, through its frozen library.
+const cpx = await call('launch', { board: 'circuitplayground_express', run: false });
+check(!cpx.error, `launch circuitplayground_express: ${cpx.error ? cpx.text : 'ok'}`);
+// A touch pad calibrates when first used (as on the board), so touch it after.
+await call('write_file', { path: 'code.py', content: [
+    'import time',
+    'from adafruit_circuitplayground import cp',
+    'cp.touch_A2',
+    'print("ready")',
+    'while not cp.touch_A2:',
+    '    time.sleep(0.01)',
+    'print(cp.switch, cp.touch_A2, round(cp.temperature), round(cp.acceleration[1], 1))',
+].join('\n') });
+await call('switch', { position: 'right' });
+await call('sensor', { name: 'temperature', value: 31 });
+await call('pose', { orientation: 'upright' });
+await call('run_file', { wait_ms: 0 });
+await call('console', { wait_ms: 5000, pattern: 'ready' });
+await call('touch', { pad: 'A2' });
+const cx = await call('console', { wait_ms: 5000, pattern: '9\\.8' });
+check(/False True 31 9\.8/.test(cx.text), `CPX switch/touch/temperature/pose: ${cx.text.trim().split('\n').pop()}`);
 const bad = await call('read_file', { path: '../../etc/passwd' });
 check(bad.error && /outside the drive/.test(bad.text), 'files outside the drive are refused');
 
