@@ -28,6 +28,7 @@ import { LightSensor, Thermistor, AnalogSource } from '../devices/analog.mjs';
 import { TouchPad } from '../devices/touchpad.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { IRReceiver, IRTransmitter } from '../devices/ir.mjs';
+import { SeesawCrickit } from '../devices/crickit.mjs';
 
 const PA = (n) => n, PB = (n) => 32 + n;
 
@@ -46,7 +47,7 @@ export const PINS = {
     sda: PB(2), scl: PB(3),
 };
 
-export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius = 22 } = {}) {
+export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius = 22, strict = false } = {}) {
     const accel = bus.addI2C(PINS.accelAddress, new LIS3DH({ int1Pin: PINS.accelInt1 }), { bus: PINS.accelScl });
     accel.setOrientation(orientation);
     const buttons = {};
@@ -67,17 +68,28 @@ export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius
     }
     const irReceiver = bus.addPinDevice(new IRReceiver(PINS.irRx));
     const irLed = bus.addPinDevice(new IRTransmitter(PINS.irTx));
-    return { accel, buttons, slideSwitch, pixels, led, light: lightSensor, thermistor, microphone, touch, irReceiver, irLed };
+    const devices = { accel, buttons, slideSwitch, pixels, led, light: lightSensor, thermistor, microphone, touch, irReceiver, irLed };
+    // Auto-attach (DECISIONS.md D7): a program that looks for a Crickit (its
+    // seesaw at 0x49 on the CPX's I2C, A4/A5) gets one, and the console says
+    // so.  A scan doesn't count.  strict: no auto-attaching (the address answers as absent).
+    bus.i2cFallback = (address, busId, { scan = false } = {}) => {
+        if (strict || scan || address !== 0x49 || busId !== PINS.scl || devices.crickit) return null;
+        devices.crickit = attachPart(bus, 'crickit', []);
+        bus.announce('[sim] auto-attached a Crickit (its seesaw at I2C 0x49): the program looked for one');
+        return devices.crickit;
+    };
+    return devices;
 }
 
 // Parts a user can wire to the pads (the page's Parts card, MCP's attach).
 export const PADS = { A0: PA(2), A1: PA(5), A2: PA(6), A3: PA(7), A4: PB(3), A5: PB(2), A6: PB(9), A7: PB(8) };
 export const PARTS = {
     rotary_encoder: { label: 'Rotary encoder', pins: 2, help: 'A and B on two pads (the common pin to GND)' },
+    crickit: { label: 'Crickit', pins: 0, help: 'the CPX sits on it: its seesaw at I2C 0x49 on SDA A5 / SCL A4' },
 };
 
-/** Wire a part to pads: attachPart(bus, 'rotary_encoder', ['A2', 'A3']). */
-export function attachPart(bus, kind, pads) {
+/** Wire a part to pads: attachPart(bus, 'rotary_encoder', ['A2', 'A3']), attachPart(bus, 'crickit', []). */
+export function attachPart(bus, kind, pads = []) {
     const gpio = pads.map((p) => {
         const g = PADS[String(p).toUpperCase()];
         if (g === undefined) throw new Error(`no pad ${p}; pads: ${Object.keys(PADS).join(' ')}`);
@@ -89,6 +101,11 @@ export function attachPart(bus, kind, pads) {
         enc.pads = pads.map((p) => String(p).toUpperCase());
         bus.addReadListener(bus.addPinDevice(enc));
         return enc;
+    }
+    if (kind === 'crickit') {
+        const crickit = bus.addI2C(0x49, new SeesawCrickit(), { bus: PINS.scl });
+        crickit.pads = [];
+        return crickit;
     }
     throw new Error(`unknown part ${kind}; parts: ${Object.keys(PARTS).join(', ')}`);
 }

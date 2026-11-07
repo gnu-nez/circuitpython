@@ -128,6 +128,9 @@ export class HardwareBus {
         return out;
     }
 
+    /** A note for the user from the simulated hardware (e.g. a part auto-attached); hosts set onAnnounce. */
+    announce(text) { if (this.onAnnounce) this.onAnnounce(text); else console.log(text); }
+
     /** Where the board's sound goes (js/audio/sink.mjs); any time. */
     attachAudio(sink) {
         this.audio = sink;
@@ -258,7 +261,12 @@ export class HardwareBus {
         this.activity.i2c++;
         this.activity.lastI2C = address;
         let device = this.i2cDevices.get(`${bus}:${address}`) || this.i2cDevices.get(address);
-        if (!device && this.i2cFallback) device = this.i2cFallback(address);
+        // A probe (an empty write) right after one of the address below is part
+        // of a scan (busio.I2C.scan()), not a program looking for this chip.
+        const probe = outLen === 0 && inLen === 0;
+        const scan = probe && this._lastProbe === `${bus}:${address - 1}`;
+        this._lastProbe = probe ? `${bus}:${address}` : null;
+        if (!device && this.i2cFallback) device = this.i2cFallback(address, bus, { scan });
         if (!device) return -MP_ENODEV;
         const out = outLen ? this._bytes(outPtr, outLen).slice() : new Uint8Array(0);
         const result = device.i2cTransfer

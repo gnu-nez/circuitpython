@@ -235,6 +235,19 @@ await page.mouse.up();
 await waitFor(() => /position 5/.test(document.getElementById('console').textContent));
 check(true, 'CPX Parts card: dragging the dial a quarter turn clockwise moves rotaryio to 5 detents');
 await shot('11-cpx-parts-dial.png');
+// The Crickit: a program that talks to its seesaw gets one (auto-attached,
+// announced), and the panel shows the servo it set (raw seesaw writes: 50 Hz,
+// 1500 µs on servo 1, the seesaw's PWM channel 3).
+await page.evaluate(() => { document.getElementById('code').value = 'import board\ni2c = board.I2C()\nwhile not i2c.try_lock():\n    pass\ni2c.writeto(0x49, bytes([0x08, 0x02, 3, 0, 50]))\nduty = int(1500 / 20000 * 65535)\ni2c.writeto(0x49, bytes([0x08, 0x01, 3, duty >> 8, duty & 255]))\ni2c.unlock()\nprint("servo set")\n'; });
+await page.click('#run');
+await waitFor(() => /servo set/.test(document.getElementById('console').textContent));
+await page.waitForTimeout(200);
+const crick = await page.evaluate(() => ({ announced: /auto-attached a Crickit/.test(document.getElementById('console').textContent),
+    panel: document.querySelector('.servo-val[data-servo="1"]')?.textContent }));
+check(crick.announced && /^90°/.test(crick.panel || ''), `CPX Crickit: auto-attached and announced; servo 1 shows ${crick.panel}`);
+await page.locator('#crickit').scrollIntoViewIfNeeded();
+await shot('12-cpx-crickit.png');
+
 // The IR remote: Vol+ on the page reaches the program.
 await page.evaluate(() => { document.getElementById('code').value = 'import time, board, pulseio\np = pulseio.PulseIn(board.IR_RX, maxlen=120, idle_state=True)\nwhile len(p) < 67:\n    time.sleep(0.01)\nbits = [1 if p[i] > 1100 else 0 for i in range(3, 67, 2)]\nprint("ir code", [int("".join(str(b) for b in bits[k*8:k*8+8]), 2) for k in range(4)])\n'; });
 await page.click('#run');

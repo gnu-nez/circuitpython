@@ -75,6 +75,7 @@ function devicesInfo() {
     if (d.microphone) out.sound = { level: d.microphone.level };
     if (need().audio?.history.length) out.audio = need().audio.status();
     if (d.irLed?.sent.length) out.ir_sent = d.irLed.sent.slice(-5);
+    if (d.crickit) out.crickit = d.crickit.outputs();
     if (d.touch) out.touch = Object.fromEntries(Object.entries(d.touch).map(([k, p]) => [k, p.touched]));
     return out;
 }
@@ -367,6 +368,7 @@ server.registerTool('attach', {
     if (!b.attachPart) throw new Error('this board has no pads for parts yet');
     const dev = b.attachPart(s.bus, part, pins);
     (s.parts ||= []).push({ part, pins, dev });
+    if (part === 'crickit') s.devices.crickit = dev;
     return text({ attached: part, pins, available: Object.keys(b.parts || {}) });
 }));
 
@@ -394,6 +396,19 @@ server.registerTool('ir', {
     const code = bytes || miniRemoteBytes(button);
     rx.sendNec(code);
     return text({ sent_to_receiver: code });
+}));
+
+server.registerTool('crickit', {
+    title: 'Crickit inputs',
+    description: "Set the attached Crickit's inputs: ground a signal pin (1-8) as a button to GND would (level 0), release it (null), or touch a capacitive pad (1-4). State's crickit shows what the program drives (servos, motors, drives, NeoPixels). A program that uses a Crickit attaches one by itself.",
+    inputSchema: { signal: z.number().int().min(1).max(8).optional(), level: z.number().int().min(0).max(1).nullable().optional(),
+        touch: z.number().int().min(1).max(4).optional(), on: z.boolean().default(true) },
+}, async ({ signal, level, touch, on }) => guarded(async () => {
+    const c = need().devices.crickit;
+    if (!c) throw new Error('no Crickit attached (attach part=crickit, or run a program that uses one)');
+    if (signal) c.setSignal(signal, level ?? null);
+    if (touch) c.touch(touch, on);
+    return text(c.outputs());
 }));
 
 server.registerTool('display', {

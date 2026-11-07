@@ -134,6 +134,7 @@ export class Simulator {
         }
         this.bus = bus;
         this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
+        bus.onAnnounce = (t) => this._write(t + '\n');
         this.devices = BOARDS[this.board].attach(bus, this.boardOptions) || {};
         if (keep?.panel && this.devices.panel) {          // e-paper keeps its image without power
             this.devices.panel.glass = keep.panel.glass;

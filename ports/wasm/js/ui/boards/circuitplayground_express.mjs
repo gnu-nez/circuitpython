@@ -98,6 +98,9 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
           Rotary encoder on <select id="encA"></select> + <select id="encB"></select> <button type="button" id="addEncoder">Add</button>
         </div>
         <div id="dial" style="margin-top:8px"></div>
+        <h2 style="margin-top:14px">Crickit <span class="muted" id="crickitState">(not attached: a program that uses one attaches it)</span></h2>
+        <button type="button" id="addCrickit">Attach a Crickit</button>
+        <div id="crickit"></div>
         <h2 style="margin-top:14px">IR remote <span class="muted">(Adafruit Mini Remote, aimed at IR_RX)</span></h2>
         <div id="remote" style="display:grid;grid-template-columns:repeat(3,auto);gap:4px;justify-content:start"></div>
         <div class="muted" id="irSent" style="margin-top:6px">IR sent by the board: nothing yet</div>
@@ -124,6 +127,51 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     document.getElementById('addEncoder').onclick = () => addEncoder([document.getElementById('encA').value, document.getElementById('encB').value]);
     const preset = (params.get('parts') || '').match(/rotary_encoder:([A-Z0-9]+),([A-Z0-9]+)/i);
     if (preset) addEncoder([preset[1], preset[2]]);
+    // The Crickit: what the program drives (servos, motors, drives, NeoPixels),
+    // and its inputs (signals, touch pads).
+    let crickitPanel = null;
+    document.getElementById('addCrickit').onclick = () => { if (!dev.crickit) dev.crickit = attachPart(board.bus, 'crickit', []); };
+    const buildCrickit = () => {
+        const c = document.getElementById('crickit');
+        c.innerHTML = `
+          <div class="crickit-grid" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;margin-top:6px;font-size:13px">
+            ${[1, 2, 3, 4].map((k) => `<span class="muted">Servo ${k}</span><span><svg width="60" height="34" viewBox="-30 -30 60 34"><path d="M-26 0 A26 26 0 0 1 26 0" fill="none" stroke="#999"/><line class="servo-arm" data-servo="${k}" x1="0" y1="0" x2="-24" y2="0" stroke="#e8a33d" stroke-width="3" stroke-linecap="round"/></svg> <span class="servo-val" data-servo="${k}"></span></span>`).join('')}
+            ${[1, 2].map((k) => `<span class="muted">Motor ${k}</span><span><meter class="motor-bar" data-motor="${k}" min="-1" max="1" value="0" style="width:140px"></meter> <span class="motor-val" data-motor="${k}"></span></span>`).join('')}
+            ${[1, 2, 3, 4].map((k) => `<span class="muted">Drive ${k}</span><span><meter class="drive-bar" data-drive="${k}" min="0" max="1" value="0" style="width:140px"></meter> <span class="drive-val" data-drive="${k}"></span></span>`).join('')}
+            <span class="muted">Signals</span><span>${[1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<button type="button" class="crickit-signal" data-signal="${k}" title="Signal ${k}: click to ground it (a button to GND), click again to release">${k}</button>`).join(' ')}</span>
+            <span class="muted">Touch</span><span>${[1, 2, 3, 4].map((k) => `<button type="button" class="crickit-touch" data-touch="${k}" title="Hold to touch">T${k}</button>`).join(' ')}</span>
+            <span class="muted">NeoPixels</span><span class="crickit-pixels"></span>
+          </div>`;
+        for (const b of c.querySelectorAll('.crickit-signal')) b.onclick = () => {
+            const k = Number(b.dataset.signal); b.classList.toggle('on');
+            dev.crickit.setSignal(k, b.classList.contains('on') ? 0 : null);
+        };
+        for (const b of c.querySelectorAll('.crickit-touch')) {
+            const k = Number(b.dataset.touch);
+            b.onpointerdown = () => dev.crickit.touch(k, true);
+            b.onpointerup = b.onpointerleave = () => dev.crickit.touch(k, false);
+        }
+        document.getElementById('addCrickit').hidden = true;
+        document.getElementById('crickitState').textContent = '(attached: its seesaw at I2C 0x49)';
+        return c;
+    };
+    const updateCrickit = () => {
+        if (!dev.crickit) return;
+        if (!crickitPanel) crickitPanel = buildCrickit();
+        const o = dev.crickit.outputs();
+        o.servos.forEach((sv, i) => {
+            const a = sv.angle === null ? 0 : sv.angle;
+            const arm = crickitPanel.querySelector(`.servo-arm[data-servo="${i + 1}"]`);
+            arm.setAttribute('x2', (-24 * Math.cos((a * Math.PI) / 180)).toFixed(1)); arm.setAttribute('y2', (-24 * Math.sin((a * Math.PI) / 180)).toFixed(1));
+            arm.setAttribute('opacity', sv.angle === null ? 0.25 : 1);   // no pulses: the servo isn't driven
+            crickitPanel.querySelector(`.servo-val[data-servo="${i + 1}"]`).textContent = sv.angle === null ? 'off' : `${sv.angle}° (${sv.pulse_us} µs)`;
+        });
+        o.motors.forEach((m, i) => { crickitPanel.querySelector(`.motor-bar[data-motor="${i + 1}"]`).value = m; crickitPanel.querySelector(`.motor-val[data-motor="${i + 1}"]`).textContent = m.toFixed(2); });
+        o.drives.forEach((d, i) => { crickitPanel.querySelector(`.drive-bar[data-drive="${i + 1}"]`).value = d; crickitPanel.querySelector(`.drive-val[data-drive="${i + 1}"]`).textContent = `${Math.round(d * 100)}%`; });
+        crickitPanel.querySelector('.crickit-pixels').innerHTML = o.neopixels.map(([r, g, b]) => `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:3px;border:1px solid #888;background:rgb(${r},${g},${b})"></span>`).join('') || '<span class="muted">none</span>';
+    };
+    if (/crickit/i.test(params.get('parts') || '')) dev.crickit = attachPart(board.bus, 'crickit', []);
+
     // The IR remote: each button sends its NEC code to the IR receiver.
     for (const name of Object.keys(MINI_REMOTE)) {
         const b = document.createElement('button');
@@ -161,6 +209,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     return {
         update() {
             view.update();
+            updateCrickit();
             const last = dev.irLed.sent[dev.irLed.sent.length - 1];
             if (last) document.getElementById('irSent').textContent = `IR sent by the board: ${dev.irLed.sent.length} time${dev.irLed.sent.length === 1 ? '' : 's'}, last ${last.nec ? 'NEC ' + JSON.stringify(last.nec) : last.pulses + ' pulses'}`;
         },
@@ -171,7 +220,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
             return false;
         },
         state: () => ({ pixels: dev.pixels.shown(), led: dev.led.on, switch: dev.slideSwitch.position,
-            sound: dev.microphone.level, encoders: parts.map((p) => ({ pads: p.pads, turned: p.turned })), irSent: dev.irLed.sent,
+            sound: dev.microphone.level, encoders: parts.map((p) => ({ pads: p.pads, turned: p.turned })), irSent: dev.irLed.sent, crickit: dev.crickit ? dev.crickit.outputs() : null,
             orientation: pose.nearestNamed(), accelG: pose.accelerometerG() }),
         api: { press: (k) => dev.buttons[k].press(), release: (k) => dev.buttons[k].release(),
             touch: (pad, on = true) => dev.touch[pad].touch(on), toggleSwitch, turnEncoder: (n) => parts[0]?.turn(n) },
