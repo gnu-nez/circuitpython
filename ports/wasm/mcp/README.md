@@ -38,7 +38,7 @@ To check it end to end (the dishwasher guide's wake-on-flip driven only through 
 | Tool | What it does |
 |---|---|
 | `boards` | The boards it can run, whether each is built, and the MagTag demos |
-| `launch` | Power on a board with a drive folder (or a new temporary one), optionally writing `code`, or copying a `demo`, then run `code.py` |
+| `launch` | Power on a board with a drive folder (or a new temporary one), optionally writing `code`, or copying a `demo`, then run `code.py`. MagTag: `panel` is `ssd1680` (2025 edition, default) or `il0373` (original). `clock` is `board` (starts at 2000-01-01, as on a board whose time isn't set) or `host` (this computer's local time). |
 | `state` | Running, deep sleep (and what it waits for), REPL or idle; devices; pose |
 | `console` | Console output since the last read; can wait for more, or for a pattern |
 | `wait` | Wait for deep sleep, idle, N display refreshes, or a console pattern |
@@ -48,7 +48,7 @@ To check it end to end (the dishwasher guide's wake-on-flip driven only through 
 | `stop` | Ctrl-C: interrupt the program, or cancel a deep sleep |
 | `power_cycle` | Off and on: a fresh chip, sleep memory lost, the e-paper keeps its image |
 | `list_files`, `read_file`, `write_file` | The drive's files (text or base64). `write_file` with `restart` reruns `code.py`, as saving does on a board. Paths outside the drive are refused. |
-| `button` | Tap, press or release a button (MagTag: A–D) |
+| `button` | `tap` (a short press, default 100 ms), `hold` (down for `ms`, default 1000, then up; returns after the release), or `press` / `release` (return at once, for chords or holds around other calls). MagTag: A–D. |
 | `pose` | Set a named orientation, rotate about the world axes (pitch x, yaw y, roll z), `move_to` a position (it stays there), `shake`, or `reset`. Returns the angles and the accelerometer reading. |
 | `sensor` | MagTag: `light` (0–1), `battery` (volts) |
 | `display` | The display as a PNG (MagTag e-paper, exact grays or the e-paper look) |
@@ -61,11 +61,13 @@ When a feature is added to the page or the simulated hardware, update this table
 | Feature on `magtag.html` | MCP |
 |---|---|
 | Demos, Run `code.py` | `launch` (`demo`, `code`), `run_file` |
+| MagTag 2025 / original selector | `launch` (`panel`) |
+| (no page control yet) the board's clock | `launch` (`clock`) |
 | The `code.py` editor | `read_file`, `write_file` (with `restart`) |
 | Stop, Reset | `stop`, `power_cycle` |
 | Serial console | `console`, `wait` (console pattern) |
 | The REPL (the page has none yet) | `repl` |
-| Buttons A–D (click or keys) | `button` |
+| Buttons A–D (click, hold, keys) | `button` (`tap`, `hold`, `press`, `release`) |
 | Flip, turn, lay flat | `pose` (`orientation`) |
 | 3D control: Rotate (pitch, yaw, roll) | `pose` (`rotate`) |
 | 3D control: Move (X, Y, Z) | `pose` (`move_to`). The move itself is the jolt; there's no spring back in MCP, since a second `move_to` puts the board back. |
