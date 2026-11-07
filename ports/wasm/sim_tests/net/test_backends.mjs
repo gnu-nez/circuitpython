@@ -76,6 +76,74 @@ for (const [label, network, udp] of [
 }
 const down = await run('relay down', { backend: 'relay', relayUrl: 'ws://127.0.0.1:9/?token=x', allow: ['127.0.0.1'] }, false);
 check(/http failed: OSError/.test(down) && /done/.test(down) && /\[net\] connect 127\.0\.0\.1:\d+: failed/.test(down), 'relay not running: the connection fails, the program runs on, and the log says so');
+// MQTT: MiniMQTT (from the Adafruit bundle; set CPWASM_BUNDLE_LIB to its lib/
+// folder) against a small local broker, through the Node backend.
+if (process.env.CPWASM_BUNDLE_LIB) {
+    const net = await import('node:net');
+    const { cp: copy } = await import('node:fs/promises');
+    const subs = new Map();            // topic -> Set of sockets
+    const broker = net.createServer((sock) => {
+        let buf = Buffer.alloc(0);
+        sock.on('data', (chunk) => {
+            buf = Buffer.concat([buf, chunk]);
+            for (;;) {
+                if (buf.length < 2) return;
+                let len = 0, mul = 1, i = 1;
+                for (;; i++) { if (i >= buf.length) return; len += (buf[i] & 127) * mul; mul *= 128; if (!(buf[i] & 128)) break; }
+                if (buf.length < i + 1 + len) return;
+                const type = buf[0] >> 4, body = buf.subarray(i + 1, i + 1 + len);
+                buf = buf.subarray(i + 1 + len);
+                if (type === 1) sock.write(Buffer.from([0x20, 2, 0, 0]));                              // CONNECT -> CONNACK
+                else if (type === 8) {                                                                // SUBSCRIBE -> SUBACK
+                    const topic = body.subarray(4, 4 + body.readUInt16BE(2)).toString();
+                    if (!subs.has(topic)) subs.set(topic, new Set());
+                    subs.get(topic).add(sock);
+                    sock.write(Buffer.from([0x90, 3, body[0], body[1], 0]));
+                } else if (type === 3) {                                                              // PUBLISH (QoS 0) -> subscribers
+                    const topic = body.subarray(2, 2 + body.readUInt16BE(0)).toString();
+                    const packet = Buffer.concat([Buffer.from([0x30, len]), body]);
+                    for (const s of subs.get(topic) || []) s.write(packet);
+                } else if (type === 12) sock.write(Buffer.from([0xD0, 0]));                           // PINGREQ -> PINGRESP
+                else if (type === 14) sock.end();                                                     // DISCONNECT
+            }
+        });
+        sock.on('error', () => {});
+    });
+    await new Promise((r) => broker.listen(0, '127.0.0.1', r));
+    const drive = await mkdtemp(path.join(os.tmpdir(), 'mqtt-'));
+    for (const lib of ['adafruit_minimqtt', 'adafruit_ticks.py']) await copy(path.join(process.env.CPWASM_BUNDLE_LIB, lib), path.join(drive, 'lib', lib), { recursive: true });
+    const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive, network: { allow: ['127.0.0.1'] } });
+    await sim.start();
+    await sim.writeDriveFile('t.py', ['import wifi, socketpool', 'import adafruit_minimqtt.adafruit_minimqtt as MQTT',
+        'wifi.radio.connect("test-ap", "secret")', 'got = []',
+        `mqtt = MQTT.MQTT(broker="127.0.0.1", port=${broker.address().port}, socket_pool=socketpool.SocketPool(wifi.radio), is_ssl=False)`,
+        'mqtt.on_message = lambda client, topic, message: got.append((topic, message))',
+        'mqtt.connect()', 'mqtt.subscribe("magtag/test")', 'mqtt.publish("magtag/test", "hello mqtt")',
+        'for _ in range(10):', '    mqtt.loop(2)', '    if got:', '        break',
+        'print("mqtt:", got)', 'mqtt.disconnect()'].join('\n'));
+    sim.runFile('/t.py');
+    await sim.waitFor({ timeoutMs: 30000, minMs: 50, until: () => sim.state().phase !== 'code' });
+    const out = sim.readConsole({ all: true });
+    sim.close(); broker.close();
+    check(/mqtt: \[\('magtag\/test', 'hello mqtt'\)\]/.test(out), 'MQTT: MiniMQTT connects, subscribes, publishes and receives its message');
+    if (!/mqtt: \[\(/.test(out)) console.log(out.split('\n').slice(-12).join('\n'));
+} else {
+    console.log('SKIP MQTT (set CPWASM_BUNDLE_LIB to an Adafruit bundle lib/ folder)');
+}
+
+// The opt-in holds below the Python layer too: a bridge that isn't enabled
+// never asks its backend for anything, whichever backend it has.
+{
+    const { NetworkBridge } = await import('../../js/net/bridge.mjs');
+    const { fetchBackend } = await import('../../js/net/fetch-http.mjs');
+    let calls = 0;
+    const spy = fetchBackend({ fetchImpl: () => { calls++; return Promise.reject(new Error('no')); } });
+    const watched = { name: 'spy', resolve: (h) => { calls++; return spy.resolve(h); }, open: (r, ev) => { calls++; return spy.open(r, ev); } };
+    const bridge = new NetworkBridge({ enabled: false, backend: watched });
+    bridge.resolve('example.com'); bridge.open('tcp', 'example.com', 80, false, null); bridge.open('tcp', '93.184.216.34', 443, true, 'example.com');
+    await new Promise((r) => setTimeout(r, 50));
+    check(calls === 0, 'a bridge that is off never calls its backend (fetch included)');
+}
 relay.close(); web.close(); ntp.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

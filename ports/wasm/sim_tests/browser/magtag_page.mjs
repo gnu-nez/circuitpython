@@ -23,8 +23,9 @@ const electronPath = require('electron');
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript',
     '.wasm': 'application/wasm', '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp',
     '.svg': 'image/svg+xml', '.png': 'image/png' };
+let apiHits = 0;                  // requests that reached the page's /api/ (the network test)
 const server = http.createServer((req, res) => {
-    if (req.url.startsWith('/api/')) { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(`hello from the page's server ${req.url}`); return; }
+    if (req.url.startsWith('/api/')) { apiHits++; res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(`hello from the page's server ${req.url}`); return; }
     const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
@@ -201,7 +202,7 @@ const netCode = ['import time, wifi, socketpool, adafruit_requests',
 await page.fill('#code', netCode);
 await page.click('#run');
 await waitFor(() => /wifi: No network with that ssid/.test(document.getElementById('console').textContent));
-check(true, 'network card: off by default (the board finds no network)');
+check(apiHits === 0, 'network card: off by default (the board finds no network, and nothing reached the server)');
 await page.check('#netOn');
 await page.fill('#netAllow', '127.0.0.1');
 await page.dispatchEvent('#netAllow', 'change');
