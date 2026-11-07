@@ -176,6 +176,9 @@ static void core_init(void) {
 
     #if CIRCUITPY_DISPLAYIO
     board_init();   // the board's built-in devices (board.DISPLAY, ...)
+    // As main.c does after board_init(): a built-in display becomes the
+    // primary one (supervisor.runtime.display).
+    common_hal_displayio_auto_primary_display();
     #endif
 
     #if CIRCUITPY_STATUS_BAR
