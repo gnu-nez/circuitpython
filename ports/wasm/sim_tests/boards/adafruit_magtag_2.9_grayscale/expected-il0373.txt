@@ -14,3 +14,4 @@ t12_neopixels_led|[panel] User ID read: no answer (reads 0xff), so board.c chose
 t13_light_battery|light 0.5 battery 4.0;light 0.9 battery 3.7;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
 t14_layout_check|[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 2;[pixels] (0,0,0) (0,75,0) (0,0,0) (0,0,0);[panel] swatch levels 0 1 2 3
 t15_rtc|power-on 2000 1 1 0;set 2026 11 7 12 0;time() True;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
+t16_offline_wifi|radio Radio True False None;scan [];connect: No network with that ssid;getaddrinfo: gaierror (-2, 'Name or service not known');connect socket: (23,);ip 192.168.1.2 127.0.0.1;requests.get: gaierror (-2, 'Name or service not known');[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
