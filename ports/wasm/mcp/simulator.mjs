@@ -66,6 +66,7 @@ export class Simulator {
         this.drive = path.resolve(drive);
         this.wasmPath = wasmPath;
         this.boardOptions = boardOptions;   // e.g. MagTag {panel: 'il0373'}
+        this.missingFiles = [];             // paths the program failed to open (ENOENT)
         // network: null (off, the default) or {allow: [...], deny: [...], caCerts} (D14)
         this.networkOptions = network;
         this.pose = new BoardPose();
@@ -109,8 +110,23 @@ export class Simulator {
         const devNull = openSync(process.platform === 'win32' ? 'NUL' : '/dev/null', 'r');
         const wasi = new WASI({ version: 'preview1', preopens: { '/': this.drive }, returnOnExit: true,
             stdin: devNull, stdout: 2, stderr: 2 });
+        // Files the program tried to open that don't exist (missingFiles), so a
+        // test harness can tell which asset was missing.
+        const wasiImports = wasi.getImportObject();
+        const preview1 = wasiImports.wasi_snapshot_preview1;
+        if (preview1?.path_open) {
+            const realOpen = preview1.path_open;
+            preview1.path_open = (fd, dirflags, pathPtr, pathLen, ...rest) => {
+                const r = realOpen(fd, dirflags, pathPtr, pathLen, ...rest);
+                if (r === 44 && this._ex) {
+                    const p = new TextDecoder().decode(new Uint8Array(this._ex.memory.buffer, pathPtr, pathLen));
+                    if (!this.missingFiles.includes(p)) this.missingFiles.push(p);
+                }
+                return r;
+            };
+        }
         const imports = {
-            ...wasi.getImportObject(),
+            ...wasiImports,
             ffi: { request_frame: () => {}, notify: (t, pin, arg, data) => bus.notify(t, pin, arg, data) },
             hw: bus.imports(),
             port: {

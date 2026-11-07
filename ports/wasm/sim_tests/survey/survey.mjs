@@ -126,11 +126,33 @@ function classify(consoleText, state, libsMissing) {
     return { outcome: 'error', detail: last, where };
 }
 
-async function runProject(rel) {
+// --standins: make stand-in files for assets a guide's folder doesn't include
+// (standins.mjs), before the run for names its code mentions, and again for
+// files a run failed to open, up to 3 runs.
+const STANDINS = Boolean(args.standins);
+import { standIn, assetsMentioned, STANDIN_TYPES } from './standins.mjs';
+
+async function addStandIns(drive, names, made, display, { replace = false } = {}) {
+    for (const name of names) {
+        const rel = name.replace(/^\/+/, '');
+        if (!STANDIN_TYPES.some((t) => rel.toLowerCase().endsWith(t))) continue;
+        const target = path.join(drive, rel);
+        if (!replace) { try { await stat(target); continue; } catch { /* missing: make one */ } }
+        const data = standIn(rel, display);
+        if (!data) continue;
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, data);
+        made.push(rel);
+    }
+}
+
+async function runProject(rel, made = [], round = 1, opts = {}) {
     const projectDir = path.join(GUIDES, rel);
     const drive = path.join(OUT, 'drive');
     await rm(drive, { recursive: true, force: true });
     await cp(projectDir, drive, { recursive: true });
+    const display = { ...(BOARD.startsWith('adafruit_magtag') ? { width: 296, height: 128 } : {}), ...opts };
+    if (made.length) await addStandIns(drive, made, [], display, { replace: true });      // a rerun keeps the stand-ins made so far
     const sources = [];
     for (const f of await pyFiles(drive)) sources.push(await readFile(f, 'utf8'));
     const all = sources.join('\n');
@@ -150,6 +172,7 @@ async function runProject(rel) {
     const wanted = new Set([...sources.flatMap((s) => [...importsOf(s)])]);
     const libsMissing = new Set([...wanted].filter((n) => !index.has(n) && /^adafruit_|^circuitpython_/.test(n)));
 
+    if (STANDINS) await addStandIns(drive, sources.flatMap(assetsMentioned), made, display);
     const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {} });
     await sim.start();
     sim.runFile('/code.py');
@@ -157,8 +180,18 @@ async function runProject(rel) {
     const state = sim.state();
     const consoleText = sim.readConsole({ all: true });
     sim.close();
+    const outcome = classify(consoleText, state, libsMissing);
+    if (STANDINS && outcome.outcome === 'missing-asset' && round < 3) {
+        const before = made.length;
+        await addStandIns(drive, sim.missingFiles, made, display);
+        if (made.length > before) return runProject(rel, made, round + 1, opts);
+    }
+    // A stand-in image of the wrong kind: the code wants 24-bit color.
+    if (STANDINS && made.some((f) => /\.bmp$/i.test(f)) && /24-bit/.test(outcome.detail || '') && !display.bits) {
+        return runProject(rel, made, round + 1, { ...opts, bits: 24 });
+    }
     const result = { project: rel, board: BOARD, panel: PANEL, seconds: SECONDS, libraries: [...libs].sort(),
-        ...classify(consoleText, state, libsMissing), refreshes: sim.devices.panel?.refreshCount ?? null,
+        ...outcome, ...(made.length ? { standins: made } : {}), refreshes: sim.devices.panel?.refreshCount ?? null,
         console_tail: consoleText.split('\n').slice(-25).join('\n') };
     if (sim.devices.panel?.refreshCount) {
         const { width, height, levels } = sim.devices.panel.landscape();
@@ -204,9 +237,10 @@ async function report() {
     for (const r of results) counts[r.outcome] = (counts[r.outcome] || 0) + 1;
     const lines = [`# Learning Guide survey: ${BOARD} (${PANEL}), ${SECONDS} s each`, '',
         `${results.length} programs. ` + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join(', '), '',
+        ...(results.some((r) => r.standins) ? [`${results.filter((r) => r.standins).length} ran with stand-in files for assets their folders don't include (images, sounds, fonts: sim_tests/survey/standins.mjs).`, ''] : []),
         '| Project | Outcome | Detail | Refreshes |', '|---|---|---|---|'];
     for (const r of results) {
-        const detail = (r.detail || '').replace(/\|/g, '\\|');
+        const detail = ((r.detail || '') + (r.standins ? ` (stand-ins: ${r.standins.join(', ')})` : '')).replace(/\|/g, '\\|');
         lines.push(`| ${r.project} | ${r.outcome} | ${detail}${r.image ? ` ([display](${r.image}))` : ''} | ${r.refreshes ?? ''} |`);
     }
     await writeFile(path.join(OUT, 'report.md'), lines.join('\n') + '\n');
