@@ -85,6 +85,7 @@ uint32_t supervisor_ticks_ms32(void) {
     return (uint32_t)supervisor_ticks_ms64();
 }
 
+#if !CIRCUITPY_SUPERVISOR   // otherwise shared-bindings/supervisor provides it
 // ── supervisor_ticks_ms — mp_obj_t version for asyncio ──
 // asyncio defines: #define ticks() supervisor_ticks_ms()
 
@@ -94,6 +95,7 @@ mp_obj_t supervisor_ticks_ms(void) {
     uint64_t ticks = supervisor_ticks_ms64();
     return mp_obj_new_int((ticks + 0x1fff0000) % (1 << 29));
 }
+#endif
 
 // ── Tick enable/disable ──
 

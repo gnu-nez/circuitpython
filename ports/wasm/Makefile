@@ -103,6 +103,8 @@ CFLAGS += \
 	-DCIRCUITPY_TOUCHIO_USE_NATIVE=0 \
 	-DCIRCUITPY_ALARM=1 \
 	-DCIRCUITPY_KEYPAD=1 \
+	-DCIRCUITPY_FUTURE=1 \
+	-DCIRCUITPY_SUPERVISOR=1 \
 	-DCIRCUITPY_KEYPAD_KEYS=1 \
 	-DCIRCUITPY_KEYPAD_KEYMATRIX=1 \
 	-DCIRCUITPY_KEYPAD_SHIFTREGISTERKEYS=1 \
@@ -229,6 +231,14 @@ SRC_C += \
 	common-hal/alarm/pin/PinAlarm.c \
 	common-hal/alarm/time/TimeAlarm.c \
 	shared-bindings/alarm/__init__.c \
+	shared-bindings/__future__/__init__.c \
+	shared-bindings/supervisor/__init__.c \
+	shared-module/supervisor/__init__.c \
+	shared-module/supervisor/StatusBar.c \
+	shared-bindings/supervisor/RunReason.c \
+	shared-bindings/supervisor/Runtime.c \
+	shared-bindings/supervisor/SafeModeReason.c \
+	shared-bindings/supervisor/StatusBar.c \
 	shared-bindings/keypad/__init__.c \
 	shared-bindings/keypad/Event.c \
 	shared-bindings/keypad/EventQueue.c \

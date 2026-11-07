@@ -177,3 +177,41 @@ uint32_t *port_stack_get_limit(void) {
 uint32_t *port_stack_get_top(void) {
     return (uint32_t *)0xFFFFFFFF;
 }
+
+// ── For the supervisor module (shared-bindings/supervisor) ──
+// These live in main.c and supervisor/shared/reload.c on other ports, which
+// this port doesn't build.
+
+#if CIRCUITPY_SUPERVISOR
+#include "shared-bindings/supervisor/__init__.h"
+#include "shared-bindings/supervisor/Runtime.h"
+#include "supervisor/shared/reload.h"
+
+// next_code_configuration and prev_traceback_string are already defined in
+// the port's supervisor (set_next_code_file() is kept, not yet acted on).
+
+// supervisor.reload(), as supervisor/shared/reload.c does it: a ReloadException
+// is raised in the running code; port/port_step.c restarts code.py on it.
+void reload_initiate(supervisor_run_reason_t run_reason) {
+    supervisor_set_run_reason(run_reason);
+    MP_STATE_THREAD(mp_pending_exception) = MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_reload_exception));
+    #if MICROPY_ENABLE_SCHEDULER
+    if (MP_STATE_VM(sched_state) == MP_SCHED_IDLE) {
+        MP_STATE_VM(sched_state) = MP_SCHED_PENDING;
+    }
+    #endif
+}
+
+// supervisor.runtime.autoreload: kept as a setting.  (The browser host's own
+// file-change reload doesn't consult it yet.)
+static bool _autoreload = true;
+void autoreload_enable(void) { _autoreload = true; }
+void autoreload_disable(void) { _autoreload = false; }
+bool autoreload_is_enabled(void) { return _autoreload; }
+
+// supervisor.runtime.rgb_status_brightness: kept; there's no status LED.
+static uint8_t _status_brightness = 255;
+uint8_t get_status_brightness(void) { return _status_brightness; }
+void set_status_brightness(uint8_t level) { _status_brightness = level; }
+#endif
+
