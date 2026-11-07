@@ -375,13 +375,14 @@ server.registerTool('attach', {
 server.registerTool('encoder', {
     title: 'Turn a rotary encoder',
     description: 'Turn the attached rotary encoder by whole detents (positive: clockwise). The program sees each step as it reads the pins.',
-    inputSchema: { turn: z.number().int().min(-1000).max(1000), index: z.number().int().min(0).default(0) },
-}, async ({ turn, index }) => guarded(async () => {
+    inputSchema: { turn: z.number().int().min(-1000).max(1000).default(0), press: z.boolean().optional().describe('press (true) or release (false) its push switch, if wired'), index: z.number().int().min(0).default(0) },
+}, async ({ turn, press, index }) => guarded(async () => {
     const enc = (need().parts || []).filter((p) => p.part === 'rotary_encoder')[index]?.dev;
     if (!enc) throw new Error('no rotary encoder attached: use attach first');
-    enc.turn(turn);
+    if (press !== undefined) enc.press(press);
+    if (turn) enc.turn(turn);
     await need().waitFor({ timeoutMs: 2000, until: () => enc.queue.length === 0 });
-    return text({ turned: enc.turned, pending_steps: enc.queue.length });
+    return text({ turned: enc.turned, pressed: enc.pressed, pending_steps: enc.queue.length });
 }));
 
 server.registerTool('ir', {

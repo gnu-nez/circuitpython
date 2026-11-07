@@ -52,12 +52,30 @@ export class IRReceiver {
 }
 
 export class IRTransmitter {
-    constructor(pin, { log = null } = {}) { this.pin = pin; this.sent = []; this.onLog = log; }
+    constructor(pin, { log = null } = {}) { this.pin = pin; this.sent = []; this.onLog = log; this.listeners = []; }
     onPulses(pin, pulses) {
         if (pin !== this.pin) return;
         const nec = decodeNec(pulses);
         this.sent.push({ pulses: pulses.length, nec });
         if (this.sent.length > 32) this.sent.shift();
         if (this.onLog) this.onLog(`[ir] sent ${pulses.length} pulses${nec ? ` (NEC ${JSON.stringify(nec)})` : ''}`);
+        for (const f of this.listeners) f(pulses);
     }
 }
+
+/**
+ * IR between simulated boards: what one board's IR LED sends reaches the IR
+ * receivers of the others on the same channel (a BroadcastChannel, so
+ * between a page's tabs in a browser, or between simulators in one Node
+ * process), as if they faced each other.  A board doesn't hear itself.
+ * Returns a function that unlinks.
+ */
+export function linkIr(devices, { channel = 'cpwasm-ir' } = {}) {
+    const bc = new BroadcastChannel(channel);
+    const id = Math.random().toString(36).slice(2);
+    const send = (pulses) => bc.postMessage({ from: id, pulses });
+    devices.irLed.listeners.push(send);
+    bc.onmessage = (e) => { if (e.data?.from !== id && Array.isArray(e.data?.pulses)) devices.irReceiver.sendPulses(e.data.pulses); };
+    return () => { bc.close(); devices.irLed.listeners = devices.irLed.listeners.filter((f) => f !== send); };
+}
+

@@ -2,8 +2,9 @@
 """rotaryio for the simulator: IncrementalEncoder on two pins (quadrature).
 
 The C module counts every edge in an interrupt; this one reads the two pins
-each time `position` is asked for, so it follows an encoder turned no
-faster than the program reads it.  (A rotary-encoder device model, and the
+each time `position` is asked for, until they stop changing, so it catches up
+with every step made since the last read (the simulated encoder,
+js/devices/encoder.mjs, gives one step per read).  (A rotary-encoder device model, and the
 page and MCP controls to turn it, are a FUTURE-WORK item.)
 """
 
@@ -28,9 +29,14 @@ class IncrementalEncoder:
 
     @property
     def position(self):
-        new = self._read()
-        self._quarters += _STEP.get((self._state, new), 0)
-        self._state = new
+        # Read until the pins stop changing, so steps made since the last
+        # read all count (the simulated encoder gives one step per read).
+        for _ in range(512):
+            new = self._read()
+            if new == self._state:
+                break
+            self._quarters += _STEP.get((self._state, new), 0)
+            self._state = new
         return self._quarters // self.divisor
 
     @position.setter

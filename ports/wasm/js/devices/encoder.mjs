@@ -6,14 +6,17 @@
 // both pins pulled up and reading high at a detent) on two GPIOs.  Turning
 // it queues quarter steps; one is applied each time the program reads the A
 // pin, so a program polling the pins (the rotaryio stand-in) sees every
-// step, however fast the dial was turned.
+// step, however fast the dial was turned.  An optional push switch on a
+// third pin reads low while pressed (pulled up otherwise).
 
 // One quarter step clockwise from each AB state (the order rotaryio counts up).
 const CW = { 0: 1, 1: 3, 3: 2, 2: 0 };
 const CCW = { 1: 0, 3: 1, 2: 3, 0: 2 };
 
 export class RotaryEncoder {
-    constructor(pinA, pinB, { detentsPerTurn = 20 } = {}) {
+    constructor(pinA, pinB, { detentsPerTurn = 20, switchPin = null } = {}) {
+        this.switchPin = switchPin;
+        this.pressed = false;
         this.pinA = pinA;
         this.pinB = pinB;
         this.detentsPerTurn = detentsPerTurn;
@@ -39,11 +42,15 @@ export class RotaryEncoder {
         this._drive();
     }
 
+    /** Press (or release) the encoder's push switch. */
+    press(on = true) { this.pressed = Boolean(on); this._drive(); }
+
     tick() { this._drive(); }
 
     _drive() {
         if (!this._bus) return;
         this._bus.drivePin(this.pinA, (this.state >> 1) & 1);
         this._bus.drivePin(this.pinB, this.state & 1);
+        if (this.switchPin !== null) this._bus.drivePin(this.switchPin, this.pressed ? 0 : 1);
     }
 }

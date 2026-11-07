@@ -23,7 +23,7 @@ const el = (name, attrs, parent, text) => {
 };
 
 import { PADS, PARTS, attachPart } from '../../boards/circuitplayground_express.mjs';
-import { MINI_REMOTE, miniRemoteBytes } from '../../devices/ir.mjs';
+import { MINI_REMOTE, miniRemoteBytes, linkIr } from '../../devices/ir.mjs';
 
 // A dial to spin with the mouse: 20 detents a turn, one detent per 18°.
 function createDial(container, encoder) {
@@ -32,7 +32,7 @@ function createDial(container, encoder) {
         <circle r="52" fill="#2b2d33" stroke="#555"/><circle r="40" fill="#444" stroke="#777"/>
         <line class="dial-mark" x1="0" y1="-12" x2="0" y2="-36" stroke="#ffd34d" stroke-width="5" stroke-linecap="round"/>
       </svg>
-      <div><button type="button" data-turn="-1">⟲ one step</button> <button type="button" data-turn="1">⟳ one step</button></div>
+      <div><button type="button" data-turn="-1">⟲ one step</button> <button type="button" data-turn="1">⟳ one step</button> <button type="button" class="dial-press" hidden title="Hold to press the encoder's switch">press</button></div>
       <div class="muted dial-count"></div>`;
     const svg = container.querySelector('svg'), mark = container.querySelector('.dial-mark');
     let angle = 0, drag = null;
@@ -52,6 +52,12 @@ function createDial(container, encoder) {
     });
     svg.addEventListener('pointerup', () => { drag = null; });
     for (const b of container.querySelectorAll('[data-turn]')) b.onclick = () => turnBy(Number(b.dataset.turn));
+    const pressButton = container.querySelector('.dial-press');
+    if (encoder.switchPin !== null) {
+        pressButton.hidden = false;
+        pressButton.onpointerdown = () => { encoder.press(true); pressButton.classList.add('on'); };
+        pressButton.onpointerup = pressButton.onpointerleave = () => { encoder.press(false); pressButton.classList.remove('on'); };
+    }
     show();
     return { show };
 }
@@ -95,7 +101,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     lower.append(html(`<div class="card"><h2>Orientation and movement (accelerometer)</h2><div id="pose3d"></div></div>
       <div class="card"><h2>Parts on the pads</h2>
         <div class="row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          Rotary encoder on <select id="encA"></select> + <select id="encB"></select> <button type="button" id="addEncoder">Add</button>
+          Rotary encoder on <select id="encA"></select> + <select id="encB"></select>, switch on <select id="encSw"><option value="">(none)</option></select> <button type="button" id="addEncoder">Add</button>
         </div>
         <div id="dial" style="margin-top:8px"></div>
         <h2 style="margin-top:14px">Crickit <span class="muted" id="crickitState">(not attached: a program that uses one attaches it)</span></h2>
@@ -104,6 +110,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         <h2 style="margin-top:14px">IR remote <span class="muted">(Adafruit Mini Remote, aimed at IR_RX)</span></h2>
         <div id="remote" style="display:grid;grid-template-columns:repeat(3,auto);gap:4px;justify-content:start"></div>
         <div class="muted" id="irSent" style="margin-top:6px">IR sent by the board: nothing yet</div>
+        <label><input type="checkbox" id="irLink"> share IR with this page's other tabs (boards facing each other)</label>
         <p class="muted" style="margin:6px 0 0">Wire parts to the pads the way the guide does (e.g. a rotary encoder's A and B on A2 and A3). <code>?parts=rotary_encoder:A2,A3</code> adds one at start.</p>
       </div>`));
     controls.append(html(`<span class="muted">Microphone</span>
@@ -114,7 +121,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     $('pins').onchange = () => view.setShowPins($('pins').checked);
 
     // Parts on the pads.
-    for (const id of ['encA', 'encB']) for (const p of Object.keys(PADS)) document.getElementById(id).add(new Option(p, p));
+    for (const id of ['encA', 'encB', 'encSw']) for (const p of Object.keys(PADS)) document.getElementById(id).add(new Option(p, p));
     document.getElementById('encA').value = 'A2'; document.getElementById('encB').value = 'A3';
     const parts = [];
     const addEncoder = (pads) => {
@@ -124,9 +131,9 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         document.getElementById('addEncoder').disabled = true;
         return enc;
     };
-    document.getElementById('addEncoder').onclick = () => addEncoder([document.getElementById('encA').value, document.getElementById('encB').value]);
-    const preset = (params.get('parts') || '').match(/rotary_encoder:([A-Z0-9]+),([A-Z0-9]+)/i);
-    if (preset) addEncoder([preset[1], preset[2]]);
+    document.getElementById('addEncoder').onclick = () => addEncoder([document.getElementById('encA').value, document.getElementById('encB').value, document.getElementById('encSw').value].filter(Boolean));
+    const preset = (params.get('parts') || '').match(/rotary_encoder:([A-Z0-9]+),([A-Z0-9]+)(?:,([A-Z0-9]+))?/i);
+    if (preset) addEncoder([preset[1], preset[2], preset[3]].filter(Boolean));
     // The Crickit: what the program drives (servos, motors, drives, NeoPixels),
     // and its inputs (signals, touch pads).
     let crickitPanel = null;
@@ -179,6 +186,11 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         b.onclick = () => dev.irReceiver.sendNec(miniRemoteBytes(name));
         document.getElementById('remote').appendChild(b);
     }
+    // IR between this page's tabs.
+    let unlinkIr = null;
+    document.getElementById('irLink').onchange = (e) => { if (e.target.checked) unlinkIr = linkIr(dev); else if (unlinkIr) { unlinkIr(); unlinkIr = null; } };
+    if (params.has('irlink')) { document.getElementById('irLink').checked = true; unlinkIr = linkIr(dev); }
+
     // The real microphone.
     let stopMic = null;
     document.getElementById('realMic').onchange = async (e) => {

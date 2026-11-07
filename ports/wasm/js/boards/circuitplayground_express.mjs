@@ -84,7 +84,7 @@ export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius
 // Parts a user can wire to the pads (the page's Parts card, MCP's attach).
 export const PADS = { A0: PA(2), A1: PA(5), A2: PA(6), A3: PA(7), A4: PB(3), A5: PB(2), A6: PB(9), A7: PB(8) };
 export const PARTS = {
-    rotary_encoder: { label: 'Rotary encoder', pins: 2, help: 'A and B on two pads (the common pin to GND)' },
+    rotary_encoder: { label: 'Rotary encoder', pins: 2, help: 'A and B on two pads (the common pin to GND); a third pad for its push switch, if wired' },
     crickit: { label: 'Crickit', pins: 0, help: 'the CPX sits on it: its seesaw at I2C 0x49 on SDA A5 / SCL A4' },
 };
 
@@ -96,8 +96,8 @@ export function attachPart(bus, kind, pads = []) {
         return g;
     });
     if (kind === 'rotary_encoder') {
-        if (gpio.length !== 2) throw new Error('a rotary encoder needs two pads (A and B)');
-        const enc = new RotaryEncoder(gpio[0], gpio[1]);
+        if (gpio.length !== 2 && gpio.length !== 3) throw new Error('a rotary encoder needs two pads (A and B), and a third for its push switch if wired');
+        const enc = new RotaryEncoder(gpio[0], gpio[1], { switchPin: gpio[2] ?? null });
         enc.pads = pads.map((p) => String(p).toUpperCase());
         bus.addReadListener(bus.addPinDevice(enc));
         return enc;
