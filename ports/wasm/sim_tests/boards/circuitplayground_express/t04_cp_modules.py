@@ -18,6 +18,7 @@ from adafruit_hid.keycode import Keycode
 Keyboard(usb_hid.devices).send(Keycode.A)
 print("hid reports", len(usb_hid._reports) > 0, usb_hid._reports[0][0])
 usb_midi.ports[1].write(bytes([0x90, 60, 100]))
+usb_midi.ports[1].write(bytes([0x80, 60, 0, 99]), 3)   # a stream: write(buf, size), as adafruit_midi calls it
 print("midi", [list(m) for m in usb_midi._sent])
 from adafruit_bus_device.i2c_device import I2CDevice
 print("bus_device", I2CDevice.__name__)

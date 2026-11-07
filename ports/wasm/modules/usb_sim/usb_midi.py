@@ -8,6 +8,8 @@ Nothing arrives on the input; each write to the output is kept
 _sent = []
 
 
+# Like the C ports, these are streams: write(buf[, size]), read([nbytes]),
+# readinto(buf[, nbytes]) (adafruit_midi calls write(data, len(data))).
 class PortIn:
     def read(self, nbytes=None):
         return b""
@@ -17,10 +19,11 @@ class PortIn:
 
 
 class PortOut:
-    def write(self, buf):
-        _sent.append(bytes(buf))
+    def write(self, buf, size=None):
+        data = bytes(buf) if size is None else bytes(buf)[:size]
+        _sent.append(data)
         del _sent[:-64]
-        return len(buf)
+        return len(data)
 
 
 ports = (PortIn(), PortOut())

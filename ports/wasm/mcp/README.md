@@ -50,7 +50,7 @@ To check it end to end (the dishwasher guide's wake-on-flip driven only through 
 | `list_files`, `read_file`, `write_file` | The drive's files (text or base64). `write_file` with `restart` reruns `code.py`, as saving does on a board. Paths outside the drive are refused. |
 | `button` | `tap` (a short press, default 100 ms), `hold` (down for `ms`, default 1000, then up; returns after the release), or `press` / `release` (return at once, for chords or holds around other calls). MagTag: A–D. |
 | `pose` | Set a named orientation, rotate about the world axes (pitch x, yaw y, roll z), `move_to` a position (it stays there), `shake`, or `reset`. Returns the angles and the accelerometer reading. |
-| `sensor` | `light` (0–1; MagTag, CPX), `battery` (volts; MagTag), `temperature` (°C; CPX) |
+| `sensor` | `light` (0–1; MagTag, CPX), `battery` (volts; MagTag), `temperature` (°C; CPX), `sound` (0–1, the microphone's loudness; CPX) |
 | `touch` | Touch or let go of a capacitive pad (CPX: A1–A7), optionally for `ms`. A pad calibrates when the program first uses it, as on a board, so touch it after that. |
 | `switch` | Set the slide switch (CPX: `left` reads True) |
 | `display` | The display as a PNG (MagTag e-paper, exact grays or the e-paper look) |
@@ -75,7 +75,7 @@ When a feature is added to the page or the simulated hardware, update this table
 | 3D control: Rotate (pitch, yaw, roll) | `pose` (`rotate`) |
 | 3D control: Move (X, Y, Z) | `pose` (`move_to`). The move itself is the jolt; there's no spring back in MCP, since a second `move_to` puts the board back. |
 | 3D control: Shake, Reset | `pose` (`shake`, `reset`) |
-| Light, battery and temperature sliders | `sensor` |
+| Light, battery, temperature and sound sliders | `sensor` |
 | CPX touch pads, slide switch | `touch`, `switch` |
 | The e-paper panel (exact / e-paper look) | `display` (`palette`) |
 | Board view with pins; wiring view | `pins` |

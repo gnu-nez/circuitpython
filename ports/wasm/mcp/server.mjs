@@ -55,6 +55,7 @@ function devicesInfo() {
     if (d.battery) out.battery = { volts: d.battery.batteryVolts, pin_volts: +d.battery.volts.toFixed(3) };
     if (d.thermistor) out.temperature = { celsius: d.thermistor.celsius, pin_volts: +d.thermistor.volts.toFixed(3) };
     if (d.slideSwitch) out.switch = d.slideSwitch.position;
+    if (d.microphone) out.sound = { level: d.microphone.level };
     if (d.touch) out.touch = Object.fromEntries(Object.entries(d.touch).map(([k, p]) => [k, p.touched]));
     return out;
 }
@@ -272,13 +273,14 @@ server.registerTool('pose', {
 
 server.registerTool('sensor', {
     title: 'Set a sensor',
-    description: 'Set what a built-in sensor senses: light (0..1 brightness; MagTag, CPX), battery (volts; MagTag), temperature (°C; CPX).',
-    inputSchema: { name: z.enum(['light', 'battery', 'temperature']), value: z.number() },
+    description: 'Set what a built-in sensor senses: light (0..1 brightness; MagTag, CPX), battery (volts; MagTag), temperature (°C; CPX), sound (0..1 loudness at the microphone; CPX).',
+    inputSchema: { name: z.enum(['light', 'battery', 'temperature', 'sound']), value: z.number() },
 }, async ({ name, value }) => guarded(async () => {
     const d = need().devices;
     if (name === 'light' && d.light) d.light.setBrightness(value);
     else if (name === 'battery' && d.battery) d.battery.setBattery(value);
     else if (name === 'temperature' && d.thermistor) d.thermistor.setTemperature(value);
+    else if (name === 'sound' && d.microphone) d.microphone.setLevel(value);
     else throw new Error(`no ${name} sensor on this board`);
     return text(devicesInfo()[name]);
 }));

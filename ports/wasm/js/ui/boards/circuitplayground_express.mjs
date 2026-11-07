@@ -29,6 +29,8 @@ export function mount({ dev, pose, boardArea, controls, lower }) {
       <div class="row"><button id="switch" title="Slide switch (S)">left <kbd>S</kbd></button></div>
       <span class="muted">Light</span>
       <div class="row"><input type="range" id="light" min="0" max="100" value="30"><span id="lightVal"></span></div>
+      <span class="muted">Sound</span>
+      <div class="row"><input type="range" id="sound" min="0" max="100" value="2"><span id="soundVal"></span></div>
       <span class="muted">Temperature</span>
       <div class="row"><input type="range" id="temp" min="-10" max="50" value="22"><span id="tempVal"></span></div>
       <span class="muted">Orientation</span><div class="row"><span id="orientation" class="muted"></span></div>`));
@@ -86,7 +88,9 @@ export function mount({ dev, pose, boardArea, controls, lower }) {
     $('switch').onclick = toggleSwitch;
     const showLight = () => { dev.light.setBrightness($('light').value / 100); $('lightVal').textContent = `${$('light').value}%`; };
     const showTemp = () => { dev.thermistor.setTemperature(Number($('temp').value)); $('tempVal').textContent = `${$('temp').value} °C`; };
-    $('light').oninput = showLight; $('temp').oninput = showTemp; showLight(); showTemp();
+    const showSound = () => { dev.microphone.setLevel($('sound').value / 100); $('soundVal').textContent = `${$('sound').value}% (microphone)`; };
+    $('light').oninput = showLight; $('temp').oninput = showTemp; $('sound').oninput = showSound;
+    showLight(); showTemp(); showSound();
 
     return {
         update() {
