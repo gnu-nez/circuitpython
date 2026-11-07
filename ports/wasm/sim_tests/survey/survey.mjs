@@ -21,7 +21,8 @@
 // Outcomes: runs (still running, in deep sleep, or finished cleanly),
 // missing-module (a CircuitPython module the port lacks), missing-library
 // (not in the bundle), missing-device (an I2C/SPI device not modeled),
-// needs-network, error (any other exception), no-code.
+// needs-network, missing-asset (a file the guide's folder doesn't include),
+// error (any other exception).
 
 import { readdir, readFile, writeFile, mkdir, rm, cp, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -116,7 +117,12 @@ function classify(consoleText, state, libsMissing) {
         return { outcome: 'missing-module', detail: last, where };
     }
     if (/Errno 19|No I2C device|No such device|ENODEV/.test(last)) return { outcome: 'missing-device', detail: last, where };
-    if (/wifi|socket|network|ConnectionError|radio/i.test(last)) return { outcome: 'needs-network', detail: last, where };
+    // A file the guide expects on the drive but its folder in the guides
+    // repository doesn't include (fonts, images, other projects to load).
+    if (/No such file|ENOENT|Errno (2|44)\]/.test(last) || /^ImportError: no module named '\//.test(last)) {
+        return { outcome: 'missing-asset', detail: last, where };
+    }
+    if (/wifi|socket|network|ConnectionError|radio|Name or service not known|\(-2,/i.test(last)) return { outcome: 'needs-network', detail: last, where };
     return { outcome: 'error', detail: last, where };
 }
 
