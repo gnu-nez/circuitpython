@@ -1,0 +1,15 @@
+t01_board|adafruit_magtag_2.9_grayscale | Adafruit MagTag with ESP32S2;EPaperDisplay 296 128 270;board.EPD_MOSI board.ACCELEROMETER_INTERRUPT board.BUTTON_A;[panel] User ID read: answered 0x00;[panel] refreshes 0
+t02_gray_levels|busy after refresh: True;busy: False;[panel] User ID read: answered 0x00;[panel] refreshes 1;[panel] band levels 0 1 2 3
+t03_orientation|[panel] User ID read: answered 0x00;[panel] refreshes 1;[panel] black (0,0)-(9,9), dark gray (280,120)-(295,127)
+t04_bitmap_clean|[panel] User ID read: answered 0x00;[panel] refreshes 1;[panel] clean.bmp: 0 pixels differ from the file
+t04_bitmap_dirty|[panel] User ID read: answered 0x00;[panel] refreshes 1;[panel] dirty.bmp: 0 pixels differ from the file
+t05_lis3dh_driver|upright [0.0, 9.8, 0.0];8 g range True [0.0, 9.8, 0.0];100 Hz True;[panel] User ID read: answered 0x00;[panel] refreshes 0
+t06_lis3dh_orientations|[0.0, 9.8, 0.0];[0.0, -9.8, 0.0];[-9.8, 0.0, 0.0];[panel] User ID read: answered 0x00;[panel] refreshes 0
+t07_int1_flip|right side up: True;INT1 before: False;INT1 after the flip: True at 0.5 s;INT1_SRC: 0x44;INT1 after reading INT1_SRC: False;[panel] User ID read: answered 0x00;[panel] refreshes 0
+t08_guide_wake_on_flip|Deep sleep (simulated) until: GPIO9 high;Deep sleep (simulated) until: GPIO9 high;Deep sleep (simulated) until: GPIO9 high;[panel] User ID read: answered 0x00;[panel] refreshes 3;[panel] refresh 1: clean.bmp;[panel] refresh 2: dirty.bmp upside down (readable with the board turned over);[panel] refresh 3: clean.bmp
+t09_guide_wake_on_button|Deep sleep (simulated) until: GPIO15 low, GPIO14 low;Deep sleep (simulated) until: GPIO15 low, GPIO14 low;Deep sleep (simulated) until: GPIO15 low, GPIO14 low;[panel] User ID read: answered 0x00;[panel] refreshes 3;[panel] refresh 1: clean.bmp;[panel] refresh 2: dirty.bmp;[panel] refresh 3: clean.bmp
+t10_alarm_rules|edge: Cannot wake on pin edge. Only level.;non-RTC pin: Can only alarm on RTC IO from deep sleep.;2 low + 2 high: Can only alarm on one low pin while others alarm high from deep sleep.;sleep_memory 4096;[panel] User ID read: answered 0x00;[panel] refreshes 0
+t11_keypad|[('A', 'pressed'), ('A', 'released'), ('D', 'pressed'), ('B', 'pressed'), ('D', 'released'), ('B', 'released')];[panel] User ID read: answered 0x00;[panel] refreshes 0
+t12_neopixels_led|[panel] User ID read: answered 0x00;[panel] refreshes 0;[pixels] (255,0,0) (0,255,0) (0,0,255) (16,16,16), data ignored while unpowered;[led] on, 7 changes
+t13_light_battery|light 0.5 battery 4.0;light 0.9 battery 3.7;[panel] User ID read: answered 0x00;[panel] refreshes 0
+t14_layout_check|[panel] User ID read: answered 0x00;[panel] refreshes 2;[pixels] (0,0,0) (0,75,0) (0,0,0) (0,0,0);[panel] swatch levels 0 1 2 3

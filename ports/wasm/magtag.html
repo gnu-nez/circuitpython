@@ -143,6 +143,10 @@
   <section>
     <div class="card">
       <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+        <select id="panelKind" title="Which MagTag: the e-paper controller (reloads the page)">
+          <option value="ssd1680">MagTag 2025 (SSD1680)</option>
+          <option value="il0373">MagTag original (IL0373)</option>
+        </select>
         <select id="demo">
           <option value="wake_on_flip">Dishwasher status: wake on flip</option>
           <option value="wake_on_button">Dishwasher status: wake on button</option>
@@ -278,7 +282,7 @@ async function start() {
         autoLifecycle: false,
         onStdout: writeConsole,
         onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },
-        setupDevices: (bus) => attachMagTag(bus),
+        setupDevices: (bus) => attachMagTag(bus, { panel: params.get('panel') === 'il0373' ? 'il0373' : 'ssd1680' }),
     });
     dev = board.devices;
     view = createMagTagBoardView($('boardView'), { artUrl: ART, devices: dev });
@@ -289,7 +293,7 @@ async function start() {
     $('pins').onchange = () => view.setShowPins($('pins').checked);
     window.magtag = {       // for automated tests
         board, devices: dev, log,
-        state: () => ({ refreshes: dev.panel.refreshCount, status: $('status').textContent,
+        state: () => ({ panel: dev.panel.kind || 'SSD1680', refreshes: dev.panel.refreshCount, status: $('status').textContent,
                         pixels: dev.pixels.shown(), led: dev.led.on, orientation: pose.nearestNamed(),
                         accelG: pose.accelerometerG(), angles: pose.angles() }),
         pose, flip, turn, setOrientation, holdButton,
@@ -319,6 +323,8 @@ async function start() {
     $('stop').onclick = () => { board.ctrlC(); setStatus('Stopped'); };
     $('reset').onclick = () => location.reload();
     if (params.get('demo')) $('demo').value = params.get('demo');
+    $('panelKind').value = dev.panel.kind === 'IL0373' ? 'il0373' : 'ssd1680';
+    $('panelKind').onchange = () => { params.set('panel', $('panelKind').value); location.search = params.toString(); };
     $('code').value = (await loadDemo($('demo').value))['code.py'];
     setStatus('Ready — press Run');
     requestAnimationFrame(drawBoard);

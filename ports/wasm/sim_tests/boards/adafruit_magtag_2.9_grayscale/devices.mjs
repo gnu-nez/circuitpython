@@ -50,7 +50,10 @@ class Scenario {
 }
 
 export function setup(bus, { program }) {
-    ({ panel, accel, buttons: buttonsAttached, pixels, led, light, battery } = attachMagTag(bus));
+    // SIM_MAGTAG_PANEL=il0373 runs the tests on the original MagTag's panel;
+    // SIM_MAGTAG_USERID=00 on the SSD1680 panel without the column offset.
+    ({ panel, accel, buttons: buttonsAttached, pixels, led, light, battery } = attachMagTag(bus, { panel: process.env.SIM_MAGTAG_PANEL || 'ssd1680',
+        panelUserId: process.env.SIM_MAGTAG_USERID ? parseInt(process.env.SIM_MAGTAG_USERID, 16) : 0x44 }));
     Object.assign(buttons, buttonsAttached);
     const name = testName(program);
     if (SCENARIOS[name]) bus.addPinDevice(new Scenario(SCENARIOS[name], bus.now()));

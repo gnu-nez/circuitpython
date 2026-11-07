@@ -35,6 +35,7 @@ export class SSD1680 {
      *   refreshMs  how long BUSY stays high after a display update
      */
     constructor(pins, { userId = 0x44, refreshMs = 1000 } = {}) {
+        this.kind = 'SSD1680';
         this.pins = pins;
         this.csPin = pins.cs;            // for HardwareBus SPI routing
         this.clockPin = pins.sck;

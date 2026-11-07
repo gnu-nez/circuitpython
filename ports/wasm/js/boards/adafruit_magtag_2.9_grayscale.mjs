@@ -6,7 +6,8 @@
 // MagTag 2.9" Grayscale that isn't the ESP32-S2, wired to the chip's pins
 // (CircuitPython's boards/adafruit_magtag_2.9_grayscale/pins.c):
 //
-//   e-paper  SSD1680 on SPI (SCK 36, MOSI 35), CS 8, D/C 7, RST 6, BUSY 5
+//   e-paper  on SPI (SCK 36, MOSI 35), CS 8, D/C 7, RST 6, BUSY 5:
+//            SSD1680 (2025 edition, the default) or IL0373 (the original)
 //   accel    LIS3DH at I2C 0x19 (SCL 34, SDA 33), INT1 -> GPIO9
 //   buttons  A 15, B 14, C 12, D 11 (to ground; pulled up)
 //   pixels   4 NeoPixels on GPIO1, powered while NEOPIXEL_POWER (21) is low
@@ -17,6 +18,7 @@
 // Used by the browser page (magtag.html) and the sim_tests.
 
 import { SSD1680 } from '../devices/ssd1680.mjs';
+import { IL0373 } from '../devices/il0373.mjs';
 import { LIS3DH } from '../devices/lis3dh.mjs';
 import { Button } from '../devices/button.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -33,13 +35,23 @@ export const PINS = {
 /**
  * Attach the MagTag's devices to a HardwareBus.
  * @param {HardwareBus} bus
- * @param {object} [options] {panelUserId (0x44: 2025 FPC-7519 panel),
- *   refreshMs, orientation, light (0..1), batteryVolts}
+ * @param {object} [options] {panel: 'ssd1680' (2025 edition) or 'il0373'
+ *   (the original MagTag); panelUserId (SSD1680: 0x44 FPC-7519 rev.b, the
+ *   default; 0x00 the earlier SSD1680 panel); refreshMs, orientation,
+ *   light (0..1), batteryVolts}
  */
+export const PANELS = {
+    ssd1680: 'SSD1680 (MagTag 2025 edition)',
+    il0373: 'IL0373 (original MagTag)',
+};
+
 export function attachMagTag(bus, {
-    panelUserId = 0x44, refreshMs = 1000, orientation = 'upright', light = 0.5, batteryVolts = 4.0,
+    panel: panelKind = 'ssd1680', panelUserId = 0x44, refreshMs = 1000, orientation = 'upright', light = 0.5, batteryVolts = 4.0,
 } = {}) {
-    const panel = bus.addSPI(new SSD1680(PINS.panel, { userId: panelUserId, refreshMs }));
+    if (!PANELS[panelKind]) throw new Error(`unknown MagTag panel ${panelKind}; known: ${Object.keys(PANELS).join(', ')}`);
+    const panel = bus.addSPI(panelKind === 'il0373'
+        ? new IL0373(PINS.panel, { refreshMs })
+        : new SSD1680(PINS.panel, { userId: panelUserId, refreshMs }));
     const accel = bus.addI2C(PINS.accelAddress, new LIS3DH({ int1Pin: PINS.accelInt1 }));
     accel.setOrientation(orientation);
     const buttons = {};

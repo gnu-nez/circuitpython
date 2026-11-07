@@ -83,6 +83,12 @@ const pc = await call('power_cycle', { run: false });
 check(!pc.error && pc.json.state.phase !== 'code', 'power_cycle');
 const d2 = await call('display', { scale: 1 });
 check(JSON.parse(d2.r.content[1].text).refreshes === 2, 'the e-paper keeps its image through a power cycle');
+// The original MagTag's IL0373 panel.
+const il = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_button', panel: 'il0373' });
+await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
+const ils = await call('state');
+check(il.json.panel === 'IL0373' && ils.json.devices.display.refreshes === 1 && /IL0373/.test(ils.json.devices.display.detected),
+    `launch panel=il0373: ${ils.json.devices.display.kind}, ${ils.json.devices.display.refreshes} refresh`);
 const bad = await call('read_file', { path: '../../etc/passwd' });
 check(bad.error && /outside the drive/.test(bad.text), 'files outside the drive are refused');
 

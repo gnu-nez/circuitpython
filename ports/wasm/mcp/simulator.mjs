@@ -24,7 +24,7 @@ export const BOARDS = {
     'adafruit_magtag_2.9_grayscale': {
         title: 'Adafruit MagTag 2.9" Grayscale (ESP32-S2, e-paper, LIS3DH, buttons A-D, 4 NeoPixels)',
         wasm: ['build-adafruit_magtag_2.9_grayscale-browser/circuitpython.wasm'],
-        attach: (bus) => attachMagTag(bus),
+        attach: (bus, options) => attachMagTag(bus, options),
         pins: MAGTAG_PINS,
     },
     generic: {
@@ -55,11 +55,12 @@ export class Simulator {
     /**
      * @param {object} o {board, drive (folder used as CIRCUITPY), wasmPath (optional)}
      */
-    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null }) {
+    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {} }) {
         if (!BOARDS[board]) throw new Error(`unknown board ${board}; known: ${Object.keys(BOARDS).join(', ')}`);
         this.board = board;
         this.drive = path.resolve(drive);
         this.wasmPath = wasmPath;
+        this.boardOptions = boardOptions;   // e.g. MagTag {panel: 'il0373'}
         this.pose = new BoardPose();
         this.log = '';
         this._readPos = 0;
@@ -114,7 +115,7 @@ export class Simulator {
             if (name === '/port/state') this._statePtr = r.dataPtr;
         }
         this.bus = bus;
-        this.devices = BOARDS[this.board].attach(bus) || {};
+        this.devices = BOARDS[this.board].attach(bus, this.boardOptions) || {};
         if (keep?.panel && this.devices.panel) {          // e-paper keeps its image without power
             this.devices.panel.glass = keep.panel.glass;
             this.devices.panel.history = keep.panel.history;

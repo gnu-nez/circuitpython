@@ -1,7 +1,8 @@
 #!/bin/bash
 # usage: sim_tests/run_all.sh build-dir [test-dir]   (run from ports/wasm)
 # test-dir defaults to sim_tests; it holds tNN_name.py files (or tNN_name/
-# folders laid out like a CIRCUITPY drive, run from their code.py) and expected.txt.
+# folders laid out like a CIRCUITPY drive, run from their code.py) and expected.txt
+# (SIM_EXPECTED names another expectations file).
 # Device models: tNN_name.devices.mjs, or devices.mjs for the whole dir.
 WASM=$1/circuitpython.wasm
 DIR=${2:-sim_tests}
@@ -19,6 +20,6 @@ while IFS='|' read -r name expect; do
   info=$(echo "$out" | grep '^\[runner\]')
   if [ "$got" == "$expect" ] && [ $rc -eq 0 ]; then echo "PASS $name"; pass=$((pass+1));
   else echo "FAIL $name (rc=$rc) $info"; echo "     expected: $expect"; echo "     got:      $got"; fail=$((fail+1)); fi
-done < "$DIR/expected.txt"
+done < "${SIM_EXPECTED:-$DIR/expected.txt}"
 echo "== $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

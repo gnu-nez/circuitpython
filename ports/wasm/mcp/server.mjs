@@ -46,7 +46,7 @@ function poseInfo() {
 function devicesInfo() {
     const d = need().devices;
     const out = {};
-    if (d.panel) out.display = { kind: 'SSD1680 e-paper 296x128, 4 grays', refreshes: d.panel.refreshCount, busy: Boolean(d.panel._busyUntil), detected: d.panel.detectedBy };
+    if (d.panel) out.display = { kind: `${d.panel.kind} e-paper 296x128, 4 grays`, refreshes: d.panel.refreshCount, busy: Boolean(d.panel._busyUntil), detected: d.panel.detectedBy };
     if (d.accel) out.accelerometer = { kind: 'LIS3DH at I2C 0x19, INT1 -> GPIO9', reading_g: d.accel.accelG.map((v) => +v.toFixed(3)), int1: d.accel.int1Level };
     if (d.buttons) out.buttons = Object.fromEntries(Object.entries(d.buttons).map(([k, b]) => [k, b.pressed ? 'pressed' : 'released']));
     if (d.pixels) out.neopixels = { powered: d.pixels.powered, colors: d.pixels.shown() };
@@ -82,11 +82,12 @@ server.registerTool('launch', {
         demo: z.string().optional(),
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
+        panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
     },
-}, async ({ board, drive, code, demo, run, wasm }) => guarded(async () => {
+}, async ({ board, drive, code, demo, run, wasm, panel }) => guarded(async () => {
     if (sim) sim.close();
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
-    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null });
+    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {} });
     await sim.start();
     if (demo) await cp(path.join(DEMOS_DIR, demo), dir, { recursive: true });
     if (code !== undefined) await sim.writeDriveFile('code.py', code);
@@ -95,7 +96,7 @@ server.registerTool('launch', {
         try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
     }
     await sim.waitFor({ timeoutMs: 300 });
-    return text({ board, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
+    return text({ board, panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
 }));
 
 server.registerTool('state', {
