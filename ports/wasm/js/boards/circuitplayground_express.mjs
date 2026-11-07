@@ -17,6 +17,7 @@
 //   touch    A1-A7: PA05 PA06 PA07 PB03 PB02 PB09 PB08 (A0 is the speaker)
 //   speaker  A0 (PA02, DAC), enable PA30
 //   mic      PDM microphone: clock PA10, data PA08 (its loudness: see below)
+//   IR       receiver on PA12 (IR_RX), LED on PA23 (IR_TX): pulse trains (js/devices/ir.mjs)
 
 import { LIS3DH } from '../devices/lis3dh.mjs';
 import { Button } from '../devices/button.mjs';
@@ -26,6 +27,7 @@ import { LED } from '../devices/led.mjs';
 import { LightSensor, Thermistor, AnalogSource } from '../devices/analog.mjs';
 import { TouchPad } from '../devices/touchpad.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
+import { IRReceiver, IRTransmitter } from '../devices/ir.mjs';
 
 const PA = (n) => n, PB = (n) => 32 + n;
 
@@ -40,6 +42,7 @@ export const PINS = {
     touch: { A1: PA(5), A2: PA(6), A3: PA(7), A4: PB(3), A5: PB(2), A6: PB(9), A7: PB(8) },
     speaker: PA(2), speakerEnable: PA(30),
     micClock: PA(10), micData: PA(8),
+    irRx: PA(12), irTx: PA(23),
     sda: PB(2), scl: PB(3),
 };
 
@@ -62,7 +65,9 @@ export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius
     for (const [k, pin] of Object.entries(PINS.touch)) {
         touch[k] = bus.addReadListener(bus.addPinDevice(new TouchPad(pin)));
     }
-    return { accel, buttons, slideSwitch, pixels, led, light: lightSensor, thermistor, microphone, touch };
+    const irReceiver = bus.addPinDevice(new IRReceiver(PINS.irRx));
+    const irLed = bus.addPinDevice(new IRTransmitter(PINS.irTx));
+    return { accel, buttons, slideSwitch, pixels, led, light: lightSensor, thermistor, microphone, touch, irReceiver, irLed };
 }
 
 // Parts a user can wire to the pads (the page's Parts card, MCP's attach).

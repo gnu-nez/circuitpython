@@ -107,6 +107,12 @@ await call('encoder', { turn: 4 });
 const encOut = await call('console', { wait_ms: 3000, pattern: 'position 4' });
 check(/position 4/.test(encOut.text), `attach + encoder: turned 4 detents -> ${encOut.text.trim().split('\n').pop()}`);
 await call('stop');
+// IR: the remote's Play/Pause, received and decoded by the program.
+await call('write_file', { path: 'code.py', content: 'import time, board, pulseio\np = pulseio.PulseIn(board.IR_RX, maxlen=120, idle_state=True)\nwhile len(p) < 67:\n    time.sleep(0.01)\nbits = [1 if p[i] > 1100 else 0 for i in range(3, 67, 2)]\nprint("code", [int("".join(str(b) for b in bits[k*8:k*8+8]), 2) for k in range(4)])\n' });
+await call('run_file', { wait_ms: 300 });
+await call('ir', { button: 'Play/Pause' });
+const irOut = await call('console', { wait_ms: 3000, pattern: 'code' });
+check(/code \[255, 2, 127, 128\]/.test(irOut.text), `ir: Play/Pause reaches the program as ${irOut.text.trim().split('\n').pop()}`);
 // A touch pad calibrates when first used (as on the board), so touch it after.
 await call('write_file', { path: 'code.py', content: [
     'import time',

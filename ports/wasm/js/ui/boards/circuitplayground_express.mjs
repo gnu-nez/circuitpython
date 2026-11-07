@@ -23,6 +23,7 @@ const el = (name, attrs, parent, text) => {
 };
 
 import { PADS, PARTS, attachPart } from '../../boards/circuitplayground_express.mjs';
+import { MINI_REMOTE, miniRemoteBytes } from '../../devices/ir.mjs';
 
 // A dial to spin with the mouse: 20 detents a turn, one detent per 18°.
 function createDial(container, encoder) {
@@ -96,6 +97,9 @@ export function mount({ dev, pose, board, params, boardArea, controls, lower }) 
           Rotary encoder on <select id="encA"></select> + <select id="encB"></select> <button type="button" id="addEncoder">Add</button>
         </div>
         <div id="dial" style="margin-top:8px"></div>
+        <h2 style="margin-top:14px">IR remote <span class="muted">(Adafruit Mini Remote, aimed at IR_RX)</span></h2>
+        <div id="remote" style="display:grid;grid-template-columns:repeat(3,auto);gap:4px;justify-content:start"></div>
+        <div class="muted" id="irSent" style="margin-top:6px">IR sent by the board: nothing yet</div>
         <p class="muted" style="margin:6px 0 0">Wire parts to the pads the way the guide does (e.g. a rotary encoder's A and B on A2 and A3). <code>?parts=rotary_encoder:A2,A3</code> adds one at start.</p>
       </div>`));
     controls.append(html(`<span class="muted">Microphone</span>
@@ -154,6 +158,13 @@ export function mount({ dev, pose, board, params, boardArea, controls, lower }) 
     document.getElementById('addEncoder').onclick = () => addEncoder([document.getElementById('encA').value, document.getElementById('encB').value]);
     const preset = (params.get('parts') || '').match(/rotary_encoder:([A-Z0-9]+),([A-Z0-9]+)/i);
     if (preset) addEncoder([preset[1], preset[2]]);
+    // The IR remote: each button sends its NEC code to the IR receiver.
+    for (const name of Object.keys(MINI_REMOTE)) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = name; b.className = 'remote-button'; b.dataset.ir = name;
+        b.onclick = () => dev.irReceiver.sendNec(miniRemoteBytes(name));
+        document.getElementById('remote').appendChild(b);
+    }
     // The real microphone.
     let stopMic = null;
     document.getElementById('realMic').onchange = async (e) => {
@@ -190,6 +201,8 @@ export function mount({ dev, pose, board, params, boardArea, controls, lower }) 
             for (const [k, b] of Object.entries(buttons)) b.setAttribute('fill', dev.buttons[k].pressed ? '#cde' : '#666');
             for (const [k, p] of Object.entries(pads)) p.setAttribute('fill', dev.touch[k].touched ? '#ffd65a' : '#b8963f');
             led.setAttribute('fill', dev.led.on ? '#ff3b30' : '#3c2a2a');
+            const last = dev.irLed.sent[dev.irLed.sent.length - 1];
+            if (last) document.getElementById('irSent').textContent = `IR sent by the board: ${dev.irLed.sent.length} time${dev.irLed.sent.length === 1 ? '' : 's'}, last ${last.nec ? 'NEC ' + JSON.stringify(last.nec) : last.pulses + ' pulses'}`;
             switchKnob.setAttribute('x', dev.slideSwitch.position === 'left' ? -14 : -4);
         },
         key(e, down) {
@@ -199,7 +212,7 @@ export function mount({ dev, pose, board, params, boardArea, controls, lower }) 
             return false;
         },
         state: () => ({ pixels: dev.pixels.shown(), led: dev.led.on, switch: dev.slideSwitch.position,
-            sound: dev.microphone.level, encoders: parts.map((p) => ({ pads: p.pads, turned: p.turned })),
+            sound: dev.microphone.level, encoders: parts.map((p) => ({ pads: p.pads, turned: p.turned })), irSent: dev.irLed.sent,
             orientation: pose.nearestNamed(), accelG: pose.accelerometerG() }),
         api: { press: (k) => dev.buttons[k].press(), release: (k) => dev.buttons[k].release(),
             touch: (pad, on = true) => dev.touch[pad].touch(on), toggleSwitch, turnEncoder: (n) => parts[0]?.turn(n) },

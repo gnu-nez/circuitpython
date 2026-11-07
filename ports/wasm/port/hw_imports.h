@@ -78,3 +78,12 @@ __attribute__((import_module("hw"), import_name("audio_stop")))
 int32_t hw_audio_stop(int32_t id);
 __attribute__((import_module("hw"), import_name("audio_pause")))
 int32_t hw_audio_pause(int32_t id, uint32_t paused);
+
+// ── pulse trains (IR) between a pin and its device (js/devices/ir.mjs) ──
+// pulse_read: up to cap pulse lengths (µs, uint16) the device on that pin has
+// sent since the last read; returns how many.  pulse_send: the program sent
+// these pulse lengths out of that pin.
+__attribute__((import_module("hw"), import_name("pulse_read")))
+int32_t hw_pulse_read(uint32_t gpio, uint16_t *out, uint32_t cap);
+__attribute__((import_module("hw"), import_name("pulse_send")))
+int32_t hw_pulse_send(uint32_t gpio, const uint16_t *pulses, uint32_t count);

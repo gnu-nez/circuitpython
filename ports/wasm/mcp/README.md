@@ -72,6 +72,7 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 | `pins` | Every pin with its GPIO, the part it connects to, and its live level or voltage; bus activity |
 | `attach` | Wire a part to the board's pads, as a guide does (CPX: `rotary_encoder` on two pads) |
 | `encoder` | Turn an attached rotary encoder by whole detents |
+| `ir` | Send an IR code to the receiver: a Mini Remote button (`Vol+`, `1`...) or four NEC bytes; `state` shows what the board's IR LED sent |
 | `network` | Whether the server may go online (your setting), whether the board is online, the allow/deny lists, and the network log |
 
 ## Feature parity with the page
@@ -96,6 +97,7 @@ When a feature is added to the page or the simulated hardware, update this table
 | Light, battery, temperature and sound sliders | `sensor` |
 | CPX touch pads, slide switch | `touch`, `switch` |
 | CPX Parts card: a rotary encoder and its dial | `attach`, `encoder` |
+| CPX IR remote (and what the board sent) | `ir`, `state` (`ir_sent`) |
 | CPX "use my microphone" | Not in MCP: it's the user's own microphone (`sensor sound` sets the level instead) |
 | The e-paper panel (exact / e-paper look) | `display` (`palette`) |
 | Board view with pins; wiring view | `pins` |

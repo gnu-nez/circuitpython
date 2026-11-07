@@ -55,6 +55,7 @@ export class HardwareBus {
         this.tickers = [];               // devices that want tick(nowMs) once per frame
         this.pixelDevices = [];          // devices with dataPin and pixelData()
         this.readListeners = [];         // devices with onPinRead(pin)
+        this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -162,6 +163,7 @@ export class HardwareBus {
         }
         if (device.tick && !this.tickers.includes(device)) this.tickers.push(device);
         if (device.pixelData && !this.pixelDevices.includes(device)) this.pixelDevices.push(device);
+        if ((device.takePulses || device.onPulses) && !this.pulseDevices.includes(device)) this.pulseDevices.push(device);
         if (device.attach) device.attach(this);
     }
 
@@ -230,6 +232,20 @@ export class HardwareBus {
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
             ...this._audioImports(),
+            // Pulse trains (IR): devices with takePulses(pin, max) / onPulses(pin, list).
+            pulse_read: (gpio, ptr, cap) => {
+                this.tick(this.now());          // devices catch up with the clock, as before a pin read
+                for (const d of this.pulseDevices) {
+                    const got = d.takePulses?.(gpio, cap);
+                    if (got) { new Uint16Array(this._memory.buffer, ptr, got.length).set(got); return got.length; }
+                }
+                return 0;
+            },
+            pulse_send: (gpio, ptr, count) => {
+                const pulses = Array.from(new Uint16Array(this._memory.buffer, ptr, count));
+                for (const d of this.pulseDevices) d.onPulses?.(gpio, pulses);
+                return 0;
+            },
             // Before C reads an input: devices catch up with the clock.
             pin_update: (pin) => {
                 this.tick(this.now());

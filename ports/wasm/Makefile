@@ -244,6 +244,7 @@ SRC_C += \
 	supervisor/fatfs_posix.c \
 	port/simnet.c \
 	port/simaudio.c \
+	port/simpulse.c \
 	shared-bindings/rtc/RTC.c \
 	common-hal/rtc/RTC.c \
 	shared-bindings/supervisor/__init__.c \

@@ -235,6 +235,13 @@ await page.mouse.up();
 await waitFor(() => /position 5/.test(document.getElementById('console').textContent));
 check(true, 'CPX Parts card: dragging the dial a quarter turn clockwise moves rotaryio to 5 detents');
 await shot('11-cpx-parts-dial.png');
+// The IR remote: Vol+ on the page reaches the program.
+await page.evaluate(() => { document.getElementById('code').value = 'import time, board, pulseio\np = pulseio.PulseIn(board.IR_RX, maxlen=120, idle_state=True)\nwhile len(p) < 67:\n    time.sleep(0.01)\nbits = [1 if p[i] > 1100 else 0 for i in range(3, 67, 2)]\nprint("ir code", [int("".join(str(b) for b in bits[k*8:k*8+8]), 2) for k in range(4)])\n'; });
+await page.click('#run');
+await page.waitForTimeout(500);
+await page.click('.remote-button[data-ir="Vol+"]');
+await waitFor(() => /ir code \[255, 2, 191, 64\]/.test(document.getElementById('console').textContent));
+check(true, 'CPX IR remote: pressing Vol+ on the page reaches the program as [255, 2, 191, 64]');
 await page.check('#realMic');
 let level = 0;          // Chromium's fake microphone beeps once a second
 for (let i = 0; i < 40 && level <= 0.05; i++) { await page.waitForTimeout(100); level = Math.max(level, await page.evaluate(() => sim.state().sound)); }

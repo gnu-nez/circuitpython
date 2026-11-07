@@ -74,6 +74,7 @@ function devicesInfo() {
     if (d.slideSwitch) out.switch = d.slideSwitch.position;
     if (d.microphone) out.sound = { level: d.microphone.level };
     if (need().audio?.history.length) out.audio = need().audio.status();
+    if (d.irLed?.sent.length) out.ir_sent = d.irLed.sent.slice(-5);
     if (d.touch) out.touch = Object.fromEntries(Object.entries(d.touch).map(([k, p]) => [k, p.touched]));
     return out;
 }
@@ -379,6 +380,20 @@ server.registerTool('encoder', {
     enc.turn(turn);
     await need().waitFor({ timeoutMs: 2000, until: () => enc.queue.length === 0 });
     return text({ turned: enc.turned, pending_steps: enc.queue.length });
+}));
+
+server.registerTool('ir', {
+    title: 'Press an IR remote button',
+    description: "Send an infrared code to the board's IR receiver: a button of Adafruit's Mini Remote (e.g. 'Vol+', 'Play/Pause', '1'), or four NEC bytes as adafruit_irremote decodes them (e.g. [255, 2, 191, 64]). State shows what the board sent with its IR LED.",
+    inputSchema: { button: z.string().optional(), bytes: z.array(z.number().int().min(0).max(255)).length(4).optional() },
+}, async ({ button, bytes }) => guarded(async () => {
+    const rx = need().devices.irReceiver;
+    if (!rx) throw new Error('no IR receiver on this board');
+    const { miniRemoteBytes, MINI_REMOTE } = await import('../js/devices/ir.mjs');
+    if (!button && !bytes) throw new Error(`give a button (${Object.keys(MINI_REMOTE).join(', ')}) or four bytes`);
+    const code = bytes || miniRemoteBytes(button);
+    rx.sendNec(code);
+    return text({ sent_to_receiver: code });
 }));
 
 server.registerTool('display', {

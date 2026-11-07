@@ -3,6 +3,7 @@
 import path from 'node:path';
 import { attachBoard, attachPart } from '../../../js/boards/circuitplayground_express.mjs';
 import { AudioSink } from '../../../js/audio/sink.mjs';
+import { miniRemoteBytes } from '../../../js/devices/ir.mjs';
 
 let sink = null;
 
@@ -12,6 +13,7 @@ let dev = null;
 const SCENARIOS = {
     t04_cp_modules: [[300, 'sound:0.8']],
     t05_rotary_encoder: [[200, 'turn:3'], [500, 'turn:-5']],
+    t06_ir: [[300, 'ir:Vol+']],
     t02_cp_inputs: [[300, 'press:A'], [300, 'switch:right'], [300, 'touch:A3'], [300, 'temp:30'], [300, 'light:0.9'], [300, 'upright']],
 };
 const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
@@ -30,6 +32,7 @@ class Scenario {
             else if (verb === 'light') dev.light.setBrightness(Number(arg));
             else if (verb === 'sound') dev.microphone.setLevel(Number(arg));
             else if (verb === 'turn') dev.encoder.turn(Number(arg));
+            else if (verb === 'ir') dev.irReceiver.sendNec(miniRemoteBytes(arg));
             else dev.accel.setOrientation(verb);
         }
     }
@@ -45,6 +48,7 @@ export function setup(bus, { program }) {
 
 export function report(bus, { program }) {
     const name = testName(program), lines = [];
+    if (name === 't06_ir') lines.push(`[ir led] ${dev.irLed.sent.map((x) => JSON.stringify(x.nec)).join(' ')}`);
     if (name === 't03_cp_outputs') {
         lines.push(`[pixels] ${dev.pixels.shown().map((c) => c.join(',')).join(' ')}`);
         lines.push(`[led] ${dev.led.on ? 'on' : 'off'}`);
