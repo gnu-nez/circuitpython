@@ -54,7 +54,7 @@ export const BOARDS = [
         speakerEnablePin: 30,        // PA30: the speaker only sounds while it's high
         module: 'js/boards/circuitplayground_express.mjs',
         ui: 'js/ui/boards/circuitplayground_express.mjs',
-        art: null,
+        art: 'boards/circuitplayground_express/art/cpx-front.svg',
         options: {},
         demoBase: 'boards/circuitplayground_express/demos/',
         demos: {
