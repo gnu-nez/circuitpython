@@ -101,6 +101,7 @@ static bool _repl_initialized = false;
 static char _code_path[256];
 static bool _waking;
 static bool _rerun;               // supervisor.reload(): run _code_path again
+static bool _has_run;             // a program has run on this VM (so the next one gets a fresh VM)
 
 // VM pause/resume bookkeeping (port/vm_abort.c).
 extern bool wasm_vm_pause_ready(void);
@@ -338,6 +339,14 @@ static uint32_t step_code(void) {
         // Compilation is synchronous C code that runs to completion.
         // Only bytecode execution (SUB_EXECUTE) is abort-resumable.
         cleanup_between_runs();
+        if (!_waking && !_rerun && _has_run) {
+            // Every run starts with a fresh VM, as on a board (each reload
+            // restarts it): nothing carries over from the last program, such
+            // as modules it imported or objects holding pins that were reset.
+            // ISSUES.md #21.
+            vm_restart();
+        }
+        _has_run = true;
         if (!_waking && !_rerun) {
             // A new run: remember the file, so a deep-sleep wake can run it again.
             strncpy(_code_path, port_input_buf(), sizeof(_code_path) - 1);
