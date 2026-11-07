@@ -43,6 +43,7 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 
 (or `CPWASM_NETWORK=allow`, `CPWASM_NETWORK_ALLOW`, `CPWASM_NETWORK_DENY`).
 - The assistant can then launch a board with `network: "online"`; without your setting that fails and says how to allow it.
+- `--network=ask` instead asks you each time (your MCP client shows the question), if your client supports MCP elicitation. Otherwise online launches are refused, with a note to use `--network=allow`.
 - The assistant can't change the lists.
 - Private and loopback addresses are blocked unless you list them.
 - Everything is logged: `[net] ...` lines in the console, and the `network` tool.

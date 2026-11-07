@@ -165,6 +165,28 @@ const logText = nlog.json.log.map((l) => l.text).join('\n');
 check(nlog.json.server_allows_network && /connect 127\.0\.0\.1:\d+ -> open/.test(logText) && /lookup example\.com: blocked \(not on the allow list\)/.test(logText),
     `network log: ${nlog.json.log.length} entries, connection and block recorded`);
 await client2.close();
+
+// --network=ask: the user is asked through the client (MCP elicitation).
+const { ElicitRequestSchema } = await import('@modelcontextprotocol/sdk/types.js');
+for (const userSays of [true, false]) {
+    const c = new Client({ name: 'circuitpython-wasm-test-ask', version: '0.1.0' }, { capabilities: { elicitation: { form: {} } } });
+    let asked = '';
+    c.setRequestHandler(ElicitRequestSchema, async (req) => { asked = req.params.message; return { action: 'accept', content: { allow: userSays } }; });
+    await c.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, 'server.mjs'), '--network=ask', '--allow=127.0.0.1'], stderr: 'ignore' }));
+    const r = await c.callTool({ name: 'launch', arguments: { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' } });
+    const t = r.content.find((x) => x.type === 'text')?.text || '';
+    check(/network access \(allow: 127\.0\.0\.1\)/.test(asked) && (userSays ? !r.isError : r.isError && /did not allow/.test(t)),
+        `--network=ask: the user is asked, and ${userSays ? 'allowing starts the board online' : 'declining refuses the launch'}`);
+    await c.close();
+}
+// A client that can't ask: refused, with a way out.
+{
+    const c = new Client({ name: 'circuitpython-wasm-test-noask', version: '0.1.0' });
+    await c.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, 'server.mjs'), '--network=ask'], stderr: 'ignore' }));
+    const r = await c.callTool({ name: 'launch', arguments: { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' } });
+    check(r.isError && /can't ask/.test(r.content[0].text), "--network=ask with a client that can't ask: refused, saying how to allow it");
+    await c.close();
+}
 web.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

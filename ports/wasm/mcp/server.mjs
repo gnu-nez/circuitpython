@@ -29,12 +29,16 @@ const VERSION = '0.1.0';
 // The network (DECISIONS.md D14/D15): the user opts in when configuring the
 // server; the assistant can then turn it on per launch, within these limits.
 //   --network=allow  (or CPWASM_NETWORK=allow)   default: forbidden
+//   --network=ask    the user is asked at each online launch (MCP elicitation),
+//                    if the client can ask; otherwise online launches are refused
 //   --allow=a.com,*.b.com:443  --deny=...        (or CPWASM_NETWORK_ALLOW / _DENY)
 const argv = process.argv.slice(2);
 const flag = (name) => { const a = argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.split('=').slice(1).join('=') : undefined; };
 const list = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
+const NETWORK_MODE = flag('network') ?? process.env.CPWASM_NETWORK ?? 'forbid';
 const NETWORK_POLICY = {
-    allowed: (flag('network') ?? process.env.CPWASM_NETWORK ?? 'forbid') === 'allow',
+    allowed: NETWORK_MODE === 'allow' || NETWORK_MODE === 'ask',
+    ask: NETWORK_MODE === 'ask',
     allow: list(flag('allow') ?? process.env.CPWASM_NETWORK_ALLOW),
     deny: list(flag('deny') ?? process.env.CPWASM_NETWORK_DENY),
 };
@@ -105,7 +109,22 @@ server.registerTool('launch', {
     },
 }, async ({ board, drive, code, demo, run, wasm, panel, clock, network }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
-        throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (and optionally --allow=host,... / --deny=host,...), or CPWASM_NETWORK=allow.');
+        throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
+    }
+    if (network === 'online' && NETWORK_POLICY.ask) {
+        // D15's ask mode: the user decides, through their MCP client.
+        const limits = `allow: ${NETWORK_POLICY.allow.join(', ') || 'any public host'}${NETWORK_POLICY.deny.length ? '; deny: ' + NETWORK_POLICY.deny.join(', ') : ''}`;
+        let answer;
+        try {
+            answer = await server.server.elicitInput({
+                mode: 'form',
+                message: `The assistant wants to start the simulated ${board} with network access (${limits}). Private addresses stay blocked unless listed. Allow it for this run?`,
+                requestedSchema: { type: 'object', properties: { allow: { type: 'boolean', title: 'Allow network access for this run' } }, required: ['allow'] },
+            });
+        } catch (e) {
+            throw new Error(`This server asks the user before going online, but this MCP client can't ask (${e.message}). The user can start the server with --network=allow instead.`);
+        }
+        if (answer.action !== 'accept' || !answer.content?.allow) throw new Error('The user did not allow network access for this run.');
     }
     if (sim) sim.close();
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
