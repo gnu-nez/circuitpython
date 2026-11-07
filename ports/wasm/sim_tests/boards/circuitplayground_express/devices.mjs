@@ -7,6 +7,7 @@ let dev = null;
 // [ms after start, action]: press:A, release:A, switch:right, touch:A1, untouch:A1,
 // orientation (upright, face_down...), temp:30, light:0.8
 const SCENARIOS = {
+    t04_cp_modules: [[300, 'sound:0.8']],
     t02_cp_inputs: [[300, 'press:A'], [300, 'switch:right'], [300, 'touch:A3'], [300, 'temp:30'], [300, 'light:0.9'], [300, 'upright']],
 };
 const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
@@ -23,6 +24,7 @@ class Scenario {
             else if (verb === 'untouch') dev.touch[arg].touch(false);
             else if (verb === 'temp') dev.thermistor.setTemperature(Number(arg));
             else if (verb === 'light') dev.light.setBrightness(Number(arg));
+            else if (verb === 'sound') dev.microphone.setLevel(Number(arg));
             else dev.accel.setOrientation(verb);
         }
     }

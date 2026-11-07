@@ -1,3 +1,4 @@
 t01_board|circuitplayground_express Adafruit CircuitPlayground Express with samd21g18;board.BUTTON_A True board.A0;internal ['0x19'];external [];9.8
 t02_cp_inputs|A False B False switch True touch A3 False A1 False temp 22 light high False z 9.8 y 0.0;A True B False switch False touch A3 True A1 False temp 30 light high True z 0.0 y 9.8
 t03_cp_outputs|tone 0.5;[pixels] 255,0,0 0,0,0 0,0,0 0,0,0 0,0,0 0,0,0 0,0,0 0,0,0 0,0,0 0,0,255;[led] on
+t04_cp_modules|quiet True loud True;hid reports True KEYBOARD;midi [[144, 60, 100]];bus_device I2CDevice;ir [[9000, 4500]]

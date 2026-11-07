@@ -9,3 +9,9 @@ module("adafruit_thermistor.py", "../../../../frozen/Adafruit_CircuitPython_Ther
 # and silent for now: modules/audio_sim.
 for name in ("audiocore", "audioio"):
     module(name + ".py", "../../modules/audio_sim", opt=3)
+# audiobusio (the microphone), usb_hid, usb_midi and pulseio: C modules on the
+# real board, Python stand-ins here (modules/audio_sim, usb_sim, pulseio_sim).
+module("audiobusio.py", "../../modules/audio_sim", opt=3)
+for name in ("usb_hid", "usb_midi"):
+    module(name + ".py", "../../modules/usb_sim", opt=3)
+module("pulseio.py", "../../modules/pulseio_sim", opt=3)
