@@ -1004,7 +1004,9 @@ export class CircuitPython {
             readHead = (readHead + 1) % RING_DATA_SIZE;
         }
         view.setUint32(this._serialTxBase + 4, readHead, true);
-        return String.fromCharCode(...chars);
+        // The bytes are UTF-8; a character can be split across two drains.
+        this._txDecoder ??= new TextDecoder();
+        return this._txDecoder.decode(new Uint8Array(chars), { stream: true });
     }
 
     /** Drain serial_tx and display any output. */

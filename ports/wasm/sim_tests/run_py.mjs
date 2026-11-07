@@ -54,15 +54,16 @@ try { wasi.initialize(instance); } catch {}
 
 const tx = ex.cp_serial_tx_addr();
 const TX_DATA = 4096 - 8;
+const txDecoder = new TextDecoder();
 function drain() {
     const view = new DataView(ex.memory.buffer);
     const bytes = new Uint8Array(ex.memory.buffer);
     let r = view.getUint32(tx + 4, true);
     const w = view.getUint32(tx, true);
-    let s = '';
-    while (r !== w) { s += String.fromCharCode(bytes[tx + 8 + r]); r = (r + 1) % TX_DATA; }
+    const chunk = [];
+    while (r !== w) { chunk.push(bytes[tx + 8 + r]); r = (r + 1) % TX_DATA; }
     view.setUint32(tx + 4, r, true);
-    return s;
+    return txDecoder.decode(new Uint8Array(chunk), { stream: true });   // UTF-8, possibly split
 }
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 let frames = 0;

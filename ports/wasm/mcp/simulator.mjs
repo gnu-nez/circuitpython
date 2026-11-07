@@ -177,7 +177,8 @@ export class Simulator {
         const chunk = [];
         while (r !== w) { chunk.push(bytes[tx + 8 + r]); r = (r + 1) % size; }
         view.setUint32(tx + 4, r, true);
-        this._write(new TextDecoder().decode(new Uint8Array(chunk)));
+        this._txDecoder ??= new TextDecoder();
+        this._write(this._txDecoder.decode(new Uint8Array(chunk), { stream: true }));   // UTF-8, possibly split
     }
 
     _write(text) {
