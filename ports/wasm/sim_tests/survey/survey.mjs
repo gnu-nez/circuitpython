@@ -10,7 +10,7 @@
 //
 //   node sim_tests/survey/survey.mjs --guides DIR --bundle LIBDIR --out OUT
 //        [--board adafruit_magtag_2.9_grayscale] [--panel ssd1680|il0373]
-//        [--seconds 20] [--only PATTERN] [--redo]
+//        [--seconds 20] [--only PATTERN] [--list FILE] [--redo]
 //
 //   DIR     a checkout of adafruit/Adafruit_Learning_System_Guides (the
 //           projects to run: every folder with a code.py, filtered by --only)
@@ -183,7 +183,9 @@ async function main() {
     }
     await walk('');
     const only = args.only ? new RegExp(args.only, 'i') : null;
-    const todo = projects.filter((p) => !only || only.test(p)).sort();
+    // --list FILE: only the projects named in FILE (one folder per line).
+    const listed = args.list ? new Set((await readFile(args.list, 'utf8')).split('\n').map((l) => l.trim()).filter(Boolean)) : null;
+    const todo = projects.filter((p) => (!only || only.test(p)) && (!listed || listed.has(p))).sort();
     for (const rel of todo) {
         const file = path.join(OUT, 'results', `${rel.replace(/[\\/]/g, '__')}.json`);
         if (!args.redo) { try { await stat(file); continue; } catch { /* not done yet */ } }
