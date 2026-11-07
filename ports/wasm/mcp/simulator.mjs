@@ -125,6 +125,15 @@ export class Simulator {
         this.started = performance.now();
         this._applyPose();
         this._frame();
+        if (this._clockFromHost) this.setClockFromHost();   // a power cycle loses the time; set it again
+    }
+
+    /** Set the board's clock (rtc) from the computer's local time. */
+    setClockFromHost() {
+        const now = new Date();
+        const localSeconds = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 1000);
+        this._ex.wasm_rtc_set_unix?.(localSeconds);
+        this._clockFromHost = true;
     }
 
     /** Power off and on: a fresh chip; device models restart, the e-paper image stays. */

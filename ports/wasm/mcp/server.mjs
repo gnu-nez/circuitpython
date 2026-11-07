@@ -83,12 +83,14 @@ server.registerTool('launch', {
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
+        clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
     },
-}, async ({ board, drive, code, demo, run, wasm, panel }) => guarded(async () => {
+}, async ({ board, drive, code, demo, run, wasm, panel, clock }) => guarded(async () => {
     if (sim) sim.close();
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
     sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {} });
     await sim.start();
+    if (clock === 'host') sim.setClockFromHost();
     if (demo) await cp(path.join(DEMOS_DIR, demo), dir, { recursive: true });
     if (code !== undefined) await sim.writeDriveFile('code.py', code);
     let started = false;
@@ -212,13 +214,16 @@ server.registerTool('write_file', {
 
 server.registerTool('button', {
     title: 'Press a button',
-    description: 'Press, release or tap (press, wait ms, release) one of the board\'s buttons (MagTag: A, B, C, D).',
-    inputSchema: { name: z.string(), action: z.enum(['tap', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(10000).default(200) },
+    description: 'Use one of the board\'s buttons (MagTag: A, B, C, D). tap: a short press (ms, default 100). hold: press, '
+        + 'keep it down for ms (e.g. 500 or 2000), then release; the call returns after the release. press / release: '
+        + 'change it and return at once, for chords or holds around other calls.',
+    inputSchema: { name: z.string(), action: z.enum(['tap', 'hold', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(60000).optional() },
 }, async ({ name, action, ms }) => guarded(async () => {
+    if (ms === undefined) ms = action === 'hold' ? 1000 : 100;
     const b = need().devices.buttons?.[name.toUpperCase()];
     if (!b) throw new Error(`no button ${name} on this board`);
     if (action === 'release') b.release();
-    else { b.press(); if (action === 'tap') { await new Promise((r) => setTimeout(r, ms)); b.release(); } }
+    else { b.press(); if (action === 'tap' || action === 'hold') { await new Promise((r) => setTimeout(r, ms)); b.release(); } }
     return text({ [name.toUpperCase()]: b.pressed ? 'pressed' : 'released' });
 }));
 

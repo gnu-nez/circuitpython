@@ -73,22 +73,29 @@ await call('write_file', { path: 'code.py', content: [
 await call('sensor', { name: 'light', value: 0.8 });
 await call('button', { name: 'B' });
 const c = await call('console', { wait_ms: 3000, pattern: 'pressed B' });
+const t0 = Date.now();
+const held = await call('button', { name: 'A', action: 'hold', ms: 600 });
+check(Date.now() - t0 >= 600 && held.json.A === 'released', `button hold 600 ms: returned after ${Date.now() - t0} ms, released`);
 check(/pressed B light 0.8/.test(c.text), `button + sensor + console: ${c.text.trim().split('\n').pop()}`);
 const pins = await call('pins');
 check(pins.json.pins.some((p) => p.signal === 'INT1' && p.gpio === 9), 'pins: INT1 on GPIO9');
 await call('stop');
 const repl = await call('repl', { line: '1 + 2' });
 check(/\n3\n/.test(repl.text), `repl: 1 + 2 -> ${JSON.stringify(repl.text.trim().split('\n').slice(-2))}`);
+const before = (await call('state')).json.devices.display.refreshes;
 const pc = await call('power_cycle', { run: false });
 check(!pc.error && pc.json.state.phase !== 'code', 'power_cycle');
 const d2 = await call('display', { scale: 1 });
-check(JSON.parse(d2.r.content[1].text).refreshes === 2, 'the e-paper keeps its image through a power cycle');
+check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes === before, `the e-paper keeps its image through a power cycle (${before} refreshes)`);
 // The original MagTag's IL0373 panel.
 const il = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_button', panel: 'il0373' });
 await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
 const ils = await call('state');
 check(il.json.panel === 'IL0373' && ils.json.devices.display.refreshes === 1 && /IL0373/.test(ils.json.devices.display.detected),
     `launch panel=il0373: ${ils.json.devices.display.kind}, ${ils.json.devices.display.refreshes} refresh`);
+const ck = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', clock: 'host', run: false });
+const yr = await call('exec', { code: 'import time\nprint(time.localtime().tm_year)' });
+check(!ck.error && Number(yr.json.output.trim()) === new Date().getFullYear(), `launch clock=host: year ${yr.json.output.trim()}`);
 const bad = await call('read_file', { path: '../../etc/passwd' });
 check(bad.error && /outside the drive/.test(bad.text), 'files outside the drive are refused');
 
