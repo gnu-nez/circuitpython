@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HardwareBus } from '../js/bus.mjs';
 import { BOARDS as REGISTRY } from '../js/boards/index.mjs';
 import { BoardPose } from '../js/ui/pose.mjs';
+import { NetworkBridge, nodeBackend, offlineBackend } from '../js/net/bridge.mjs';
 
 export const PORT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -54,12 +55,14 @@ export class Simulator {
     /**
      * @param {object} o {board, drive (folder used as CIRCUITPY), wasmPath (optional)}
      */
-    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {} }) {
+    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null }) {
         if (!BOARDS[board]) throw new Error(`unknown board ${board}; known: ${Object.keys(BOARDS).join(', ')}`);
         this.board = board;
         this.drive = path.resolve(drive);
         this.wasmPath = wasmPath;
         this.boardOptions = boardOptions;   // e.g. MagTag {panel: 'il0373'}
+        // network: null (off, the default) or {allow: [...], deny: [...], caCerts} (D14)
+        this.networkOptions = network;
         this.pose = new BoardPose();
         this.log = '';
         this._readPos = 0;
@@ -84,6 +87,15 @@ export class Simulator {
 
     async _boot(keep = null) {
         const bus = new HardwareBus();
+        // The network bridge (D14): off unless this run was launched with it on.
+        const n = this.networkOptions;
+        this.network = bus.attachNetwork(new NetworkBridge({
+            enabled: Boolean(n),
+            allow: n?.allow || [], deny: n?.deny || [],
+            backend: n ? await nodeBackend({ caCerts: n.caCerts || null }) : offlineBackend(),
+            log: (line) => this._write(line + '\n'),
+        }));
+        if (!keep) this._write(n ? `[net] network on (allow: ${(n.allow || []).join(', ') || 'any public host'}${(n.deny || []).length ? '; deny: ' + n.deny.join(', ') : ''})\n` : '');
         const regions = [];
         // stdin/stdout belong to the MCP transport: give WASI a null input and
         // send anything it writes to stderr.

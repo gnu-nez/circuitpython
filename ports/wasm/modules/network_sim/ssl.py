@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""ssl for the simulator, offline: contexts and wrapped sockets, nothing to reach.
-
-See modules/offline_network/README.md.
-"""
+"""ssl for the simulator: TLS is done by the network bridge (with real
+certificate checks), so a wrapped socket just asks the bridge for TLS.
+See README.md."""
 
 CERT_NONE = 0
 CERT_OPTIONAL = 1
@@ -10,10 +9,13 @@ CERT_REQUIRED = 2
 
 
 class SSLSocket:
-    """A TLS socket around an (offline) socketpool socket."""
+    """A TLS socket: a socketpool socket that connects with TLS."""
 
     def __init__(self, sock, server_hostname=None):
-        self._sock, self.server_hostname = sock, server_hostname
+        self._sock = sock
+        sock._tls = True
+        sock._server_hostname = server_hostname
+        self.server_hostname = server_hostname
 
     def __getattr__(self, name):
         return getattr(self._sock, name)

@@ -45,3 +45,25 @@ void hw_pin_update(uint32_t pin);
 
 __attribute__((import_module("hw"), import_name("pixels")))
 void hw_pixels(uint32_t pin, const uint8_t *data, uint32_t len);
+
+// ── network bridge (js/net/bridge.mjs, DECISIONS.md D14) ──
+// All return at once; anything asynchronous is polled.  Negative results are
+// -errno (WASI numbers); -EAGAIN (-6) means "not yet".
+__attribute__((import_module("hw"), import_name("net_enabled")))
+int32_t hw_net_enabled(void);
+__attribute__((import_module("hw"), import_name("net_resolve")))
+int32_t hw_net_resolve(const char *host, uint32_t host_len);
+__attribute__((import_module("hw"), import_name("net_result")))
+int32_t hw_net_result(int32_t id, char *out, uint32_t out_cap);
+__attribute__((import_module("hw"), import_name("net_open")))
+int32_t hw_net_open(uint32_t udp, const char *host, uint32_t host_len, uint32_t port,
+    uint32_t tls, const char *sni, uint32_t sni_len);
+__attribute__((import_module("hw"), import_name("net_state")))
+int32_t hw_net_state(int32_t id);
+__attribute__((import_module("hw"), import_name("net_send")))
+int32_t hw_net_send(int32_t id, const uint8_t *data, uint32_t len,
+    const char *to_host, uint32_t to_host_len, uint32_t to_port);
+__attribute__((import_module("hw"), import_name("net_recv")))
+int32_t hw_net_recv(int32_t id, uint8_t *buf, uint32_t cap);
+__attribute__((import_module("hw"), import_name("net_close")))
+int32_t hw_net_close(int32_t id);

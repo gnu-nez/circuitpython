@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MIT
-"""wifi for the simulator, offline: the radio works, but no network is in range.
+"""wifi for the simulator.  Network off (the default): no network is in range.
+Network on: connect() joins a simulated access point.  See README.md."""
 
-connect() fails as CircuitPython does when the SSID isn't found; scans find
-nothing.  See modules/offline_network/README.md.
-"""
+import _simnet
 
 
 class AuthMode:
@@ -21,23 +20,15 @@ class Power:
 
 
 class Network:
-    """A network found by a scan (none are, offline)."""
+    """A network found by a scan."""
 
     def __init__(self, ssid="", bssid=b"\x00" * 6, rssi=-100, channel=1, country="", authmode=()):
         self.ssid, self.bssid, self.rssi, self.channel = ssid, bssid, rssi, channel
         self.country, self.authmode = country, authmode
 
 
-class _Scan:
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        raise StopIteration
-
-
 class Radio:
-    """Native Wi-Fi radio.  Offline: enabled, but never connected."""
+    """Native Wi-Fi radio."""
 
     def __init__(self):
         self._enabled = True
@@ -46,6 +37,7 @@ class Radio:
         self.tx_power = 20.0
         self.listen_interval = 0
         self.power_management = None
+        self._ap = None                            # the Network joined, when connected
 
     @property
     def enabled(self):
@@ -54,6 +46,8 @@ class Radio:
     @enabled.setter
     def enabled(self, value):
         self._enabled = bool(value)
+        if not value:
+            self._ap = None
 
     @property
     def mac_address(self):
@@ -63,24 +57,40 @@ class Radio:
     def mac_address_ap(self):
         return bytes(self._mac[:5]) + bytes([(self._mac[5] + 1) & 0xFF])
 
-    connected = property(lambda self: False)
-    ap_active = property(lambda self: False)
-    ipv4_address = property(lambda self: None)
+    @property
+    def connected(self):
+        return self._ap is not None
+
+    def _addr(self, text):
+        if self._ap is None:
+            return None
+        import ipaddress
+        return ipaddress.ip_address(text)
+
+    ipv4_address = property(lambda self: self._addr("192.168.4.2"))
+    ipv4_gateway = property(lambda self: self._addr("192.168.4.1"))
+    ipv4_subnet = property(lambda self: self._addr("255.255.255.0"))
+    ipv4_dns = property(lambda self: self._addr("192.168.4.1"))
     ipv4_address_ap = property(lambda self: None)
-    ipv4_gateway = property(lambda self: None)
     ipv4_gateway_ap = property(lambda self: None)
-    ipv4_subnet = property(lambda self: None)
     ipv4_subnet_ap = property(lambda self: None)
-    ipv4_dns = property(lambda self: None)
-    ap_info = property(lambda self: None)
+    ap_active = property(lambda self: False)
+    ap_info = property(lambda self: self._ap)
     stations_ap = property(lambda self: None)
-    addresses = property(lambda self: ())
-    dns = property(lambda self: ())
+
+    @property
+    def addresses(self):
+        return ("192.168.4.2",) if self._ap else ()
+
+    @property
+    def dns(self):
+        return ("192.168.4.1",) if self._ap else ()
 
     def start_scanning_networks(self, *, start_channel=1, stop_channel=11):
         if not self._enabled:
             raise RuntimeError("Wifi is not enabled")
-        return _Scan()
+        # Offline: nothing in range.  Online: the access point joined, if any.
+        return iter([self._ap] if self._ap else [])
 
     def stop_scanning_networks(self):
         pass
@@ -89,7 +99,7 @@ class Radio:
         pass
 
     def stop_station(self):
-        pass
+        self._ap = None
 
     def start_ap(self, ssid, password="", *, channel=1, authmode=(), max_connections=4):
         raise NotImplementedError("Access point mode isn't simulated")
@@ -102,10 +112,15 @@ class Radio:
             raise RuntimeError("Wifi is not enabled")
         if not ssid:
             raise ValueError("ssid can't be empty")
-        raise ConnectionError("No network with that ssid")
+        if not _simnet.enabled():
+            raise ConnectionError("No network with that ssid")
+        if isinstance(ssid, (bytes, bytearray)):
+            ssid = ssid.decode()
+        self._ap = Network(ssid=ssid, bssid=b"\x02\x00\x00\x5e\x00\x01", rssi=-48, channel=channel or 6,
+                           country="US", authmode=(AuthMode.WPA2, AuthMode.PSK) if password else (AuthMode.OPEN,))
 
     def ping(self, ip, *, timeout=0.5):
-        return None
+        return 0.02 if self._ap else None
 
     def set_ipv4_address(self, *, ipv4, netmask, gateway, ipv4_dns=None):
         pass

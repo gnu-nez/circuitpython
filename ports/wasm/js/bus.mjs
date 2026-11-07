@@ -35,6 +35,12 @@ const NOTIFY_PIN_CHANGED = 1;
 
 const MP_ENODEV = 19;
 
+// hw.net_* without a network bridge attached: the network isn't there.
+const NO_NETWORK = {
+    net_enabled: () => 0, net_resolve: () => 0, net_result: () => -23, net_open: () => 0,
+    net_state: () => -23, net_send: () => -23, net_recv: () => -23, net_close: () => 0,
+};
+
 export class HardwareBus {
     constructor() {
         this._memory = null;
@@ -46,6 +52,7 @@ export class HardwareBus {
         this.tickers = [];               // devices that want tick(nowMs) once per frame
         this.pixelDevices = [];          // devices with dataPin and pixelData()
         this.readListeners = [];         // devices with onPinRead(pin)
+        this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
         this.i2cFallback = null;         // (address) -> device | null
@@ -90,6 +97,12 @@ export class HardwareBus {
         this.i2cDevices.set(bus === null ? address : `${bus}:${address}`, device);
         this._attach(device);
         return device;
+    }
+
+    /** Give the board a way to the network (js/net/bridge.mjs).  Call before instantiating. */
+    attachNetwork(bridge) {
+        this.network = bridge;
+        return bridge;
     }
 
     /** Devices told about each input read (onPinRead(pin)), e.g. a touch pad discharging. */
@@ -180,6 +193,8 @@ export class HardwareBus {
                 this.activity.pixels++;
                 for (const d of this.pixelDevices) if (d.dataPin === pin) d.pixelData(bytes, this);
             },
+            // The network bridge (js/net/bridge.mjs); without one, no network.
+            ...(this.network ? this.network.imports(this) : NO_NETWORK),
             // Before C reads an input: devices catch up with the clock.
             pin_update: (pin) => {
                 this.tick(this.now());

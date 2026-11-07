@@ -1,0 +1,236 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/net/bridge.mjs — the simulated board's way out to the network
+// (DECISIONS.md D14).  The C module _simnet (port/simnet.c) calls these
+// synchronously through the hardware bus's hw.net_* imports; everything
+// asynchronous (DNS, connecting, data arriving) happens here between frames,
+// and Python polls for it with time.sleep() (modules/network_sim).
+//
+//   * Off by default: a bridge that isn't enabled answers like a network
+//     that isn't there, and programs keep running.
+//   * Every lookup, connection, block and close is logged ([net] ...).
+//   * Allow and deny lists of host patterns ('example.com', '*.example.com',
+//     'example.com:443'); deny wins; an empty allow list allows every public
+//     host; private and loopback addresses are blocked unless allowed
+//     explicitly (checked again after DNS).
+//
+// Backends: nodeBackend() (Node's net/tls/dgram/dns), offlineBackend().  The
+// browser relay and fetch() backends are separate modules.
+
+const E = { AGAIN: 6, CONNREFUSED: 14, HOSTUNREACH: 23, TIMEDOUT: 73, ACCES: 2, NOENT: 44 };   // WASI errno numbers
+const STATE = { PENDING: 0, OPEN: 1, CLOSED: 2 };
+
+// ── host patterns and address classes ──
+
+function parsePattern(p) {
+    const m = String(p).trim().toLowerCase().match(/^(\*\.)?([^:]+)(?::(\d+))?$/);
+    return m ? { wildcard: Boolean(m[1]), host: m[2], port: m[3] ? Number(m[3]) : null } : null;
+}
+
+function matches(pattern, host, port) {
+    if (!pattern) return false;
+    if (pattern.port !== null && pattern.port !== port) return false;
+    host = host.toLowerCase();
+    return pattern.wildcard ? host === pattern.host || host.endsWith('.' + pattern.host) : host === pattern.host;
+}
+
+export function isPrivateAddress(addr) {
+    const a = String(addr).toLowerCase();
+    if (a === 'localhost' || a === '::1' || a === '::' || a.startsWith('fc') || a.startsWith('fd') || a.startsWith('fe80')) return true;
+    const v4 = a.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (!v4) return false;
+    const [b0, b1] = [Number(v4[1]), Number(v4[2])];
+    return b0 === 127 || b0 === 10 || b0 === 0 || (b0 === 172 && b1 >= 16 && b1 <= 31) ||
+        (b0 === 192 && b1 === 168) || (b0 === 169 && b1 === 254);
+}
+
+export class NetworkBridge {
+    /**
+     * @param {object} o {enabled, allow: [patterns], deny: [patterns], backend, log(line)}
+     */
+    constructor({ enabled = false, allow = [], deny = [], backend = offlineBackend(), log = null } = {}) {
+        this.enabled = Boolean(enabled);
+        this.allow = allow.map(parsePattern).filter(Boolean);
+        this.deny = deny.map(parsePattern).filter(Boolean);
+        this.backend = backend;
+        this.logLines = [];
+        this.onLog = log;
+        this._next = 1;
+        this._handles = new Map();
+    }
+
+    log(line) {
+        const text = `[net] ${line}`;
+        this.logLines.push({ t: new Date().toISOString(), text });
+        if (this.logLines.length > 500) this.logLines.shift();
+        if (this.onLog) this.onLog(text);
+    }
+
+    /** Why a connection to host:port isn't allowed, or null if it is. */
+    blocked(host, port) {
+        if (this.deny.some((p) => matches(p, host, port))) return 'on the deny list';
+        const explicitly = this.allow.some((p) => matches(p, host, port));
+        if (this.allow.length && !explicitly) return 'not on the allow list';
+        if (isPrivateAddress(host) && !explicitly) return 'a private or loopback address (allow it explicitly to reach it)';
+        return null;
+    }
+
+    status() {
+        return { enabled: this.enabled, backend: this.backend.name, allow: this.allow.length, deny: this.deny.length,
+            open: [...this._handles.values()].filter((h) => h.state === STATE.OPEN).length };
+    }
+
+    // ── what _simnet calls (all synchronous) ──
+
+    resolve(host) {
+        const id = this._next++;
+        const h = { kind: 'dns', host, result: null };
+        this._handles.set(id, h);
+        if (!this.enabled) { h.result = { error: -E.HOSTUNREACH }; return id; }
+        const why = this.blocked(host, null);
+        if (why && !isPrivateAddress(host)) { this.log(`lookup ${host}: blocked (${why})`); h.result = { error: -E.ACCES }; return id; }
+        this.backend.resolve(host).then((addrs) => {
+            h.result = { addrs };
+            this.log(`lookup ${host} -> ${addrs.join(', ')}`);
+        }, (e) => {
+            h.result = { error: -E.NOENT };
+            this.log(`lookup ${host}: failed (${e.code || e.message})`);
+        });
+        return id;
+    }
+
+    /** DNS result: null while pending, {addrs} or {error}. */
+    result(id) { return this._handles.get(id)?.result ?? null; }
+
+    open(kind, host, port, tls, serverName) {
+        const id = this._next++;
+        const h = { kind, host, port, tls, serverName, state: STATE.PENDING, error: 0, inbox: [], rx: 0, tx: 0, conn: null };
+        this._handles.set(id, h);
+        const label = `${kind === 'udp' ? 'udp' : 'connect'} ${serverName || host}:${port}${tls ? ' (TLS)' : ''}`;
+        if (!this.enabled) { this._fail(h, -E.HOSTUNREACH); return id; }
+        const why = this.blocked(serverName || host, port) || (serverName && serverName !== host ? this.blocked(host, port) : null);
+        if (why) { this.log(`${label}: blocked (${why})`); this._fail(h, -E.ACCES); return id; }
+        this.backend.open({ kind, host, port, tls, serverName }, {
+            opened: (remote) => {
+                if (remote && isPrivateAddress(remote) && this.blocked(remote, port)) {
+                    this.log(`${label}: blocked (${remote} is a private address)`);
+                    h.conn?.close(); this._fail(h, -E.ACCES); return;
+                }
+                h.state = STATE.OPEN; this.log(`${label} -> open${remote ? ' ' + remote : ''}`);
+            },
+            data: (bytes) => { h.inbox.push(bytes); h.rx += bytes.length; },
+            closed: () => {
+                if (h.state === STATE.OPEN) this.log(`${label}: closed (received ${h.rx} B, sent ${h.tx} B)`);
+                if (h.state >= 0) h.state = STATE.CLOSED;    // a failure stays a failure (Node closes after an error)
+            },
+            failed: (code) => {
+                const err = { ECONNREFUSED: E.CONNREFUSED, ETIMEDOUT: E.TIMEDOUT, ENOTFOUND: E.NOENT }[code] || E.HOSTUNREACH;
+                this.log(`${label}: failed (${code})`);
+                this._fail(h, -err);
+            },
+        }).then((conn) => { h.conn = conn; }, () => {});
+        return id;
+    }
+
+    _fail(h, err) { h.state = err; h.error = err; }
+
+    /** 0 pending, 1 open, 2 closed (and nothing left to read), or -errno. */
+    state(id) {
+        const h = this._handles.get(id);
+        if (!h) return -E.HOSTUNREACH;
+        if (h.state === STATE.CLOSED && h.inbox.length) return STATE.OPEN;
+        return h.state;
+    }
+
+    send(id, bytes, toHost = null, toPort = 0) {
+        const h = this._handles.get(id);
+        if (!h || h.state !== STATE.OPEN || !h.conn) return h && h.state < 0 ? h.state : -E.AGAIN;
+        h.conn.write(bytes, toHost, toPort);
+        h.tx += bytes.length;
+        return bytes.length;
+    }
+
+    /** Up to `max` received bytes; an empty array means none yet (or end of stream: see state). */
+    recv(id, max) {
+        const h = this._handles.get(id);
+        if (!h || !h.inbox.length) return new Uint8Array(0);
+        const first = h.inbox[0];
+        if (first.length <= max) { h.inbox.shift(); return first; }
+        h.inbox[0] = first.subarray(max);
+        return first.subarray(0, max);
+    }
+
+    close(id) {
+        const h = this._handles.get(id);
+        if (!h) return;
+        h.conn?.close();
+        if (h.state === STATE.OPEN) this.log(`connect ${h.serverName || h.host}:${h.port}: closed by the program (received ${h.rx} B, sent ${h.tx} B)`);
+        this._handles.delete(id);
+    }
+
+    /** The hw.net_* imports for HardwareBus (bus.attachNetwork(bridge)). */
+    imports(bus) {
+        const str = (ptr, len) => new TextDecoder().decode(bus._bytes(ptr, len));
+        return {
+            net_enabled: () => (this.enabled ? 1 : 0),
+            net_resolve: (hostPtr, hostLen) => this.resolve(str(hostPtr, hostLen)),
+            net_result: (id, outPtr, outCap) => {
+                const r = this.result(id);
+                if (!r) return -E.AGAIN;
+                if (r.error) return r.error;
+                const text = new TextEncoder().encode(r.addrs.join(','));
+                bus._bytes(outPtr, Math.min(outCap, text.length)).set(text.subarray(0, outCap));
+                return Math.min(outCap, text.length);
+            },
+            net_open: (udp, hostPtr, hostLen, port, tls, sniPtr, sniLen) =>
+                this.open(udp ? 'udp' : 'tcp', str(hostPtr, hostLen), port, Boolean(tls), sniLen ? str(sniPtr, sniLen) : null),
+            net_state: (id) => this.state(id),
+            net_send: (id, ptr, len, toPtr, toLen, toPort) =>
+                this.send(id, bus._bytes(ptr, len).slice(), toLen ? str(toPtr, toLen) : null, toPort),
+            net_recv: (id, ptr, cap) => {
+                const data = this.recv(id, cap);
+                if (data.length) { bus._bytes(ptr, data.length).set(data); return data.length; }
+                const st = this.state(id);
+                return st === STATE.CLOSED ? 0 : st < 0 ? st : -E.AGAIN;
+            },
+            net_close: (id) => { this.close(id); return 0; },
+        };
+    }
+}
+
+/** No network: lookups and connections fail as if the internet were down. */
+export function offlineBackend() {
+    return {
+        name: 'offline',
+        resolve: () => Promise.reject(Object.assign(new Error('offline'), { code: 'ENOTFOUND' })),
+        open: (_req, ev) => { setTimeout(() => ev.failed('EHOSTUNREACH'), 0); return Promise.resolve(null); },
+    };
+}
+
+/** Node.js: real DNS, TCP, TLS (with certificate checks) and UDP. */
+export async function nodeBackend({ caCerts = null } = {}) {
+    const [net, tls, dgram, dns] = await Promise.all([import('node:net'), import('node:tls'), import('node:dgram'), import('node:dns')]);
+    return {
+        name: 'node',
+        resolve: (host) => dns.promises.lookup(host, { all: true, family: 4 }).then((r) => r.map((a) => a.address)),
+        open: async ({ kind, host, port, tls: useTls, serverName }, ev) => {
+            if (kind === 'udp') {
+                const sock = dgram.createSocket('udp4');
+                sock.on('message', (msg) => ev.data(new Uint8Array(msg)));
+                sock.on('error', (e) => ev.failed(e.code || 'EHOSTUNREACH'));
+                sock.connect(port, host, () => ev.opened(sock.remoteAddress().address));
+                return { write: (b) => sock.send(b), close: () => { try { sock.close(); } catch { /* closed */ } } };
+            }
+            const options = { host, port, servername: serverName || host, ...(caCerts ? { ca: caCerts } : {}) };
+            const sock = useTls ? tls.connect(options) : net.connect(options);
+            sock.setTimeout(15000, () => { sock.destroy(); ev.failed('ETIMEDOUT'); });
+            sock.once(useTls ? 'secureConnect' : 'connect', () => { sock.setTimeout(0); ev.opened(sock.remoteAddress); });
+            sock.on('data', (b) => ev.data(new Uint8Array(b)));
+            sock.on('error', (e) => ev.failed(e.code || 'EHOSTUNREACH'));
+            sock.on('close', () => ev.closed());
+            return { write: (b) => sock.write(b), close: () => sock.destroy() };
+        },
+    };
+}

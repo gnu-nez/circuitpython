@@ -33,12 +33,26 @@ The server finds builds in `ports/wasm` (`build-adafruit_magtag_2.9_grayscale-br
 
 To check it end to end (the dishwasher guide's wake-on-flip driven only through MCP, plus every tool): `npm test`.
 
+## The network (off unless you allow it)
+
+The server starts with the network forbidden (DECISIONS.md D14, D15). You allow it, and set its limits, when you add the server to your client:
+
+```
+claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --network=allow --allow=api.example.com,*.adafruit.io --deny=ads.example.com
+```
+
+(or `CPWASM_NETWORK=allow`, `CPWASM_NETWORK_ALLOW`, `CPWASM_NETWORK_DENY`).
+- The assistant can then launch a board with `network: "online"`; without your setting that fails and says how to allow it.
+- The assistant can't change the lists.
+- Private and loopback addresses are blocked unless you list them.
+- Everything is logged: `[net] ...` lines in the console, and the `network` tool.
+
 ## Tools
 
 | Tool | What it does |
 |---|---|
 | `boards` | The boards it can run, whether each is built, and the MagTag demos |
-| `launch` | Power on a board with a drive folder (or a new temporary one), optionally writing `code`, or copying a `demo`, then run `code.py`. MagTag: `panel` is `ssd1680` (2025 edition, default) or `il0373` (original). `clock` is `board` (starts at 2000-01-01, as on a board whose time isn't set) or `host` (this computer's local time). |
+| `launch` | `network`: `offline` (default) or `online` (only if you allowed it). Power on a board with a drive folder (or a new temporary one), optionally writing `code`, or copying a `demo`, then run `code.py`. MagTag: `panel` is `ssd1680` (2025 edition, default) or `il0373` (original). `clock` is `board` (starts at 2000-01-01, as on a board whose time isn't set) or `host` (this computer's local time). |
 | `state` | Running, deep sleep (and what it waits for), REPL or idle; devices; pose |
 | `console` | Console output since the last read; can wait for more, or for a pattern |
 | `wait` | Wait for deep sleep, idle, N display refreshes, or a console pattern |
@@ -55,6 +69,7 @@ To check it end to end (the dishwasher guide's wake-on-flip driven only through 
 | `switch` | Set the slide switch (CPX: `left` reads True) |
 | `display` | The display as a PNG (MagTag e-paper, exact grays or the e-paper look) |
 | `pins` | Every pin with its GPIO, the part it connects to, and its live level or voltage; bus activity |
+| `network` | Whether the server may go online (your setting), whether the board is online, the allow/deny lists, and the network log |
 
 ## Feature parity with the page
 
@@ -81,6 +96,7 @@ When a feature is added to the page or the simulated hardware, update this table
 | Board view with pins; wiring view | `pins` |
 | NeoPixels, LED, status line | `state` (devices, deep sleep) |
 | "Turn with the board", "show pins" | Not in MCP: how the page draws things |
+| (page network option: next) | `launch` (`network`), `network` (status and log) |
 
 Not yet: a display image for boards without a panel model (the generic browser board's framebuffer).
 

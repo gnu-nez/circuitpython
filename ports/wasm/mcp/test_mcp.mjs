@@ -120,6 +120,51 @@ check(/False True 31 9\.8/.test(cx.text), `CPX switch/touch/temperature/pose: ${
 const bad = await call('read_file', { path: '../../etc/passwd' });
 check(bad.error && /outside the drive/.test(bad.text), 'files outside the drive are refused');
 
+// The network (D14/D15): forbidden unless the user starts the server with it.
+const off = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' });
+check(off.error && /--network=allow/.test(off.text), 'launch network=online is refused unless the user allowed it');
 await client.close();
+
+// A second server, started by "the user" with the network allowed for 127.0.0.1 only.
+const http = await import('node:http');
+const web = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(`hello from ${req.url}`); });
+await new Promise((r) => web.listen(0, '127.0.0.1', r));
+const webPort = web.address().port;
+const client2 = new Client({ name: 'circuitpython-wasm-test-net', version: '0.1.0' });
+await client2.connect(new StdioClientTransport({ command: process.execPath,
+    args: [path.join(here, 'server.mjs'), '--network=allow', '--allow=127.0.0.1'], stderr: 'ignore' }));
+const call2 = async (name, args = {}) => {
+    const r = await client2.callTool({ name, arguments: args });
+    const t = r.content.find((c) => c.type === 'text')?.text;
+    let json = null; try { json = JSON.parse(t); } catch { /* text */ }
+    return { text: t, json, error: Boolean(r.isError) };
+};
+await call2('launch', { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' });
+const net = await call2('exec', { timeout_ms: 30000, code: [
+    'import wifi, socketpool, adafruit_requests',
+    'wifi.radio.connect("test-ap", "secret")',
+    'print("ip", wifi.radio.ipv4_address)',
+    'pool = socketpool.SocketPool(wifi.radio)',
+    'requests = adafruit_requests.Session(pool)',
+    `r = requests.get("http://127.0.0.1:${webPort}/magtag")`,
+    'print("status", r.status_code, r.text)',
+    'try:',
+    '    requests.get("http://example.com/")',
+    'except OSError as e:',
+    '    print("example.com:", type(e).__name__, e.args)',
+    'try:',
+    '    requests.get("http://127.0.0.1:1/")',
+    'except Exception as e:',
+    '    print("closed port:", type(e).__name__, e)',
+].join('\n') });
+check(/status 200 hello from \/magtag/.test(net.json?.output), `network on: adafruit_requests GET through the bridge: ${(net.json?.output || net.text).trim().split('\n')[1]}`);
+check(/example\.com: gaierror/.test(net.json?.output), 'a host not on the allow list is blocked (gaierror)');
+check(/closed port: OSError \[Errno 14\] ECONNREFUSED/.test(net.json?.output) && net.json?.finished, 'a refused connection is an OSError (ECONNREFUSED); the program keeps running and ends');
+const nlog = await call2('network');
+const logText = nlog.json.log.map((l) => l.text).join('\n');
+check(nlog.json.server_allows_network && /connect 127\.0\.0\.1:\d+ -> open/.test(logText) && /lookup example\.com: blocked \(not on the allow list\)/.test(logText),
+    `network log: ${nlog.json.log.length} entries, connection and block recorded`);
+await client2.close();
+web.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

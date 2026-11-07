@@ -25,6 +25,19 @@ import { NAMED, LABELS } from '../js/ui/pose.mjs';
 import { encodePng, PANEL_PALETTES } from './png.mjs';
 
 const VERSION = '0.1.0';
+
+// The network (DECISIONS.md D14/D15): the user opts in when configuring the
+// server; the assistant can then turn it on per launch, within these limits.
+//   --network=allow  (or CPWASM_NETWORK=allow)   default: forbidden
+//   --allow=a.com,*.b.com:443  --deny=...        (or CPWASM_NETWORK_ALLOW / _DENY)
+const argv = process.argv.slice(2);
+const flag = (name) => { const a = argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.split('=').slice(1).join('=') : undefined; };
+const list = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
+const NETWORK_POLICY = {
+    allowed: (flag('network') ?? process.env.CPWASM_NETWORK ?? 'forbid') === 'allow',
+    allow: list(flag('allow') ?? process.env.CPWASM_NETWORK_ALLOW),
+    deny: list(flag('deny') ?? process.env.CPWASM_NETWORK_DENY),
+};
 const DEMOS_DIR = path.join(PORT_DIR, 'boards/adafruit_magtag_2.9_grayscale/demos');
 let sim = null;
 
@@ -88,11 +101,16 @@ server.registerTool('launch', {
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
         clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
+        network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ board, drive, code, demo, run, wasm, panel, clock }) => guarded(async () => {
+}, async ({ board, drive, code, demo, run, wasm, panel, clock, network }) => guarded(async () => {
+    if (network === 'online' && !NETWORK_POLICY.allowed) {
+        throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (and optionally --allow=host,... / --deny=host,...), or CPWASM_NETWORK=allow.');
+    }
     if (sim) sim.close();
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
-    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {} });
+    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
+        network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null });
     await sim.start();
     if (clock === 'host') sim.setClockFromHost();
     if (demo) await cp(path.join(DEMOS_DIR, demo), dir, { recursive: true });
@@ -306,6 +324,16 @@ server.registerTool('switch', {
     if (!sw) throw new Error('no slide switch on this board');
     sw.set(position);
     return text({ switch: sw.position });
+}));
+
+server.registerTool('network', {
+    title: 'Network status and log',
+    description: "Whether this server may go online (the user's setting), whether the running board is online, its allow/deny lists, and the network log (every lookup, connection, block and close).",
+    inputSchema: { last: z.number().int().min(1).max(500).default(50) },
+}, async ({ last }) => guarded(async () => {
+    const s = sim;
+    return text({ server_allows_network: NETWORK_POLICY.allowed, allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny,
+        board: s ? s.network.status() : null, log: s ? s.network.logLines.slice(-last) : [] });
 }));
 
 server.registerTool('display', {
