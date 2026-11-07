@@ -42,11 +42,13 @@ DRESULT disk_ioctl(void *pdrv, BYTE cmd, void *buff) {
     return RES_OK;
 }
 
-// settings_get_raw_vstr reads settings.toml.
-// TODO: implement proper settings.toml parsing from MEMFS.
+// settings.toml is read by supervisor/shared/settings.c (CIRCUITPY_SETTINGS_TOML),
+// through supervisor/fatfs_posix.c.  Without it, nothing is found.
+#if !CIRCUITPY_SETTINGS_TOML
 #include "supervisor/shared/settings.h"
 settings_err_t settings_get_raw_vstr(const char *key, vstr_t *vstr) {
     (void)key;
     (void)vstr;
     return SETTINGS_ERR_NOT_FOUND;
 }
+#endif

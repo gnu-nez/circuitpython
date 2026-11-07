@@ -13,6 +13,9 @@
 
 #include "py/runtime.h"
 #include "py/mphal.h"
+#if CIRCUITPY_SETTINGS_TOML
+#include "supervisor/shared/settings.h"
+#endif
 
 // CIRCUITPY-CHANGE: use shared-module os getenv
 #if defined(MICROPY_UNIX_COVERAGE)
@@ -24,6 +27,19 @@ mp_obj_t common_hal_os_getenv(const char *key, mp_obj_t default_);
 
 static mp_obj_t mp_os_getenv(size_t n_args, const mp_obj_t *args) {
     mp_obj_t var_in = args[0];
+    #if CIRCUITPY_SETTINGS_TOML
+    // As on a board: os.getenv() reads CIRCUITPY's /settings.toml, and
+    // nothing else (like shared-module/os's common_hal_os_getenv).
+    {
+        vstr_t vstr;
+        vstr_init(&vstr, 64);
+        if (settings_get_raw_vstr(mp_obj_str_get_str(var_in), &vstr) == SETTINGS_OK) {
+            return mp_obj_new_str_from_vstr(&vstr);
+        }
+        vstr_clear(&vstr);
+        return n_args == 2 ? args[1] : mp_const_none;
+    }
+    #endif
     #if defined(MICROPY_UNIX_COVERAGE)
     mp_obj_t result = common_hal_os_getenv(mp_obj_str_get_str(var_in), mp_const_none);
     if (result != mp_const_none) {

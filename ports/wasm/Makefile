@@ -106,6 +106,7 @@ CFLAGS += \
 	-DCIRCUITPY_FUTURE=1 \
 	-DCIRCUITPY_SUPERVISOR=1 \
 	-DCIRCUITPY_RTC=1 \
+	-DCIRCUITPY_SETTINGS_TOML=1 \
 	-DCIRCUITPY_KEYPAD_KEYS=1 \
 	-DCIRCUITPY_KEYPAD_KEYMATRIX=1 \
 	-DCIRCUITPY_KEYPAD_SHIFTREGISTERKEYS=1 \
@@ -234,6 +235,7 @@ SRC_C += \
 	shared-bindings/alarm/__init__.c \
 	shared-bindings/__future__/__init__.c \
 	shared-bindings/rtc/__init__.c \
+	supervisor/shared/settings.c \
 	shared-bindings/rtc/RTC.c \
 	common-hal/rtc/RTC.c \
 	shared-bindings/supervisor/__init__.c \

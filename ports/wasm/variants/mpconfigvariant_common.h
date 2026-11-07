@@ -92,7 +92,9 @@
 #define MICROPY_PY_SYS_EXC_INFO        (1)
 
 // Configure the "os" module with extra unix features.
-#define MICROPY_PY_OS_INCLUDEFILE      "ports/unix/modos.c"
+// The port's own copy of ports/unix/modos.c, whose os.getenv() reads
+// settings.toml (CIRCUITPY_SETTINGS_TOML) as on a board.
+#define MICROPY_PY_OS_INCLUDEFILE      "ports/wasm/modos.c"
 #define MICROPY_PY_OS_ERRNO            (1)
 #define MICROPY_PY_OS_GETENV_PUTENV_UNSETENV (1)
 #define MICROPY_PY_OS_SYSTEM           (1)
