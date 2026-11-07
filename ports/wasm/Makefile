@@ -236,6 +236,7 @@ SRC_C += \
 	shared-bindings/__future__/__init__.c \
 	shared-bindings/rtc/__init__.c \
 	supervisor/shared/settings.c \
+	supervisor/fatfs_posix.c \
 	shared-bindings/rtc/RTC.c \
 	common-hal/rtc/RTC.c \
 	shared-bindings/supervisor/__init__.c \

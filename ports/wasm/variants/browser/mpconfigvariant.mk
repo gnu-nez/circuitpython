@@ -70,12 +70,11 @@ $(AUTOGEN_DISPLAY): ../../tools/gen_display_resources.py $(TOP)/locale/$(TRANSLA
 		--output_c_file $@
 
 # displayio.OnDiskBitmap: the real module, reading files from the POSIX VFS
-# through supervisor/fatfs_posix.c.
+# through supervisor/fatfs_posix.c (built for every variant, see the Makefile).
 CFLAGS += -DCIRCUITPY_ONDISKBITMAP=1
 SRC_DISPLAYIO += \
 	shared-bindings/displayio/OnDiskBitmap.c \
-	shared-module/displayio/OnDiskBitmap.c \
-	supervisor/fatfs_posix.c
+	shared-module/displayio/OnDiskBitmap.c
 
 SRC_C += $(SRC_DISPLAYIO)
 
