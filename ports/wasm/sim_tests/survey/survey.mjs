@@ -128,7 +128,14 @@ async function runProject(rel) {
     const sources = [];
     for (const f of await pyFiles(drive)) sources.push(await readFile(f, 'utf8'));
     const all = sources.join('\n');
-    try { await stat(path.join(drive, 'settings.toml')); } catch { await writeFile(path.join(drive, 'settings.toml'), SETTINGS); }
+    // Made-up settings: the usual Wi-Fi and Adafruit IO names, plus every
+    // other name the code reads with os.getenv() (an API token, a location).
+    try { await stat(path.join(drive, 'settings.toml')); } catch {
+        const extra = [...new Set([...all.matchAll(/getenv\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/g)].map((m) => m[1]))]
+            .filter((k) => !new RegExp(`^${k}\\s*=`, 'm').test(SETTINGS))
+            .map((k) => `${k} = "survey-${k.toLowerCase()}"`);
+        await writeFile(path.join(drive, 'settings.toml'), SETTINGS + extra.join('\n') + '\n');
+    }
     if (/\bsecrets\b/.test(all)) { try { await stat(path.join(drive, 'secrets.py')); } catch { await writeFile(path.join(drive, 'secrets.py'), SECRETS); } }
     const index = await bundle();
     const libs = await librariesFor(sources);

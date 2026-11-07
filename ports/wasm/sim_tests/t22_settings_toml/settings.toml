@@ -1,0 +1,6 @@
+# settings.toml as CircuitPython reads it: top-level keys only
+CIRCUITPY_WIFI_SSID = "home"
+NUMBER = 42
+QUOTED = "a \"b\" c\u00e9"  # a comment
+[section]
+IGNORED = 1
