@@ -1,0 +1,132 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/ui/pose-widget.mjs — a small 3D model of the board to turn and move
+// with the mouse, driving a BoardPose (pose.mjs) and so the accelerometer.
+//
+//   Rotate mode: drag left/right to yaw, up/down to pitch, Shift-drag to roll.
+//   Move mode:   drag to move in X/Y, Shift-drag up/down for Z; on release the
+//                board springs back, so a quick drag is a jolt the
+//                accelerometer feels.
+//   Reset puts it upright and still; Shake moves it side to side briefly.
+//
+// Plain CSS 3D transforms, no libraries.  The front face shows the board's
+// artwork (pass its URL), so the model looks like the board.
+
+import { LABELS } from './pose.mjs';
+
+export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx = 231, heightPx = 157, depthPx = 10 } = {}) {
+    container.classList.add('pose3d');
+    container.innerHTML = `
+      <div class="pose-tools">
+        <button type="button" data-mode="rotate" class="on" title="Drag to pitch and yaw; Shift-drag to roll">Rotate</button>
+        <button type="button" data-mode="move" title="Drag to move in X and Y; Shift-drag for Z">Move</button>
+        <button type="button" data-act="reset" title="Upright and still">Reset</button>
+        <button type="button" data-act="shake" title="Shake side to side">Shake</button>
+      </div>
+      <div class="pose-stage" tabindex="0" aria-label="3D board: drag to turn it">
+        <div class="pose-board">
+          <div class="pose-face pose-front"></div><div class="pose-face pose-back"><span>ESP32-S2</span></div>
+          <div class="pose-face pose-left"></div><div class="pose-face pose-right"></div>
+          <div class="pose-face pose-top"></div><div class="pose-face pose-bottom"></div>
+        </div>
+        <div class="pose-axes">x → · y ↑ · z towards you</div>
+      </div>
+      <div class="pose-readout"><span class="pose-angles"></span><span class="pose-accel"></span></div>
+      <div class="pose-hint"></div>
+      <div class="pose-disabled" hidden></div>`;
+    const $ = (sel) => container.querySelector(sel);
+    const board = $('.pose-board'), stage = $('.pose-stage');
+    const scale = Math.min(1, 190 / widthPx);
+    const W = widthPx * scale, H = heightPx * scale, D = depthPx;
+    board.style.width = `${W}px`;
+    board.style.height = `${H}px`;
+    const face = (sel, w, h, transform) => Object.assign($(sel).style, {
+        width: `${w}px`, height: `${h}px`, left: `${(W - w) / 2}px`, top: `${(H - h) / 2}px`, transform });
+    face('.pose-front', W, H, `translateZ(${D / 2}px)`);
+    face('.pose-back', W, H, `rotateY(180deg) translateZ(${D / 2}px)`);
+    face('.pose-left', D, H, `rotateY(-90deg) translateZ(${W / 2}px)`);
+    face('.pose-right', D, H, `rotateY(90deg) translateZ(${W / 2}px)`);
+    face('.pose-top', W, D, `rotateX(90deg) translateZ(${H / 2}px)`);
+    face('.pose-bottom', W, D, `rotateX(-90deg) translateZ(${H / 2}px)`);
+    if (frontArtUrl) $('.pose-front').style.backgroundImage = `url("${frontArtUrl}")`;
+
+    let mode = 'rotate';
+    const hints = { rotate: 'Drag to pitch and yaw · Shift-drag to roll', move: 'Drag to move in X/Y · Shift-drag for Z · it springs back when released' };
+    $('.pose-hint').textContent = hints[mode];
+    for (const b of container.querySelectorAll('[data-mode]')) {
+        b.addEventListener('click', () => {
+            mode = b.dataset.mode;
+            for (const o of container.querySelectorAll('[data-mode]')) o.classList.toggle('on', o === b);
+            $('.pose-hint').textContent = hints[mode];
+        });
+    }
+
+    let springFrom = null;      // [t0, position] while springing back
+    let shakeUntil = 0;
+    container.querySelector('[data-act="reset"]').addEventListener('click', () => { springFrom = null; shakeUntil = 0; pose.reset(); });
+    container.querySelector('[data-act="shake"]').addEventListener('click', () => { springFrom = null; shakeUntil = performance.now() + 700; });
+
+    let drag = null;
+    stage.addEventListener('pointerdown', (e) => {
+        if (container.classList.contains('off')) return;
+        stage.setPointerCapture(e.pointerId);
+        drag = { x: e.clientX, y: e.clientY, pos: pose.position.slice() };
+        springFrom = null;
+    });
+    stage.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (mode === 'rotate') {
+            drag.x = e.clientX; drag.y = e.clientY;
+            if (e.shiftKey) pose.rotate('z', -dx * 0.5);
+            else { pose.rotate('y', dx * 0.5); pose.rotate('x', dy * 0.5); }
+        } else {
+            const p = drag.pos.slice();
+            if (e.shiftKey) p[2] += dy / 8; else { p[0] += dx / 8; p[1] -= dy / 8; }
+            pose.setPosition(p);
+        }
+    });
+    const end = () => {
+        if (drag && mode === 'move') springFrom = [performance.now(), pose.position.slice()];
+        drag = null;
+    };
+    stage.addEventListener('pointerup', end);
+    stage.addEventListener('pointercancel', end);
+
+    function frame(now) {
+        if (springFrom) {
+            const t = Math.min(1, (now - springFrom[0]) / 250);
+            const k = 1 - t * t * (3 - 2 * t);
+            pose.setPosition(springFrom[1].map((v) => v * k), now);
+            if (t >= 1) springFrom = null;
+        } else if (now < shakeUntil) {
+            pose.setPosition([3 * Math.sin((2 * Math.PI * 6 * (shakeUntil - now)) / 1000), 0, 0], now);
+            if (shakeUntil - now < 20) pose.setPosition([0, 0, 0], now);
+        }
+        pose.tick(now);
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    function render() {
+        board.style.transform = pose.cssMatrix(8);
+        const [p, y, r] = pose.angles();
+        $('.pose-angles').textContent = `pitch ${p}° · yaw ${y}° · roll ${r}° · closest: ${LABELS[pose.nearestNamed()]}`;
+        const a = pose.accelerometerG().map((g) => (g * 9.80665).toFixed(1));
+        $('.pose-accel').textContent = `accelerometer x ${a[0]} · y ${a[1]} · z ${a[2]} m/s²`;
+    }
+    pose.onChange(render);
+    render();
+
+    return {
+        /** Grey the control out (with a reason) when the board has no accelerometer. */
+        setEnabled(on, why = 'No accelerometer on this board') {
+            container.classList.toggle('off', !on);
+            const d = $('.pose-disabled');
+            d.hidden = on;
+            d.textContent = why;
+        },
+    };
+}

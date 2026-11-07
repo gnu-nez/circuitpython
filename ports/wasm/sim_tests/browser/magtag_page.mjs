@@ -21,7 +21,8 @@ const { _electron: electron } = require('playwright-core');
 const electronPath = require('electron');
 
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript',
-    '.wasm': 'application/wasm', '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp' };
+    '.wasm': 'application/wasm', '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp',
+    '.svg': 'image/svg+xml', '.png': 'image/png' };
 const server = http.createServer((req, res) => {
     const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
@@ -86,8 +87,8 @@ check(identify(await glass()) === 'clean.bmp', 'flip back (button): wakes, shows
 await page.goto(`${base}/magtag.html?demo=wake_on_button&autorun`);
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
 check(identify(await glass()) === 'clean.bmp', 'wake_on_button: shows clean.bmp');
-const press = async (k) => { await page.dispatchEvent(`.btn-hw[data-key="${k}"]`, 'pointerdown');
-    await page.waitForTimeout(200); await page.dispatchEvent(`.btn-hw[data-key="${k}"]`, 'pointerup'); };
+const press = async (k) => { await page.dispatchEvent(`.mt-button[data-key="${k}"]`, 'pointerdown');
+    await page.waitForTimeout(200); await page.dispatchEvent(`.mt-button[data-key="${k}"]`, 'pointerup'); };
 await press('A');
 await waitFor(() => magtag.state().refreshes >= 2 && /Deep sleep/.test(magtag.state().status));
 check(identify(await glass()) === 'dirty.bmp', 'button A: wakes, shows dirty.bmp');
@@ -107,6 +108,43 @@ await waitFor(() => magtag.state().refreshes >= 2);
 const px = await page.evaluate(() => magtag.state().pixels);
 check(px[2][2] > 0 && px[0].every((c) => c === 0), `button C: NeoPixel C blue ${JSON.stringify(px[2])}`);
 await shot('3-layout_check.png');
+
+// 4. The board view, wiring and 3D control.
+await page.goto(`${base}/magtag.html?demo=wake_on_flip&autorun`);
+await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
+const labels = await page.evaluate(() => [...document.querySelectorAll('.mt-label')].map((t) => t.textContent));
+check(labels.some((t) => t.includes('A · D15 · GPIO15')) && labels.some((t) => t.includes('STEMMA QT')),
+    `board view labels pins (${labels.length} labels)`);
+const wiringOk = await page.evaluate(() => [...document.querySelectorAll('.wr-gpio')].map((t) => t.textContent).includes('GPIO9'));
+check(wiringOk, 'wiring view lists INT1 on GPIO9');
+await page.evaluate(() => window.scrollTo(0, 0));
+await page.waitForTimeout(300);
+await shot('4-board-view-pins.png');
+// Turn the 3D model upside down by dragging (Shift-drag rolls): the guide wakes and shows dirty.
+await page.locator('.pose-stage').scrollIntoViewIfNeeded();
+const stage = await page.locator('.pose-stage').boundingBox();
+const cx = stage.x + stage.width / 2, cy = stage.y + stage.height / 2;
+const x0 = stage.x + 20;               // start inside the model; the drag is captured beyond it
+await page.mouse.move(x0, cy);
+await page.keyboard.down('Shift');
+await page.mouse.down();
+for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + i * 30, cy);   // 360 px * 0.5 = 180 deg roll
+await page.mouse.up();
+await page.keyboard.up('Shift');
+const after = await page.evaluate(() => magtag.state());
+check(after.orientation === 'upside_down' && after.accelG[1] < -0.9, `3D drag (roll 180°): ${after.orientation}, y ${after.accelG[1].toFixed(2)} g`);
+await waitFor(() => magtag.state().refreshes >= 2 && /Deep sleep/.test(magtag.state().status));
+check(identify(await glass()) === 'dirty.bmp upside down', '3D drag wakes the board through INT1: dirty.bmp upside down');
+// Tilt it for the screenshot, then reset.
+await page.evaluate(() => { magtag.pose.reset(); magtag.pose.rotate('x', -25); magtag.pose.rotate('y', 35); });
+await page.locator('#lower').scrollIntoViewIfNeeded();
+await page.waitForTimeout(400);
+await shot('5-3d-orientation.png');
+await page.click('.pose-tools [data-act="reset"]');
+const reset = await page.evaluate(() => magtag.state());
+check(reset.orientation === 'upright' && Math.abs(reset.accelG[1] - 1) < 1e-6, 'Reset: upright, +1 g on Y');
+await page.locator('#wiring').scrollIntoViewIfNeeded();
+await shot('6-wiring.png');
 
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 await app.close();
