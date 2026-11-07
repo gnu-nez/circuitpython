@@ -41,6 +41,9 @@ include ../../py/mkenv.mk
 -include mpconfigport.mk
 include $(VARIANT_DIR)/mpconfigvariant.mk
 -include $(BOARD_DIR)/mpconfigboard.mk
+# The board's chip (chips/<chip>/: its pin list and slot count); boards set it
+# in mpconfigboard.mk.
+WASM_CHIP ?= generic
 ifneq ($(wildcard $(BOARD_DIR)/mpconfigboard.h),)
 CFLAGS += -include $(BOARD_DIR)/mpconfigboard.h
 QSTR_GLOBAL_DEPENDENCIES += $(BOARD_DIR)/mpconfigboard.h
@@ -101,6 +104,8 @@ CFLAGS += \
 	-DCIRCUITPY_RAINBOWIO=1 \
 	-DCIRCUITPY_TOUCHIO=1 \
 	-DCIRCUITPY_TOUCHIO_USE_NATIVE=0 \
+	-DWASM_CHIP_PINS='"chips/$(WASM_CHIP)/pins.h"' \
+	-DWASM_CHIP_H='"chips/$(WASM_CHIP)/chip.h"' \
 	-DCIRCUITPY_ALARM=1 \
 	-DCIRCUITPY_KEYPAD=1 \
 	-DCIRCUITPY_FUTURE=1 \

@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// Pin.h — 32 virtual GPIO pins (GPIO_MAX_PINS) for WASM port.
+// Pin.h — the chip's pins (chips/<chip>/pins.h) for the WASM port.
 //
 // Pin state lives in port_mem.hal_gpio (MEMFS-in-linear-memory).
 #pragma once
@@ -33,19 +33,10 @@ typedef struct {
     bool never_reset;
 } mcu_pin_obj_t;
 
-// 32 virtual pins (GPIO_MAX_PINS)
-extern const mcu_pin_obj_t pin_GPIO0, pin_GPIO1, pin_GPIO2, pin_GPIO3;
-extern const mcu_pin_obj_t pin_GPIO4, pin_GPIO5, pin_GPIO6, pin_GPIO7;
-extern const mcu_pin_obj_t pin_GPIO8, pin_GPIO9, pin_GPIO10, pin_GPIO11;
-extern const mcu_pin_obj_t pin_GPIO12, pin_GPIO13, pin_GPIO14, pin_GPIO15;
-extern const mcu_pin_obj_t pin_GPIO16, pin_GPIO17, pin_GPIO18, pin_GPIO19;
-extern const mcu_pin_obj_t pin_GPIO20, pin_GPIO21, pin_GPIO22, pin_GPIO23;
-extern const mcu_pin_obj_t pin_GPIO24, pin_GPIO25, pin_GPIO26, pin_GPIO27;
-extern const mcu_pin_obj_t pin_GPIO28, pin_GPIO29, pin_GPIO30, pin_GPIO31;
-extern const mcu_pin_obj_t pin_GPIO32, pin_GPIO33, pin_GPIO34, pin_GPIO35;
-extern const mcu_pin_obj_t pin_GPIO36, pin_GPIO37, pin_GPIO38, pin_GPIO39;
-extern const mcu_pin_obj_t pin_GPIO40, pin_GPIO41, pin_GPIO42, pin_GPIO43;
-extern const mcu_pin_obj_t pin_GPIO44, pin_GPIO45, pin_GPIO46, pin_GPIO47;
+// The chip's pins (chips/<chip>/pins.h)
+#define CHIP_PIN(name, n) extern const mcu_pin_obj_t pin_##name;
+#include WASM_CHIP_PINS
+#undef CHIP_PIN
 
 // Pin management
 void reset_all_pins(void);

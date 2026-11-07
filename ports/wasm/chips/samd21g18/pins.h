@@ -1,0 +1,46 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+// SPDX-License-Identifier: MIT
+//
+// SAMD21G18A (48 pins): PA00-PA25, PA27, PA28, PA30, PA31, PB02, PB03, PB08-PB11, PB22, PB23.
+// Numbers as the atmel-samd port: PAxx = xx, PBxx = 32 + xx.
+// CHIP_PIN(name, number): the chip's pins, as microcontroller.pin names them.
+// Included (as an X-macro list) by common-hal/microcontroller/Pin.c, Pin.h and
+// __init__.c.  A board picks its chip in mpconfigboard.mk (WASM_CHIP).
+CHIP_PIN(PA00, 0)
+CHIP_PIN(PA01, 1)
+CHIP_PIN(PA02, 2)
+CHIP_PIN(PA03, 3)
+CHIP_PIN(PA04, 4)
+CHIP_PIN(PA05, 5)
+CHIP_PIN(PA06, 6)
+CHIP_PIN(PA07, 7)
+CHIP_PIN(PA08, 8)
+CHIP_PIN(PA09, 9)
+CHIP_PIN(PA10, 10)
+CHIP_PIN(PA11, 11)
+CHIP_PIN(PA12, 12)
+CHIP_PIN(PA13, 13)
+CHIP_PIN(PA14, 14)
+CHIP_PIN(PA15, 15)
+CHIP_PIN(PA16, 16)
+CHIP_PIN(PA17, 17)
+CHIP_PIN(PA18, 18)
+CHIP_PIN(PA19, 19)
+CHIP_PIN(PA20, 20)
+CHIP_PIN(PA21, 21)
+CHIP_PIN(PA22, 22)
+CHIP_PIN(PA23, 23)
+CHIP_PIN(PA24, 24)
+CHIP_PIN(PA25, 25)
+CHIP_PIN(PA27, 27)
+CHIP_PIN(PA28, 28)
+CHIP_PIN(PA30, 30)
+CHIP_PIN(PA31, 31)
+CHIP_PIN(PB02, 34)
+CHIP_PIN(PB03, 35)
+CHIP_PIN(PB08, 40)
+CHIP_PIN(PB09, 41)
+CHIP_PIN(PB10, 42)
+CHIP_PIN(PB11, 43)
+CHIP_PIN(PB22, 54)
+CHIP_PIN(PB23, 55)
