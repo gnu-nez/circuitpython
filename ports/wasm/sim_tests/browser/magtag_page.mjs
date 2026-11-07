@@ -213,6 +213,27 @@ check(/network on, through fetch; allow: 127\.0\.0\.1/.test(netLog) && /connect 
 await page.locator('#netLog').scrollIntoViewIfNeeded();
 await shot('10-network-card.png');
 
+// 8. The CPX's Parts card: a rotary encoder on A2/A3 and its dial; the real (here: fake) microphone.
+await page.goto(`${base}/board.html?board=circuitplayground_express&parts=rotary_encoder:A2,A3`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.fill('#code', 'import time, board, rotaryio\nenc = rotaryio.IncrementalEncoder(board.A2, board.A3)\nlast = None\nwhile True:\n    if enc.position != last:\n        last = enc.position\n        print("position", last)\n    time.sleep(0.005)\n');
+await page.click('#run');
+await waitFor(() => /position 0/.test(document.getElementById('console').textContent));
+await page.locator('.dial').scrollIntoViewIfNeeded();
+const dial = await page.locator('.dial').boundingBox();
+const dcx = dial.x + dial.width / 2, dcy = dial.y + dial.height / 2, r = dial.width * 0.35;
+await page.mouse.move(dcx, dcy - r);
+await page.mouse.down();
+for (let a = 0; a <= 90; a += 10) { const t = (a - 90) * Math.PI / 180; await page.mouse.move(dcx + r * Math.cos(t), dcy + r * Math.sin(t)); }
+await page.mouse.up();
+await waitFor(() => /position 5/.test(document.getElementById('console').textContent));
+check(true, 'CPX Parts card: dragging the dial a quarter turn clockwise moves rotaryio to 5 detents');
+await shot('11-cpx-parts-dial.png');
+await page.check('#realMic');
+let level = 0;          // Chromium's fake microphone beeps once a second
+for (let i = 0; i < 40 && level <= 0.05; i++) { await page.waitForTimeout(100); level = Math.max(level, await page.evaluate(() => sim.state().sound)); }
+check(level > 0.05, `CPX "use my microphone": the (fake) microphone's beep sets the level to ${level.toFixed(2)}`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

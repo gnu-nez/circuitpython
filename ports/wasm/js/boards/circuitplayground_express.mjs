@@ -25,6 +25,7 @@ import { NeoPixelStrip } from '../devices/neopixel.mjs';
 import { LED } from '../devices/led.mjs';
 import { LightSensor, Thermistor, AnalogSource } from '../devices/analog.mjs';
 import { TouchPad } from '../devices/touchpad.mjs';
+import { RotaryEncoder } from '../devices/encoder.mjs';
 
 const PA = (n) => n, PB = (n) => 32 + n;
 
@@ -63,3 +64,27 @@ export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius
     }
     return { accel, buttons, slideSwitch, pixels, led, light: lightSensor, thermistor, microphone, touch };
 }
+
+// Parts a user can wire to the pads (the page's Parts card, MCP's attach).
+export const PADS = { A0: PA(2), A1: PA(5), A2: PA(6), A3: PA(7), A4: PB(3), A5: PB(2), A6: PB(9), A7: PB(8) };
+export const PARTS = {
+    rotary_encoder: { label: 'Rotary encoder', pins: 2, help: 'A and B on two pads (the common pin to GND)' },
+};
+
+/** Wire a part to pads: attachPart(bus, 'rotary_encoder', ['A2', 'A3']). */
+export function attachPart(bus, kind, pads) {
+    const gpio = pads.map((p) => {
+        const g = PADS[String(p).toUpperCase()];
+        if (g === undefined) throw new Error(`no pad ${p}; pads: ${Object.keys(PADS).join(' ')}`);
+        return g;
+    });
+    if (kind === 'rotary_encoder') {
+        if (gpio.length !== 2) throw new Error('a rotary encoder needs two pads (A and B)');
+        const enc = new RotaryEncoder(gpio[0], gpio[1]);
+        enc.pads = pads.map((p) => String(p).toUpperCase());
+        bus.addReadListener(bus.addPinDevice(enc));
+        return enc;
+    }
+    throw new Error(`unknown part ${kind}; parts: ${Object.keys(PARTS).join(', ')}`);
+}
+

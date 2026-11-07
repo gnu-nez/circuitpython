@@ -22,7 +22,63 @@ const el = (name, attrs, parent, text) => {
     return e;
 };
 
-export function mount({ dev, pose, boardArea, controls, lower }) {
+import { PADS, PARTS, attachPart } from '../../boards/circuitplayground_express.mjs';
+
+// A dial to spin with the mouse: 20 detents a turn, one detent per 18°.
+function createDial(container, encoder) {
+    container.innerHTML = `
+      <svg viewBox="-60 -60 120 120" width="140" height="140" class="dial" role="img" aria-label="Rotary encoder dial: drag to turn" style="touch-action:none;cursor:grab">
+        <circle r="52" fill="#2b2d33" stroke="#555"/><circle r="40" fill="#444" stroke="#777"/>
+        <line class="dial-mark" x1="0" y1="-12" x2="0" y2="-36" stroke="#ffd34d" stroke-width="5" stroke-linecap="round"/>
+      </svg>
+      <div><button type="button" data-turn="-1">⟲ one step</button> <button type="button" data-turn="1">⟳ one step</button></div>
+      <div class="muted dial-count"></div>`;
+    const svg = container.querySelector('svg'), mark = container.querySelector('.dial-mark');
+    let angle = 0, drag = null;
+    const show = () => {
+        mark.setAttribute('transform', `rotate(${angle})`);
+        container.querySelector('.dial-count').textContent = `on ${encoder.pads.join(' + ')} · turned ${encoder.turned} detents`;
+    };
+    const turnBy = (detents) => { if (detents) { encoder.turn(detents); angle += detents * 18; show(); } };
+    const at = (e) => { const r = svg.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+    svg.addEventListener('pointerdown', (e) => { svg.setPointerCapture(e.pointerId); drag = { last: at(e), acc: 0 }; });
+    svg.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        let d = at(e) - drag.last; if (d > 180) d -= 360; if (d < -180) d += 360;
+        drag.last = at(e); drag.acc += d;
+        const detents = Math.trunc(drag.acc / 18);
+        if (detents) { drag.acc -= detents * 18; turnBy(detents); }
+    });
+    svg.addEventListener('pointerup', () => { drag = null; });
+    for (const b of container.querySelectorAll('[data-turn]')) b.onclick = () => turnBy(Number(b.dataset.turn));
+    show();
+    return { show };
+}
+
+// The user's real microphone (off by default; the browser asks): its loudness
+// drives the simulated microphone.
+async function startRealMicrophone(dev) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new AudioContext();
+    await ctx.resume();                  // started by the user's click, so allowed to run
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    let running = true;
+    const loop = () => {
+        if (!running) return;
+        analyser.getFloatTimeDomainData(data);
+        let sum = 0;
+        for (const v of data) sum += v * v;
+        dev.microphone.setLevel(Math.min(1, Math.sqrt(sum / data.length) * 4));
+        requestAnimationFrame(loop);
+    };
+    loop();
+    return () => { running = false; stream.getTracks().forEach((t) => t.stop()); ctx.close(); };
+}
+
+export function mount({ dev, pose, board, params, boardArea, controls, lower }) {
     boardArea.append(html(`<div id="boardWrap"><svg id="cpx" viewBox="-110 -110 220 220" role="img" aria-label="Circuit Playground Express"></svg></div>`));
     controls.append(html(`
       <span class="muted">Switch</span>
@@ -34,7 +90,16 @@ export function mount({ dev, pose, boardArea, controls, lower }) {
       <span class="muted">Temperature</span>
       <div class="row"><input type="range" id="temp" min="-10" max="50" value="22"><span id="tempVal"></span></div>
       <span class="muted">Orientation</span><div class="row"><span id="orientation" class="muted"></span></div>`));
-    lower.append(html(`<div class="card"><h2>Orientation and movement (accelerometer)</h2><div id="pose3d"></div></div>`));
+    lower.append(html(`<div class="card"><h2>Orientation and movement (accelerometer)</h2><div id="pose3d"></div></div>
+      <div class="card"><h2>Parts on the pads</h2>
+        <div class="row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          Rotary encoder on <select id="encA"></select> + <select id="encB"></select> <button type="button" id="addEncoder">Add</button>
+        </div>
+        <div id="dial" style="margin-top:8px"></div>
+        <p class="muted" style="margin:6px 0 0">Wire parts to the pads the way the guide does (e.g. a rotary encoder's A and B on A2 and A3). <code>?parts=rotary_encoder:A2,A3</code> adds one at start.</p>
+      </div>`));
+    controls.append(html(`<span class="muted">Microphone</span>
+      <div class="row"><label><input type="checkbox" id="realMic"> use my microphone (the browser asks)</label></div>`));
     const $ = (id) => document.getElementById(id);
     const svg = $('cpx');
     svg.style.maxWidth = '420px';
@@ -75,6 +140,29 @@ export function mount({ dev, pose, boardArea, controls, lower }) {
     const switchKnob = el('rect', { x: -14, y: -40, width: 10, height: 8, rx: 2, fill: '#ddd' }, svg);
     el('rect', { x: -16, y: -42, width: 24, height: 12, rx: 3, fill: 'none', stroke: '#888' }, svg);
 
+    // Parts on the pads.
+    for (const id of ['encA', 'encB']) for (const p of Object.keys(PADS)) document.getElementById(id).add(new Option(p, p));
+    document.getElementById('encA').value = 'A2'; document.getElementById('encB').value = 'A3';
+    const parts = [];
+    const addEncoder = (pads) => {
+        const enc = attachPart(board.bus, 'rotary_encoder', pads);
+        parts.push(enc);
+        createDial(document.getElementById('dial'), enc);
+        document.getElementById('addEncoder').disabled = true;
+        return enc;
+    };
+    document.getElementById('addEncoder').onclick = () => addEncoder([document.getElementById('encA').value, document.getElementById('encB').value]);
+    const preset = (params.get('parts') || '').match(/rotary_encoder:([A-Z0-9]+),([A-Z0-9]+)/i);
+    if (preset) addEncoder([preset[1], preset[2]]);
+    // The real microphone.
+    let stopMic = null;
+    document.getElementById('realMic').onchange = async (e) => {
+        if (e.target.checked) {
+            try { stopMic = await startRealMicrophone(dev); }
+            catch (err) { e.target.checked = false; alert(`No microphone: ${err.message}`); }
+        } else if (stopMic) { stopMic(); stopMic = null; dev.microphone.setLevel(Number(document.getElementById('sound').value) / 100); }
+    };
+
     const poseWidget = createPoseWidget($('pose3d'), pose, { widthPx: 160, heightPx: 160, depthPx: 8 });
     poseWidget.setEnabled(Boolean(dev.accel));
     pose.onChange(() => {
@@ -111,9 +199,10 @@ export function mount({ dev, pose, boardArea, controls, lower }) {
             return false;
         },
         state: () => ({ pixels: dev.pixels.shown(), led: dev.led.on, switch: dev.slideSwitch.position,
+            sound: dev.microphone.level, encoders: parts.map((p) => ({ pads: p.pads, turned: p.turned })),
             orientation: pose.nearestNamed(), accelG: pose.accelerometerG() }),
         api: { press: (k) => dev.buttons[k].press(), release: (k) => dev.buttons[k].release(),
-            touch: (pad, on = true) => dev.touch[pad].touch(on), toggleSwitch },
+            touch: (pad, on = true) => dev.touch[pad].touch(on), toggleSwitch, turnEncoder: (n) => parts[0]?.turn(n) },
         help: 'Buttons: click them, or hold <kbd>A</kbd>/<kbd>B</kbd>. <kbd>S</kbd> slides the switch. Hold a pad to touch it. Drawn board; sound is silent for now.',
     };
 }

@@ -1,13 +1,14 @@
 // Devices for the simulated Circuit Playground Express's tests, and scripted
 // handling of the board per test.
 import path from 'node:path';
-import { attachBoard } from '../../../js/boards/circuitplayground_express.mjs';
+import { attachBoard, attachPart } from '../../../js/boards/circuitplayground_express.mjs';
 
 let dev = null;
 // [ms after start, action]: press:A, release:A, switch:right, touch:A1, untouch:A1,
 // orientation (upright, face_down...), temp:30, light:0.8
 const SCENARIOS = {
     t04_cp_modules: [[300, 'sound:0.8']],
+    t05_rotary_encoder: [[200, 'turn:3'], [500, 'turn:-5']],
     t02_cp_inputs: [[300, 'press:A'], [300, 'switch:right'], [300, 'touch:A3'], [300, 'temp:30'], [300, 'light:0.9'], [300, 'upright']],
 };
 const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
@@ -25,6 +26,7 @@ class Scenario {
             else if (verb === 'temp') dev.thermistor.setTemperature(Number(arg));
             else if (verb === 'light') dev.light.setBrightness(Number(arg));
             else if (verb === 'sound') dev.microphone.setLevel(Number(arg));
+            else if (verb === 'turn') dev.encoder.turn(Number(arg));
             else dev.accel.setOrientation(verb);
         }
     }
@@ -32,6 +34,7 @@ class Scenario {
 
 export function setup(bus, { program }) {
     dev = attachBoard(bus);
+    if (testName(program) === 't05_rotary_encoder') dev.encoder = attachPart(bus, 'rotary_encoder', ['A2', 'A3']);
     const s = SCENARIOS[testName(program)];
     if (s) bus.addPinDevice(new Scenario(s, bus.now()));
 }

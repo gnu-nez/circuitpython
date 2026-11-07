@@ -355,6 +355,31 @@ server.registerTool('network', {
         board: s ? s.network.status() : null, log: s ? s.network.logLines.slice(-last) : [] });
 }));
 
+server.registerTool('attach', {
+    title: 'Wire a part to the board',
+    description: "Wire a part to the board's pads, as a guide does (CPX: rotary_encoder on two pads, e.g. A2 and A3). Then use encoder to turn it.",
+    inputSchema: { part: z.string(), pins: z.array(z.string()) },
+}, async ({ part, pins }) => guarded(async () => {
+    const s = need();
+    const b = BOARDS[s.board];
+    if (!b.attachPart) throw new Error('this board has no pads for parts yet');
+    const dev = b.attachPart(s.bus, part, pins);
+    (s.parts ||= []).push({ part, pins, dev });
+    return text({ attached: part, pins, available: Object.keys(b.parts || {}) });
+}));
+
+server.registerTool('encoder', {
+    title: 'Turn a rotary encoder',
+    description: 'Turn the attached rotary encoder by whole detents (positive: clockwise). The program sees each step as it reads the pins.',
+    inputSchema: { turn: z.number().int().min(-1000).max(1000), index: z.number().int().min(0).default(0) },
+}, async ({ turn, index }) => guarded(async () => {
+    const enc = (need().parts || []).filter((p) => p.part === 'rotary_encoder')[index]?.dev;
+    if (!enc) throw new Error('no rotary encoder attached: use attach first');
+    enc.turn(turn);
+    await need().waitFor({ timeoutMs: 2000, until: () => enc.queue.length === 0 });
+    return text({ turned: enc.turned, pending_steps: enc.queue.length });
+}));
+
 server.registerTool('display', {
     title: 'See the display',
     description: 'The display as a PNG, as a viewer sees it with the board upright (MagTag: the e-paper glass, 296x128).',

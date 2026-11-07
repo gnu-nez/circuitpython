@@ -99,6 +99,14 @@ check(!ck.error && Number(yr.json.output.trim()) === new Date().getFullYear(), `
 // The Circuit Playground Express, through its frozen library.
 const cpx = await call('launch', { board: 'circuitplayground_express', run: false });
 check(!cpx.error, `launch circuitplayground_express: ${cpx.error ? cpx.text : 'ok'}`);
+// A rotary encoder wired to A2/A3, turned through MCP.
+await call('attach', { part: 'rotary_encoder', pins: ['A2', 'A3'] });
+await call('write_file', { path: 'code.py', content: 'import time, board, rotaryio\nenc = rotaryio.IncrementalEncoder(board.A2, board.A3)\nlast = None\nwhile True:\n    if enc.position != last:\n        last = enc.position\n        print("position", last)\n    time.sleep(0.005)\n' });
+await call('run_file', { wait_ms: 300 });
+await call('encoder', { turn: 4 });
+const encOut = await call('console', { wait_ms: 3000, pattern: 'position 4' });
+check(/position 4/.test(encOut.text), `attach + encoder: turned 4 detents -> ${encOut.text.trim().split('\n').pop()}`);
+await call('stop');
 // A touch pad calibrates when first used (as on the board), so touch it after.
 await call('write_file', { path: 'code.py', content: [
     'import time',

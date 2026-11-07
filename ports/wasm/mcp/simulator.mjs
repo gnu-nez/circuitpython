@@ -33,6 +33,8 @@ for (const entry of REGISTRY) {
         wasm: entry.nodeWasm || entry.wasm,
         attach: mod ? (bus, options) => mod.attachBoard(bus, options) : () => ({}),
         pins: mod?.PINS || null,
+        parts: mod?.PARTS || null,
+        attachPart: mod?.attachPart || null,
         options: entry.options || {},
     };
 }
