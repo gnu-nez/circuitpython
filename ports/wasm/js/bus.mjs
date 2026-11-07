@@ -49,6 +49,8 @@ export class HardwareBus {
         this._analogSize = 0;
         this.i2cFallback = null;         // (address) -> device | null
         this.log = null;                 // optional (msg) => void, for tracing
+        // Transfers so far, by kind (for activity indicators in a UI).
+        this.activity = { i2c: 0, spi: 0, pixels: 0, lastI2C: null, lastSPI: null };
     }
 
     // ── setup ──
@@ -166,6 +168,7 @@ export class HardwareBus {
                 this._spi(bus, outPtr, inPtr, len, fill),
             pixels: (pin, ptr, len) => {
                 const bytes = this._bytes(ptr, len).slice();
+                this.activity.pixels++;
                 for (const d of this.pixelDevices) if (d.dataPin === pin) d.pixelData(bytes, this);
             },
             // Before C reads an input: devices catch up with the clock.
@@ -174,6 +177,8 @@ export class HardwareBus {
     }
 
     _i2c(bus, address, outPtr, outLen, inPtr, inLen) {
+        this.activity.i2c++;
+        this.activity.lastI2C = address;
         let device = this.i2cDevices.get(address);
         if (!device && this.i2cFallback) device = this.i2cFallback(address);
         if (!device) return -MP_ENODEV;
@@ -195,6 +200,8 @@ export class HardwareBus {
     }
 
     _spi(bus, outPtr, inPtr, len, fill) {
+        this.activity.spi++;
+        this.activity.lastSPI = bus;
         const out = outPtr ? this._bytes(outPtr, len).slice() : null;
         const device = this.spiDevices.find((d) =>
             (d.clockPin === undefined || d.clockPin === bus) && this.readPin(d.csPin) === 0);
