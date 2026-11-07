@@ -44,7 +44,9 @@
 #define MICROPY_VFS_LFS2            (0)
 
 // ---- No USB ----
+#ifndef CIRCUITPY_USB_DEVICE      // Runtime.c alone sees 1 (see the Makefile)
 #define CIRCUITPY_USB_DEVICE        (0)
+#endif
 #define USB_NUM_ENDPOINT_PAIRS      (0)
 
 // ---- Port serial (port_mem ring buffers) ----

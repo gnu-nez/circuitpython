@@ -315,3 +315,14 @@ extern void background_callback_run_all(void);
 #define MICROPY_PY_OS_UNAME (1)
 #endif
 
+// As CircuitPython's py/circuitpy_mpconfig.h (which this port doesn't include):
+// built-in modules can have submodules ('from adafruit_bus_device.i2c_device
+// import I2CDevice'), and full builds chain exceptions ('raise ... from e').
+// A board without CIRCUITPY_FULL_BUILD (the CPX) sets the latter to 0.
+#ifndef MICROPY_MODULE_BUILTIN_SUBPACKAGES
+#define MICROPY_MODULE_BUILTIN_SUBPACKAGES (1)
+#endif
+#ifndef MICROPY_CPYTHON_EXCEPTION_CHAIN
+#define MICROPY_CPYTHON_EXCEPTION_CHAIN (1)
+#endif
+

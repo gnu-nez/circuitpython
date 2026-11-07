@@ -213,5 +213,8 @@ bool autoreload_is_enabled(void) { return _autoreload; }
 static uint8_t _status_brightness = 255;
 uint8_t get_status_brightness(void) { return _status_brightness; }
 void set_status_brightness(uint8_t level) { _status_brightness = level; }
+
+// supervisor.runtime.usb_connected (see the Makefile): the board is plugged in.
+bool usb_connected(void) { return true; }
 #endif
 

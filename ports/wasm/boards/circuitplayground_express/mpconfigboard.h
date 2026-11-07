@@ -32,3 +32,7 @@
 
 // sys.platform, as on the real chip (libraries check it).
 #define WASM_SYS_PLATFORM           "Atmel SAMD21"
+
+// The SAMD21 build isn't a full build: no exception chaining.
+#define MICROPY_CPYTHON_EXCEPTION_CHAIN (0)
+

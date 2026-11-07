@@ -382,3 +382,10 @@ test: $(BUILD)/.gc-safe
 test-all: build-standard/.gc-safe build-browser/.gc-safe
 	$(NODE) tests/test_standard.mjs
 	$(NODE) tests/test_hardware.mjs
+
+# supervisor.runtime.usb_connected: the simulated board counts as plugged in to
+# a computer (it has a serial console), so code that waits for USB (adafruit_hid's
+# find_device) goes on.  Only this file sees CIRCUITPY_USB_DEVICE; the port's
+# usb_connected() (supervisor/port.c) returns true.  The USB stack isn't built.
+$(BUILD)/shared-bindings/supervisor/Runtime.o: CFLAGS += -UCIRCUITPY_USB_DEVICE -DCIRCUITPY_USB_DEVICE=1
+
