@@ -26,7 +26,8 @@
 
 import { readdir, readFile, writeFile, mkdir, rm, cp, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { Simulator } from '../../mcp/simulator.mjs';
+import { attachI2CPart } from '../../js/devices/sensors.mjs';
+import { Simulator, BOARDS } from '../../mcp/simulator.mjs';
 import { encodePng, PANEL_PALETTES } from '../../mcp/png.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
@@ -183,6 +184,11 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     }
     const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {} });
     await sim.start();
+    // External sensors a guide's code uses (D7: attach what it needs), on the
+    // board's I2C bus: the STEMMA Soil Sensor, the MCP9600 thermocouple amplifier.
+    const scl = BOARDS[BOARD]?.pins?.scl;
+    if (/moisture_read\(/.test(all)) { attachI2CPart(sim.bus, 'soil', { scl }); made.push('part: soil sensor (0x36)'); }
+    if (/adafruit_mcp9600|MCP9600\(/.test(all)) { attachI2CPart(sim.bus, 'mcp9600', { scl }); made.push('part: MCP9600 (0x67)'); }
     sim.runFile('/code.py');
     await sim.waitFor({ timeoutMs: SECONDS * 1000, until: () => sim.state().phase !== 'code' && sim.state().uptimeS > 1 });
     const state = sim.state();

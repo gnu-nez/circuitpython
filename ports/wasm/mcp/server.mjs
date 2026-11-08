@@ -313,10 +313,18 @@ server.registerTool('pose', {
 
 server.registerTool('sensor', {
     title: 'Set a sensor',
-    description: 'Set what a built-in sensor senses: light (0..1 brightness; MagTag, CPX), battery (volts; MagTag), temperature (°C; CPX), sound (0..1 loudness at the microphone; CPX).',
-    inputSchema: { name: z.enum(['light', 'battery', 'temperature', 'sound']), value: z.number() },
+    description: 'Set what a sensor senses: light (0..1 brightness; MagTag, CPX, PyPortal, Unicorns), battery (volts; MagTag), temperature (°C; CPX, PyPortal), sound (0..1 loudness at the microphone; CPX); and attached parts: moisture (the soil sensor, about 200 dry to 2000 wet), thermocouple (°C at the MCP9600 probe).',
+    inputSchema: { name: z.enum(['light', 'battery', 'temperature', 'sound', 'moisture', 'thermocouple']), value: z.number() },
 }, async ({ name, value }) => guarded(async () => {
-    const d = need().devices;
+    const s = need(), d = s.devices;
+    const part = (n) => (s.parts || []).find((p) => p.part === n)?.dev;
+    if (name === 'moisture' || name === 'thermocouple') {
+        const dev = part(name === 'moisture' ? 'soil' : 'mcp9600');
+        if (!dev) throw new Error(`attach ${name === 'moisture' ? 'soil' : 'mcp9600'} first`);
+        if (name === 'moisture') dev.setMoisture(value); else dev.setTemperature(value);
+        return text({ [name]: value });
+    }
+    if (name === 'temperature' && d.temperature?.setTemperature && !d.thermistor) { d.temperature.setTemperature(value); return text({ temperature: value }); }
     if (name === 'light' && d.light) d.light.setBrightness(value);
     else if (name === 'battery' && d.battery) d.battery.setBattery(value);
     else if (name === 'temperature' && d.thermistor) d.thermistor.setTemperature(value);
@@ -360,11 +368,18 @@ server.registerTool('network', {
 
 server.registerTool('attach', {
     title: 'Wire a part to the board',
-    description: "Wire a part to the board's pads, as a guide does (CPX: rotary_encoder on two pads, e.g. A2 and A3). Then use encoder to turn it.",
-    inputSchema: { part: z.string(), pins: z.array(z.string()) },
+    description: "Wire a part to the board, as a guide does: on any board's I2C (STEMMA QT / Qw/ST) bus, soil (Adafruit STEMMA Soil Sensor, 0x36) or mcp9600 (thermocouple amplifier, 0x67; pins: [] or ['0x60'..'0x67'] for its address); on the CPX's pads, rotary_encoder on two pads (e.g. A2 and A3) or crickit. Then encoder turns an encoder and sensor sets moisture or thermocouple.",
+    inputSchema: { part: z.string(), pins: z.array(z.string()).default([]) },
 }, async ({ part, pins }) => guarded(async () => {
     const s = need();
     const b = BOARDS[s.board];
+    const { I2C_PARTS, attachI2CPart } = await import('../js/devices/sensors.mjs');
+    if (I2C_PARTS[part]) {
+        const address = pins[0] ? Number(pins[0]) : undefined;
+        const dev = attachI2CPart(s.bus, part, { scl: b.pins?.scl, address });
+        (s.parts ||= []).push({ part, pins, dev });
+        return text({ attached: part, address: `0x${(address ?? I2C_PARTS[part].address).toString(16)}`, on: 'the board I2C bus' });
+    }
     if (!b.attachPart) throw new Error('this board has no pads for parts yet');
     const dev = b.attachPart(s.bus, part, pins);
     (s.parts ||= []).push({ part, pins, dev });
