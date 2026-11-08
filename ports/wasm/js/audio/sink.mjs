@@ -83,6 +83,39 @@ export class AudioSink {
         return id;
     }
 
+    /** A steady tone (a PWM output on a speaker or piezo): frequency in Hz and duty 0..1;
+     *  frequency or duty 0 stops it.  key: the pin's.  A square wave, as PWM is. */
+    tone(key, frequency, duty) {
+        this.tones ??= new Map();
+        const t = this.tones.get(key);
+        if (!(frequency > 0 && duty > 0)) {
+            if (t) { try { t.osc?.stop(); } catch { /* already stopped */ } this.tones.delete(key); }
+            return;
+        }
+        if (!t || t.frequency !== frequency) {
+            this.history.push({ tone: true, frequency: Math.round(frequency), duty: +duty.toFixed(3) });
+            if (this.history.length > 50) this.history.shift();
+            this.onLog?.(`[audio] tone ${Math.round(frequency)} Hz`);
+        }
+        if (t) {
+            t.frequency = frequency;
+            if (t.osc) t.osc.frequency.value = frequency;
+            return;
+        }
+        const entry = { frequency, osc: null };
+        if (this.context && this.enabled()) {
+            const osc = this.context.createOscillator();
+            osc.type = 'square';
+            osc.frequency.value = frequency;
+            const g = this.context.createGain();
+            g.gain.value = 0.3 * Math.min(duty, 1 - duty);          // loudest at 50%
+            osc.connect(g); g.connect(this._out());
+            osc.start();
+            entry.osc = osc;
+        }
+        this.tones.set(key, entry);
+    }
+
     /** Where sounds go: a gain node (the volume) before the speakers. */
     _out() {
         if (!this._gain || this._gain.context !== this.context) {

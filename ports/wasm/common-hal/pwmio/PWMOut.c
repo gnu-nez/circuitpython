@@ -22,6 +22,7 @@
 // Since PWM doesn't have its own MEMFS region yet, we store
 // duty/frequency in the object and push to GPIO slot metadata.
 
+#include "port/hw_imports.h"
 #include "common-hal/pwmio/PWMOut.h"
 #include "shared-bindings/pwmio/PWMOut.h"
 #include "shared-bindings/microcontroller/Pin.h"
@@ -45,6 +46,7 @@ pwmout_result_t common_hal_pwmio_pwmout_construct(pwmio_pwmout_obj_t *self,
     uint8_t *slot = gpio_slot(pin->number);
     slot[GPIO_ENABLED] = HAL_ENABLED_YES;
     slot[GPIO_FLAGS] |= GF_C_WROTE;
+    hw_pwm_set(pin->number, duty, frequency);
     return PWMOUT_OK;
 }
 
@@ -53,6 +55,7 @@ void common_hal_pwmio_pwmout_deinit(pwmio_pwmout_obj_t *self) {
 
     uint8_t *slot = gpio_slot(self->pin->number);
     memset(slot, 0, GPIO_SLOT_SIZE);
+    hw_pwm_set(self->pin->number, 0, 0);
     reset_pin_number(self->pin->number);
     self->pin = NULL;
 }
@@ -65,6 +68,7 @@ void common_hal_pwmio_pwmout_set_duty_cycle(pwmio_pwmout_obj_t *self,
     uint16_t duty) {
     self->duty_cycle = duty;
     hal_set_flag(self->pin->number, GF_C_WROTE);
+    hw_pwm_set(self->pin->number, duty, self->frequency);
 }
 
 uint16_t common_hal_pwmio_pwmout_get_duty_cycle(pwmio_pwmout_obj_t *self) {
@@ -78,6 +82,7 @@ void common_hal_pwmio_pwmout_set_frequency(pwmio_pwmout_obj_t *self,
             MP_ERROR_TEXT("PWM frequency not writable when variable_frequency is False"));
     }
     self->frequency = frequency;
+    hw_pwm_set(self->pin->number, self->duty_cycle, frequency);
 }
 
 uint32_t common_hal_pwmio_pwmout_get_frequency(pwmio_pwmout_obj_t *self) {

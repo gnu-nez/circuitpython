@@ -42,6 +42,7 @@ class RelaySink extends AudioSink {
         return id;
     }
     stop(id) { super.stop(id); post({ t: 'audio', op: 'stop', id }); }
+    tone(key, frequency, duty) { super.tone(key, frequency, duty); post({ t: 'audio', op: 'tone', on: this._speakerOn(), args: [key, frequency, duty] }); }
     pause(id, paused) { super.pause(id, paused); post({ t: 'audio', op: 'pause', id, args: [paused] }); }
 }
 

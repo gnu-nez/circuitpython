@@ -132,3 +132,9 @@ __attribute__((import_module("hw"), import_name("uart_available")))
 int32_t hw_uart_available(uint32_t port);
 __attribute__((import_module("hw"), import_name("uart_close")))
 int32_t hw_uart_close(uint32_t port);
+
+// pwm_set(pin, duty, frequency): a PWMOut's output changed (duty 0-65535,
+// frequency in Hz; both 0 when it's deinited), for devices that listen to it
+// (js/devices/pwm-speaker.mjs: a piezo or speaker beeping at that pitch).
+__attribute__((import_module("hw"), import_name("pwm_set")))
+int32_t hw_pwm_set(uint32_t pin, uint32_t duty, uint32_t frequency);

@@ -28,6 +28,7 @@ export const BOARDS = [
         features: ['e-paper', 'display', 'accelerometer', 'lis3dh', 'buttons', 'neopixels', 'light sensor',
             'battery', 'wifi', 'deep sleep', 'stemma qt', 'i2c', 'speaker'],
         wasm: ['build-adafruit_magtag_2.9_grayscale-browser/circuitpython.wasm'],
+        speakerEnablePin: 16,        // SPEAKER_ENABLE: the speaker only sounds while it's high
         module: 'js/boards/adafruit_magtag_2.9_grayscale.mjs',
         ui: 'js/ui/boards/adafruit_magtag_2.9_grayscale.mjs',
         art: 'boards/adafruit_magtag_2.9_grayscale/art/magtag-front.svg',

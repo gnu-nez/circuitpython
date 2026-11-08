@@ -62,6 +62,7 @@ export class HardwareBus {
         this.hostHandlers = {};          // _simhost channels: name -> (bytes, bus) => bytes | string
         this.uarts = new Map();          // UART port -> { tx, rx, baud, rxq }
         this.uartDevices = [];           // devices on UARTs (onUartWrite / onUartOpen)
+        this.pwmDevices = [];            // devices listening to PWM outputs (onPwm)
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -182,6 +183,7 @@ export class HardwareBus {
         if (device.onPio && !this.pioDevices.includes(device)) this.pioDevices.push(device);
         if (device.record && !this.micDevices.includes(device)) this.micDevices.push(device);
         if ((device.onUartWrite || device.onUartOpen) && !this.uartDevices.includes(device)) this.uartDevices.push(device);
+        if (device.onPwm && !this.pwmDevices.includes(device)) this.pwmDevices.push(device);
         if (device.attach) device.attach(this);
     }
 
@@ -250,6 +252,8 @@ export class HardwareBus {
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
             ...this._audioImports(),
+            // PWM outputs (common-hal/pwmio/PWMOut.c): to devices with onPwm(pin, duty, frequency, bus).
+            pwm_set: (pin, duty, frequency) => { for (const d of this.pwmDevices) d.onPwm(pin, duty, frequency, this); return 0; },
             // UARTs (common-hal/busio/UART.c): to devices with onUartWrite(txPin, bytes, bus)
             // or onUartOpen(port, tx, rx, baud, bus); devices send with bus.uartFeed(rxPin, bytes).
             uart_open: (port, tx, rx, baud) => {

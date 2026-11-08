@@ -64,7 +64,11 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
             if (m.pins) pinLevels = m.pins;
             state = m.state; frames = m.frames;
         } else if (m.t === 'audio' && audio) {
-            if (m.op === 'play' || m.op === 'playEncoded') {
+            if (m.op === 'tone') {
+                const enabled = audio.enabled;
+                audio.enabled = () => m.on && enabled();
+                try { audio.tone(...m.args); } finally { audio.enabled = enabled; }
+            } else if (m.op === 'play' || m.op === 'playEncoded') {
                 const enabled = audio.enabled;
                 audio.enabled = () => m.on && enabled();          // the board's speaker pin, as the worker saw it, and the page's sound switch
                 try { audioIds.set(m.id, audio[m.op](...m.args)); } finally { audio.enabled = enabled; }
