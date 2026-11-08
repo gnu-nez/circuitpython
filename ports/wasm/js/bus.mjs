@@ -360,8 +360,13 @@ export class HardwareBus {
         this.activity.spi++;
         this.activity.lastSPI = bus;
         const out = outPtr ? this._bytes(outPtr, len).slice() : null;
+        // A device is selected when the MCU drives its chip select low: a pin
+        // nothing has set up (enabled 0) or that's an input isn't driving it, as
+        // a real chip select with its pull-up (the Feather's RFM_CS, when only a
+        // FeatherWing on D9 is in use).
+        const selected = (pin) => { const sl = this._slot(pin); return sl ? sl[0] !== 0 && sl[1] !== 0 && sl[GPIO_VALUE] === 0 : false; };
         const device = this.spiDevices.find((d) =>
-            (d.clockPin === undefined || d.clockPin === bus) && this.readPin(d.csPin) === 0);
+            (d.clockPin === undefined || d.clockPin === bus) && selected(d.csPin));
         let result = null;
         if (device) result = device.spiTransfer(out, len, fill, this);
         if (inPtr) {

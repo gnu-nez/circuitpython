@@ -26,7 +26,7 @@
 
 import { readdir, readFile, writeFile, mkdir, rm, cp, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { attachI2CPart } from '../../js/devices/sensors.mjs';
+import { attachI2CPart, attachWing } from '../../js/devices/sensors.mjs';
 import { Simulator, BOARDS } from '../../mcp/simulator.mjs';
 import { encodePng, PANEL_PALETTES } from '../../mcp/png.mjs';
 
@@ -204,6 +204,14 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     // images at its top and in images/, as slideshows expect, and two MP3s, as
     // players do (sdcardio's card
     // is the /.sdcard folder).
+    // An image folder a guide reads (IMAGE_ROOT = "/img", the POV poi's /img/<name>/*.bmp)
+    // that the repository doesn't hold: a folder with two stand-in BMPs.
+    for (const m of all.matchAll(/^[A-Z_]*(?:IMAGE|IMG|BMP)[A-Z_]*\s*=\s*["'](\/[\w-]+)["']/gm)) {
+        const dir = m[1].slice(1);
+        try { await stat(path.join(drive, dir)); } catch {
+            await addStandIns(drive, [`${dir}/default/standin-1.bmp`, `${dir}/default/standin-2.bmp`], made, display);
+        }
+    }
     if (STANDINS && /["']\/sd["'\/]/.test(all) && !made.some((f) => f.startsWith('.sdcard/'))) {
         await mkdir(path.join(drive, 'sd'), { recursive: true });
         await addStandIns(drive, ['.sdcard/standin-1.bmp', '.sdcard/standin-2.bmp', '.sdcard/images/standin-1.bmp', '.sdcard/images/standin-2.bmp', '.sdcard/standin-1.mp3', '.sdcard/standin-2.mp3'], made, display);
@@ -215,6 +223,24 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     const scl = BOARDS[BOARD]?.pins?.scl;
     if (/moisture_read\(/.test(all)) { attachI2CPart(sim.bus, 'soil', { scl }); made.push('part: soil sensor (0x36)'); }
     if (/adafruit_mcp9600|MCP9600\(/.test(all)) { attachI2CPart(sim.bus, 'mcp9600', { scl }); made.push('part: MCP9600 (0x67)'); }
+    for (const [lib, part] of [['adafruit_si7021', 'si7021'], ['adafruit_max1704x', 'max17048'], ['adafruit_stcc4', 'stcc4']]) {
+        if (all.includes(lib)) { attachI2CPart(sim.bus, part, { scl }); made.push(`part: ${part}`); }
+    }
+    if (/Seesaw\([^)]*0x50/s.test(all) || /0x50[^\n]*[Gg]amepad|[Gg]amepad[^\n]*0x50/.test(all)) { attachI2CPart(sim.bus, 'gamepad', { scl }); made.push('part: Mini I2C Gamepad (0x50)'); }
+    // FeatherWings, on the Feather's D9 (CS) and D10 (D/C), as the guides wire them.
+    const fp = BOARDS[BOARD]?.pins;
+    if (fp?.d9 !== undefined) {
+        if (all.includes('adafruit_hx8357')) { attachWing(sim.bus, 'tft35', { cs: fp.d9, dc: fp.d10, clock: fp.sck, scl }); made.push('part: 3.5" TFT FeatherWing'); }
+        else if (all.includes('adafruit_tsc2007')) { attachI2CPart(sim.bus, 'tsc2007', { scl }); made.push('part: TSC2007'); }
+        // A LoRa Radio FeatherWing, on the D pins the guide wires its CS, IRQ and RST jumpers to.
+        const wire = (name) => (all.match(new RegExp(`\\b${name}\\s*=\\s*digitalio\\.DigitalInOut\\(board\\.D(\\d+)\\)`, 'i')) || [])[1];
+        if (/adafruit_tinylora|adafruit_rfm9x/.test(all) && wire('cs') && !/board\.RFM_CS/.test(all)) {
+            const pin = (d) => (d === undefined ? null : fp[`d${d}`] ?? null);
+            attachWing(sim.bus, 'lorawing', { cs: pin(wire('cs')), dc: pin(wire('irq')), busy: pin(wire('rst') ?? wire('reset')), clock: fp.sck });
+            made.push(`part: LoRa Radio FeatherWing (CS D${wire('cs')})`);
+        }
+        if (all.includes('adafruit_ssd1683')) { attachWing(sim.bus, 'eink42', { cs: fp.d9, dc: fp.d10, clock: fp.sck }); made.push('part: 4.2" e-ink'); }
+    }
     sim.runFile('/code.py');
     await sim.waitFor({ timeoutMs: SECONDS * 1000, until: () => sim.state().phase !== 'code' && sim.state().uptimeS > 1 });
     const state = sim.state();

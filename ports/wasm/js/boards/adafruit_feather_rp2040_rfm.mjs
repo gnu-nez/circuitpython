@@ -14,7 +14,8 @@ import { Button } from '../devices/button.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
 import { LED } from '../devices/led.mjs';
 
-export const PINS = { sck: 14, mosi: 15, miso: 8, rfmCs: 16, rfmRst: 17, rfmIo0: 21, neopixel: 4, led: 13, button: 7, sda: 2, scl: 3 };
+export const PINS = { sck: 14, mosi: 15, miso: 8, rfmCs: 16, rfmRst: 17, rfmIo0: 21, neopixel: 4, led: 13, button: 7, sda: 2, scl: 3,
+    d4: 4, d5: 5, d6: 6, d9: 9, d10: 10, d11: 11, d12: 12, a0: 26, a5: 29 };   // the Feather pins FeatherWings use
 
 /** radio: 'rfm95' (LoRa) or 'rfm69' (FSK), the two versions of the board.
  *  air: the air its radio is on (the process's shared one by default). */

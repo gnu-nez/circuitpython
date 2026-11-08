@@ -548,6 +548,31 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     await page2.close();
 }
 
+// 21. The Feather's FeatherWings on the page: ?parts=tft35 and a program
+// drawing on it with adafruit_hx8357; a touch on the canvas reaches
+// adafruit_tsc2007.
+if (process.env.CPWASM_BUNDLE_LIB) {
+    const { readFile: rf } = await import('node:fs/promises');
+    const pathm = await import('node:path');
+    const libs = {};
+    for (const l of ['adafruit_hx8357.py', 'adafruit_tsc2007.py']) libs[`/lib/${l}`] = await rf(pathm.join(process.env.CPWASM_BUNDLE_LIB, l), 'utf8');
+    await page.goto(`${base}/board.html?board=adafruit_feather_rp2040_rfm&parts=tft35`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+    const code = ['import time, board, displayio, adafruit_hx8357, adafruit_tsc2007', 'from fourwire import FourWire', 'displayio.release_displays()',
+        'd = adafruit_hx8357.HX8357(FourWire(board.SPI(), command=board.D10, chip_select=board.D9), width=480, height=320)',
+        'g = displayio.Group()', 'p = displayio.Palette(1)', 'p[0] = 0x00FF00', 'g.append(displayio.TileGrid(displayio.Bitmap(40, 40, 1), pixel_shader=p, x=20, y=20))',
+        'd.root_group = g', 'ts = adafruit_tsc2007.TSC2007(board.STEMMA_I2C())', 'while not ts.touched:', '    time.sleep(0.05)', 'print("touch at", ts.touch["x"] // 1000, ts.touch["y"] // 1000)'].join('\n');
+    await page.evaluate(({ files, code }) => { for (const [p, t] of Object.entries(files)) sim.board.writeFile(p, t); document.getElementById('code').value = code; }, { files: libs, code });
+    await page.click('#run');
+    await waitFor(() => sim.state().tftPixel?.join() === '0,255,0', null, 20000);
+    const box = await page.locator('#wingViews canvas').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.2); await page.mouse.down(); await page.waitForTimeout(400); await page.mouse.up();
+    await waitFor(() => /touch at/.test(document.getElementById('console').textContent), null, 10000);
+    const touched = await page.evaluate(() => document.getElementById('console').textContent.match(/touch at .*/)[0]);
+    await shot('23-feather-tft-wing.png');
+    check(/touch at 3 0/.test(touched), `the Feather's 3.5" TFT FeatherWing on the page: green square drawn, a touch on the canvas read by adafruit_tsc2007 ("${touched}")`);
+}
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
