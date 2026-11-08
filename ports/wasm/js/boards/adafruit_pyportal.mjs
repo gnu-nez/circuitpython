@@ -35,8 +35,9 @@ export const PINS = {
     sda: PB(2), scl: PB(3), sdCs: PB(30), sdDetect: PA(1),
 };
 
-export function attachBoard(bus, { light = 0.5, celsius = 22 } = {}) {
-    const display = bus.addPinDevice(new ILI9341({ data0: PINS.lcdData0, width: 320, height: 240 }));
+export function attachBoard(bus, { light = 0.5, celsius = 22, display: screen = null } = {}) {
+    // The PyPortal's ILI9341 is 320x240; the Titano's HX8357 is 480x320 (the same commands for drawing).
+    const display = bus.addPinDevice(new ILI9341({ data0: PINS.lcdData0, ...(screen || { width: 320, height: 240 }) }));
     const backlight = bus.addPinDevice(new Backlight(PINS.backlight));
     const pixels = bus.addPinDevice(new NeoPixelStrip(PINS.neopixel, 1));
     const led = bus.addPinDevice(new LED(PINS.led));

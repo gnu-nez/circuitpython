@@ -332,6 +332,14 @@ await waitFor(() => /esp32 got: hello from the page's server \/api\/pyportal/.te
 const espLog = await page.$eval('#netLog', (el) => el.textContent);
 check(/ESP32 joined "my-network"/.test(espLog) && /connect 127\.0\.0\.1:\d+ -> open/.test(espLog), 'PyPortal online through its ESP32 on the page: joins, fetches, and the Network card logs it');
 
+// 10b. The PyPortal Titano: the same page at 480x320 (HX8357).
+await page.goto(`${base}/board.html?board=adafruit_pyportal_titano&demo=hello&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await page.waitForTimeout(1500);
+const titano = await page.evaluate(() => { const c = document.getElementById('tft'); const lit = sim.pixel ? [0, 120, 240, 360, 470].some((x) => sim.pixel(x, 160).some((v) => v > 0)) : false; return { w: c.width, h: c.height, lit }; });
+await shot('15-pyportal-titano.png');
+check(titano.w === 480 && titano.h === 320 && titano.lit, `PyPortal Titano: a ${titano.w}x${titano.h} screen, the demo drawn on it`);
+
 // 11. The Galactic Unicorn: the rainbow demo (with the galactic_unicorn
 // library in lib/) lights every LED, in rainbow colours, and button D stops it.
 await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn&demo=rainbow&autorun`);

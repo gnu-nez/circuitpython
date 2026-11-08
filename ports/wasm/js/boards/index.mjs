@@ -81,6 +81,26 @@ export const BOARDS = [
         },
     },
     {
+        id: 'adafruit_pyportal_titano',
+        name: 'Adafruit PyPortal Titano',
+        maker: 'Adafruit',
+        chip: 'SAMD51 (ATSAMD51J20) + ESP32',
+        summary: '3.5" 480x320 touchscreen (HX8357), ESP32 Wi-Fi coprocessor, light and temperature sensors, speaker, SD card; the big PyPortal',
+        features: ['display', 'tft', 'hx8357', 'titano', 'touchscreen', 'touch', 'neopixels', 'light sensor', 'temperature', 'adt7410',
+            'speaker', 'audio', 'i2c', 'stemma', 'esp32', 'airlift', 'wifi', 'samd51', 'pyportal'],
+        wasm: ['build-adafruit_pyportal_titano-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_pyportal.mjs',
+        ui: 'js/ui/boards/adafruit_pyportal.mjs',
+        art: null,
+        speakerEnablePin: 27,        // PA27: the speaker only sounds while it's high
+        options: {},
+        attach: { display: { width: 480, height: 320 } },   // given to attachBoard (options are the page's choices)
+        demoBase: 'boards/adafruit_pyportal_titano/demos/',
+        demos: {
+            hello: { title: 'Hello, and a dot that follows your finger', files: ['code.py'] },
+        },
+    },
+    {
         id: 'pimoroni_galactic_unicorn',
         name: 'Pimoroni Galactic Unicorn',
         maker: 'Pimoroni',

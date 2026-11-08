@@ -1,0 +1,1 @@
+t01_display_touch|pyportal_titano 480 320;touch True;[display] 480x320 on true madctl 0x60 pixels 0,0,0 255,0,0 0,255,0 0,0,255

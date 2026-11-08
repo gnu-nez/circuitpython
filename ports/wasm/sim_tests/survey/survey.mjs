@@ -151,7 +151,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     const drive = path.join(OUT, 'drive');
     await rm(drive, { recursive: true, force: true });
     await cp(projectDir, drive, { recursive: true });
-    const display = { ...(BOARD.startsWith('adafruit_magtag') ? { width: 296, height: 128 } : BOARD === 'adafruit_pyportal' ? { width: 320, height: 240 } : {}), ...opts };
+    const display = { ...(BOARD.startsWith('adafruit_magtag') ? { width: 296, height: 128 } : BOARD === 'adafruit_pyportal' ? { width: 320, height: 240 } : BOARD === 'adafruit_pyportal_titano' ? { width: 480, height: 320 } : {}), ...opts };
     if (made.length) await addStandIns(drive, made, [], display, { replace: true });      // a rerun keeps the stand-ins made so far
     const sources = [];
     for (const f of await pyFiles(drive)) sources.push(await readFile(f, 'utf8'));

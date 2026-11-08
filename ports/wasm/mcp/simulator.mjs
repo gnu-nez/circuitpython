@@ -32,7 +32,9 @@ for (const entry of REGISTRY) {
     BOARDS[entry.id] = {
         title: `${entry.name} (${entry.chip}): ${entry.summary}`,
         wasm: entry.nodeWasm || entry.wasm,
-        attach: mod ? (bus, options) => mod.attachBoard(bus, options) : () => ({}),
+        // entry.attach: fixed settings for this board's parts (the Titano's screen size);
+        // options: the choices a user can make (the MagTag's panel).
+        attach: mod ? (bus, options) => mod.attachBoard(bus, { ...(entry.attach || {}), ...options }) : () => ({}),
         pins: mod?.PINS || null,
         parts: mod?.PARTS || null,
         attachPart: mod?.attachPart || null,

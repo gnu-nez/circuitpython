@@ -13,7 +13,7 @@ const html = (s) => { const t = document.createElement('template'); t.innerHTML 
 export function mount({ dev, entry, board, params, boardArea, controls, lower }) {
     boardArea.append(html(`
       <div id="boardWrap"><div class="pyportal-front" style="display:inline-block;padding:18px 22px;background:#15161a;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)">
-        <canvas id="tft" width="320" height="240" style="width:640px;max-width:100%;image-rendering:pixelated;background:#000;cursor:crosshair;touch-action:none;display:block"></canvas>
+        <canvas id="tft" width="${dev.display.width}" height="${dev.display.height}" style="width:640px;max-width:100%;image-rendering:pixelated;background:#000;cursor:crosshair;touch-action:none;display:block"></canvas>
       </div></div>
       <div id="indicators">
         <span><span class="led" id="neopixel" style="background:#222"></span> status NeoPixel</span>
@@ -32,10 +32,11 @@ export function mount({ dev, entry, board, params, boardArea, controls, lower })
         <div class="muted" id="sdList" style="margin-top:6px;font-size:12px"></div>
         <p class="muted" style="margin:6px 0 0">Programs mount it as on the board (sdcardio, storage.VfsFat, storage.mount at /sd). Its files live in the drive's /.sdcard folder.</p>
       </div>`));
-    lower.append(html(`<div class="card"><h2>The back of the board</h2><img src="${entry.art}" alt="The back of the Adafruit PyPortal" style="width:100%;max-width:520px"></div>`));
+    // The back of the board, from Adafruit's artwork (the PyPortal's; the Titano has none here yet).
+    if (entry.art) lower.append(html(`<div class="card"><h2>The back of the board</h2><img src="${entry.art}" alt="The back of the ${entry.name}" style="width:100%;max-width:520px"></div>`));
     const $ = (id) => document.getElementById(id);
 
-    const canvas = $('tft'), ctx = canvas.getContext('2d'), img = ctx.createImageData(320, 240);
+    const canvas = $('tft'), ctx = canvas.getContext('2d'), img = ctx.createImageData(dev.display.width, dev.display.height);
     let drawn = -1;
     const at = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
     let down = false;

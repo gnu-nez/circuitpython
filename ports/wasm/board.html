@@ -326,7 +326,7 @@ async function start() {
         autoLifecycle: false,
         onStdout: writeConsole,
         onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },
-        setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return boardModule ? boardModule.attachBoard(bus, options) : {}; },
+        setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return boardModule ? boardModule.attachBoard(bus, { ...(entry.attach || {}), ...options }) : {}; },
     });
     dev = board.devices || {};
     const uiModule = await import('./' + entry.ui);
