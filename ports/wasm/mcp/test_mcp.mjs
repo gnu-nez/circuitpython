@@ -183,6 +183,18 @@ if (process.env.CPWASM_BUNDLE_LIB) {
         'select, an unknown target refused, close');
     await call('close', { name: 'rx' });
 }
+// The board speed and the sleep checks: a CPX launched at "about the real
+// board" runs a loop near the SAMD21's estimated speed; state shows the
+// sleeps, none ending early.
+{
+    const l2 = await call('launch', { name: 'slow', board: 'circuitplayground_express', run: false, speed: 'board' });
+    const r = await call('exec', { target: 'slow', code: 'import time\nfor d in (0.02, 0.1):\n    time.sleep(d)\nt = time.monotonic_ns()\nfor i in range(40000):\n    pass\nprint("lps", 40000 * 1000000000 // max(1, time.monotonic_ns() - t))', timeout_ms: 20000 });
+    const lps = Number((String(r.text).match(/lps (\d+)/) || [])[1]);
+    const st = await call('state', { target: 'slow' });
+    check(l2.json?.speed?.mode === 'board' && lps > 40000 && lps < 160000 && st.json?.sleeps?.count >= 2 && st.json.sleeps.early === 0,
+        `speed board: the CPX at ${lps} loops a second (target ${l2.json?.speed?.target}); sleeps ${st.json?.sleeps?.count}, early ${st.json?.sleeps?.early}`);
+    await call('close', { name: 'slow' });
+}
 await client.close();
 
 // A second server, started by "the user" with the network allowed for 127.0.0.1 only.

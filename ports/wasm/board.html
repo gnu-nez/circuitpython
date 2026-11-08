@@ -142,6 +142,8 @@
         <button class="primary" id="run">Run code.py</button>
         <label id="soundWrap" hidden title="Play the board's speaker through this computer"><input type="checkbox" id="sound" checked> sound
           <input type="range" id="volume" min="0" max="100" value="80" style="width:70px;vertical-align:middle" title="Volume" aria-label="Volume"></label>
+        <select id="speed" title="How fast the board runs Python: as fast as this computer can, or about as fast as the real board (for code whose timing depends on the chip being slow)" aria-label="Board speed">
+          <option value="full">full speed</option><option value="board">about the real board</option></select>
         <button id="stop" title="Ctrl-C">Stop</button>
         <button id="reset" title="Power cycle the board">Reset</button>
       </div>
@@ -187,7 +189,11 @@ const startAudio = () => {
 function setStatus(text, cls = '') { $('status').textContent = text; $('status').className = cls; }
 const status = () => $('status').textContent;
 
+// The board speed's calibration (js/speed.mjs) runs a hidden program: what it
+// prints goes here, not to the console.
+let capture = null;
 function writeConsole(text) {
+    if (capture !== null) { capture.text += text; return; }
     const clean = text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
     log.push(clean);
     const c = $('console');
@@ -291,6 +297,31 @@ async function loadDemo(name) {
     return files;
 }
 
+// "About the real board": measure how fast a loop runs here and give the VM
+// the share of each frame that makes it about the real chip's speed (once
+// per page; js/speed.mjs).
+let speedSet = null;
+async function applySpeed() {
+    const want = $('speed').value;
+    if (want === speedSet) return;
+    const { FULL_BUDGET_US, realSpeed, calibrate } = await import('./js/speed.mjs');
+    if (want !== 'board' || !realSpeed(entry.id)) { await board.setBudget(FULL_BUDGET_US); speedSet = want; $('speed').title = 'full speed: as fast as this computer runs it'; return; }
+    setStatus('Measuring this computer, to run at about the real board\'s speed…');
+    const runHidden = async (code) => {
+        capture = { text: '' };
+        try {
+            board.writeFile('/__speed__.py', code);
+            board.execFile('/__speed__.py');
+            for (let i = 0; i < 600 && !/\u0002speed \d+/.test(capture.text); i++) await new Promise((r) => setTimeout(r, 25));
+            for (let i = 0; i < 100 && board.state === 'executing'; i++) await new Promise((r) => setTimeout(r, 20));
+            return capture.text;
+        } finally { capture = null; await board.removeFile('/__speed__.py'); }
+    };
+    const r = await calibrate({ run: runHidden, setBudget: (us) => board.setBudget(us), target: realSpeed(entry.id) });
+    speedSet = want;
+    $('speed').title = `about the real board: ~${Math.round((r.measured || 0) / 1000)}k simple loop iterations a second (the real board's estimated at ~${Math.round(realSpeed(entry.id) / 1000)}k)`;
+}
+
 async function run() {
     debugCard?.beforeRun();
     // Like saving code.py on a board: a program that's still running is
@@ -299,6 +330,7 @@ async function run() {
         board.ctrlC();
         for (let i = 0; i < 100 && board.state === 'executing'; i++) await new Promise((r) => setTimeout(r, 20));
     }
+    await applySpeed();
     const files = await loadDemo($('demo').value);
     files['code.py'] = $('code').value;
     for (const [path, data] of Object.entries(files)) board.writeFile('/' + path, data);
@@ -460,6 +492,13 @@ async function start() {
         $('volume').oninput = () => { audio.setVolume($('volume').value / 100); try { localStorage.setItem('cpwasm-volume', $('volume').value); } catch { /* no storage */ } };
     }
     mountDriveCard();
+    // The board speed: kept in the browser; only boards with a real chip have "about the real board".
+    {
+        const { realSpeed } = await import('./js/speed.mjs');
+        if (!realSpeed(entry.id)) $('speed').querySelector('[value="board"]').disabled = true;
+        try { const v = localStorage.getItem('cpwasm-speed'); if (v && realSpeed(entry.id)) $('speed').value = v; } catch { /* no storage */ }
+        $('speed').onchange = () => { try { localStorage.setItem('cpwasm-speed', $('speed').value); } catch { /* no storage */ } };
+    }
     $('run').onclick = () => { startAudio(); run(); };
     if (audio) $('soundWrap').hidden = false;
     $('stop').onclick = () => { debugCard?.beforeRun(); board.ctrlC(); setStatus('Stopped'); };

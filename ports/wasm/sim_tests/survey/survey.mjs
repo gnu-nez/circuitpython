@@ -249,6 +249,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     }
     sim.runFile('/code.py');
     await sim.waitFor({ timeoutMs: SECONDS * 1000, until: () => sim.state().phase !== 'code' && sim.state().uptimeS > 1 });
+    const sleeps = sim.sleepReport();         // each time.sleep() against the clock (port/vm_abort.c)
     const state = sim.state();
     const consoleText = sim.readConsole({ all: true });
     sim.close();
@@ -278,7 +279,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
         return runProject(rel, made, round + 1, { ...opts, bits: 24 });
     }
     const result = { project: rel, board: BOARD, panel: PANEL, seconds: SECONDS, libraries: [...libs].sort(),
-        ...outcome, ...(made.length ? { standins: made } : {}), refreshes: sim.devices.panel?.refreshCount ?? null,
+        ...outcome, ...(made.length ? { standins: made } : {}), ...(sleeps ? { sleeps } : {}), refreshes: sim.devices.panel?.refreshCount ?? null,
         console_tail: consoleText.split('\n').slice(-25).join('\n') };
     if (sim.devices.display?.frame && sim.devices.display.updates > 1) {      // a TFT (the PyPortal's ILI9341)
         const d = sim.devices.display;
@@ -337,6 +338,15 @@ async function report() {
     for (const r of results) {
         const detail = ((r.detail || '') + (r.standins ? ` (stand-ins: ${r.standins.join(', ')})` : '')).replace(/\|/g, '\\|');
         lines.push(`| ${r.project} | ${r.outcome} | ${detail}${r.image ? ` ([display](${r.image}))` : ''} | ${r.refreshes ?? ''} |`);
+    }
+    // The sleep checks: guides whose time.sleep() ended early (a simulator bug,
+    // as the slideshow's once was) or well past its time.
+    const odd = results.filter((r) => r.sleeps && (r.sleeps.early || r.sleeps.late));
+    const slept = results.filter((r) => r.sleeps?.count).length;
+    lines.push('', `## Sleep checks`, '', `${slept} programs slept (time.sleep()); ${odd.length} had a sleep end early or late.`);
+    if (odd.length) {
+        lines.push('', '| Project | sleeps | early (worst ms) | late (worst ms) |', '|---|---|---|---|');
+        for (const r of odd) lines.push(`| ${r.project} | ${r.sleeps.count} | ${r.sleeps.early} (${r.sleeps.worstEarlyMs}) | ${r.sleeps.late} (${r.sleeps.worstLateMs}) |`);
     }
     await writeFile(path.join(OUT, 'report.md'), lines.join('\n') + '\n');
     await writeFile(path.join(OUT, 'results.json'), JSON.stringify({ board: BOARD, panel: PANEL, seconds: SECONDS, counts, results }, null, 2));

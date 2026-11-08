@@ -120,6 +120,8 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         listFiles: () => call({ t: 'board', method: 'listFiles', args: [] }),
         removeFile: (path) => call({ t: 'board', method: 'removeFile', args: [path] }),
         makeDir: (path) => call({ t: 'board', method: 'makeDir', args: [path] }),
+        setBudget: (us) => call({ t: 'board', method: 'setBudget', args: [us] }),
+        sleepReport: (reset = false) => call({ t: 'board', method: 'sleepReport', args: [reset] }),
         hasDir: (path) => call({ t: 'board', method: 'hasDir', args: [path] }),
         removeTree: (path) => call({ t: 'board', method: 'removeTree', args: [path] }),
         execFile: (path) => { state = 'executing'; worker.postMessage({ t: 'board', method: 'execFile', args: [path] }); },

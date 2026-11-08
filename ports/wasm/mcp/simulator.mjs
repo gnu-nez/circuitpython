@@ -156,6 +156,38 @@ export class Simulator {
         await this._boot(keep);
     }
 
+    /** The VM's share of each frame (us): 8000 is full speed (the board speed setting). */
+    setBudget(us) { this.budgetUs = us; return us; }
+
+    /** The sleep checks (port/vm_abort.c): each time.sleep() against the clock; null in an older build. */
+    sleepReport(reset = false) {
+        const f = this._ex?.wasm_sleep_report;
+        if (!f) return null;
+        const r = { count: f(0), early: f(1), late: f(2), worstEarlyMs: f(3), worstLateMs: f(4) };
+        if (reset) f(99);
+        return r;
+    }
+
+    /** Run a program and resolve with what it printed (the board must be idle). */
+    async runForOutput(code, { timeoutMs = 30000 } = {}) {
+        const from = this.log.length;
+        await this.execString(code);
+        await this.waitFor({ timeoutMs, minMs: 20, until: () => this.state().phase !== 'code' });
+        return this.log.slice(from);
+    }
+
+    /** The board speed: 'full', 'board' (about the real chip), or a number of simple-loop iterations per second;
+     *  the last two measured and adjusted (js/speed.mjs). */
+    async setSpeed(speed) {
+        const { FULL_BUDGET_US, realSpeed, calibrate } = await import('../js/speed.mjs');
+        if (speed === 'full' || speed === undefined) { this.setBudget(FULL_BUDGET_US); this.speed = { mode: 'full' }; return this.speed; }
+        const target = typeof speed === 'number' ? speed : realSpeed(this.board);
+        if (!target) throw new Error(`no real board speed for ${this.board} (the generic board has none): give a number of loops per second`);
+        const r = await calibrate({ run: (code) => this.runForOutput(code), setBudget: (us) => this.setBudget(us), target });
+        this.speed = { mode: typeof speed === 'number' ? 'loops' : 'board', target, measured: r.measured, budgetUs: r.budgetUs };
+        return this.speed;
+    }
+
     /** The generic board's displayio framebuffer (RGB565), as { width, height, rgb(x, y) }; null without one. */
     framebuffer() {
         const ex = this._ex;
@@ -186,7 +218,7 @@ export class Simulator {
         const now = performance.now();
         this.pose.tick(now);
         this.bus.tick(now);
-        this._ex.chassis_frame(Math.floor(now * 1000), 8000);
+        this._ex.chassis_frame(Math.floor(now * 1000), this.budgetUs || 8000);   // less than 8000: the board speed setting
         this._drain();
     }
 

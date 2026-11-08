@@ -27,6 +27,7 @@
 //   design/behavior/04-script-execution.md  (VM execution model)
 //   design/behavior/06-runtime-environments.md  (frame budget)
 
+#include <string.h>
 #include <stdint.h>
 #include "py/mpconfig.h"
 #include "py/runtime.h"
@@ -292,7 +293,62 @@ bool wasm_vm_pause_call(mp_obj_t callee, mp_obj_t (*poll)(void)) {
     return false;
 }
 
+// ── Sleep checks: each time.sleep() against the clock ──
+// A sleep that ends before its time (as a simulator bug once made a
+// slideshow's do) or long after it is counted, for a host to report
+// (wasm_sleep_report; the Learning Guide survey flags them).
+static struct {
+    uint32_t count, early, late, worst_early_ms, worst_late_ms;
+    uint32_t open, start_ms, want_ms;
+} sleep_acct;
+
+static void sleep_begin(uint32_t ms) {
+    sleep_acct.open = 1;
+    sleep_acct.start_ms = mp_hal_ticks_ms();
+    sleep_acct.want_ms = ms;
+}
+
+// The sleep that began last is over (the paused call resumed, or the busy
+// wait ended): how long did it take, against what was asked?
+void wasm_sleep_end(void) {
+    if (!sleep_acct.open) {
+        return;
+    }
+    sleep_acct.open = 0;
+    uint32_t got = mp_hal_ticks_ms() - sleep_acct.start_ms, want = sleep_acct.want_ms;
+    sleep_acct.count++;
+    if (got + 1 < want) {                       // a millisecond's tick of slack
+        sleep_acct.early++;
+        if (want - got > sleep_acct.worst_early_ms) {
+            sleep_acct.worst_early_ms = want - got;
+        }
+    } else if (got > want + 50 + want / 10) {    // frames are ~16 ms apart: late means well beyond that
+        sleep_acct.late++;
+        if (got - want > sleep_acct.worst_late_ms) {
+            sleep_acct.worst_late_ms = got - want;
+        }
+    }
+}
+
+// 0: sleeps finished, 1: ended early, 2: ended late, 3: the worst early (ms),
+// 4: the worst late (ms); 99 resets the counts.
+__attribute__((export_name("wasm_sleep_report")))
+uint32_t wasm_sleep_report(uint32_t what) {
+    switch (what) {
+        case 0: return sleep_acct.count;
+        case 1: return sleep_acct.early;
+        case 2: return sleep_acct.late;
+        case 3: return sleep_acct.worst_early_ms;
+        case 4: return sleep_acct.worst_late_ms;
+        case 99: memset(&sleep_acct, 0, sizeof(sleep_acct)); return 0;
+        default: return 0;
+    }
+}
+
 void mp_hal_delay_ms(mp_uint_t ms) {
+    if (ms > 0) {
+        sleep_begin(ms);
+    }
     if (top_cs == NULL) {
         wasm_wfe((int)ms);      // legacy path (REPL / boot.py): unchanged
         return;
@@ -305,6 +361,7 @@ void mp_hal_delay_ms(mp_uint_t ms) {
         RUN_BACKGROUND_TASKS;
         mp_handle_pending(true);    // lets Ctrl-C raise KeyboardInterrupt
     }
+    wasm_sleep_end();
 }
 
 // ── port_idle_until_interrupt ──

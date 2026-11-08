@@ -33,6 +33,7 @@
 //   design/behavior/05-vm-lifecycle.md     (cleanup_after_vm, start_mp)
 //   design/behavior/06-runtime-environments.md (frame budget, abort-resume)
 
+void wasm_sleep_end(void);           // port/vm_abort.c: sleep checks
 #include <stdbool.h>
 #include <string.h>
 
@@ -387,6 +388,7 @@ static uint32_t step_code(void) {
         if (!wasm_vm_pause_ready()) {
             return RC_YIELD;
         }
+        wasm_sleep_end();                   // a paused time.sleep() is over (sleep checks)
 
         // Execute compiled bytecode.  Runs inside port_frame's
         // nlr_set_abort boundary.  If the VM aborts (budget expired),

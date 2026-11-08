@@ -102,10 +102,16 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     st->frame_count++;
     st->flags &= ~(PF_HAS_EVENTS | PF_HAL_DIRTY);
 
-    // Start budget clock.  Soft (8ms) and firm (10ms) deadlines are
-    // design constants — not per-frame parameters.  The budget_us arg
-    // from JS is ignored; the contract is fixed.
-    (void)budget_us;
+    // Start budget clock.  Soft (8ms) and firm (10ms) deadlines are the
+    // design's; a host may ask for less (budget_us below 8 ms: the board
+    // speed setting, which runs the VM for a share of each frame so a
+    // program runs about as fast as on the real chip).  0 or more is the
+    // default.
+    if (budget_us > 0 && budget_us < BUDGET_SOFT_US) {
+        budget_set_deadlines(budget_us, budget_us + 2000);
+    } else {
+        budget_set_deadlines(0, 0);
+    }
     budget_frame_start();
 
     // Phase 0: JS drained the TX ring since the last frame; refill it

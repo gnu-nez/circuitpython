@@ -308,6 +308,18 @@ export class CircuitPython {
     /** Remove a file from the drive. */
     removeFile(path) { return Boolean(this._wasi?.files?.delete(path)); }
 
+    /** The VM's share of each frame in microseconds (the board speed setting; 0 or 8000: full speed). */
+    setBudget(us) { this.budgetUs = us; return us; }
+
+    /** The sleep checks (port/vm_abort.c): sleeps finished, ended early, ended late, the worst of each (ms). */
+    sleepReport(reset = false) {
+        const f = this._exports?.wasm_sleep_report;
+        if (!f) return null;
+        const r = { count: f(0), early: f(1), late: f(2), worstEarlyMs: f(3), worstLateMs: f(4) };
+        if (reset) f(99);
+        return r;
+    }
+
     /** Folders on the drive: make one, whether one exists, remove one with all it holds. */
     makeDir(path) { this._wasi?.dirs?.add(path); return true; }
     hasDir(path) { return Boolean(this._wasi?.dirs?.has(path)); }
@@ -1097,7 +1109,7 @@ export class CircuitPython {
         this._bus.tick(performance.now());   // device models catch up first
 
         // Step 1: C does all port + supervisor + VM work
-        const r = this._exports.chassis_frame(nowUs, 0);
+        const r = this._exports.chassis_frame(nowUs, this.budgetUs || 0);   // 0: the default; less: the board speed setting
         const { port, sup, vm } = unpackFrameResult(r);
 
         // Step 2: Apply outbound packet — update JS from what C changed

@@ -132,9 +132,10 @@ server.registerTool('launch', {
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
         clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
+        speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ name, board, drive, code, demo, run, wasm, panel, clock, network }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, run, wasm, panel, clock, speed, network }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -161,6 +162,7 @@ server.registerTool('launch', {
     sims.set(name, sim);
     current = name;
     if (clock === 'host') sim.setClockFromHost();
+    if (speed !== 'full') await sim.setSpeed(speed);
     if (demo) await cp(path.join(DEMOS_DIR, demo), dir, { recursive: true });
     if (code !== undefined) await sim.writeDriveFile('code.py', code);
     let started = false;
@@ -168,7 +170,7 @@ server.registerTool('launch', {
         try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
     }
     await sim.waitFor({ timeoutMs: 300 });
-    return text({ name, board, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
+    return text({ name, board, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
 }));
 
 server.registerTool('running', {
@@ -231,9 +233,9 @@ server.registerTool('link_ir', {
 
 server.registerTool('state', {
     title: 'Board state',
-    description: 'Whether code is running, in deep sleep (and what it waits for), or idle; the devices and the pose.',
+    description: 'Whether code is running, in deep sleep (and what it waits for), or idle; the board speed; the sleep checks (each time.sleep() against the clock: how many ended early or late); the devices and the pose.',
     inputSchema: {},
-}, async () => guarded(async () => text({ ...need().state(), devices: devicesInfo(), pose: poseInfo() })));
+}, async () => guarded(async () => text({ ...need().state(), speed: need().speed || { mode: 'full' }, sleeps: need().sleepReport(), devices: devicesInfo(), pose: poseInfo() })));
 
 server.registerTool('console', {
     title: 'Read the serial console',
