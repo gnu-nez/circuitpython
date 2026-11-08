@@ -115,7 +115,9 @@
 #endif
 
 // Bus display drivers disabled everywhere (no SPI/I2C/parallel hardware)
+#ifndef CIRCUITPY_BUSDISPLAY
 #define CIRCUITPY_BUSDISPLAY        (0)
+#endif
 #ifndef CIRCUITPY_FOURWIRE
 #define CIRCUITPY_FOURWIRE          (0)
 #endif
@@ -123,7 +125,9 @@
 #define CIRCUITPY_EPAPERDISPLAY     (0)
 #endif
 #define CIRCUITPY_I2CDISPLAYBUS     (0)
+#ifndef CIRCUITPY_PARALLELDISPLAYBUS
 #define CIRCUITPY_PARALLELDISPLAYBUS (0)
+#endif
 
 // Optional displayio sub-features disabled everywhere
 #define CIRCUITPY_VECTORIO          (0)

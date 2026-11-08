@@ -56,6 +56,7 @@ export class HardwareBus {
         this.pixelDevices = [];          // devices with dataPin and pixelData()
         this.readListeners = [];         // devices with onPinRead(pin)
         this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
+        this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -167,6 +168,7 @@ export class HardwareBus {
         if (device.tick && !this.tickers.includes(device)) this.tickers.push(device);
         if (device.pixelData && !this.pixelDevices.includes(device)) this.pixelDevices.push(device);
         if ((device.takePulses || device.onPulses) && !this.pulseDevices.includes(device)) this.pulseDevices.push(device);
+        if (device.onParallel && !this.parallelDevices.includes(device)) this.parallelDevices.push(device);
         if (device.attach) device.attach(this);
     }
 
@@ -235,6 +237,12 @@ export class HardwareBus {
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
             ...this._audioImports(),
+            // An 8-bit parallel display bus: devices with onParallel(data0, isCommand, bytes).
+            parallel_send: (data0, isCommand, ptr, len) => {
+                const bytes = this._bytes(ptr, len);
+                for (const d of this.parallelDevices) if (d.data0 === data0) d.onParallel(Boolean(isCommand), bytes);
+                return 0;
+            },
             // Pulse trains (IR): devices with takePulses(pin, max) / onPulses(pin, list).
             pulse_read: (gpio, ptr, cap) => {
                 this.tick(this.now());          // devices catch up with the clock, as before a pin read

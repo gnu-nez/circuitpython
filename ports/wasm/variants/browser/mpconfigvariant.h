@@ -40,18 +40,27 @@
 #endif
 #define CIRCUITPY_BOARD_I2C_PIN     {{ .scl = DEFAULT_I2C_BUS_SCL, .sda = DEFAULT_I2C_BUS_SDA }}
 
-// Default SPI bus: SCK=D13(GPIO13), MOSI=D11(GPIO11), MISO=D12(GPIO12)
-#define CIRCUITPY_BOARD_SPI         (1)
-#define CIRCUITPY_BOARD_SPI_PIN     {{ .clock = &pin_GPIO13, .mosi = &pin_GPIO11, .miso = &pin_GPIO12 }}
+// Default SPI bus: the board's own (the PyPortal's), else SCK=D13(GPIO13),
+// MOSI=D11(GPIO11), MISO=D12(GPIO12)
+#ifndef DEFAULT_SPI_BUS_SCK
 #define DEFAULT_SPI_BUS_SCK         (&pin_GPIO13)
 #define DEFAULT_SPI_BUS_MOSI        (&pin_GPIO11)
 #define DEFAULT_SPI_BUS_MISO        (&pin_GPIO12)
+#endif
+#ifndef CIRCUITPY_BOARD_SPI
+#define CIRCUITPY_BOARD_SPI         (1)
+#endif
+#undef CIRCUITPY_BOARD_SPI_PIN
+#define CIRCUITPY_BOARD_SPI_PIN     {{ .clock = DEFAULT_SPI_BUS_SCK, .mosi = DEFAULT_SPI_BUS_MOSI, .miso = DEFAULT_SPI_BUS_MISO }}
 
-// Default UART bus: TX=D1(GPIO1), RX=D0(GPIO0)
+// Default UART bus: TX=D1(GPIO1), RX=D0(GPIO0), unless the board has none
+// (WASM_BOARD_NO_UART: the PyPortal, whose UART pins go to its ESP32).
+#ifndef WASM_BOARD_NO_UART
 #define CIRCUITPY_BOARD_UART        (1)
 #define CIRCUITPY_BOARD_UART_PIN    {{ .tx = &pin_GPIO1, .rx = &pin_GPIO0 }}
 #define DEFAULT_UART_BUS_TX         (&pin_GPIO1)
 #define DEFAULT_UART_BUS_RX         (&pin_GPIO0)
+#endif
 
 // ── Event-driven REPL for browser frame-budget model ──
 #define MICROPY_REPL_EVENT_DRIVEN   (1)
