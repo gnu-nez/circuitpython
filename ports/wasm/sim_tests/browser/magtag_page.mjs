@@ -355,6 +355,14 @@ const hues = await page.evaluate(() => [0, 9, 18, 27, 36, 45].map((x) => sim.led
 await shot('14-galactic-unicorn.png');
 check(new Set(hues).size >= 5 && stillA === stillB, `Galactic Unicorn: all 583 LEDs lit in rainbow colours (${hues.slice(0, 3).join(' / ')} ...); holding D stops the scroll`);
 
+// 12. The Cosmic Unicorn: the same rainbow demo (unicorn() picks CosmicUnicorn)
+// lights all 1024 LEDs, folded rows and all.
+await page.goto(`${base}/board.html?board=pimoroni_cosmic_unicorn&demo=rainbow&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await waitFor(() => sim.state().lit === 1024, null, 30000);
+await shot('16-cosmic-unicorn.png');
+check(true, 'Cosmic Unicorn: the rainbow demo lights all 1024 LEDs of the 32x32 matrix');
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

@@ -19,6 +19,11 @@ export function report(bus, { program }) {
         const at = (x, y) => dev.matrix.rgb(x, y).join(',');
         lines.push(`[matrix] (0,0) ${at(0, 0)}  (52,0) ${at(52, 0)}  (26,5) ${at(26, 5)}  (52,10) ${at(52, 10)}  (10,10) ${at(10, 10)}`);
     }
+    if (name === 't05_text') {
+        const on = []; for (let y = 0; y < 11; y++) for (let x = 0; x < 53; x++) if (dev.matrix.rgb(x, y)[1] > 0) on.push([x, y]);
+        const xs = on.map((p) => p[0]), ys = on.map((p) => p[1]);
+        lines.push(`[matrix] lit ${on.length}, x ${Math.min(...xs)}-${Math.max(...xs)}, y ${Math.min(...ys)}-${Math.max(...ys)}`);
+    }
     if (name === 't04_dma_size') lines.push(`[matrix] 32-bit: (5,5) ${dev.sample}; 8-bit: (5,5) ${dev.matrix.rgb(5, 5).join(',')}`);
     if (name === 't03_sound_light') lines.push(`[audio] ${sink.history[0]?.frequency} Hz, ${sink.history[0]?.loop ? 'looping' : 'once'}`);
     return lines;

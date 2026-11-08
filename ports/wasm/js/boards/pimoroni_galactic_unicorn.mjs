@@ -19,8 +19,10 @@ export const PINS = {
     light: 28, ampEnable: 22, i2sData: 9, i2sBclk: 10, i2sLrclk: 11, sda: 4, scl: 5,
 };
 
-export function attachBoard(bus, { light = 0.5 } = {}) {
-    const matrix = bus.addPinDevice(new GalacticUnicornMatrix());
+// kind: 'galactic' (53x11), 'cosmic' (32x32) or 'stellar' (16x16): the Unicorns share
+// these pins and parts, and differ only in the matrix.
+export function attachBoard(bus, { light = 0.5, kind = 'galactic' } = {}) {
+    const matrix = bus.addPinDevice(new GalacticUnicornMatrix({ kind }));
     const buttons = {};
     for (const [k, pin] of Object.entries(PINS.buttons)) buttons[k] = bus.addPinDevice(new Button(pin, { activeLow: true }));
     const lightSensor = bus.addPinDevice(new LightSensor(PINS.light, light));

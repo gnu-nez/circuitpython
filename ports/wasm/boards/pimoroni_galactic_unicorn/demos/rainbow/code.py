@@ -1,9 +1,9 @@
-# Galactic Unicorn: a scrolling rainbow; A-D change its speed and direction,
+# Galactic (or Cosmic, or Stellar) Unicorn: a scrolling rainbow; A-D change its speed and direction,
 # BRIGHTNESS up/down (LUX) change the brightness, VOLUME up plays a tone.
 import time
 import galactic_unicorn
 
-gu = galactic_unicorn.GalacticUnicorn(brightness=0.6)
+gu = galactic_unicorn.unicorn(brightness=0.6)     # Galactic, Cosmic or Stellar, from board.board_id
 
 def hsv(h):
     i = int(h * 6) % 6

@@ -122,6 +122,50 @@ export const BOARDS = [
         },
     },
     {
+        id: 'pimoroni_cosmic_unicorn',
+        name: 'Pimoroni Cosmic Unicorn',
+        maker: 'Pimoroni',
+        chip: 'RP2040 (Pico W)',
+        summary: '32x32 RGB LED matrix (1024 LEDs), 9 buttons, light sensor, I2S speaker, Qw/ST, Wi-Fi (Pico W); the galactic_unicorn library\'s CosmicUnicorn',
+        features: ['cosmic', '32x32', 'led matrix', 'matrix', 'rgb', 'pio', 'rp2pio', 'buttons', 'light sensor', 'speaker', 'audio', 'i2s',
+            'wifi', 'i2c', 'rp2040', 'pico w', 'unicorn'],
+        wasm: ['build-pimoroni_cosmic_unicorn-browser/circuitpython.wasm'],
+        module: 'js/boards/pimoroni_galactic_unicorn.mjs',
+        ui: 'js/ui/boards/pimoroni_galactic_unicorn.mjs',
+        art: null,
+        speakerEnablePin: 22,        // the amplifier enable: sound only while it's high
+        options: {},
+        attach: { kind: 'cosmic' },
+        demoBase: 'boards/pimoroni_galactic_unicorn/demos/',
+        // Files every demo gets: the galactic_unicorn library, in lib/ as on a board.
+        libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
+        demos: {
+            rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'pimoroni_stellar_unicorn',
+        name: 'Pimoroni Stellar Unicorn',
+        maker: 'Pimoroni',
+        chip: 'RP2040 (Pico W)',
+        summary: '16x16 RGB LED matrix (256 LEDs), 9 buttons, light sensor, I2S speaker, Qw/ST, Wi-Fi (Pico W); the galactic_unicorn library\'s StellarUnicorn',
+        features: ['stellar', '16x16', 'led matrix', 'matrix', 'rgb', 'pio', 'rp2pio', 'buttons', 'light sensor', 'speaker', 'audio', 'i2s',
+            'wifi', 'i2c', 'rp2040', 'pico w', 'unicorn'],
+        wasm: ['build-pimoroni_stellar_unicorn-browser/circuitpython.wasm'],
+        module: 'js/boards/pimoroni_galactic_unicorn.mjs',
+        ui: 'js/ui/boards/pimoroni_galactic_unicorn.mjs',
+        art: null,
+        speakerEnablePin: 22,        // the amplifier enable: sound only while it's high
+        options: {},
+        attach: { kind: 'stellar' },
+        demoBase: 'boards/pimoroni_galactic_unicorn/demos/',
+        // Files every demo gets: the galactic_unicorn library, in lib/ as on a board.
+        libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
+        demos: {
+            rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+        },
+    },
+    {
         id: 'generic',
         name: 'Generic WASM board',
         maker: 'CircuitPython WASM port',

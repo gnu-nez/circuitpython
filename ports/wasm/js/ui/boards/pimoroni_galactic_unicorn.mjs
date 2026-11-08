@@ -7,14 +7,14 @@
 // state machine loops), its nine buttons (click and hold, or keys), and the
 // light sensor.
 
-import { WIDTH, HEIGHT } from '../../devices/galactic_unicorn.mjs';
 
 const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
 const BUTTONS = [['A', 'A', 'a'], ['B', 'B', 'b'], ['C', 'C', 'c'], ['D', 'D', 'd'], ['SLEEP', 'Sleep', 's'],
     ['VOLUME_UP', 'Vol +', ']'], ['VOLUME_DOWN', 'Vol −', '['], ['LUX_UP', 'Lux +', '='], ['LUX_DOWN', 'Lux −', '-']];
 
 export function mount({ dev, boardArea, controls }) {
-    const PITCH = 14;
+    const WIDTH = dev.matrix.width, HEIGHT = dev.matrix.height;
+    const PITCH = WIDTH > 40 ? 14 : WIDTH > 20 ? 14 : 22;
     boardArea.append(html(`
       <div id="boardWrap"><div style="display:inline-block;padding:16px 18px;background:#111;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.3)">
         <canvas id="unicorn" width="${WIDTH * PITCH}" height="${HEIGHT * PITCH}" style="width:${WIDTH * PITCH}px;max-width:100%;display:block;background:#080808;border-radius:4px"></canvas>

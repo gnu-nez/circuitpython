@@ -1,25 +1,28 @@
 # SPDX-FileCopyrightText: 2026 CircuitPython WASM port contributors
-# SPDX-FileCopyrightText: 2022 Pimoroni Ltd (the PIO program and bitstream layout)
+# SPDX-FileCopyrightText: 2022 Pimoroni Ltd (the PIO program, the bitstream layout and the gamma table)
 # SPDX-License-Identifier: MIT
-"""galactic_unicorn: drive the Pimoroni Galactic Unicorn's 53x11 RGB LEDs from CircuitPython.
+"""galactic_unicorn: drive Pimoroni's Galactic, Cosmic and Stellar Unicorns from CircuitPython.
 
-A port of Pimoroni's C++ driver (pimoroni-pico/libraries/galactic_unicorn):
-its PIO program streams a bitstream to the column shift registers and row
-selects, looped in the background (rp2pio's ``background_write(loop=...)``,
-as Pimoroni's DMA does), so ``set_pixel`` shows at once.
+A port of Pimoroni's C++ drivers (pimoroni-pico/libraries/galactic_unicorn,
+cosmic_unicorn, stellar_unicorn): their PIO program streams a bitstream to
+the column shift registers and row selects, looped in the background
+(rp2pio's ``background_write(loop=...)`` as 32-bit transfers, as Pimoroni's
+DMA does), so drawing shows at once, with 14-bit gamma-corrected brightness.
 
     import galactic_unicorn
-    gu = galactic_unicorn.GalacticUnicorn()
+    gu = galactic_unicorn.GalacticUnicorn()     # or CosmicUnicorn(), StellarUnicorn(), or unicorn()
     gu.set_pixel(0, 0, 255, 0, 0)
+    gu.text("Hello", 1, 1, (0, 255, 0))
     if gu.is_pressed(gu.SWITCH_A): ...
 
-Pins are the board's (``board.COLUMN_CLOCK`` ... ``board.SW_SLEEP``), as named
-in the pimoroni_galactic_unicorn (Pico W) and pimoroni_galactic_unicorn_2w
-(Pico 2 W) board definitions.
+All three boards use the same pins (``board.COLUMN_CLOCK`` ... ``board.SW_SLEEP``
+in the pimoroni_galactic_unicorn and pimoroni_galactic_unicorn_2w board
+definitions).
 
 The bitstream, per row and per BCD frame (14 frames, frame n lit for 2^n ticks):
-    0: pixel count - 1 (52), 1: row select, 2-54: one byte per column, xxxxxrgb
-    with blue in bit 0, green bit 1, red bit 2, 55: padding, 56-59: ticks (LE).
+    0: pixels in the row - 1, 1: row select, then one byte per pixel, xxxxxrgb
+    (blue bit 0, green bit 1, red bit 2), padding to a 32-bit boundary, and the
+    frame's ticks (32-bit, little-endian) in the last four bytes.
 """
 
 import array
@@ -28,18 +31,15 @@ import digitalio
 
 try:
     import rp2pio
-except ImportError:          # not an RP2040 board
+except ImportError:          # not an RP2040 or RP2350 board
     rp2pio = None
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 
-WIDTH = 53
-HEIGHT = 11
 _FRAMES = 14
-_FRAME_BYTES = 60
-_ROW_BYTES = _FRAMES * _FRAME_BYTES
 
-# Pimoroni's galactic_unicorn.pio, assembled with adafruit_pioasm:
+# Pimoroni's galactic_unicorn.pio (cosmic_ and stellar_unicorn.pio are the same but for
+# the padding they discard after the pixels: out null, 16), assembled with adafruit_pioasm:
 #
 #   .program galactic_unicorn
 #   .side_set 1 opt
@@ -66,7 +66,7 @@ _ROW_BYTES = _FRAMES * _FRAME_BYTES
 #   endr:
 #     out null, 5    side 1 [2]
 #     jmp y-- pixels
-#     out null, 8                     ; padding
+#     out null, 8                     ; padding (16 on the Cosmic and Stellar)
 #     set pins, 0b110 [5]             ; latch high, blank high
 #     set pins, 0b000                 ; blank low: the row lights
 #     out y, 32                       ; this frame's ticks
@@ -74,11 +74,15 @@ _ROW_BYTES = _FRAMES * _FRAME_BYTES
 #     jmp y-- bcd_delay
 #     set pins 0b100                  ; blank high
 #   .wrap
-_PROGRAM = array.array("H", (
+_PROGRAM_GALACTIC = array.array("H", (
     0x6048, 0x6008, 0x7121, 0xE004, 0x0026, 0xE005, 0xBA42, 0x7121,
     0xE004, 0x002B, 0xE005, 0xBA42, 0x7121, 0xE004, 0x0030, 0xE005,
     0x7A65, 0x0082, 0x6068, 0xE506, 0xE000, 0x6040, 0x0096, 0xE004,
 ))
+
+# The Cosmic's and Stellar's: the same, discarding 16 bits of padding (instruction 18).
+_PROGRAM_16 = array.array("H", _PROGRAM_GALACTIC)
+_PROGRAM_16[18] = 0x6070
 
 # 8-bit level to 14-bit LED on-time: Pimoroni's GAMMA_14BIT
 # (pimoroni-pico/common/pimoroni_common.hpp), (n / 255) ** 2.2 * 16383 + 0.5,
@@ -109,11 +113,17 @@ _GAMMA_14BIT = array.array("H", (
 ))
 
 
-class GalacticUnicorn:
-    """The Galactic Unicorn's matrix, buttons, light sensor and speaker."""
+class _Unicorn:
+    """What the three Unicorns share: the pins, the PIO program, buttons, light, sound."""
 
-    WIDTH = WIDTH
-    HEIGHT = HEIGHT
+    WIDTH = 0
+    HEIGHT = 0
+    _ROWS = 0               # rows in the bitstream
+    _ROW_PIXELS = 0         # pixels per bitstream row
+    _FRAME_BYTES = 0
+    _DRIVER_CHIPS = 0
+    _PROGRAM = None
+
     SWITCH_A = board.SW_A
     SWITCH_B = board.SW_B
     SWITCH_C = board.SW_C
@@ -126,23 +136,22 @@ class GalacticUnicorn:
 
     def __init__(self, brightness=0.5):
         if rp2pio is None:
-            raise RuntimeError("galactic_unicorn needs rp2pio (an RP2040 board)")
+            raise RuntimeError("galactic_unicorn needs rp2pio (an RP2040 or RP2350 board)")
         self._brightness = 0
         self.brightness = brightness
-        self._bitstream = bytearray(HEIGHT * _ROW_BYTES)
-        for row in range(HEIGHT):
+        self._row_bytes = _FRAMES * self._FRAME_BYTES
+        self._bitstream = bytearray(self._ROWS * self._row_bytes)
+        for row in range(self._ROWS):
             for frame in range(_FRAMES):
-                p = row * _ROW_BYTES + frame * _FRAME_BYTES
-                self._bitstream[p] = WIDTH - 1
+                p = row * self._row_bytes + frame * self._FRAME_BYTES
+                self._bitstream[p] = self._ROW_PIXELS - 1
                 self._bitstream[p + 1] = row
                 ticks = 1 << frame
-                self._bitstream[p + 56] = ticks & 0xFF
-                self._bitstream[p + 57] = (ticks >> 8) & 0xFF
-                self._bitstream[p + 58] = (ticks >> 16) & 0xFF
-                self._bitstream[p + 59] = (ticks >> 24) & 0xFF
-        self._init_drivers()
+                t = p + self._FRAME_BYTES - 4
+                self._bitstream[t:t + 4] = bytes((ticks & 0xFF, (ticks >> 8) & 0xFF, (ticks >> 16) & 0xFF, ticks >> 24))
+        self._init_drivers(self._DRIVER_CHIPS)
         self._sm = rp2pio.StateMachine(
-            _PROGRAM, frequency=0,            # 0: the system clock, as Pimoroni's divider of 1 (RP2040 or RP2350)
+            self._PROGRAM, frequency=0,            # 0: the system clock, as Pimoroni's divider of 1 (RP2040 or RP2350)
             first_out_pin=board.ROW_BIT_0, out_pin_count=4, initial_out_pin_state=0b1111,
             first_set_pin=board.COLUMN_DATA, set_pin_count=3, initial_set_pin_state=0b100,
             first_sideset_pin=board.COLUMN_CLOCK, sideset_pin_count=1, sideset_enable=True,
@@ -158,12 +167,13 @@ class GalacticUnicorn:
         self._sm.background_write(loop=self._words)
         self._buttons = {}
         self._audio = None
+        self._tone = None
         self._amp = digitalio.DigitalInOut(board.SPEAKER_ENABLE)
         self._amp.switch_to_output(True)
 
     @staticmethod
-    def _init_drivers():
-        """Set the 10 column driver chips to full output current, as Pimoroni's driver does."""
+    def _init_drivers(chips):
+        """Set the column driver chips to full output current, as Pimoroni's drivers do."""
         pins = [digitalio.DigitalInOut(p) for p in (board.COLUMN_CLOCK, board.COLUMN_DATA,
                                                     board.COLUMN_LATCH, board.COLUMN_BLANK)]
         clock, data, latch, blank = pins
@@ -173,18 +183,22 @@ class GalacticUnicorn:
         for r in rows:
             r.switch_to_output(True)               # a row that isn't shown, during set-up
         reg = 0b1111111111001110
-        for chip in range(10):
+        for chip in range(chips):
             for i in range(16):
                 data.value = bool(reg & (1 << (15 - i)))
                 clock.value = True
                 clock.value = False
-                if chip == 9 and i == 4:
-                    latch.value = True
+                if chip == chips - 1 and i == 4:
+                    latch.value = True             # the last chip: latch it in
         latch.value = False
         blank.value = False
         blank.value = True
         for p in pins + rows:
             p.deinit()
+
+    def _place(self, x, y):
+        """(bitstream row, pixel index) for x, y: Pimoroni's drivers mirror both."""
+        return self.HEIGHT - 1 - y, self.WIDTH - 1 - x
 
     # ── the matrix ──
 
@@ -208,46 +222,102 @@ class GalacticUnicorn:
 
     def set_pixel(self, x, y, r, g, b):
         """Set one LED (0..255 per colour), scaled by the brightness; shown at once."""
-        if not (0 <= x < WIDTH and 0 <= y < HEIGHT):
+        if not (0 <= x < self.WIDTH and 0 <= y < self.HEIGHT):
             return
-        x = WIDTH - 1 - x
-        y = HEIGHT - 1 - y
+        row, i = self._place(x, y)
         k = self._brightness
         gr = _GAMMA_14BIT[(r * k) >> 8]
         gg = _GAMMA_14BIT[(g * k) >> 8]
         gb = _GAMMA_14BIT[(b * k) >> 8]
         bs = self._bitstream
-        p = y * _ROW_BYTES + 2 + x
+        p = row * self._row_bytes + 2 + i
         for _ in range(_FRAMES):
             bs[p] = (gb & 1) | ((gg & 1) << 1) | ((gr & 1) << 2)
             gr >>= 1
             gg >>= 1
             gb >>= 1
-            p += _FRAME_BYTES
+            p += self._FRAME_BYTES
 
     def fill(self, r, g, b):
-        for y in range(HEIGHT):
-            for x in range(WIDTH):
+        for y in range(self.HEIGHT):
+            for x in range(self.WIDTH):
                 self.set_pixel(x, y, r, g, b)
 
     def clear(self):
         bs = self._bitstream
-        for row in range(HEIGHT):
+        blank = bytes(self._ROW_PIXELS)
+        for row in range(self._ROWS):
             for frame in range(_FRAMES):
-                p = row * _ROW_BYTES + frame * _FRAME_BYTES + 2
-                bs[p:p + WIDTH] = bytes(WIDTH)
+                p = row * self._row_bytes + frame * self._FRAME_BYTES + 2
+                bs[p:p + self._ROW_PIXELS] = blank
 
     def show_bitmap(self, bitmap, palette, x=0, y=0):
         """Copy a displayio Bitmap (colours from a Palette) onto the matrix at x, y."""
-        for by in range(min(bitmap.height, HEIGHT - y)):
-            for bx in range(min(bitmap.width, WIDTH - x)):
+        for by in range(min(bitmap.height, self.HEIGHT - y)):
+            for bx in range(min(bitmap.width, self.WIDTH - x)):
                 c = palette[bitmap[bx, by]]
                 self.set_pixel(x + bx, y + by, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF)
+
+    # ── text ──
+
+    @staticmethod
+    def _font(font):
+        if font is None:
+            import terminalio
+            return terminalio.FONT
+        return font
+
+    def text_width(self, string, font=None):
+        """How many pixels wide string is in font (terminalio's by default)."""
+        font = self._font(font)
+        width = 0
+        for ch in string:
+            glyph = font.get_glyph(ord(ch))
+            if glyph is not None:
+                width += glyph.shift_x
+        return width
+
+    def text(self, string, x=0, y=0, colour=(255, 255, 255), font=None, background=None):
+        """Draw string with its top-left at x, y (it may run off the edges, to scroll).
+
+        font: terminalio.FONT (6x12, the default; its top row is blank, so y=-1
+        fits capitals and most lowercase in 11 rows) or a font from
+        adafruit_bitmap_font.  background: a colour for the glyphs' unlit
+        pixels, or None to leave them.  Returns the x after the text.
+        """
+        font = self._font(font)
+        r, g, b = colour
+        # The line's baseline: terminalio's box is (width, height); a bitmap
+        # font's is (width, height, x offset, y offset), the y offset its descent.
+        box = font.get_bounding_box()
+        baseline = y + box[1] + (box[3] if len(box) > 3 else 0)
+        for ch in string:
+            glyph = font.get_glyph(ord(ch))
+            if glyph is None:
+                continue
+            # The glyph's cell in its bitmap (terminalio keeps all glyphs in one
+            # strip, tile_index apart; adafruit_bitmap_font, one bitmap each).
+            gx0 = glyph.tile_index * glyph.width
+            top = baseline - glyph.height - glyph.dy
+            for gy in range(glyph.height):
+                py = top + gy
+                if not 0 <= py < self.HEIGHT:
+                    continue
+                for gx in range(glyph.width):
+                    px = x + glyph.dx + gx
+                    if not 0 <= px < self.WIDTH:
+                        continue
+                    if glyph.bitmap[gx0 + gx, gy]:
+                        self.set_pixel(px, py, r, g, b)
+                    elif background is not None:
+                        self.set_pixel(px, py, *background)
+            x += glyph.shift_x
+        return x
 
     # ── buttons, light, sound ──
 
     def is_pressed(self, button):
-        """True while a button (e.g. GalacticUnicorn.SWITCH_A) is held."""
+        """True while a button (e.g. SWITCH_A) is held."""
         io = self._buttons.get(button)
         if io is None:
             io = digitalio.DigitalInOut(button)
@@ -271,9 +341,8 @@ class GalacticUnicorn:
             self._audio = audiobusio.I2SOut(board.I2S_BCLK, board.I2S_LRCLK, board.I2S_DATA)
         length = 100
         wave = array.array("h", (int(math.sin(2 * math.pi * i / length) * 12000) for i in range(length)))
-        sample = audiocore.RawSample(wave, sample_rate=int(length * frequency))
-        self._audio.play(sample, loop=True)
-        self._tone = sample
+        self._tone = audiocore.RawSample(wave, sample_rate=int(length * frequency))
+        self._audio.play(self._tone, loop=True)
         if duration is not None:
             time.sleep(duration)
             self.stop_playing()
@@ -289,3 +358,59 @@ class GalacticUnicorn:
         self._amp.deinit()
         if self._audio is not None:
             self._audio.deinit()
+
+
+class GalacticUnicorn(_Unicorn):
+    """Galactic Unicorn: 53x11."""
+
+    WIDTH = 53
+    HEIGHT = 11
+    _ROWS = 11
+    _ROW_PIXELS = 53
+    _FRAME_BYTES = 60       # 2 + 53 + 1 padding + 4
+    _DRIVER_CHIPS = 10
+    _PROGRAM = _PROGRAM_GALACTIC
+
+
+class CosmicUnicorn(_Unicorn):
+    """Cosmic Unicorn: 32x32, driven as 16 rows of 64 (the top half is the right half)."""
+
+    WIDTH = 32
+    HEIGHT = 32
+    _ROWS = 16
+    _ROW_PIXELS = 64
+    _FRAME_BYTES = 72       # 2 + 64 + 2 padding + 4
+    _DRIVER_CHIPS = 12
+    _PROGRAM = _PROGRAM_16
+
+    def _place(self, x, y):
+        x, y = self.WIDTH - 1 - x, self.HEIGHT - 1 - y
+        if y < 16:
+            return y, x + 32
+        return y - 16, x
+
+
+class StellarUnicorn(_Unicorn):
+    """Stellar Unicorn: 16x16."""
+
+    WIDTH = 16
+    HEIGHT = 16
+    _ROWS = 16
+    _ROW_PIXELS = 16
+    _FRAME_BYTES = 24       # 2 + 16 + 2 padding + 4
+    _DRIVER_CHIPS = 12
+    _PROGRAM = _PROGRAM_16
+
+
+def unicorn(brightness=0.5):
+    """The Unicorn this is running on, from board.board_id (galactic, cosmic or stellar)."""
+    name = board.board_id
+    if "cosmic" in name:
+        return CosmicUnicorn(brightness)
+    if "stellar" in name:
+        return StellarUnicorn(brightness)
+    return GalacticUnicorn(brightness)
+
+
+WIDTH = GalacticUnicorn.WIDTH
+HEIGHT = GalacticUnicorn.HEIGHT
