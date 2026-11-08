@@ -345,14 +345,19 @@ server.registerTool('button', {
     description: 'Use one of the board\'s buttons (MagTag: A, B, C, D). tap: a short press (ms, default 100). hold: press, '
         + 'keep it down for ms (e.g. 500 or 2000), then release; the call returns after the release. press / release: '
         + 'change it and return at once, for chords or holds around other calls.',
-    inputSchema: { name: z.string(), action: z.enum(['tap', 'hold', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(60000).optional() },
+    inputSchema: { name: z.string().describe('a button, or several together: "A+B"'), action: z.enum(['tap', 'hold', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(60000).optional() },
 }, async ({ name, action, ms }) => guarded(async () => {
     if (ms === undefined) ms = action === 'hold' ? 1000 : 100;
-    const b = need().devices.buttons?.[name.toUpperCase()];
-    if (!b) throw new Error(`no button ${name} on this board`);
-    if (action === 'release') b.release();
-    else { b.press(); if (action === 'tap' || action === 'hold') { await new Promise((r) => setTimeout(r, ms)); b.release(); } }
-    return text({ [name.toUpperCase()]: b.pressed ? 'pressed' : 'released' });
+    const names = name.split('+').map((n) => n.trim().toUpperCase()).filter(Boolean);
+    // devices.buttons by letter; a board with one button (the Feather's BOOT) has devices.button.
+    const buttons = names.map((n) => { const b = need().devices.buttons?.[n] ?? (/^(BOOT|BUTTON)$/.test(n) ? need().devices.button : null); if (!b) throw new Error(`no button ${n} on this board`); return b; });
+    // Together: all go down at once and, for tap and hold, come up together after ms.
+    if (action === 'release') for (const b of buttons) b.release();
+    else {
+        for (const b of buttons) b.press();
+        if (action === 'tap' || action === 'hold') { await new Promise((r) => setTimeout(r, ms)); for (const b of buttons) b.release(); }
+    }
+    return text(Object.fromEntries(names.map((n, i) => [n, buttons[i].pressed ? 'pressed' : 'released'])));
 }));
 
 server.registerTool('pose', {
@@ -452,12 +457,21 @@ server.registerTool('network', {
 
 server.registerTool('attach', {
     title: 'Wire a part to the board',
-    description: "Wire a part to the board, as a guide does: on any board's I2C (STEMMA QT / Qw/ST) bus, soil (Adafruit STEMMA Soil Sensor, 0x36) or mcp9600 (thermocouple amplifier, 0x67; pins: [] or ['0x60'..'0x67'] for its address); on the CPX's pads, rotary_encoder on two pads (e.g. A2 and A3) or crickit. Then encoder turns an encoder and sensor sets moisture or thermocouple.",
+    description: "Wire a part to the board, as a guide does: on any board's I2C (STEMMA QT / Qw/ST) bus, soil (Adafruit STEMMA Soil Sensor, 0x36) or mcp9600 (thermocouple amplifier, 0x67; pins: [] or ['0x60'..'0x67'] for its address); on the CPX's pads, rotary_encoder on two pads (e.g. A2 and A3) or crickit; FeatherWings and Gizmos (tft35, eink42, lorawing on a Feather; tft_gizmo on a Circuit Playground), their screens then in display which=<part>; and the I2C chips si7021, max17048, stcc4, tsc2007, gamepad. Then encoder turns an encoder and sensor sets moisture or thermocouple.",
     inputSchema: { part: z.string(), pins: z.array(z.string()).default([]) },
 }, async ({ part, pins }) => guarded(async () => {
     const s = need();
     const b = BOARDS[s.board];
-    const { I2C_PARTS, attachI2CPart } = await import('../js/devices/sensors.mjs');
+    const { I2C_PARTS, attachI2CPart, WINGS, attachWing } = await import('../js/devices/sensors.mjs');
+    if (WINGS[part]) {                  // a FeatherWing or Gizmo: on a Feather's D9 (CS) and D10 (D/C), or a Circuit Playground's RX and TX
+        const p = b.pins || {};
+        const cs = pins[0] ?? (p.d9 !== undefined ? 'D9' : 'RX'), dc = pins[1] ?? (p.d10 !== undefined ? 'D10' : 'TX');
+        const pin = (n) => p[n.toLowerCase()] ?? p.touch?.[{ RX: 'A6', TX: 'A7' }[n.toUpperCase()] ?? n.toUpperCase()] ?? p.touch?.TX;
+        const clock = part === 'tft_gizmo' ? p.scl : p.sck;
+        const w = attachWing(s.bus, part, { cs: pin(cs), dc: pin(dc), clock, scl: p.scl });
+        (s.wings ||= {})[part] = w;
+        return text({ attached: part, cs, dc, title: WINGS[part].title, display: 'display which=' + part });
+    }
     if (I2C_PARTS[part]) {
         const address = pins[0] ? Number(pins[0]) : undefined;
         const dev = attachI2CPart(s.bus, part, { scl: b.pins?.scl, address });
@@ -525,11 +539,29 @@ server.registerTool('crickit', {
 
 server.registerTool('display', {
     title: 'See the display',
-    description: 'The display as a PNG, as a viewer sees it with the board upright (MagTag: the e-paper glass, 296x128).',
-    inputSchema: { scale: z.number().int().min(1).max(6).default(2), palette: z.enum(['exact', 'paper']).default('exact') },
-}, async ({ scale, palette }) => guarded(async () => {
-    const panel = need().devices.panel;
-    if (!panel) throw new Error('this board has no display model yet');
+    description: 'The display as a PNG, as a viewer sees it with the board upright: the MagTag\'s e-paper glass (296x128), the PyPortal\'s TFT, '
+        + 'a Unicorn\'s LED matrix, the generic board\'s displayio framebuffer, and any FeatherWing or Gizmo screen attached (which: wing, the first by default).',
+    inputSchema: { scale: z.number().int().min(1).max(6).default(2), palette: z.enum(['exact', 'paper']).default('exact'), which: z.string().optional() },
+}, async ({ scale, palette, which }) => guarded(async () => {
+    const s = need();
+    const panel = s.devices.panel;
+    // Every other screen: something with width, height and rgb(x, y).
+    const screens = [];
+    const add = (name, d) => { if (d && typeof d.rgb === 'function' && d.width && d.height) screens.push([name, d]); };
+    add('display', s.devices.display);
+    add('matrix', s.devices.matrix);
+    for (const [name, w] of Object.entries(s.wings || {})) add(name, w.display);
+    if (!panel || which) {
+        let pick = which ? screens.find(([n]) => n === which) : screens[0];
+        if (!pick && !which && s.framebuffer()) pick = ['framebuffer', s.framebuffer()];
+        if (!pick) throw new Error(which ? `no screen named ${which} (screens: ${screens.map(([n]) => n).join(', ') || 'none'})` : 'this board has no display');
+        const [name, d] = pick;
+        const png = encodePng(d.width, d.height, (x, y) => d.rgb(x, y), scale);
+        return { content: [
+            { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+            { type: 'text', text: JSON.stringify({ screen: name, width: d.width, height: d.height, updates: d.updates ?? d.refreshCount ?? null, screens: screens.map(([n]) => n) }) },
+        ] };
+    }
     const { width, height, levels } = panel.landscape();
     const pal = PANEL_PALETTES[palette];
     const png = encodePng(width, height, (x, y) => pal[levels[y * width + x]], scale);

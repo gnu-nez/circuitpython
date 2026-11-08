@@ -156,6 +156,16 @@ export class Simulator {
         await this._boot(keep);
     }
 
+    /** The generic board's displayio framebuffer (RGB565), as { width, height, rgb(x, y) }; null without one. */
+    framebuffer() {
+        const ex = this._ex;
+        if (!ex?.wasm_display_fb_addr) return null;
+        const addr = ex.wasm_display_fb_addr(), width = ex.wasm_display_fb_width(), height = ex.wasm_display_fb_height();
+        if (!addr || !width || !height) return null;
+        const px = () => new Uint16Array(ex.memory.buffer, addr, width * height);
+        return { width, height, rgb: (x, y) => { const v = px()[y * width + x]; return [((v >> 11) & 0x1F) << 3, ((v >> 5) & 0x3F) << 2, (v & 0x1F) << 3]; } };
+    }
+
     /** The debugger, in a DEBUGGER=1 build (port/debugger.c; js/debugger.mjs): null otherwise. */
     get debug() {
         if (this._debug === undefined || this._debugEx !== this._ex) { this._debug = makeDebugger(this._ex); this._debugEx = this._ex; }

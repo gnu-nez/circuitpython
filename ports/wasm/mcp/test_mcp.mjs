@@ -28,6 +28,7 @@ async function call(name, args = {}) {
 
 const tools = (await client.listTools()).tools.map((t) => t.name).sort();
 console.log('tools:', tools.join(', '));
+// Two buttons together, and the screens the display tool knows.
 check(tools.length >= 15, `${tools.length} tools listed`);
 
 const b = await call('boards');
@@ -74,6 +75,9 @@ await call('sensor', { name: 'light', value: 0.8 });
 await call('button', { name: 'B' });
 const c = await call('console', { wait_ms: 3000, pattern: 'pressed B' });
 const t0 = Date.now();
+const chord = await call('button', { name: 'A+C', action: 'press' });
+check(chord.json?.A === 'pressed' && chord.json?.C === 'pressed', 'button A+C: two buttons pressed together');
+await call('button', { name: 'A+C', action: 'release' });
 const held = await call('button', { name: 'A', action: 'hold', ms: 600 });
 check(Date.now() - t0 >= 600 && held.json.A === 'released', `button hold 600 ms: returned after ${Date.now() - t0} ms, released`);
 check(/pressed B light 0.8/.test(c.text), `button + sensor + console: ${c.text.trim().split('\n').pop()}`);
@@ -162,6 +166,16 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const radio = await call('radio', { target: 'rx', loss: 0, rssi: -80 });
     check(radio.json?.radio?.received === 1 && radio.json.air.rssi === -80 && radio.json.air.radios >= 2, `radio: rx received ${radio.json?.radio?.received} packet, the air's RSSI set to ${radio.json?.air?.rssi} dBm, ${radio.json?.air?.radios} radios on it`);
     await call('radio', { rssi: -60 });
+    const wing = await call('attach', { target: 'tx', part: 'tft35' });
+    await call('write_file', { target: 'tx', path: 'lib/adafruit_hx8357.py', content: await rf(path.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_hx8357.py'), 'utf8') });
+    await call('write_file', { target: 'tx', path: 'code.py', content: 'import board, displayio, adafruit_hx8357\nfrom fourwire import FourWire\ndisplayio.release_displays()\nd = adafruit_hx8357.HX8357(FourWire(board.SPI(), command=board.D10, chip_select=board.D9), width=480, height=320)\ng = displayio.Group()\np = displayio.Palette(1)\np[0] = 0x0000FF\ng.append(displayio.TileGrid(displayio.Bitmap(480, 320, 1), pixel_shader=p))\nd.root_group = g\nd.refresh()\nprint("blue")\n' });
+    await call('run_file', { target: 'tx', path: '/code.py' });
+    await call('wait', { target: 'tx', until: 'console', pattern: 'blue', timeout_ms: 20000 });
+    const shotW = await call('display', { target: 'tx', which: 'tft35', scale: 1 });
+    const boot = await call('button', { target: 'rx', name: 'BOOT', action: 'tap' });
+    check(!wing.error && shotW.image && JSON.parse(shotW.r.content[1].text).screen === 'tft35' && JSON.parse(shotW.r.content[1].text).width === 480,
+        `attach tft35 on a Feather, and display which=tft35: a ${JSON.parse(shotW.r.content[1].text || '{}').width}x${JSON.parse(shotW.r.content[1].text || '{}').height} PNG`);
+    check(boot.json?.BOOT === 'released' && !boot.error, 'button BOOT: the Feather\'s one button, tapped');
     const sel = await call('select', { name: 'rx' });
     const bad = await call('state', { target: 'nope' });
     const closed = await call('close', { name: 'tx' });
