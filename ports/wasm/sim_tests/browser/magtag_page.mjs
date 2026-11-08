@@ -68,15 +68,17 @@ const app = await electron.launch({ executablePath: electronPath, args: ['--no-s
     path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
 const errors = [];
-page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+// Each error with the page it happened on (and where), to find it again.
+const errWhere = () => page.url().replace(/^https?:\/\/[^/]+/, '');
+page.on('pageerror', (e) => errors.push(`${String(e)} [${errWhere()}${e.stack ? ' ' + e.stack.split('\n').slice(1, 3).map((l) => l.trim()).join(' ') : ''}]`));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} [${errWhere()} ${m.location()?.url?.replace(/^https?:\/\/[^/]+/, '') || ''}:${m.location()?.lineNumber ?? ''}]`); });
 // The page probes a board's build locations with HEAD requests; a missing one
 // is expected (Chromium still logs it as an error).
 let probes404 = 0;
 page.on('response', (r) => {
     if (r.status() === 404 && r.request().method() === 'HEAD' && r.url().endsWith('/circuitpython.wasm')) probes404++;
 });
-const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/Failed to load resource.*404/.test(e) && skip-- > 0)); };
+const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/^Failed to load resource.*404/.test(e) && skip-- > 0)); };
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const waitFor = (fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
@@ -86,6 +88,10 @@ const glass = () => page.evaluate(() => Array.from(magtag.devices.panel.landscap
 console.log('browser:', await page.evaluate(() => navigator.userAgent));
 
 // 1. wake_on_flip: clean -> flip -> dirty upside down -> flip back -> clean
+// Layouts are kept in localStorage: start from the boards' own.
+await page.goto(`${base}/board.html?board=generic`);
+await page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });   // leaving earlier aborts its fetches
+await page.evaluate(() => localStorage.clear());
 await page.goto(`${base}/magtag.html?demo=wake_on_flip&autorun`);   // the old link redirects to board.html
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
 check(/board\.html\?.*board=adafruit_magtag/.test(page.url()), `magtag.html redirects to ${page.url().replace(base, '')}`);
@@ -623,6 +629,38 @@ const worst = await page.evaluate(async () => {
 });
 check(wk.worker && wk.pixel.join() === '0,50,0' && mtRefresh >= 1 && worst < 250,
     `the worker mode: the CPX program sees button A and lights its NeoPixels (${wk.pixel}); the MagTag refreshes (${mtRefresh}); during a long computation the page's timers are at most ${worst} ms late (on the page's own thread it stalls for seconds)`);
+
+// 24. The cards' frame (js/ui/cards.mjs): fold a card (kept after a reload),
+// drag one beside the code, pop one out (a synced duplicate: a click in its
+// window acts on the page, and the window shows the result), reset.
+await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.evaluate(() => localStorage.clear());
+await page.evaluate(() => sim.cards.fold('orientation-and-movement'));
+await page.evaluate(() => {
+    const h = document.querySelector('.card[data-card-key="parts-on-the-pads"] .card-handle');
+    const t = document.querySelector('.card[data-card-key="code-py-and-the-serial-console"]');
+    const dt = new DataTransfer(); const r = t.getBoundingClientRect();
+    h.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    t.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 50, clientY: r.top + 5 }));
+    t.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 50, clientY: r.top + 5 }));
+    h.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+});
+await page.reload();
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+const layout = await page.evaluate(() => ({ right: [...document.getElementById('rightColumn').children].map((c) => c.dataset.cardKey),
+    folded: document.querySelector('.card[data-card-key="orientation-and-movement"]').classList.contains('collapsed'),
+    title: document.querySelector('.card[data-card-key="orientation-and-movement"] .card-title').textContent.trim() }));
+const [pop] = await Promise.all([app.waitForEvent('window', { timeout: 15000 }), page.evaluate(() => { sim.cards.popOut('parts-on-the-pads'); })]);
+await pop.waitForTimeout(400);
+await pop.click('#addCrickit');
+await page.waitForTimeout(600);
+const popped = { onPage: await page.evaluate(() => Boolean(sim.devices.crickit)), inWindow: await pop.evaluate(() => document.getElementById('crickitState').textContent) };
+await shot('26-cards.png');
+await pop.close();
+await page.evaluate(() => localStorage.clear());
+check(layout.right[0] === 'parts-on-the-pads' && layout.folded && /Orientation/.test(layout.title) && popped.onPage && /attached/.test(popped.inWindow),
+    `cards: folded (its title still showing, kept after a reload), dragged beside the code, popped out (a click in its window attached the Crickit on the page; the window shows "${popped.inWindow.slice(0, 30)}…")`);
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();

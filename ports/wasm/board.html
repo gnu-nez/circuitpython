@@ -122,10 +122,11 @@
     <div id="boardList" role="listbox" hidden></div>
   </div>
   <span class="sub" id="boardSummary"></span>
+  <button type="button" id="resetLayout" title="Put this board's cards back where they started, unfolded" style="margin-left:auto">Reset layout</button>
 </header>
 <main>
-  <section>
-    <div class="card">
+  <section id="leftColumn">
+    <div class="card" id="boardCard">
       <div id="boardArea"></div>
       <div id="controls">
         <span class="muted">Status</span><span id="status">Loading…</span>
@@ -133,8 +134,8 @@
     </div>
     <div id="lower"></div>
   </section>
-  <section>
-    <div class="card">
+  <section id="rightColumn">
+    <div class="card" id="codeCard">
       <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
         <span id="optionsArea" style="display:contents"></span>
         <select id="demo"></select>
@@ -356,8 +357,13 @@ async function start() {
     if (network && !board.remote) mountNetworkCard();
     const bleCard = ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
     if (debugUi) debugCard = debugUi.mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: true, setStatus });
+    // Every card gets a bar: drag to move it, fold it up, pop it out (js/ui/cards.mjs).
+    const { setupCards } = await import('./js/ui/cards.mjs');
+    const cards = setupCards({ boardId: entry.id, containers: { left: $('leftColumn'), lower: $('lower'), right: $('rightColumn') },
+        defaultTitles: new Map([[$('boardCard'), entry.name], [$('codeCard'), 'code.py and the serial console']]) });
+    $('resetLayout').onclick = () => cards.reset();
     window.sim = window.magtag = {       // for automated tests and the console
-        board, devices: dev, log, pose, entry, network, audio, worker: Boolean(board.remote),
+        board, devices: dev, log, pose, entry, network, audio, worker: Boolean(board.remote), cards,
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
         debug: debugCard?.api || null,
@@ -381,6 +387,7 @@ async function start() {
     setStatus('Ready — press Run');
     const frame = () => {
         if (board.remote) { board.sync(); board.reading(() => ui.update()); } else ui.update();
+        cards.sync();
         requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
