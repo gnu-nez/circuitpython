@@ -170,7 +170,7 @@ const pose = new BoardPose();
 const log = [];
 // The network (DECISIONS.md D14): boards with Wi-Fi get a bridge, off until
 // the user turns it on in the Network card.
-const network = entry.features.includes('wifi') ? new NetworkBridge({ enabled: false, backend: offlineBackend() }) : null;
+let network = entry.features.includes('wifi') ? new NetworkBridge({ enabled: false, backend: offlineBackend() }) : null;
 // Sound (boards with a speaker): WebAudio, once a click has allowed it; the
 // board's speaker-enable pin and the page's sound switch must both be on.
 let audioBus = null;
@@ -245,6 +245,12 @@ function mountNetworkCard() {
     $('lower').appendChild(card);
     const list = (v) => v.split(',').map((x) => x.trim()).filter(Boolean);
     const apply = () => {
+        if (network.configure) {                 // the worker mode: the bridge is in the worker
+            network.configure({ enabled: $('netOn').checked, backend: $('netBackend').value, relay: $('netRelay').value.trim(),
+                allow: list($('netAllow').value), deny: list($('netDeny').value) });
+            $('netState').textContent = $('netOn').checked ? `(on, through ${$('netBackend').value === 'relay' ? 'the relay' : 'this browser'})` : '(off)';
+            return;
+        }
         network.enabled = $('netOn').checked;
         network.backend = !network.enabled ? offlineBackend()
             : $('netBackend').value === 'relay' ? relayBackend($('netRelay').value.trim()) : fetchBackend();
@@ -389,14 +395,14 @@ async function start() {
     const debugUrl = debugUi ? await firstAvailable([debugUi.debugBuildUrl(entry)]) : null;
     // ?worker: the VM and the device models in a worker (js/worker/), so a long
     // computation doesn't stall the page.  Not yet with the debugger (its
-    // pages run as before), and without the network for now (Wi-Fi boards run
-    // offline in the worker).  Bluetooth runs in the worker too.
+    // pages run as before).  The network and Bluetooth run in the worker too.
     const useWorker = params.has('worker') && !debugUi && typeof Worker === 'function';
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
         board = await createRemoteBoard({ wasmUrl: params.get('wasm') || await firstAvailable(entry.wasm), entry, options, canvas,
-            onStdout: writeConsole, audio });
+            onStdout: writeConsole, audio, network: Boolean(network) });
         audioBus = board.bus;
+        if (board.network) network = board.network;     // the Network card configures the worker's bridge
     } else board = await CircuitPython.create({
         wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm),
         canvas,
@@ -411,7 +417,7 @@ async function start() {
     ui = uiModule.mount({ board, dev, pose, entry, canvas, params,
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
-    if (network && !board.remote) mountNetworkCard();
+    if (network) mountNetworkCard();
     const bleCard = board.remote && board.ble ? bleUi.mountBleCard({ lower: $('lower'), params, backend: board.ble })
         : ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
     if (debugUi) debugCard = debugUi.mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: true, setStatus });

@@ -23,7 +23,7 @@ import { apply, collectClasses, wrap } from './mirror.mjs';
 const DEVICE_MODULES = ['ble', 'button', 'crickit', 'encoder', 'esp32spi', 'featherwings', 'galactic_unicorn', 'il0373', 'ili9341', 'ir', 'led',
     'lis3dh', 'microphone', 'neopixel', 'rfm69', 'sensors', 'ssd1680', 'switch', 'sx1276', 'touchpad', 'touchscreen', 'adt7410', 'analog'];
 
-export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null }) {
+export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null, network = false }) {
     const worker = new Worker(new URL('./vm-worker.mjs', import.meta.url), { type: 'module' });
     const boardModule = entry.module ? await import(new URL('../../' + entry.module, import.meta.url).href) : null;
     // The twins: the same models, on a bus that never runs.
@@ -52,6 +52,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
     worker.onmessage = (e) => {
         const m = e.data;
         if (m.t === 'out') onStdout?.(m.text);
+        else if (m.t === 'netlog') board.network?.onLog?.(m.line);
         else if (m.t === 'reply' || m.t === 'ready') {
             const p = pending.get(m.id);
             if (p) { pending.delete(m.id); if (m.error) p.reject(new Error(m.error)); else p.resolve(m.value); }
@@ -90,7 +91,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         pending.set(id, { resolve, reject });
         worker.postMessage({ t: 'init', id, wasmUrl: new URL(wasmUrl, location.href).href,
             moduleUrl: boardModule ? new URL('../../' + entry.module, import.meta.url).href : null,
-            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, audio: Boolean(audio), ble: Boolean(entry.ble), canvas: offscreen },
+            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, audio: Boolean(audio), ble: Boolean(entry.ble), network: Boolean(network), canvas: offscreen },
         offscreen ? [offscreen] : []);
     });
     if (canvas && shown?.width) { canvas.style.width = shown.width + 'px'; canvas.style.height = shown.height + 'px'; }
@@ -134,6 +135,11 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
             worker.postMessage({ t: 'link', id, moduleUrl, fn, path, options });
             return () => worker.postMessage({ t: 'unlink', id });
         },
+        /** The network in the worker (Wi-Fi boards): the page's Network card configures it; its log comes back to onLog. */
+        network: network ? {
+            onLog: null,
+            configure: (o) => worker.postMessage({ t: 'net', ...o }),
+        } : null,
         /** The Bluetooth card's backend (js/ui/ble-card.mjs) for boards with _bleio: the radio, air and phone are in the worker. */
         ble: entry.ble ? {
             radio: () => bleState.radio,

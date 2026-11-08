@@ -20,9 +20,13 @@ import { CircuitPython } from '../board.mjs';
 import { AudioSink } from '../audio/sink.mjs';
 import { snapshot, resolve } from './mirror.mjs';
 import { BleAir, BleRadio } from '../devices/ble.mjs';
+import { NetworkBridge, offlineBackend } from '../net/bridge.mjs';
+import { relayBackend } from '../net/relay-client.mjs';
+import { fetchBackend } from '../net/fetch-http.mjs';
 
 let board = null, devices = {}, entry = null;
 let ble = null;                     // { air, radio, phone }: the board's Bluetooth (boards with _bleio)
+let network = null;                 // the network bridge (Wi-Fi boards): off until the page's Network card turns it on
 const results = new Map();          // call id -> its result (a part the page attached)
 const attached = new Set();         // the ids of parts attached with 'attach': in every snapshot
 const links = new Map();            // link id -> its unlink (a BroadcastChannel between tabs, run here where the models are)
@@ -63,6 +67,9 @@ async function init(m) {
         setupDevices: (bus) => {
             bus.onAnnounce = (text) => post({ t: 'out', text: text + '\n' });
             if (sink) { sink.bus = bus; bus.attachAudio(sink); }
+            if (m.network) {              // the bridge, here with the bus; the page's Network card sets it ('net')
+                network = bus.attachNetwork(new NetworkBridge({ enabled: false, backend: offlineBackend(), log: (line) => post({ t: 'netlog', line }) }));
+            }
             if (m.ble) {                  // the Bluetooth card's radio, air and phone, here with the models
                 const air = new BleAir();
                 const radio = new BleRadio().attach(bus);
@@ -125,6 +132,14 @@ self.onmessage = async (e) => {
             break;
         }
         case 'unlink': { links.get(m.id)?.(); links.delete(m.id); break; }
+        case 'net': {                     // the Network card's settings: on/off, the backend, the allow and deny lists
+            if (!network) break;
+            network.enabled = Boolean(m.enabled);
+            network.backend = !m.enabled ? offlineBackend() : m.backend === 'relay' ? relayBackend(m.relay) : fetchBackend();
+            network.setLists({ allow: m.allow || [], deny: m.deny || [] });
+            network.log(m.enabled ? `network on, through ${network.backend.name}; allow: ${(m.allow || []).join(', ') || 'any public host'}${(m.deny || []).length ? '; deny: ' + m.deny.join(', ') : ''}` : 'network off');
+            break;
+        }
         case 'ble': {                     // the card's phone: a request on the air (scan, connect, write, ...)
             if (m.op === 'request') reply(m.id, ble.phone.request(m.req));
             else if (m.op === 'forget') ble.air.remote.clear();
