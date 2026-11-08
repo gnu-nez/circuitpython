@@ -62,6 +62,25 @@ export const BOARDS = [
         },
     },
     {
+        id: 'adafruit_pyportal',
+        name: 'Adafruit PyPortal',
+        maker: 'Adafruit',
+        chip: 'SAMD51 (ATSAMD51J20) + ESP32',
+        summary: '3.2" 320x240 TFT touchscreen, NeoPixel, light and temperature sensors, speaker, SD card, ESP32 Wi-Fi coprocessor',
+        features: ['display', 'tft', 'ili9341', 'touchscreen', 'touch', 'neopixels', 'light sensor', 'temperature', 'adt7410',
+            'speaker', 'audio', 'i2c', 'stemma', 'esp32', 'airlift', 'wifi', 'samd51', 'pyportal'],
+        wasm: ['build-adafruit_pyportal-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_pyportal.mjs',
+        ui: 'js/ui/boards/adafruit_pyportal.mjs',
+        art: 'boards/adafruit_pyportal/art/pyportal-back.svg',
+        speakerEnablePin: 27,        // PA27: the speaker only sounds while it's high
+        options: {},
+        demoBase: 'boards/adafruit_pyportal/demos/',
+        demos: {
+            hello: { title: 'Hello, and a dot that follows your finger', files: ['code.py'] },
+        },
+    },
+    {
         id: 'generic',
         name: 'Generic WASM board',
         maker: 'CircuitPython WASM port',

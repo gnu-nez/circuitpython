@@ -21,3 +21,16 @@ export class LED {
         if (on !== this.on) { this.on = on; this.changes++; }
     }
 }
+
+/** A display backlight: lit while its pin is driven high or runs PWM (busdisplay drives it
+ *  with pwmio at the display's brightness), dark when driven low or released. */
+export class Backlight {
+    constructor(pin) { this.pin = pin; this.on = false; }
+    attach(bus) { this._bus = bus; }
+    tick() {
+        const s = this._bus?._slot?.(this.pin);
+        if (!s) return;
+        const ROLE = 4, VALUE = 2, ROLE_PWM = 0x05, ROLE_DIGITAL_OUT = 0x02;
+        this.on = s[ROLE] === ROLE_PWM || (s[ROLE] === ROLE_DIGITAL_OUT && s[VALUE] === 1);
+    }
+}

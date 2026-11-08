@@ -260,6 +260,23 @@ let level = 0;          // Chromium's fake microphone beeps once a second
 for (let i = 0; i < 40 && level <= 0.05; i++) { await page.waitForTimeout(100); level = Math.max(level, await page.evaluate(() => sim.state().sound)); }
 check(level > 0.05, `CPX "use my microphone": the (fake) microphone's beep sets the level to ${level.toFixed(2)}`);
 
+// 9. The PyPortal: its display on the page, and the touchscreen.
+await page.goto(`${base}/board.html?board=adafruit_pyportal&demo=hello&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await page.waitForTimeout(1500);
+const bg = await page.evaluate(() => sim.pixel(300, 120));
+const tft = await page.locator('#tft').boundingBox();
+await page.mouse.move(tft.x + tft.width * 0.75, tft.y + tft.height * 0.25);
+await page.mouse.down();
+await page.waitForTimeout(600);
+await page.mouse.up();
+await page.waitForTimeout(300);
+const dot = await page.evaluate(() => sim.pixel(Math.round(0.75 * 319), Math.round(0.25 * 239)));
+const dim = await page.evaluate(() => getComputedStyle(document.getElementById('tft')).filter);
+await shot('13-pyportal.png');
+check(bg.join() === '16,32,65' && dot[0] > 240 && dot[1] > 190 && dot[2] < 20 && dim === 'none',
+    `PyPortal: the display shows the demo (background ${bg}), touching moves the dot there (${dot}), backlight on (${dim})`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
