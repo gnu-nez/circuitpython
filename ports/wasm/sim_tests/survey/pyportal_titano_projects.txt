@@ -1,4 +1,10 @@
-PyPortal/PyPortal_Winamp_Player
-PyPortal/pyportal_pet_planter
+PyPortal/PyPortal_Titano_Weather_Station
+PyPortal/PyPortal_Calculator/titano_code.py
 PyPortal/PyPortal_User_Interface
 PyPortal/PyPortal_Tides/admiralty_tides_graphical
+PyPortal/PyPortal_Winamp_Player
+PyPortal/pyportal_pet_planter
+TFT_Spirit_Board/pyportal_titano
+CircuitPython_Zorque_Text_Game_openai
+CircuitPython_Templates/airlift_ble_example
+FunHouse_IOT_Hub/neopixel_remote

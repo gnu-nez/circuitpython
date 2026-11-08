@@ -148,10 +148,15 @@ async function addStandIns(drive, names, made, display, { replace = false } = {}
 }
 
 async function runProject(rel, made = [], round = 1, opts = {}) {
-    const projectDir = path.join(GUIDES, rel);
+    // A list entry may name a guide's other program (e.g. PyPortal_Calculator/
+    // titano_code.py): its folder becomes the drive, with that file as code.py,
+    // as the guide says to rename it.
+    const program = rel.endsWith('.py') ? path.basename(rel) : null;
+    const projectDir = path.join(GUIDES, program ? path.dirname(rel) : rel);
     const drive = path.join(OUT, 'drive');
     await rm(drive, { recursive: true, force: true });
     await cp(projectDir, drive, { recursive: true });
+    if (program) await cp(path.join(projectDir, program), path.join(drive, 'code.py'));
     const display = { ...(BOARD.startsWith('adafruit_magtag') ? { width: 296, height: 128 } : BOARD === 'adafruit_pyportal' ? { width: 320, height: 240 } : BOARD === 'adafruit_pyportal_titano' ? { width: 480, height: 320 } : {}), ...opts };
     if (made.length) await addStandIns(drive, made, [], display, { replace: true });      // a rerun keeps the stand-ins made so far
     const sources = [];
@@ -236,9 +241,11 @@ async function main() {
     }
     await walk('');
     const only = args.only ? new RegExp(args.only, 'i') : null;
-    // --list FILE: only the projects named in FILE (one folder per line).
+    // --list FILE: only the projects named in FILE (one folder, or folder/program.py, per line).
     const listed = args.list ? new Set((await readFile(args.list, 'utf8')).split('\n').map((l) => l.trim()).filter(Boolean)) : null;
-    const todo = projects.filter((p) => (!only || only.test(p)) && (!listed || listed.has(p))).sort();
+    // A listed guide program other than code.py (folder/other.py) is run too.
+    const extra = listed ? [...listed].filter((l) => l.endsWith('.py')) : [];
+    const todo = [...projects.filter((p) => (!only || only.test(p)) && (!listed || listed.has(p))), ...extra].sort();
     for (const rel of todo) {
         const file = path.join(OUT, 'results', `${rel.replace(/[\\/]/g, '__')}.json`);
         if (!args.redo) { try { await stat(file); continue; } catch { /* not done yet */ } }
