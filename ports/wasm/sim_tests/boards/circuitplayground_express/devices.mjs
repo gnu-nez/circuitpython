@@ -14,6 +14,7 @@ const SCENARIOS = {
     t04_cp_modules: [[300, 'sound:0.8']],
     t05_rotary_encoder: [[200, 'turn:3'], [500, 'turn:-5']],
     t06_ir: [[300, 'ir:Vol+']],
+    t08_ir_protocols: [[300, 'irsend:sony'], [700, 'irsend:samsung'], [1100, 'irsend:rc5']],
     t07_ir_repeat_mic: [[0, 'sound:0.5'], [200, 'irhold:Vol+'], [580, 'irrelease']],
     t02_cp_inputs: [[300, 'press:A'], [300, 'switch:right'], [300, 'touch:A3'], [300, 'temp:30'], [300, 'light:0.9'], [300, 'upright']],
 };
@@ -35,6 +36,7 @@ class Scenario {
             else if (verb === 'turn') dev.encoder.turn(Number(arg));
             else if (verb === 'ir') dev.irReceiver.sendNec(miniRemoteBytes(arg));
             else if (verb === 'irhold') dev.irReceiver.hold(miniRemoteBytes(arg));
+            else if (verb === 'irsend') dev.irReceiver.sendIr(arg, arg === 'sony' ? { command: 21, address: 1 } : arg === 'rc5' ? { address: 0, command: 12 } : {});
             else if (verb === 'irrelease') dev.irReceiver.release();
             else dev.accel.setOrientation(verb);
         }
@@ -51,6 +53,7 @@ export function setup(bus, { program }) {
 
 export function report(bus, { program }) {
     const name = testName(program), lines = [];
+    if (name === 't08_ir_protocols') lines.push(`[ir led] ${dev.irLed.sent.map((x) => JSON.stringify(x.code)).join(' ')}`);
     if (name === 't06_ir') lines.push(`[ir led] ${dev.irLed.sent.map((x) => JSON.stringify(x.nec)).join(' ')}`);
     if (name === 't03_cp_outputs') {
         lines.push(`[pixels] ${dev.pixels.shown().map((c) => c.join(',')).join(' ')}`);

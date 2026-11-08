@@ -37,6 +37,71 @@ export function decodeNec(pulses) {
 // Adafruit's Mini Remote (product 389), as adafruit_irremote decodes it:
 // [255, 2, command, 255 - command].  Vol-, Play/Pause and Vol+ are the codes
 // Adafruit's CPX IR guides check; the others follow the same pattern.
+// ── Other protocols, as remotes send them (pulse lengths in microseconds) ──
+//
+// adafruit_irremote decodes pulse-distance and pulse-width codes generically
+// (NEC, Samsung, Sony SIRC: the data bits as transmitted, first bit = top bit
+// of byte 0); Philips RC5 is biphase (Manchester), which its mark/space
+// decoding turns into meaningless bits, as it would on a board.
+
+/** Samsung (TVs): like NEC, with a 4.5 ms / 4.5 ms header; 4 bytes. */
+export function samsungPulses(bytes) {
+    const out = [4500, 4500];
+    for (const b of bytes) for (let i = 7; i >= 0; i--) out.push(BIT_MARK, (b >> i) & 1 ? ONE : ZERO);
+    out.push(BIT_MARK);
+    return out;
+}
+
+/** Sony SIRC: a 2.4 ms header, then bits least significant first, 1 = a 1.2 ms
+ *  mark and 0 = 0.6 ms, each after a 0.6 ms space: 7 command bits and 5
+ *  (12-bit), 8 (15-bit) or 13 (20-bit) address bits. */
+export function sonyPulses(command, address, bits = 12) {
+    const out = [2400];
+    const value = (command & 0x7F) | (address << 7);
+    for (let i = 0; i < bits; i++) out.push(600, (value >> i) & 1 ? 1200 : 600);
+    return out;
+}
+
+/** Philips RC5: 14 biphase bits of 889 µs halves (two start bits, toggle, 5
+ *  address bits, 6 command bits, most significant first; a 1 is space then mark). */
+export function rc5Pulses(address, command, toggle = 0) {
+    const bits = [1, 1, toggle & 1];
+    for (let i = 4; i >= 0; i--) bits.push((address >> i) & 1);
+    for (let i = 5; i >= 0; i--) bits.push((command >> i) & 1);
+    const halves = bits.flatMap((b) => (b ? [0, 1] : [1, 0]));   // 1: low (space) then high (mark)
+    const out = [];
+    let level = null, n = 0;
+    for (const h of halves.slice(1)) {                            // the first half is the idle space
+        if (h === level) n++;
+        else { if (level !== null) out.push(n * 889); level = h; n = 1; }
+    }
+    out.push(n * 889);
+    return out;
+}
+
+/** What a pulse train is: { protocol: 'nec' | 'samsung', bytes }, { protocol: 'sony', command, address, bits },
+ *  { protocol: 'repeat' }, or null. */
+export function decodeIr(pulses) {
+    const nec = decodeNec(pulses);
+    if (nec === 'repeat') return { protocol: 'repeat' };
+    if (nec) return { protocol: 'nec', bytes: nec };
+    if (pulses[0] > 3800 && pulses[0] < 5200 && pulses[1] > 3800 && pulses.length >= 2 + 64) {
+        const bits = [];
+        for (let i = 3; i < 2 + 64; i += 2) bits.push(pulses[i] > 1100 ? 1 : 0);
+        const bytes = [0, 1, 2, 3].map((b) => bits.slice(b * 8, b * 8 + 8).reduce((a, v) => (a << 1) | v, 0));
+        return { protocol: 'samsung', bytes };
+    }
+    if (pulses[0] > 2000 && pulses[0] < 2800 && (pulses.length - 1) % 2 === 0) {
+        const n = (pulses.length - 1) / 2;
+        if ([12, 15, 20].includes(n)) {
+            let value = 0;
+            for (let i = 0; i < n; i++) if (pulses[2 + 2 * i] > 900) value |= 1 << i;
+            return { protocol: 'sony', command: value & 0x7F, address: value >> 7, bits: n };
+        }
+    }
+    return null;
+}
+
 export const MINI_REMOTE = {
     'Vol-': 255, 'Play/Pause': 127, 'Vol+': 191, 'Setup': 223, 'Up': 95, 'Stop/Mode': 159,
     'Left': 239, 'Enter/Save': 111, 'Right': 175, '0 10+': 207, 'Down': 79, 'Back': 143,
@@ -55,6 +120,15 @@ export class IRReceiver {
     sendPulses(pulses) { this.queue.push(...pulses); }
     /** The repeat code (a held button). */
     sendRepeat() { this.queue.push(...NEC_REPEAT); }
+    /** Other protocols: sendIr('sony', { command, address, bits }), sendIr('samsung', { bytes }), sendIr('rc5', { address, command, toggle }). */
+    sendIr(protocol, o = {}) {
+        if (protocol === 'nec') return this.sendNec(o.bytes);
+        const p = protocol === 'sony' ? sonyPulses(o.command ?? 0, o.address ?? 1, o.bits ?? 12)
+            : protocol === 'samsung' ? samsungPulses(o.bytes ?? [7, 7, 2, 253])
+                : protocol === 'rc5' ? rc5Pulses(o.address ?? 0, o.command ?? 0, o.toggle ?? 0) : null;
+        if (!p) throw new Error(`unknown IR protocol ${protocol}: nec, samsung, sony, rc5`);
+        this.queue.push(...p);
+    }
     /** Press and hold: the code, then a repeat every 108 ms until release() (browser and Node timers). */
     hold(bytes) {
         this.release();
@@ -69,10 +143,12 @@ export class IRTransmitter {
     constructor(pin, { log = null } = {}) { this.pin = pin; this.sent = []; this.onLog = log; this.listeners = []; }
     onPulses(pin, pulses) {
         if (pin !== this.pin) return;
-        const nec = decodeNec(pulses);
-        this.sent.push({ pulses: pulses.length, nec });
+        const nec = decodeNec(pulses), code = decodeIr(pulses);
+        this.sent.push({ pulses: pulses.length, nec: Array.isArray(nec) ? nec : null, ...(code ? { code } : {}) });
         if (this.sent.length > 32) this.sent.shift();
-        if (this.onLog) this.onLog(`[ir] sent ${pulses.length} pulses${nec ? ` (NEC ${JSON.stringify(nec)})` : ''}`);
+        const what = !code ? '' : code.protocol === 'sony' ? ` (Sony ${code.bits}-bit: command ${code.command}, address ${code.address})`
+            : code.bytes ? ` (${code.protocol === 'nec' ? 'NEC' : 'Samsung'} ${JSON.stringify(code.bytes)})` : ' (NEC repeat)';
+        if (this.onLog) this.onLog(`[ir] sent ${pulses.length} pulses${what}`);
         for (const f of this.listeners) f(pulses);
     }
 }

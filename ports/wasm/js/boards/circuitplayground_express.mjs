@@ -101,6 +101,10 @@ export function attachPart(bus, kind, pads = []) {
         return enc;
     }
     if (kind === 'crickit') {
+        // The Crickit's amplifier takes the CPX's A0 (its DAC, where audioio plays)
+        // to the Speaker terminal, and it's powered by the Crickit: sound plays
+        // without the CPX's own SPEAKER_ENABLE.
+        (bus.speakerOutputs ||= []).push(() => true);
         const crickit = bus.addI2C(0x49, new SeesawCrickit(), { bus: PINS.scl });
         crickit.pads = [];
         return crickit;

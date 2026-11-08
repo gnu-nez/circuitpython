@@ -396,6 +396,32 @@ await waitFor(() => /debugged total 3/.test(document.getElementById('console').t
 check(hasDbg && /line 2, in add: c = a \+ b/.test(where) && /a0/.test(vars.replace(/\s/g, '')) && evalOut === '41',
     `page debugger: "${where.trim()}", evaluate a + b + 41 -> ${evalOut}; step over to line 3, continue to the end`);
 
+// 15. The CPX on a Crickit: attaching one draws the CPX sitting on the
+// Crickit's artwork; its speaker terminal plays the CPX's A0 without the CPX's
+// SPEAKER_ENABLE; another remote's code (Sony) reaches the program.
+await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.evaluate(() => { document.getElementById('code').value = [
+    'import array, math, time, board, audioio, audiocore, pulseio',
+    'w = array.array("h", [int(math.sin(2 * math.pi * i / 50) * 10000) for i in range(50)])',
+    'a = audioio.AudioOut(board.A0)', 'a.play(audiocore.RawSample(w, sample_rate=22000), loop=True)   # no SPEAKER_ENABLE',
+    'p = pulseio.PulseIn(board.IR_RX, maxlen=100, idle_state=True)',
+    'while len(p) < 25:', '    time.sleep(0.01)', 'print("ir pulses", len(p), "first", p[0])',
+    'while True:', '    time.sleep(0.1)'].join('\n'); });
+await page.click('#addCrickit');
+await page.click('#run');
+await page.waitForTimeout(800);
+await page.click('.other-remote[data-proto="sony"]');
+await waitFor(() => /ir pulses 25 first 2400/.test(document.getElementById('console').textContent), null, 10000);
+await page.waitForTimeout(300);
+const onCrickit = await page.evaluate(() => ({
+    art: [...document.querySelectorAll('#cpxView img')].map((i) => i.getAttribute('src')),
+    speaker: document.querySelector('.crickit-speaker')?.textContent, enabled: sim.audio.enabled() }));
+await shot('19-cpx-on-crickit.png');
+check(onCrickit.art.some((s) => /crickit-front/.test(s)) && onCrickit.art.some((s) => /cpx-front/.test(s)) && /playing 440 Hz/.test(onCrickit.speaker || '') && onCrickit.enabled,
+    `CPX on a Crickit: drawn on its artwork; its speaker terminal ${onCrickit.speaker}; a Sony remote's code reaches the program ${JSON.stringify(onCrickit)}`);
+await page.click('#stop');
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

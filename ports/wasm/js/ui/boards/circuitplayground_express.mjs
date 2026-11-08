@@ -94,7 +94,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
       <span class="muted">Light</span>
       <div class="row"><input type="range" id="light" min="0" max="100" value="30"><span id="lightVal"></span></div>
       <span class="muted">Sound</span>
-      <div class="row"><input type="range" id="sound" min="0" max="100" value="2"><span id="soundVal"></span></div>
+      <div class="row"><input type="range" id="micLevel" min="0" max="100" value="2"><span id="micLevelVal"></span></div>
       <span class="muted">Temperature</span>
       <div class="row"><input type="range" id="temp" min="-10" max="50" value="22"><span id="tempVal"></span></div>
       <span class="muted">Orientation</span><div class="row"><span id="orientation" class="muted"></span></div>`));
@@ -109,6 +109,10 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         <div id="crickit"></div>
         <h2 style="margin-top:14px">IR remote <span class="muted">(Adafruit Mini Remote, aimed at IR_RX)</span></h2>
         <div id="remote" style="display:grid;grid-template-columns:repeat(3,auto);gap:4px;justify-content:start"></div>
+        <div style="margin-top:6px;font-size:13px"><span class="muted">Other remotes:</span>
+          <button type="button" class="other-remote" data-proto="sony" title="Sony SIRC 12-bit: command 21 (power), address 1 (TV)">Sony TV power</button>
+          <button type="button" class="other-remote" data-proto="samsung" title="Samsung: 07 07 02 FD (power)">Samsung TV power</button>
+          <button type="button" class="other-remote" data-proto="rc5" title="Philips RC5: address 0, command 12 (standby); biphase, which adafruit_irremote can't decode meaningfully">Philips RC5 standby</button></div>
         <div class="muted" id="irSent" style="margin-top:6px">IR sent by the board: nothing yet</div>
         <label><input type="checkbox" id="irLink"> share IR with this page's other tabs (boards facing each other)</label>
         <p class="muted" style="margin:6px 0 0">Wire parts to the pads the way the guide does (e.g. a rotary encoder's A and B on A2 and A3). <code>?parts=rotary_encoder:A2,A3</code> adds one at start.</p>
@@ -141,7 +145,6 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     const buildCrickit = () => {
         const c = document.getElementById('crickit');
         c.innerHTML = `
-          <img src="boards/circuitplayground_express/art/crickit-front.svg" alt="Adafruit Crickit for Circuit Playground Express" style="width:100%;max-width:360px;display:block;margin:6px 0" title="Crickit artwork: Adafruit Fritzing library (CC BY-SA 3.0)">
           <div class="crickit-grid" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;margin-top:6px;font-size:13px">
             ${[1, 2, 3, 4].map((k) => `<span class="muted">Servo ${k}</span><span><svg width="60" height="34" viewBox="-30 -30 60 34"><path d="M-26 0 A26 26 0 0 1 26 0" fill="none" stroke="#999"/><line class="servo-arm" data-servo="${k}" x1="0" y1="0" x2="-24" y2="0" stroke="#e8a33d" stroke-width="3" stroke-linecap="round"/></svg> <span class="servo-val" data-servo="${k}"></span></span>`).join('')}
             ${[1, 2].map((k) => `<span class="muted">Motor ${k}</span><span><meter class="motor-bar" data-motor="${k}" min="-1" max="1" value="0" style="width:140px"></meter> <span class="motor-val" data-motor="${k}"></span></span>`).join('')}
@@ -150,6 +153,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
             <span class="muted">Touch</span><span>${[1, 2, 3, 4].map((k) => `<button type="button" class="crickit-touch" data-touch="${k}" title="Hold to touch">T${k}</button>`).join(' ')}</span>
             <span class="muted">NeoPixels</span><span class="crickit-pixels"></span>
             <span class="muted">Steppers</span><span class="crickit-steppers muted"></span>
+            <span class="muted">Speaker</span><span class="crickit-speaker muted" title="The Crickit's amplifier plays the CPX's A0 (audioio) on its Speaker terminal"></span>
           </div>`;
         for (const b of c.querySelectorAll('.crickit-signal')) b.onclick = () => {
             const k = Number(b.dataset.signal); b.classList.toggle('on');
@@ -161,7 +165,8 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
             b.onpointerup = b.onpointerleave = () => dev.crickit.touch(k, false);
         }
         document.getElementById('addCrickit').hidden = true;
-        document.getElementById('crickitState').textContent = '(attached: its seesaw at I2C 0x49)';
+        document.getElementById('crickitState').textContent = '(attached: its seesaw at I2C 0x49; the CPX is drawn sitting on it)';
+        view.onCrickit('boards/circuitplayground_express/art/crickit-front.svg');
         return c;
     };
     const updateCrickit = () => {
@@ -177,6 +182,9 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         });
         o.motors.forEach((m, i) => { crickitPanel.querySelector(`.motor-bar[data-motor="${i + 1}"]`).value = m; crickitPanel.querySelector(`.motor-val[data-motor="${i + 1}"]`).textContent = m.toFixed(2); });
         o.drives.forEach((d, i) => { crickitPanel.querySelector(`.drive-bar[data-drive="${i + 1}"]`).value = d; crickitPanel.querySelector(`.drive-val[data-drive="${i + 1}"]`).textContent = `${Math.round(d * 100)}%`; });
+        const playing = board.bus?.audio?.status().playing || [];
+        crickitPanel.querySelector('.crickit-speaker').textContent = playing.length
+            ? `playing ${playing.map((p) => (p.frequency ? `${p.frequency} Hz` : 'a sample')).join(', ')} (the CPX's A0, amplified)` : 'quiet';
         crickitPanel.querySelector('.crickit-steppers').textContent = `on the motor terminals ${o.steppers.motor} steps · on the drives ${o.steppers.drive} steps`;
         crickitPanel.querySelector('.crickit-pixels').innerHTML = o.neopixels.map(([r, g, b]) => `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:3px;border:1px solid #888;background:rgb(${r},${g},${b})"></span>`).join('') || '<span class="muted">none</span>';
     };
@@ -191,6 +199,9 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         b.onpointerup = b.onpointerleave = () => dev.irReceiver.release();
         document.getElementById('remote').appendChild(b);
     }
+    // Other remotes' codes (js/devices/ir.mjs): Sony SIRC, Samsung, Philips RC5.
+    const OTHER = { sony: { command: 21, address: 1 }, samsung: { bytes: [7, 7, 2, 253] }, rc5: { address: 0, command: 12 } };
+    for (const b of document.querySelectorAll('.other-remote')) b.onclick = () => dev.irReceiver.sendIr(b.dataset.proto, OTHER[b.dataset.proto]);
     // IR between this page's tabs.
     let unlinkIr = null;
     document.getElementById('irLink').onchange = (e) => { if (e.target.checked) unlinkIr = linkIr(dev); else if (unlinkIr) { unlinkIr(); unlinkIr = null; } };
@@ -200,9 +211,9 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     let stopMic = null;
     document.getElementById('realMic').onchange = async (e) => {
         if (e.target.checked) {
-            try { stopMic = await startRealMicrophone(dev, (l) => { document.getElementById('soundVal').textContent = `${Math.round(l * 100)}% (your microphone)`; }); }
+            try { stopMic = await startRealMicrophone(dev, (l) => { document.getElementById('micLevelVal').textContent = `${Math.round(l * 100)}% (your microphone)`; }); }
             catch (err) { e.target.checked = false; alert(`No microphone: ${err.message}`); }
-        } else if (stopMic) { stopMic(); stopMic = null; dev.microphone.setLevel(Number(document.getElementById('sound').value) / 100); }
+        } else if (stopMic) { stopMic(); stopMic = null; dev.microphone.setLevel(Number(document.getElementById('micLevel').value) / 100); }
     };
 
     const poseWidget = createPoseWidget($('pose3d'), pose, { widthPx: 160, heightPx: 160, depthPx: 8, frontArtUrl: entry.art });
@@ -219,8 +230,8 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     view.onSwitch(toggleSwitch);
     const showLight = () => { dev.light.setBrightness($('light').value / 100); $('lightVal').textContent = `${$('light').value}%`; };
     const showTemp = () => { dev.thermistor.setTemperature(Number($('temp').value)); $('tempVal').textContent = `${$('temp').value} °C`; };
-    const showSound = () => { dev.microphone.setLevel($('sound').value / 100); $('soundVal').textContent = `${$('sound').value}% (microphone)`; };
-    $('light').oninput = showLight; $('temp').oninput = showTemp; $('sound').oninput = showSound;
+    const showSound = () => { dev.microphone.setLevel($('micLevel').value / 100); $('micLevelVal').textContent = `${$('micLevel').value}% (microphone)`; };
+    $('light').oninput = showLight; $('temp').oninput = showTemp; $('micLevel').oninput = showSound;
     showLight(); showTemp(); showSound();
 
     return {

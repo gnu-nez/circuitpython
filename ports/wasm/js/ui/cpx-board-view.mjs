@@ -95,8 +95,29 @@ export function createCpxBoardView(container, { artUrl, devices }) {
     }
     for (const [[x, y], text] of PARTS_LABELS) el('text', { x, y, 'text-anchor': 'middle', 'font-size': 2.6, fill: '#ffd34d', class: 'pin-label' }, labels, text);
 
+    // Sitting on a Crickit: the Crickit's artwork underneath, the CPX on the
+    // Crickit's dashed circle (its pads over the Crickit's SDA/SCL/A0/A1 pads:
+    // the CPX's corner at 43, 50 in the Crickit's 230.4 x 241.41 units).
+    let base = null;
+    const onCrickit = (artUrl) => {
+        if (base) return;
+        base = document.createElement('div');
+        base.style.cssText = 'position:relative;width:560px;max-width:100%;margin:0 auto;aspect-ratio:230.4/241.41';
+        const under = document.createElement('img');
+        under.src = artUrl;
+        under.alt = 'Adafruit Crickit for Circuit Playground Express, under the CPX';
+        under.title = 'Crickit artwork: Adafruit Fritzing library (CC BY-SA 3.0)';
+        under.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+        base.appendChild(under);
+        container.replaceChild(base, wrap);
+        wrap.style.cssText = `position:absolute;left:${(43 / 230.4) * 100}%;top:${(50 / 241.41) * 100}%;width:${(144.07 / 230.4) * 100}%;aspect-ratio:144.07/143.38;margin:0;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))`;
+        base.appendChild(wrap);
+    };
+
     return {
         onButton(f) { buttonHandlers.push(f); },
+        /** Show the CPX sitting on a Crickit (artUrl: the Crickit's artwork). */
+        onCrickit,
         onSwitch(f) { switchHandlers.push(f); },
         setShowPins(on) { labels.style.display = on ? '' : 'none'; },
         update() {

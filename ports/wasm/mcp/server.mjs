@@ -402,12 +402,19 @@ server.registerTool('encoder', {
 
 server.registerTool('ir', {
     title: 'Press an IR remote button',
-    description: "Send an infrared code to the board's IR receiver: a button of Adafruit's Mini Remote (e.g. 'Vol+', 'Play/Pause', '1'), or four NEC bytes as adafruit_irremote decodes them (e.g. [255, 2, 191, 64]); repeats adds the NEC repeat codes a held button sends. State shows what the board sent with its IR LED.",
+    description: "Send an infrared code to the board's IR receiver: a button of Adafruit's Mini Remote (e.g. 'Vol+', 'Play/Pause', '1'), or four NEC bytes as adafruit_irremote decodes them (e.g. [255, 2, 191, 64]); repeats adds the NEC repeat codes a held button sends. Other remotes: protocol 'sony' (command, address, bits 12/15/20), 'samsung' (bytes) or 'rc5' (address, command; biphase, which adafruit_irremote can't decode meaningfully). State shows what the board sent with its IR LED, decoded.",
     inputSchema: { button: z.string().optional(), bytes: z.array(z.number().int().min(0).max(255)).length(4).optional(),
-        repeats: z.number().int().min(0).max(50).default(0).describe('NEC repeat codes after the code, 108 ms apart, as a held button sends') },
-}, async ({ button, bytes, repeats }) => guarded(async () => {
+        repeats: z.number().int().min(0).max(50).default(0).describe('NEC repeat codes after the code, 108 ms apart, as a held button sends'),
+        protocol: z.enum(['nec', 'sony', 'samsung', 'rc5']).default('nec'),
+        command: z.number().int().min(0).optional(), address: z.number().int().min(0).optional(),
+        bits: z.union([z.literal(12), z.literal(15), z.literal(20)]).optional() },
+}, async ({ button, bytes, repeats, protocol, command, address, bits }) => guarded(async () => {
     const rx = need().devices.irReceiver;
     if (!rx) throw new Error('no IR receiver on this board');
+    if (protocol !== 'nec') {
+        rx.sendIr(protocol, { bytes, command, address, bits });
+        return text({ sent_to_receiver: { protocol, ...(bytes ? { bytes } : {}), ...(command !== undefined ? { command } : {}), ...(address !== undefined ? { address } : {}), ...(bits ? { bits } : {}) } });
+    }
     const { miniRemoteBytes, MINI_REMOTE } = await import('../js/devices/ir.mjs');
     if (!button && !bytes) throw new Error(`give a button (${Object.keys(MINI_REMOTE).join(', ')}) or four bytes`);
     const code = bytes || miniRemoteBytes(button);
