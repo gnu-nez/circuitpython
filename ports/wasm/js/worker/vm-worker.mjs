@@ -23,6 +23,7 @@ import { snapshot, resolve } from './mirror.mjs';
 let board = null, devices = {}, entry = null;
 const results = new Map();          // call id -> its result (a part the page attached)
 const attached = new Set();         // the ids of parts attached with 'attach': in every snapshot
+const links = new Map();            // link id -> its unlink (a BroadcastChannel between tabs, run here where the models are)
 const post = (m, transfer = []) => self.postMessage(m, transfer);
 
 class RelaySink extends AudioSink {
@@ -108,6 +109,13 @@ self.onmessage = async (e) => {
             attached.add(m.id);
             break;
         }
+        case 'link': {                    // a module function given a model (linkIr(devices), linkLoRaAir(air)): returns its unlink
+            const mod = await import(m.moduleUrl);
+            const target = resolve(devices, m.path, results);
+            links.set(m.id, mod[m.fn](target, m.options || {}));
+            break;
+        }
+        case 'unlink': { links.get(m.id)?.(); links.delete(m.id); break; }
         case 'snap': {
             const parts = {};
             for (const id of attached) parts[id] = snapshot(results.get(id));

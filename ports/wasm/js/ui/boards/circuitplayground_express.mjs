@@ -241,8 +241,8 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         };
         // IR between this page's tabs.
         let unlinkIr = null;
-        document.getElementById('irLink').onchange = (e) => { if (e.target.checked) unlinkIr = linkIr(dev); else if (unlinkIr) { unlinkIr(); unlinkIr = null; } };
-        if (params.has('irlink')) { document.getElementById('irLink').checked = true; unlinkIr = linkIr(dev); }
+        document.getElementById('irLink').onchange = (e) => { if (e.target.checked) unlinkIr = (board.remote ? board.link(new URL('../../devices/ir.mjs', import.meta.url).href, 'linkIr', []) : linkIr(dev)); else if (unlinkIr) { unlinkIr(); unlinkIr = null; } };
+        if (params.has('irlink')) { document.getElementById('irLink').checked = true; unlinkIr = (board.remote ? board.link(new URL('../../devices/ir.mjs', import.meta.url).href, 'linkIr', []) : linkIr(dev)); }
     }
 
     // The real microphone.

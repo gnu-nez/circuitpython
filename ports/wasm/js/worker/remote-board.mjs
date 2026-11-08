@@ -119,6 +119,15 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
             for (const [name, p] of collectClasses(twin)) classes.set(name, p);
             return wrap(twin, [`#${id}`], ctx);
         },
+        /** A property of a model the views can't reach through the proxies (the radio's air): set it in the worker too. */
+        setAt(path, key, value) { worker.postMessage({ t: 'set', path, key, value }); },
+        /** A link between this page's tabs run in the worker, where the models are
+         *  (linkIr(devices), linkLoRaAir(radio.air)): path from the devices; returns its unlink. */
+        link(moduleUrl, fn, path = [], options = {}) {
+            const id = ctx.nextId++;
+            worker.postMessage({ t: 'link', id, moduleUrl, fn, path, options });
+            return () => worker.postMessage({ t: 'unlink', id });
+        },
         destroy() { worker.terminate(); },
     };
     return board;

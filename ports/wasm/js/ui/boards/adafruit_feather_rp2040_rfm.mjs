@@ -45,11 +45,13 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
         <div id="partList" class="muted" style="font-size:13px"></div></div>`));
     const $ = (id) => document.getElementById(id);
     const air = dev.radio.air;
-    const showAir = () => { air.rssi = Number($('rssi').value); air.loss = Number($('loss').value) / 100; $('rssiVal').textContent = `${air.rssi} dBm`; $('lossVal').textContent = `${$('loss').value}%`; };
+    const showAir = () => {
+        air.rssi = Number($('rssi').value); air.loss = Number($('loss').value) / 100;
+        if (board.remote) { board.setAt(['radio', 'air'], 'rssi', air.rssi); board.setAt(['radio', 'air'], 'loss', air.loss); } $('rssiVal').textContent = `${air.rssi} dBm`; $('lossVal').textContent = `${$('loss').value}%`; };
     $('rssi').oninput = showAir; $('loss').oninput = showAir; showAir();
     let unlink = null;
-    $('loraLink').onchange = () => { if ($('loraLink').checked) unlink = linkLoRaAir(air); else { unlink?.(); unlink = null; } };
-    if (params.has('loralink')) { $('loraLink').checked = true; unlink = linkLoRaAir(air); }
+    $('loraLink').onchange = () => { if ($('loraLink').checked) unlink = (board.remote ? board.link(new URL('../../devices/sx1276.mjs', import.meta.url).href, 'linkLoRaAir', ['radio', 'air']) : linkLoRaAir(air)); else { unlink?.(); unlink = null; } };
+    if (params.has('loralink')) { $('loraLink').checked = true; unlink = (board.remote ? board.link(new URL('../../devices/sx1276.mjs', import.meta.url).href, 'linkLoRaAir', ['radio', 'air']) : linkLoRaAir(air)); }
     // FeatherWings and sensors, attached from the page (or ?parts=).
     const bus = board.bus;
     const attached = { wings: {}, parts: {} };
