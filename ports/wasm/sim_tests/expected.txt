@@ -22,3 +22,4 @@ t20_deep_sleep_time|boot 1 microcontroller.ResetReason.POWER_ON None;Deep sleep 
 t21_monotonic_from_boot|starts near 0: True
 t22_settings_toml|CIRCUITPY_WIFI_SSID 'home';NUMBER '42';QUOTED 'a "b" cé';IGNORED None;MISSING None;default
 t23_exception_chain|cause ZeroDivisionError
+t24_sys_stdio|out;written;err;True

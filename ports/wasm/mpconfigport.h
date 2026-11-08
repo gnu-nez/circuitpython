@@ -52,10 +52,13 @@ extern const struct _mp_obj_type_t mp_type_vfs_posix_fileio;
 #undef MICROPY_PY_MICROPYTHON_RINGIO
 #define MICROPY_PY_MICROPYTHON_RINGIO (0)
 
-// Force print() through mp_hal_stdout_tx_strn (HAL) instead of VFS fd.
-// This ensures all output flows through our routing in supervisor/micropython.c.
+// sys.stdin / sys.stdout / sys.stderr, as every CircuitPython board has:
+// shared/runtime/sys_stdio_mphal.c's objects, which (and print()) go
+// through mp_hal_stdout_tx_strn (HAL), so all output still flows through our
+// routing in supervisor/micropython.c.  (The POSIX VFS's own stdio objects are
+// renamed out of the way in the Makefile.)
 #undef MICROPY_PY_SYS_STDFILES
-#define MICROPY_PY_SYS_STDFILES     (0)
+#define MICROPY_PY_SYS_STDFILES     (1)
 
 // No /dev/mem on WASI
 #undef MICROPY_PLAT_DEV_MEM

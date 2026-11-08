@@ -61,6 +61,14 @@ mp_code_state_t *cp_compile_file(const char *path) {
     if (nlr_push(&nlr) == 0) {
         mp_lexer_t *lex = mp_lexer_new_from_file(qstr_from_str(path));
         qstr source_name = lex->source_name;
+        // __file__, as CircuitPython's pyexec sets it for code.py: the name
+        // relative to the drive ("code.py"), which guides build paths from
+        // (cwd = ("/" + __file__).rsplit("/", 1)[0]).
+        const char *rel = path;
+        while (*rel == '/') {
+            rel++;
+        }
+        mp_store_global(MP_QSTR___file__, MP_OBJ_NEW_QSTR(qstr_from_str(rel)));
         mp_parse_tree_t parse_tree = mp_parse(lex, MP_PARSE_FILE_INPUT);
         module_fun = mp_compile(&parse_tree, source_name, false);
         nlr_pop();

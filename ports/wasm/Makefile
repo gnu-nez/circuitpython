@@ -159,6 +159,7 @@ endif
 # ── Source files ──
 # Port layer
 SRC_C += \
+	shared/runtime/sys_stdio_mphal.c \
 	port/main.c \
 	port/ffi_exports.c \
 	port/port_memory.c \
@@ -391,4 +392,8 @@ test-all: build-standard/.gc-safe build-browser/.gc-safe
 # find_device) goes on.  Only this file sees CIRCUITPY_USB_DEVICE; the port's
 # usb_connected() (supervisor/port.c) returns true.  The USB stack isn't built.
 $(BUILD)/shared-bindings/supervisor/Runtime.o: CFLAGS += -UCIRCUITPY_USB_DEVICE -DCIRCUITPY_USB_DEVICE=1
+
+# sys.stdin/stdout/stderr come from shared/runtime/sys_stdio_mphal.c (through
+# the HAL); the POSIX VFS's own stdio objects are renamed out of the way.
+$(BUILD)/extmod/vfs_posix_file.o: CFLAGS += -Dmp_sys_stdin_obj=mp_vfs_posix_stdin_obj -Dmp_sys_stdout_obj=mp_vfs_posix_stdout_obj -Dmp_sys_stderr_obj=mp_vfs_posix_stderr_obj
 
