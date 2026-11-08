@@ -69,7 +69,15 @@ PROG ?= circuitpython.wasm
 QSTR_DEFS += qstrdefsport.h
 QSTR_GLOBAL_DEPENDENCIES += $(VARIANT_DIR)/mpconfigvariant.h
 
+# ulab (numpy-like arrays, FFT, linear algebra: extmod/ulab), as
+# CircuitPython's full builds have it; a board without it (the CPX's small
+# build) sets CIRCUITPY_ULAB = 0.  py.mk adds its sources.
+CIRCUITPY_ULAB ?= 1
 include $(TOP)/py/py.mk
+CFLAGS += $(CFLAGS_MOD)
+ifeq ($(CIRCUITPY_ULAB),0)
+CFLAGS += -DCIRCUITPY_ULAB=0
+endif
 include $(TOP)/extmod/extmod.mk
 
 INC += -I.

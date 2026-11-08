@@ -30,4 +30,4 @@ MICROPY_EMIT_NATIVE = 0
 # CircuitPython mode
 CFLAGS += -DCIRCUITPY=1
 CIRCUITPY_MESSAGE_COMPRESSION_LEVEL = 0
-CIRCUITPY_ULAB = 0
+# ulab: set in the Makefile (on unless a board turns it off).

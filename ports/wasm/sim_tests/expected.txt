@@ -24,3 +24,4 @@ t22_settings_toml|CIRCUITPY_WIFI_SSID 'home';NUMBER '42';QUOTED 'a "b" cé';IGNO
 t23_exception_chain|cause ZeroDivisionError
 t24_sys_stdio|out;written;err;True
 t25_errno_traceback_case|ENOENT 2 2 True;Traceback (most recent call last):;  File "/sim_tests/t25_errno_traceback_case.py", line 10, in <module>;ZeroDivisionError: division by zero;format_exception Traceback (most recent call last):;  File "/sim_tests/t25_errno_traceback_case.py", line 10, in <module>;ZeroDivisionError: division by zero;sysname is not the platform True;case-insensitive open True
+t26_ulab|array array([3.0, 5.0, 7.0, 9.0], dtype=float64) 10.0 2.5;std 1.118 max 4.0 argmax 3;fft peak bin 4;inv array([[0.5, 0.0],;       [0.0, 0.25]], dtype=float64) dot array([2.0, 4.0], dtype=float64);version True

@@ -19,3 +19,6 @@ SRC_BOARD += \
 	shared-module/adafruit_bus_device/__init__.c \
 	shared-module/adafruit_bus_device/i2c_device/I2CDevice.c \
 	shared-module/adafruit_bus_device/spi_device/SPIDevice.c
+
+# The CPX's small build has no ulab (CIRCUITPY_FULL_BUILD 0), as on the real board.
+CIRCUITPY_ULAB = 0
