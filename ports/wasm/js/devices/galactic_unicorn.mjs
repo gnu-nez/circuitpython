@@ -45,9 +45,15 @@ export class GalacticUnicornMatrix {
         }
     }
 
+    /** In the worker mode: computed before each snapshot, so the page draws it. */
+    beforeSnapshot() { this.update(); }
+
     /** Read the bitstream now; returns the linear on-time per LED and colour (x, y as the program addresses them). */
     update() {
         const out = this.light;
+        // The page's twin in the worker mode has no memory to read: its light
+        // comes in the snapshots (beforeSnapshot, in the worker).
+        if (this._bus && !this._bus._memory) return out;
         out.fill(0);
         if (!this.loop || !this._bus) return out;
         const raw = this._bus._bytes(this.loop.ptr, this.loop.len);

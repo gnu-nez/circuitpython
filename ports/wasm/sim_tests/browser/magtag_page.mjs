@@ -329,7 +329,8 @@ check(mp3.card && mp3.last?.kind === 'mp3' && mp3.last.decoded > 0.4, `PyPortal 
 
 // 10. The PyPortal online through its ESP32: the Network card on (through
 // this browser, 127.0.0.1 allowed), adafruit_esp32spi + adafruit_requests.
-await page.goto(`${base}/board.html?board=adafruit_pyportal`);
+// On the page's own thread (?worker=0); 10b is the same in the worker.
+await page.goto(`${base}/board.html?board=adafruit_pyportal&worker=0`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.check('#netOn');
 await page.fill('#netAllow', '127.0.0.1');
@@ -412,7 +413,7 @@ check(lit1 > 20, `Galactic Unicorn with displayio: the label and shape light ${l
 // 14. The page's debugger (the PyPortal's debug build, ?debug): a breakpoint
 // in code.py, the stop shown with its source line, arguments, evaluate, a step,
 // and continuing to the end.
-await page.goto(`${base}/board.html?board=adafruit_pyportal&debug&breakpoints=2`);
+await page.goto(`${base}/board.html?board=adafruit_pyportal&debug&breakpoints=2&worker=0`);   // the page's thread; 14b: the worker
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 const hasDbg = await page.evaluate(() => Boolean(sim.debug));
 await page.evaluate(() => { document.getElementById('code').value = 'def add(a, b):\n    c = a + b\n    return c\n\ntotal = 0\nfor i in range(3):\n    total = add(total, i)\nprint("debugged total", total)\n'; });
@@ -512,11 +513,11 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const lib = {};
     const walk = async (dir, rel) => { for (const e of await rd(dir, { withFileTypes: true })) { if (e.isDirectory()) await walk(pathm.join(dir, e.name), `${rel}/${e.name}`); else if (e.name.endsWith('.py')) lib[`${rel}/${e.name}`] = await rf(pathm.join(dir, e.name), 'utf8'); } };
     await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_ble'), '/lib/adafruit_ble');
-    const url = `${base}/board.html?board=adafruit_pyportal&blelink`;
+    const url = `${base}/board.html?board=adafruit_pyportal&blelink&worker=0`;
     await page.goto(url);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
     // The second tab runs in the worker mode: its radio, air and link are in its worker.
-    await page.evaluate((u) => window.open(u + '&worker', '_blank', 'width=900,height=700'), url);
+    await page.evaluate((u) => window.open(u.replace('&worker=0', ''), '_blank', 'width=900,height=700'), url);
     const page2 = await app.waitForEvent('window', { timeout: 20000 });
     await page2.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
     const peripheralCode = ['from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
@@ -589,11 +590,11 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const { readFile: rf } = await import('node:fs/promises');
     const pathm = await import('node:path');
     const rfm9x = await rf(pathm.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_rfm9x.py'), 'utf8');
-    const url = `${base}/board.html?board=adafruit_feather_rp2040_rfm&demo=ping&loralink`;
+    const url = `${base}/board.html?board=adafruit_feather_rp2040_rfm&demo=ping&loralink&worker=0`;
     await page.goto(url);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
     // The second tab runs in the worker mode: its link runs in its worker.
-    await page.evaluate((u) => window.open(u + '&worker', '_blank', 'width=900,height=700'), url);
+    await page.evaluate((u) => window.open(u.replace('&worker=0', ''), '_blank', 'width=900,height=700'), url);
     const page2 = await app.waitForEvent('window', { timeout: 20000 });
     await page2.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
     for (const pg of [page, page2]) { await pg.evaluate((t) => sim.board.writeFile('/lib/adafruit_rfm9x.py', t), rfm9x); await pg.click('#run'); }

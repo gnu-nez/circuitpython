@@ -308,6 +308,17 @@ export class CircuitPython {
     /** Remove a file from the drive. */
     removeFile(path) { return Boolean(this._wasi?.files?.delete(path)); }
 
+    /** Folders on the drive: make one, whether one exists, remove one with all it holds. */
+    makeDir(path) { this._wasi?.dirs?.add(path); return true; }
+    hasDir(path) { return Boolean(this._wasi?.dirs?.has(path)); }
+    removeTree(path) {
+        const fs = this._wasi;
+        if (!fs) return false;
+        for (const f of [...fs.files.keys()]) if (f.startsWith(path + '/')) fs.files.delete(f);
+        for (const d of [...fs.dirs]) if (d === path || d.startsWith(path + '/')) fs.dirs.delete(d);
+        return true;
+    }
+
     /** Write a file to the CIRCUITPY filesystem (MEMFS).
      *  @param {string} path — e.g. '/CIRCUITPY/code.py'
      *  @param {Uint8Array|string} data — contents (strings are UTF-8 encoded) */

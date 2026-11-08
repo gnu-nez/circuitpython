@@ -140,7 +140,7 @@ export class SeesawCrickit {
 }
 
 /** Follows a 4-coil stepper (adafruit_motor's coil order: A+, A-, B+, B-) from its coil currents. */
-class StepperTracker {
+export class StepperTracker {
     constructor() { this.angle = null; this.total = 0; }
     update([a1, a2, b1, b2]) {
         if (!(a1 || a2 || b1 || b2)) return;                  // nothing energized (between writes, or released)

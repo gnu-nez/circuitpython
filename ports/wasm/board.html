@@ -175,7 +175,8 @@ let network = entry.features.includes('wifi') ? new NetworkBridge({ enabled: fal
 // board's speaker-enable pin and the page's sound switch must both be on.
 let audioBus = null;
 const audio = entry.features.includes('speaker') ? new AudioSink({
-    enabled: () => $('sound')?.checked !== false && (entry.speakerEnablePin === undefined || audioBus?.readPin(entry.speakerEnablePin) === 1
+    // (In the worker mode the worker checks the speaker pin and the amplifiers: here only the sound switch.)
+    enabled: () => $('sound')?.checked !== false && (board?.remote || entry.speakerEnablePin === undefined || audioBus?.readPin(entry.speakerEnablePin) === 1
         || Boolean(audioBus?.speakerOutputs?.some((on) => on()))),     // another amplifier on A0 (the Crickit's)
 }) : null;
 const startAudio = () => {
@@ -393,10 +394,11 @@ async function start() {
     const bleUi = entry.ble ? await import('./js/ui/ble-card.mjs') : null;
     let ble = null;
     const debugUrl = debugUi ? await firstAvailable([debugUi.debugBuildUrl(entry)]) : null;
-    // ?worker: the VM and the device models in a worker (js/worker/), so a long
-    // computation doesn't stall the page.  The network, Bluetooth and the
-    // debugger run in the worker too.
-    const useWorker = params.has('worker') && typeof Worker === 'function';
+    // The VM and the device models run in a worker (js/worker/), so a long
+    // computation doesn't stall the page; the network, Bluetooth and the
+    // debugger run there too.  ?worker=0 runs them on the page's own thread
+    // instead (as before; also the fallback without Workers).
+    const useWorker = params.get('worker') !== '0' && typeof Worker === 'function';
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
         board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas,

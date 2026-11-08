@@ -44,31 +44,30 @@ export function mount({ dev, entry, board, params, boardArea, controls, lower })
     canvas.addEventListener('pointermove', (e) => { if (down) dev.touchscreen.touch(...at(e)); });
     canvas.addEventListener('pointerup', () => { down = false; dev.touchscreen.touch(null); });
 
-    // The SD card: its files are the drive's /.sdcard folder (modules/sdcard_sim).
-    const fs = board._wasi;
-    if (fs?.dirs) fs.dirs.add('/sd');                 // the mount point, as a CIRCUITPY drive has
-    const cardFiles = () => fs ? [...fs.files.keys()].filter((f) => f.startsWith('/.sdcard/')).map((f) => f.slice(9)) : [];
+    // The SD card: its files are the drive's /.sdcard folder (modules/sdcard_sim),
+    // through the board's drive calls (the worker's, in the worker mode).
+    board.makeDir('/sd');                             // the mount point, as a CIRCUITPY drive has
+    let inserted = false, onCard = [];
     const showCard = () => {
-        const inserted = Boolean(fs?.dirs.has('/.sdcard'));
         $('sdIn').checked = inserted; $('sdFiles').disabled = !inserted;
-        $('sdList').textContent = inserted ? `on the card: ${cardFiles().join(', ') || 'nothing yet'}` : 'no card';
+        $('sdList').textContent = inserted ? `on the card: ${onCard.join(', ') || 'nothing yet'}` : 'no card';
     };
-    $('sdIn').onchange = () => {
-        if (!fs) return;
-        if ($('sdIn').checked) fs.dirs.add('/.sdcard');
-        else {
-            for (const f of [...fs.files.keys()]) if (f.startsWith('/.sdcard/')) fs.files.delete(f);
-            for (const d of [...fs.dirs]) if (d === '/.sdcard' || d.startsWith('/.sdcard/')) fs.dirs.delete(d);
-        }
+    const refreshCard = async () => {
+        inserted = await board.hasDir('/.sdcard');
+        onCard = (await board.listFiles()).filter((f) => f.path.startsWith('/.sdcard/')).map((f) => f.path.slice(9));
         showCard();
+    };
+    $('sdIn').onchange = async () => {
+        if ($('sdIn').checked) await board.makeDir('/.sdcard');
+        else await board.removeTree('/.sdcard');
+        refreshCard();
     };
     $('sdFiles').onchange = async () => {
         for (const f of $('sdFiles').files) board.writeFile(`/.sdcard/${f.name}`, new Uint8Array(await f.arrayBuffer()));
         $('sdFiles').value = '';
-        showCard();
+        setTimeout(refreshCard, 50);
     };
-    if (params?.has('sdcard') && fs) fs.dirs.add('/.sdcard');
-    showCard();
+    (async () => { if (params?.has('sdcard')) await board.makeDir('/.sdcard'); refreshCard(); })();
 
     const showLight = () => { dev.light.setBrightness($('light').value / 100); $('lightVal').textContent = `${$('light').value}%`; };
     const showTemp = () => { dev.temperature.setTemperature(Number($('temp').value)); $('tempVal').textContent = `${$('temp').value} °C`; };
@@ -99,7 +98,7 @@ export function mount({ dev, entry, board, params, boardArea, controls, lower })
         state: () => ({ display: { on: dev.display.on, updates: dev.display.updates }, touch: dev.touchscreen.point,
             pixel: dev.pixels.shown()[0], led: dev.led.on }),
         api: { touch: (x, y) => dev.touchscreen.touch(x, y), pixel: (x, y) => dev.display.rgb(x, y),
-            cardFile: (name, bytes) => { board.writeFile(`/.sdcard/${name}`, bytes); showCard(); } },
+            cardFile: (name, bytes) => { board.writeFile(`/.sdcard/${name}`, bytes); setTimeout(refreshCard, 50); } },
         help: 'The display is the touchscreen: press and drag on it. Board artwork (the back): Adafruit Fritzing library (CC BY-SA 3.0). The ESP32 Wi-Fi coprocessor goes online through the Network card; the SD card below.',
     };
 }

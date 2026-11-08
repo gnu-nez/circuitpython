@@ -155,6 +155,9 @@ self.onmessage = async (e) => {
             break;
         }
         case 'snap': {
+            // Models that compute what they show from the VM's memory (the Unicorn's
+            // matrix) do it now, so the snapshot carries it.
+            for (const d of Object.values(devices)) { try { d?.beforeSnapshot?.(); } catch { /* a model mid-update */ } }
             const parts = {};
             for (const id of attached) parts[id] = snapshot(results.get(id));
             const snap = { t: 'snap', devices: snapshot(devices), parts, pins: pins(), state: board.state, frames: board.frameCount };

@@ -37,7 +37,12 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
     await Promise.all(DEVICE_MODULES.map(async (name) => {
         try {
             const mod = await import(new URL(`../devices/${name}.mjs`, import.meta.url).href);
-            for (const v of Object.values(mod)) if (typeof v === 'function' && v.prototype && v.name) classes.set(v.name, v.prototype);
+            for (const v of Object.values(mod)) {
+                if (typeof v !== 'function' || !v.prototype || !v.name) continue;
+                classes.set(v.name, v.prototype);
+                // The classes a model keeps inside it (the Crickit's stepper trackers): from one made with no arguments.
+                if (v.length === 0) { try { collectClasses(new v(), classes); } catch { /* needs arguments */ } }
+            }
         } catch { /* not every board has every device */ }
     }));
 
@@ -114,6 +119,9 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         readFile: (path) => call({ t: 'board', method: 'readFile', args: [path] }),
         listFiles: () => call({ t: 'board', method: 'listFiles', args: [] }),
         removeFile: (path) => call({ t: 'board', method: 'removeFile', args: [path] }),
+        makeDir: (path) => call({ t: 'board', method: 'makeDir', args: [path] }),
+        hasDir: (path) => call({ t: 'board', method: 'hasDir', args: [path] }),
+        removeTree: (path) => call({ t: 'board', method: 'removeTree', args: [path] }),
         execFile: (path) => { state = 'executing'; worker.postMessage({ t: 'board', method: 'execFile', args: [path] }); },
         exec: (code) => { state = 'executing'; worker.postMessage({ t: 'board', method: 'exec', args: [code] }); },
         ctrlC: () => worker.postMessage({ t: 'board', method: 'ctrlC', args: [] }),
