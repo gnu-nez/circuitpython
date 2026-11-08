@@ -181,6 +181,31 @@ export class Simulator {
         await this._boot(keep);
     }
 
+    /** The debugger, in a DEBUGGER=1 build (port/debugger.c): null otherwise. */
+    get debug() {
+        const ex = this._ex;
+        if (!ex?.dbg_state) return null;
+        const mem = () => ex.memory.buffer;
+        const text = (n) => new TextDecoder().decode(new Uint8Array(mem(), ex.dbg_buf_addr(), n));
+        const call = (f, s) => {
+            // Pass a string through the input buffer area at the end of dbg_buf's neighbour: use a
+            // fresh allocation in linear memory the port exposes for input (cp_input_buf_addr).
+            const bytes = new TextEncoder().encode(s);
+            const at = ex.cp_input_buf_addr();
+            new Uint8Array(mem(), at, bytes.length).set(bytes);
+            return f(at, bytes.length);
+        };
+        return {
+            /** [{ file: '/code.py', line: 5 }, ...] */
+            setBreakpoints: (list) => call(ex.dbg_set_breakpoints, list.map((b) => `${b.file}:${b.line}`).join('\n')),
+            resume: (how = 'continue') => ex.dbg_resume({ continue: 0, over: 1, in: 2, out: 3 }[how] ?? 0),
+            pause: () => ex.dbg_pause(),
+            stopped: () => ex.dbg_stopped() === 1,
+            state: () => JSON.parse(text(ex.dbg_state())),
+            eval: (expr) => JSON.parse(text(call(ex.dbg_eval, expr))),
+        };
+    }
+
     close() {
         clearTimeout(this._timer);
         this._timer = null;

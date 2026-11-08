@@ -39,6 +39,13 @@ endif
 
 include ../../py/mkenv.mk
 -include mpconfigport.mk
+# DEBUGGER=1: the debug build (breakpoints and stepping for the VS Code
+# debugger, port/debugger.c; DECISIONS.md D6).  Its own build folder.
+DEBUGGER ?= 0
+ifeq ($(DEBUGGER),1)
+CFLAGS += -DWASM_DEBUGGER=1
+endif
+
 include $(VARIANT_DIR)/mpconfigvariant.mk
 -include $(BOARD_DIR)/mpconfigboard.mk
 # The board's chip (chips/<chip>/: its pin list and slot count); boards set it
@@ -247,6 +254,7 @@ SRC_C += \
 	port/simaudio.c \
 	port/simpulse.c \
 	port/simpio.c \
+	port/debugger.c \
 	shared-bindings/rtc/RTC.c \
 	common-hal/rtc/RTC.c \
 	shared-bindings/supervisor/__init__.c \

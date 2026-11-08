@@ -1,0 +1,59 @@
+// The debugger (DEBUGGER=1 build; port/debugger.c) through the headless
+// simulator: a breakpoint in a function, the stack with its arguments, an
+// expression, step over, step out, globals, and running on to the end.
+//   node sim_tests/debugger/test_debugger.mjs [build-standard-debug/circuitpython.wasm]
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Simulator } from '../../mcp/simulator.mjs';
+
+const WASM = process.argv[2] || 'build-standard-debug/circuitpython.wasm';
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const drive = await mkdtemp(path.join(os.tmpdir(), 'dbg-'));
+await writeFile(path.join(drive, 'code.py'), [
+    'def add(a, b):',              // 1
+    '    c = a + b',               // 2
+    '    return c',                // 3
+    '',                            // 4
+    'total = 0',                   // 5
+    'for i in range(3):',          // 6
+    '    total = add(total, i)',   // 7
+    'print("total", total)',       // 8
+].join('\n'));
+const sim = new Simulator({ board: 'generic', drive, wasmPath: WASM });
+await sim.start();
+const dbg = sim.debug;
+check(dbg !== null, 'the debug build has the debugger exports');
+dbg.setBreakpoints([{ file: '/code.py', line: 2 }]);
+sim.runFile('/code.py');
+const stop = async (what) => {
+    await sim.waitFor({ timeoutMs: 10000, until: () => dbg.stopped() || sim.state().phase !== 'code' });
+    const s = dbg.state();
+    return s.stopped ? s : (console.log(`  (not stopped: ${what})`), s);
+};
+let s = await stop('breakpoint');
+const top = s.frames?.[0], caller = s.frames?.[1];
+check(s.reason === 'breakpoint' && top?.function === 'add' && top?.line === 2 && top?.args?.a === '0' && top?.args?.b === '0',
+    `breakpoint: ${top?.function} line ${top?.line} args ${JSON.stringify(top?.args)}`);
+check(caller?.function === '<module>' && caller?.line === 7 && s.globals?.total === '0' && s.globals?.i === '0',
+    `the caller ${caller?.function} line ${caller?.line}, globals total=${s.globals?.total} i=${s.globals?.i}`);
+const ev = dbg.eval('a + b + 100');
+check(ev.result === '100', `evaluate a + b + 100 -> ${JSON.stringify(ev)}`);
+check(/NameError/.test(dbg.eval('nope').error || ''), `an expression's error comes back: ${dbg.eval('nope').error}`);
+dbg.resume('over');
+s = await stop('step over');
+check(s.reason === 'step' && s.frames?.[0]?.function === 'add' && s.frames?.[0]?.line === 3, `step over: ${s.frames?.[0]?.function} line ${s.frames?.[0]?.line}`);
+dbg.resume('out');
+s = await stop('step out');
+check(s.reason === 'step' && s.frames?.[0]?.function === '<module>' && s.frames?.length === 1, `step out: back in ${s.frames?.[0]?.function} line ${s.frames?.[0]?.line}`);
+dbg.resume('continue');
+s = await stop('the breakpoint again');
+check(s.reason === 'breakpoint' && s.frames?.[0]?.args?.b === '1', `continue: the breakpoint again, b=${s.frames?.[0]?.args?.b}`);
+dbg.setBreakpoints([]);
+dbg.resume('continue');
+await sim.waitFor({ timeoutMs: 10000, until: () => sim.state().phase !== 'code' });
+check(/total 3/.test(sim.readConsole({ all: true })), 'without breakpoints it runs to the end: total 3');
+sim.close();
+console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
+process.exit(failed ? 1 : 0);

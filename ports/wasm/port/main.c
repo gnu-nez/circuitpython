@@ -135,7 +135,12 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     nlr_buf_t nlr_abort_buf;
     nlr_set_abort(&nlr_abort_buf);
     if (nlr_push(&nlr_abort_buf) == 0) {
+        #if WASM_DEBUGGER
+        extern bool wasm_dbg_stopped;
+        rc = wasm_dbg_stopped ? RC_YIELD : port_step();    // stopped in the debugger: the VM waits
+        #else
         rc = port_step();
+        #endif
         nlr_pop();
     } else {
         // Landed here via nlr_jump_abort (budget, WFE, or idle)

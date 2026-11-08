@@ -286,6 +286,27 @@ extern void wasm_vm_hook_loop(void *code_state);
     code_state->exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp); \
     wasm_vm_hook_loop(code_state);
 
+#ifndef WASM_DEBUGGER
+#define WASM_DEBUGGER (0)
+#endif
+
+// The debugger (DEBUGGER=1 builds; port/debugger.c): before each instruction,
+// while the debugger is active, save the frame as HOOK_LOOP does and ask
+// whether to stop here; a stop goes through HOOK_LOOP's pause.
+#if WASM_DEBUGGER
+extern bool wasm_dbg_active;
+extern bool wasm_dbg_check(void *code_state);
+#define MICROPY_VM_HOOK_INSTR \
+    if (wasm_dbg_active) { \
+        code_state->ip = ip; \
+        code_state->sp = sp; \
+        code_state->exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp); \
+        if (wasm_dbg_check(code_state)) { \
+            goto pending_exception_check; \
+        } \
+    }
+#endif
+
 // HOOK_CALL records the call site of every Python-level call (just a few
 // stores; nothing is written to code_state).  If the callee is time.sleep
 // and the frame can be paused, the port pauses *at the call* and later

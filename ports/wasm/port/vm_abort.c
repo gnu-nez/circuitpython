@@ -124,6 +124,15 @@ static bool on_main_chain(mp_code_state_t *cs) {
     return cs == top_cs;
 }
 
+// For the debugger (port/debugger.c).
+bool wasm_vm_on_main_chain(mp_code_state_t *cs) {
+    return on_main_chain(cs);
+}
+
+void wasm_vm_request_suspend(void) {
+    suspend_pending = true;
+}
+
 // nlr_jump_abort() lands at the nlr_push in port_frame, and nlr restores
 // the Python stack pointer saved there — which would silently free every
 // frame pushed since (all the frames we are about to resume).  Remember
