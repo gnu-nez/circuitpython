@@ -1,0 +1,13 @@
+# Frozen modules for the simulated Feather RP2040 RFM: the browser variant's
+# set and stand-ins for modules the RP2040 build has in C (rp2pio, audio,
+# pulseio, rotaryio, usb_hid, usb_midi).  The radio is a device model on
+# board.SPI() (js/devices/sx1276.mjs); adafruit_rfm9x and adafruit_rfm69 are
+# ordinary libraries, as on the board.
+include("$(PORT_DIR)/variants/browser/manifest.py")
+module("rp2pio.py", "../../modules/rp2pio_sim", opt=3)
+for name in ("audiocore", "audiobusio", "audiomp3"):
+    module(name + ".py", "../../modules/audio_sim", opt=3)
+module("pulseio.py", "../../modules/pulseio_sim", opt=3)
+module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
+for name in ("usb_hid", "usb_midi"):
+    module(name + ".py", "../../modules/usb_sim", opt=3)

@@ -1,0 +1,34 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+// SPDX-License-Identifier: MIT
+//
+// Adafruit Feather RP2040 RFM (RFM95 LoRa or RFM69), simulated.  From
+// ports/raspberrypi/boards/adafruit_feather_rp2040_rfm.
+#pragma once
+
+#define MICROPY_HW_BOARD_NAME       "Adafruit Feather RP2040 RFM"
+#define MICROPY_HW_MCU_NAME         "rp2040"
+#define CIRCUITPY_BOARD_ID          "adafruit_feather_rp2040_rfm"
+#define WASM_SYS_PLATFORM           "RP2040"
+#define CIRCUITPY_MUTABLE_BOARD     (0)
+
+#define MICROPY_HW_NEOPIXEL         (&pin_GPIO4)
+
+#define DEFAULT_I2C_BUS_SCL (&pin_GPIO3)
+#define DEFAULT_I2C_BUS_SDA (&pin_GPIO2)
+#define DEFAULT_SPI_BUS_SCK (&pin_GPIO14)
+#define DEFAULT_SPI_BUS_MOSI (&pin_GPIO15)
+#define DEFAULT_SPI_BUS_MISO (&pin_GPIO8)
+#define DEFAULT_UART_BUS_RX (&pin_GPIO1)
+#define DEFAULT_UART_BUS_TX (&pin_GPIO0)
+
+// board.I2C(), board.SPI() (the radio's bus), board.UART() on those pins.
+#define CIRCUITPY_BOARD_I2C         (1)
+#define CIRCUITPY_BOARD_I2C_PIN     {{ .scl = DEFAULT_I2C_BUS_SCL, .sda = DEFAULT_I2C_BUS_SDA }}
+#define CIRCUITPY_BOARD_SPI         (1)
+#define CIRCUITPY_BOARD_SPI_PIN     {{ .clock = DEFAULT_SPI_BUS_SCK, .mosi = DEFAULT_SPI_BUS_MOSI, .miso = DEFAULT_SPI_BUS_MISO }}
+#define CIRCUITPY_BOARD_UART        (1)
+#define CIRCUITPY_BOARD_UART_PIN    {{ .tx = DEFAULT_UART_BUS_TX, .rx = DEFAULT_UART_BUS_RX }}
+#define CIRCUITPY_BUSDEVICE         (1)
+
+// RP2040 builds use single-precision floats.
+#define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)

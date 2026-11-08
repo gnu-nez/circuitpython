@@ -171,6 +171,23 @@ export const BOARDS = [
         },
     },
     {
+        id: 'adafruit_feather_rp2040_rfm',
+        name: 'Adafruit Feather RP2040 RFM95',
+        maker: 'Adafruit',
+        chip: 'RP2040 + SX1276 (RFM95 LoRa)',
+        summary: 'LoRa radio (RFM95, 915 MHz) on SPI, NeoPixel, red LED, BOOT button; radios in this page\'s tabs can talk to each other',
+        features: ['lora', 'rfm95', 'rfm9x', 'sx1276', 'radio', 'feather', 'rp2040', 'neopixel', 'spi', 'i2c', 'stemma'],
+        wasm: ['build-adafruit_feather_rp2040_rfm-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_feather_rp2040_rfm.mjs',
+        ui: 'js/ui/boards/adafruit_feather_rp2040_rfm.mjs',
+        art: null,
+        options: {},
+        demoBase: 'boards/adafruit_feather_rp2040_rfm/demos/',
+        demos: {
+            ping: { title: 'LoRa ping: BOOT sends, packets received light the NeoPixel', files: ['code.py'] },
+        },
+    },
+    {
         id: 'generic',
         name: 'Generic WASM board',
         maker: 'CircuitPython WASM port',

@@ -525,6 +525,29 @@ if (process.env.CPWASM_BUNDLE_LIB) {
         `the page's phone: text both ways ("HELLO PHONE" back), the up button and a colour as Bluefruit Connect packets: ${(out.match(/button .*|color .*/g) || []).join('; ')}`);
 }
 
+// 20. LoRa between two tabs: two Feather RP2040 RFM95s (?loralink) running the
+// ping demo with adafruit_rfm9x; BOOT on one sends, the other receives it.
+if (process.env.CPWASM_BUNDLE_LIB) {
+    const { readFile: rf } = await import('node:fs/promises');
+    const pathm = await import('node:path');
+    const rfm9x = await rf(pathm.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_rfm9x.py'), 'utf8');
+    const url = `${base}/board.html?board=adafruit_feather_rp2040_rfm&demo=ping&loralink`;
+    await page.goto(url);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+    await page.evaluate((u) => window.open(u, '_blank', 'width=900,height=700'), url);
+    const page2 = await app.waitForEvent('window', { timeout: 20000 });
+    await page2.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
+    for (const pg of [page, page2]) { await pg.evaluate((t) => sim.board.writeFile('/lib/adafruit_rfm9x.py', t), rfm9x); await pg.click('#run'); }
+    await waitFor(() => /Press BOOT/.test(document.getElementById('console').textContent), null, 20000);
+    await page2.waitForFunction(() => /Press BOOT/.test(document.getElementById('console').textContent), null, { timeout: 20000 });
+    await page.dispatchEvent('#boot', 'pointerdown'); await page.waitForTimeout(300); await page.dispatchEvent('#boot', 'pointerup');
+    await page2.waitForFunction(() => /received ping 1 RSSI/.test(document.getElementById('console').textContent), null, { timeout: 15000 });
+    const heard = await page2.evaluate(() => document.getElementById('console').textContent.match(/received ping 1 RSSI -?\d+/)[0]);
+    await shot('22-lora-two-tabs.png');
+    check(/received ping 1 RSSI -60/.test(heard), `LoRa between two tabs (two Feather RP2040 RFM95s): BOOT on one, "${heard}" on the other`);
+    await page2.close();
+}
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
