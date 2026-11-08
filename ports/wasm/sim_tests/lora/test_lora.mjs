@@ -45,5 +45,33 @@ check(/other SF got None/.test(d), 'a radio on another spreading factor (SF9) he
 const times = [...s.matchAll(/in (\d+) ms/g)].map((m) => Number(m[1]));
 check(times.length === 3 && times.every((t) => t >= 40 && t < 400), `send() waits for the time on air (SF7, 125 kHz, 16-byte payload ≈ 51 ms): ${times.join(', ')} ms`);
 for (const x of [sender, receiver, deaf]) x.close();
+
+// The RFM69 version: FSK packets between two RFM69s with adafruit_rfm69, an
+// encrypted pair, and an RFM95 on the same frequency hearing none of it.
+async function board69(code) {
+    const drive = await mkdtemp(path.join(os.tmpdir(), 'rfm69-'));
+    await mkdir(path.join(drive, 'lib'));
+    for (const l of ['adafruit_rfm69.py', 'adafruit_rfm9x.py']) await cp(path.join(B, l), path.join(drive, 'lib', l));
+    await writeFile(path.join(drive, 'code.py'), code.join('\n'));
+    const sim = new Simulator({ board: code.some((l) => /rfm9x/.test(l)) ? 'adafruit_feather_rp2040_rfm' : 'adafruit_feather_rp2040_rfm69', drive });
+    await sim.start();
+    return sim;
+}
+const s69 = (key) => ['import time, board, digitalio, adafruit_rfm69',
+    'rfm = adafruit_rfm69.RFM69(board.SPI(), digitalio.DigitalInOut(board.RFM_CS), digitalio.DigitalInOut(board.RFM_RST), 915.0)',
+    ...(key ? [`rfm.encryption_key = ${key}`] : [])];
+const rx69 = await board69([...s69(), 'print("listening")', 'p = rfm.receive(timeout=3.0)', 'print("rfm69 got", p, "rssi", rfm.last_rssi)']);
+const rxKey = await board69([...s69('b"\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08"'), 'print("listening")', 'p = rfm.receive(timeout=3.0)', 'print("keyed got", p)']);
+const lora = await board69(['import board, digitalio, adafruit_rfm9x',
+    'rfm = adafruit_rfm9x.RFM9x(board.SPI(), digitalio.DigitalInOut(board.RFM_CS), digitalio.DigitalInOut(board.RFM_RST), 915.0)',
+    'print("listening")', 'print("rfm95 got", rfm.receive(timeout=3.0))']);
+for (const x of [rx69, rxKey, lora]) { x.runFile('/code.py'); await x.waitFor({ timeoutMs: 15000, until: () => /listening/.test(x.readConsole({ all: true })) }); }
+const tx69 = await board69([...s69(), 'rfm.send(b"hello rfm69")', 'print("sent")']);
+tx69.runFile('/code.py');
+for (const x of [tx69, rx69, rxKey, lora]) await x.waitFor({ timeoutMs: 20000, until: () => x.state().phase !== 'code' });
+check(/rfm69 got bytearray\(b'hello rfm69'\) rssi -60/.test(rx69.readConsole({ all: true })), `RFM69 to RFM69 with adafruit_rfm69: ${(rx69.readConsole({ all: true }).match(/rfm69 got .*/) || ['?'])[0]}`);
+check(/keyed got None/.test(rxKey.readConsole({ all: true })), 'an RFM69 with an AES key hears nothing from one without');
+check(/rfm95 got None/.test(lora.readConsole({ all: true })), 'an RFM95 (LoRa) hears nothing of an RFM69 (FSK) on the same frequency');
+for (const x of [tx69, rx69, rxKey, lora]) x.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

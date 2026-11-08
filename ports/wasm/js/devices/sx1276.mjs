@@ -194,6 +194,7 @@ export class SX1276 {
     hear(packet, air) {
         if (!this.loRa || (this.mode !== MODE.RX_CONTINUOUS && this.mode !== MODE.RX_SINGLE)) return;
         const a = this.settings(), b = packet.settings;
+        if (b.fsk) return;                      // an RFM69's FSK packet
         if (Math.abs(a.frequency - b.frequency) > 25e3 || a.spreadingFactor !== b.spreadingFactor || a.bandwidth !== b.bandwidth || a.syncWord !== b.syncWord) return;
         if (air.loss && Math.random() < air.loss) { this._log(`lost a packet from ${packet.from}`); return; }
         const base = this.regs[REG.FIFO_RX_BASE];
