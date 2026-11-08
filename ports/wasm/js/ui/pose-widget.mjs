@@ -17,7 +17,8 @@
 
 import { LABELS } from './pose.mjs';
 
-export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx = 231, heightPx = 157, depthPx = 10 } = {}) {
+/** accel: the board's LIS3DH model, for Tap and Double tap (its click detector). */
+export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx = 231, heightPx = 157, depthPx = 10, accel = null } = {}) {
     container.classList.add('pose3d');
     container.innerHTML = `
       <div class="pose-tools">
@@ -25,6 +26,8 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
         <button type="button" data-mode="move" title="Drag to move in X and Y; Shift-drag for Z">Move</button>
         <button type="button" data-act="reset" title="Upright and still">Reset</button>
         <button type="button" data-act="shake" title="Shake side to side">Shake</button>
+        <button type="button" data-act="tap" title="Tap the board (the accelerometer's click detector, if the program set it up)">Tap</button>
+        <button type="button" data-act="dtap" title="Tap twice quickly">Double tap</button>
         <label class="pose-spring" title="In Move mode, return to the start when released"><input type="checkbox" data-opt="spring"> spring back</label>
       </div>
       <div class="pose-stage" tabindex="0" aria-label="3D board: drag to turn it">
@@ -71,6 +74,11 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
     let shakeUntil = 0;
     container.querySelector('[data-act="reset"]').addEventListener('click', () => { springFrom = null; shakeUntil = 0; pose.reset(); });
     container.querySelector('[data-act="shake"]').addEventListener('click', () => { springFrom = null; shakeUntil = performance.now() + 700; });
+    for (const [act, double] of [['tap', false], ['dtap', true]]) {
+        const b = container.querySelector(`[data-act="${act}"]`);
+        if (!accel) { b.hidden = true; continue; }
+        b.addEventListener('click', () => { const seen = accel.tap({ double }); b.title = seen ? 'Tapped' : "Tapped, but the program hasn't set up the accelerometer's tap detection"; });
+    }
 
     let drag = null;
     stage.addEventListener('pointerdown', (e) => {

@@ -7,3 +7,4 @@ t06_ir|received 67 pulses: [255, 2, 191, 64];[ir led] [255,0,0,255]
 t07_ir_repeat_mic|code pulses 67 repeats 3;mic tone Hz 440.0
 t08_ir_protocols|sony (169, 0);samsung (7, 7, 2, 253);rc5 (0, 0);sent 25 pulses;[ir led] {"protocol":"sony","command":21,"address":1,"bits":12}
 t09_modules|alarm no;keypad no;traceback no;asyncio no;board yes;digitalio yes;samd21g18
+t10_tap|single tap True;double tap True

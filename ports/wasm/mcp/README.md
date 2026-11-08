@@ -80,7 +80,7 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 
 `launch` takes a `name` (default `board`); launching a name again replaces that board, and other names run alongside it. The last board launched (or chosen with `select`) is the one the tools act on; every other tool takes `target=<name>` to act on another. `running` lists them, `close` powers one off.
 
-Boards in one server share the air: Bluetooth LE (`_bleio`) and the LoRa and RFM69 radios hear each other, and `link_ir` points a board's IR at the other linked boards. For example, two Feather RP2040 RFM95s named `tx` and `rx`: `tx` sends with `adafruit_rfm9x`, and `console target=rx` shows the packet.
+Boards in one server share the air: Bluetooth LE (`_bleio`) and the LoRa and RFM69 radios hear each other, and `link_ir` points a board's IR at the other linked boards. `radio` shows a board's LoRa or RFM69 radio and sets the shared air's signal strength and packet loss. For example, two Feather RP2040 RFM95s named `tx` and `rx`: `tx` sends with `adafruit_rfm9x`, and `console target=rx` shows the packet.
 
 ## Feature parity with the page
 

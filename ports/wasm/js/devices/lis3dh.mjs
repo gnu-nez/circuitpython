@@ -69,6 +69,8 @@ export class LIS3DH {
         this._autoIncrement = false;
         this._ia = false;          // INT1 "interrupt active"
         this._srcLatched = 0;      // INT1_SRC captured when a latched interrupt fired
+        this._clickSrc = 0;        // the click detector's CLICK_SRC (tap())
+        this._clickUntil = 0;
         this._liveFlags = 0;
         this._condSince = null;
         this._movePrev = 0;
@@ -132,9 +134,24 @@ export class LIS3DH {
     }
 
     /** Electrical level of the INT1 pin. */
+    /** A tap (or a double tap) on the board: what the click detector (CLICK_CFG, 0x38)
+     *  reports if it's set to see it: CLICK_SRC's IA, SClick or DClick, the axis
+     *  (Z: the board lying flat, tapped from above), and INT1 when I1_CLICK routes it. */
+    tap({ double = false, axis = 'z' } = {}) {
+        const cfg = this.regs[0x38];
+        const i = { x: 0, y: 1, z: 2 }[axis] ?? 2;
+        const enabled = double ? cfg & (0x02 << (2 * i)) : cfg & (0x01 << (2 * i));
+        if (!enabled) return false;
+        this._clickSrc = 0x40 | (double ? 0x20 : 0x10) | (0x01 << i);
+        this._clickUntil = performance.now() + 50;
+        this._driveInt1();
+        return true;
+    }
+
     get int1Level() {
         const routed = (this.regs[CTRL_REG3] & 0x40) !== 0;   // I1_IA1
-        const active = this._ia && routed;
+        const click = (this.regs[CTRL_REG3] & 0x80) !== 0 && (this._clickSrc & 0x40) !== 0;   // I1_CLICK
+        const active = (this._ia && routed) || click;
         return (this.regs[CTRL_REG6] & 0x02) ? !active : active;   // INT_POLARITY
     }
 
@@ -171,7 +188,14 @@ export class LIS3DH {
             }
             return (this._ia ? 0x40 : 0x00) | this._liveFlags;
         }
-        if (reg === INT2_SRC || reg === CLICK_SRC) return 0x00;
+        if (reg === CLICK_SRC) {
+            // The click detector's result: latched (CLICK_THS bit 7, LIR_Click)
+            // until this read, else it lasts until the next sample.
+            const v = this._clickSrc;
+            if (this.regs[0x3A] & 0x80 || !this._clickUntil || performance.now() >= this._clickUntil) { this._clickSrc = 0; this._clickUntil = 0; this._driveInt1(); }
+            return v;
+        }
+        if (reg === INT2_SRC) return 0x00;
         return reg < 0x40 ? this.regs[reg] : 0x00;
     }
 

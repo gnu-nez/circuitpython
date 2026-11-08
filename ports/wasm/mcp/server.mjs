@@ -200,6 +200,22 @@ server.registerTool('close', {
     return text({ closed: name, running: [...sims.keys()], selected: current });
 }));
 
+server.registerTool('radio', {
+    title: 'A board\'s LoRa or RFM69 radio, and the air',
+    description: "The radio's state (mode, frequency, its LoRa or FSK settings, packets sent and received, the last few events), "
+        + 'and, given any of rssi, snr or loss, sets the air every board in this server shares: the signal strength the receivers report '
+        + '(RSSI in dBm, SNR in dB) and the share of packets lost (0..1). Boards running here hear each other with no linking.',
+    inputSchema: { rssi: z.number().min(-140).max(0).optional(), snr: z.number().min(-20).max(20).optional(), loss: z.number().min(0).max(1).optional() },
+}, async ({ rssi, snr, loss }) => guarded(async () => {
+    const radio = need().devices.radio;
+    if (!radio) throw new Error(`${need().board} has no LoRa or RFM69 radio`);
+    const air = radio.air;
+    if (rssi !== undefined) air.rssi = rssi;
+    if (snr !== undefined) air.snr = snr;
+    if (loss !== undefined) air.loss = loss;
+    return text({ radio: radio.status(), air: { rssi: air.rssi, snr: air.snr, loss: air.loss, radios: air.radios.size, recent: air.log.slice(-5) } });
+}));
+
 server.registerTool('link_ir', {
     title: 'Share IR between running boards',
     description: "Point a board's IR at the other linked boards (as boards facing each other): what its IR LED sends reaches their IR receivers. For boards with IR (the CPX).",

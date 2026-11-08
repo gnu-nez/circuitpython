@@ -140,11 +140,13 @@
         <span id="optionsArea" style="display:contents"></span>
         <select id="demo"></select>
         <button class="primary" id="run">Run code.py</button>
-        <label id="soundWrap" hidden title="Play the board's speaker through this computer"><input type="checkbox" id="sound" checked> sound</label>
+        <label id="soundWrap" hidden title="Play the board's speaker through this computer"><input type="checkbox" id="sound" checked> sound
+          <input type="range" id="volume" min="0" max="100" value="80" style="width:70px;vertical-align:middle" title="Volume" aria-label="Volume"></label>
         <button id="stop" title="Ctrl-C">Stop</button>
         <button id="reset" title="Power cycle the board">Reset</button>
       </div>
       <textarea id="code" spellcheck="false" aria-label="code.py"></textarea>
+      <div class="muted" id="codeSaved" style="font-size:12px;margin-top:2px" hidden>Your edits to this demo are kept in this browser. <button type="button" id="revert" style="font-size:12px">Back to the demo's code</button></div>
       <p class="muted" id="help" style="margin:8px 0"></p>
       <pre id="console" aria-label="Serial console"></pre>
     </div>
@@ -251,6 +253,16 @@ function mountNetworkCard() {
         network.log(network.enabled ? `network on, through ${network.backend.name}; allow: ${list($('netAllow').value).join(', ') || 'any public host'}${list($('netDeny').value).length ? '; deny: ' + list($('netDeny').value).join(', ') : ''}` : 'network off');
     };
     for (const id of ['netOn', 'netBackend', 'netRelay', 'netAllow', 'netDeny']) $(id).addEventListener('change', apply);
+    // The settings are kept in this browser (localStorage), all but on/off:
+    // the network starts off every time, as D14 says.
+    const NET_KEY = 'cpwasm-network';
+    try {
+        const kept = JSON.parse(localStorage.getItem(NET_KEY) || '{}');
+        for (const [id, k] of [['netBackend', 'backend'], ['netRelay', 'relay'], ['netAllow', 'allow'], ['netDeny', 'deny']]) if (kept[k] !== undefined) $(id).value = kept[k];
+    } catch { /* nothing kept */ }
+    for (const id of ['netBackend', 'netRelay', 'netAllow', 'netDeny']) $(id).addEventListener('change', () => {
+        try { localStorage.setItem(NET_KEY, JSON.stringify({ backend: $('netBackend').value, relay: $('netRelay').value, allow: $('netAllow').value, deny: $('netDeny').value })); } catch { /* no storage */ }
+    });
     network.onLog = (line) => {
         writeConsole(line + '\n');
         const el = $('netLog');
@@ -304,6 +316,51 @@ async function firstAvailable(urls) {
         try { if ((await fetch(u, { method: 'HEAD' })).ok) return u; } catch { /* try the next */ }
     }
     return urls[0];
+}
+
+// The drive (CIRCUITPY): its files, to look at, add, download or remove.
+function mountDriveCard() {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<h2>Drive (CIRCUITPY)</h2>
+      <div class="row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px">
+        <input type="file" id="driveAdd" multiple aria-label="Add files to the drive">
+        <label class="muted">to <input id="driveDir" value="/" size="8" aria-label="Folder"></label>
+        <button type="button" id="driveRefresh">Refresh</button></div>
+      <table id="driveList" style="width:100%;font-size:12px;margin-top:6px;border-collapse:collapse"></table>`;
+    $('lower').append(card);
+    const fmt = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
+    const refresh = async () => {
+        const files = await board.listFiles();
+        const t = $('driveList');
+        t.replaceChildren();
+        for (const f of files) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td style="padding:2px 4px"></td><td class="muted" style="text-align:right;white-space:nowrap">${fmt(f.size)}</td>
+              <td style="white-space:nowrap;text-align:right"><button type="button" data-a="get">Download</button> <button type="button" data-a="rm">Remove</button></td>`;
+            tr.firstChild.textContent = f.path;
+            tr.querySelector('[data-a="get"]').onclick = async () => {
+                const data = await board.readFile(f.path);
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([data || new Uint8Array(0)]));
+                a.download = f.path.split('/').pop();
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            };
+            tr.querySelector('[data-a="rm"]').onclick = async () => { await board.removeFile(f.path); refresh(); };
+            t.append(tr);
+        }
+        if (!files.length) t.innerHTML = '<tr><td class="muted">(empty: Run writes code.py here)</td></tr>';
+    };
+    $('driveRefresh').onclick = refresh;
+    $('driveAdd').onchange = async () => {
+        const dir = ('/' + $('driveDir').value.replace(/^\/+|\/+$/g, '') + '/').replace('//', '/');
+        for (const f of $('driveAdd').files) board.writeFile(dir + f.name, new Uint8Array(await f.arrayBuffer()));
+        $('driveAdd').value = '';
+        setTimeout(refresh, 100);
+    };
+    $('run').addEventListener('click', () => setTimeout(refresh, 300));
+    refresh();
 }
 
 async function start() {
@@ -377,13 +434,29 @@ async function start() {
         if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName)) return;
         ui.key(e, false);
     });
-    $('demo').onchange = async () => { $('code').value = (await loadDemo($('demo').value))['code.py']; };
+    // The edited code.py is kept per board and demo (localStorage), until "Back to the demo's code".
+    const codeKey = () => `cpwasm-code-${entry.id}-${$('demo').value}`;
+    const showDemoCode = async () => {
+        let saved = null;
+        try { saved = localStorage.getItem(codeKey()); } catch { /* no storage */ }
+        $('code').value = saved ?? (await loadDemo($('demo').value))['code.py'];
+        $('codeSaved').hidden = saved === null;
+    };
+    $('code').addEventListener('input', () => { try { localStorage.setItem(codeKey(), $('code').value); $('codeSaved').hidden = false; } catch { /* no storage */ } });
+    $('revert').onclick = async () => { try { localStorage.removeItem(codeKey()); } catch { /* no storage */ } await showDemoCode(); };
+    $('demo').onchange = showDemoCode;
+    if (audio) {
+        const v = Number(localStorage.getItem('cpwasm-volume') ?? 80);
+        $('volume').value = v; audio.setVolume(v / 100);
+        $('volume').oninput = () => { audio.setVolume($('volume').value / 100); try { localStorage.setItem('cpwasm-volume', $('volume').value); } catch { /* no storage */ } };
+    }
+    mountDriveCard();
     $('run').onclick = () => { startAudio(); run(); };
     if (audio) $('soundWrap').hidden = false;
     $('stop').onclick = () => { debugCard?.beforeRun(); board.ctrlC(); setStatus('Stopped'); };
     $('reset').onclick = () => location.reload();
     if (params.get('demo') && entry.demos[params.get('demo')]) $('demo').value = params.get('demo');
-    $('code').value = (await loadDemo($('demo').value))['code.py'];
+    await showDemoCode();
     setStatus('Ready — press Run');
     const frame = () => {
         if (board.remote) { board.sync(); board.reading(() => ui.update()); } else ui.update();

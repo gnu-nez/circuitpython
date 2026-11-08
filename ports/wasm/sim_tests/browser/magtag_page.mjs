@@ -67,6 +67,7 @@ function identify(levels) {
 const app = await electron.launch({ executablePath: electronPath, args: ['--no-sandbox', '--disable-gpu',
     path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
+const T0 = Date.now();
 const errors = [];
 // Each error with the page it happened on (and where), to find it again.
 const errWhere = () => page.url().replace(/^https?:\/\/[^/]+/, '');
@@ -218,6 +219,7 @@ const netCode = ['import time, wifi, socketpool, adafruit_requests',
     'pool = socketpool.SocketPool(wifi.radio)', 'requests = adafruit_requests.Session(pool)',
     `print("got:", requests.get("${base}/api/magtag").text)`].join('\n');
 await page.fill('#code', netCode);
+await page.evaluate(() => localStorage.clear());   // typed code is kept per board and demo: don't leave it for later steps
 await page.click('#run');
 await waitFor(() => /wifi: No network with that ssid/.test(document.getElementById('console').textContent));
 check(apiHits === 0, 'network card: off by default (the board finds no network, and nothing reached the server)');
@@ -234,7 +236,9 @@ await shot('10-network-card.png');
 // 8. The CPX's Parts card: a rotary encoder on A2/A3 and its dial; the real (here: fake) microphone.
 await page.goto(`${base}/board.html?board=circuitplayground_express&parts=rotary_encoder:A2,A3`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.evaluate(() => setTimeout(() => localStorage.clear(), 0));
 await page.fill('#code', 'import time, board, rotaryio\nenc = rotaryio.IncrementalEncoder(board.A2, board.A3)\nlast = None\nwhile True:\n    if enc.position != last:\n        last = enc.position\n        print("position", last)\n    time.sleep(0.005)\n');
+await page.evaluate(() => localStorage.clear());
 await page.click('#run');
 await waitFor(() => /position 0/.test(document.getElementById('console').textContent));
 await page.locator('.dial').scrollIntoViewIfNeeded();
@@ -662,8 +666,35 @@ await page.evaluate(() => localStorage.clear());
 check(layout.right[0] === 'parts-on-the-pads' && layout.folded && /Orientation/.test(layout.title) && popped.onPage && /attached/.test(popped.inWindow),
     `cards: folded (its title still showing, kept after a reload), dragged beside the code, popped out (a click in its window attached the Crickit on the page; the window shows "${popped.inWindow.slice(0, 30)}…")`);
 
+// 25. The page keeps the edited code.py (per board and demo) and the volume;
+// the Drive card lists the drive and removes a file; the 3D control's Tap
+// reaches adafruit_circuitplayground's tap detection.
+await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.fill('#code', 'import time\nfrom adafruit_circuitplayground import cp\ncp.detect_taps = 1\nwhile not cp.tapped:\n    time.sleep(0.02)\nprint("page tap")\n');
+await page.click('#run');
+await page.waitForTimeout(1200);
+await page.click('[data-act="tap"]');
+await waitFor(() => /page tap/.test(document.getElementById('console').textContent), null, 10000);
+await page.click('#driveRefresh');
+await page.waitForTimeout(300);
+const driveBefore = await page.$$eval('#driveList td:first-child', (tds) => tds.map((t) => t.textContent));
+await page.click('#driveList tr:first-child [data-a="rm"]');
+await page.waitForTimeout(300);
+const driveAfter = await page.$$eval('#driveList td:first-child', (tds) => tds.map((t) => t.textContent));
+await page.reload();
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+const kept = await page.evaluate(() => ({ code: /page tap/.test(document.getElementById('code').value), note: !document.getElementById('codeSaved').hidden }));
+await page.click('#revert');
+await page.waitForTimeout(300);
+const reverted = await page.evaluate(() => !/page tap/.test(document.getElementById('code').value));
+await page.evaluate(() => localStorage.clear());
+check(kept.code && kept.note && reverted && driveBefore.includes('/code.py') && driveAfter.length === driveBefore.length - 1,
+    `the page keeps the edited code.py after a reload (and goes back to the demo's), the Drive card lists ${driveBefore.join(', ')} and removes one, and Tap reaches cp.tapped`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
+console.log(`(${Math.round((Date.now() - T0) / 1000)} s)`);
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

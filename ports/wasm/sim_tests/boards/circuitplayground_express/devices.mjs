@@ -16,6 +16,7 @@ const SCENARIOS = {
     t06_ir: [[300, 'ir:Vol+']],
     t08_ir_protocols: [[300, 'irsend:sony'], [700, 'irsend:samsung'], [1100, 'irsend:rc5']],
     t07_ir_repeat_mic: [[0, 'sound:0.5'], [200, 'irhold:Vol+'], [580, 'irrelease']],
+    t10_tap: [[600, 'tap:1'], [2000, 'tap:2']],
     t02_cp_inputs: [[300, 'press:A'], [300, 'switch:right'], [300, 'touch:A3'], [300, 'temp:30'], [300, 'light:0.9'], [300, 'upright']],
 };
 const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
@@ -33,6 +34,7 @@ class Scenario {
             else if (verb === 'temp') dev.thermistor.setTemperature(Number(arg));
             else if (verb === 'light') dev.light.setBrightness(Number(arg));
             else if (verb === 'sound') dev.microphone.setLevel(Number(arg));
+            else if (verb === 'tap') dev.accel.tap({ double: arg === '2' });
             else if (verb === 'turn') dev.encoder.turn(Number(arg));
             else if (verb === 'ir') dev.irReceiver.sendNec(miniRemoteBytes(arg));
             else if (verb === 'irhold') dev.irReceiver.hold(miniRemoteBytes(arg));

@@ -97,7 +97,7 @@ self.onmessage = async (e) => {
         }
         case 'board': {
             const r = await board[m.method](...(m.args || []));
-            reply(m.id, r === undefined || typeof r === 'object' && !ArrayBuffer.isView(r) ? null : r);
+            reply(m.id, r === undefined ? null : r);
             break;
         }
         case 'attach': {                  // a module function on the real bus: attachWing(bus, ...), attachI2CPart(bus, ...)

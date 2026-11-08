@@ -298,6 +298,16 @@ export class CircuitPython {
         return this._wasi?.readFile(path) ?? null;
     }
 
+    /** The drive's files: [{ path, size }] (the page's drive panel). */
+    listFiles() {
+        const files = this._wasi?.files;
+        if (!files) return [];
+        return [...files].filter(([p]) => !/^\/(hal|port)\//.test(p)).map(([path, data]) => ({ path, size: data.length })).sort((a, b) => a.path.localeCompare(b.path));
+    }
+
+    /** Remove a file from the drive. */
+    removeFile(path) { return Boolean(this._wasi?.files?.delete(path)); }
+
     /** Write a file to the CIRCUITPY filesystem (MEMFS).
      *  @param {string} path — e.g. '/CIRCUITPY/code.py'
      *  @param {Uint8Array|string} data — contents (strings are UTF-8 encoded) */

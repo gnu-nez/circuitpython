@@ -99,6 +99,8 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         reading(fn) { ctx.reading = true; try { return fn(); } finally { ctx.reading = false; } },
         writeFile: (path, data) => { worker.postMessage({ t: 'board', method: 'writeFile', args: [path, data] }); },
         readFile: (path) => call({ t: 'board', method: 'readFile', args: [path] }),
+        listFiles: () => call({ t: 'board', method: 'listFiles', args: [] }),
+        removeFile: (path) => call({ t: 'board', method: 'removeFile', args: [path] }),
         execFile: (path) => { state = 'executing'; worker.postMessage({ t: 'board', method: 'execFile', args: [path] }); },
         exec: (code) => { state = 'executing'; worker.postMessage({ t: 'board', method: 'exec', args: [code] }); },
         ctrlC: () => worker.postMessage({ t: 'board', method: 'ctrlC', args: [] }),

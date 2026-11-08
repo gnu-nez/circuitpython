@@ -46,7 +46,7 @@ export class AudioSink {
             const node = this.context.createBufferSource();
             node.buffer = ab;
             node.loop = Boolean(loop);
-            node.connect(this.context.destination);
+            node.connect(this._out());
             node.start();
             node.onended = () => { if (!entry.loop) this.playing.delete(id); };
             entry.node = node;
@@ -72,7 +72,7 @@ export class AudioSink {
                 this.history[this.history.length - 1].decoded = entry.decoded;
                 const node = this.context.createBufferSource();
                 node.buffer = ab; node.loop = entry.loop;
-                node.connect(this.context.destination);
+                node.connect(this._out());
                 node.start();
                 node.onended = () => { if (!entry.loop) this.playing.delete(id); };
                 entry.node = node;
@@ -81,6 +81,22 @@ export class AudioSink {
             setTimeout(() => this.playing.delete(id), ms);
         }
         return id;
+    }
+
+    /** Where sounds go: a gain node (the volume) before the speakers. */
+    _out() {
+        if (!this._gain || this._gain.context !== this.context) {
+            this._gain = this.context.createGain();
+            this._gain.gain.value = this.volume ?? 0.8;
+            this._gain.connect(this.context.destination);
+        }
+        return this._gain;
+    }
+
+    /** The page's volume, 0..1, for everything playing and what plays next. */
+    setVolume(v) {
+        this.volume = Math.max(0, Math.min(1, v));
+        if (this._gain) this._gain.gain.value = this.volume;
     }
 
     stop(id) {
