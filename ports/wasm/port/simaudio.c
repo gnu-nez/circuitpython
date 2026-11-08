@@ -9,6 +9,7 @@
 //   play(buffer, sample_rate, bits, channels, signed, loop) -> id
 //   stop(id)
 //   pause(id, paused)
+//   play_encoded(buffer, kind, loop, ms) -> id    an encoded file (kind 0: MP3) for the host to decode; ms: its length
 
 #include "py/runtime.h"
 #include "port/hw_imports.h"
@@ -31,6 +32,14 @@ static mp_obj_t simaudio_play(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simaudio_play_obj, 6, 6, simaudio_play);
 
+static mp_obj_t simaudio_play_encoded(size_t n_args, const mp_obj_t *args) {
+    mp_buffer_info_t buf;
+    mp_get_buffer_raise(args[0], &buf, MP_BUFFER_READ);
+    return mp_obj_new_int(hw_audio_play_encoded(buf.buf, buf.len, mp_obj_get_int(args[1]),
+        mp_obj_is_true(args[2]), mp_obj_get_int(args[3])));
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simaudio_play_encoded_obj, 4, 4, simaudio_play_encoded);
+
 static mp_obj_t simaudio_stop(mp_obj_t id) {
     hw_audio_stop(mp_obj_get_int(id));
     return mp_const_none;
@@ -48,6 +57,7 @@ static const mp_rom_map_elem_t simaudio_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_play), MP_ROM_PTR(&simaudio_play_obj) },
     { MP_ROM_QSTR(MP_QSTR_stop), MP_ROM_PTR(&simaudio_stop_obj) },
     { MP_ROM_QSTR(MP_QSTR_pause), MP_ROM_PTR(&simaudio_pause_obj) },
+    { MP_ROM_QSTR(MP_QSTR_play_encoded), MP_ROM_PTR(&simaudio_play_encoded_obj) },
 };
 static MP_DEFINE_CONST_DICT(simaudio_globals, simaudio_globals_table);
 

@@ -9,10 +9,11 @@
 //   .bmp        an 8-bit indexed image (the board's display size, else 64x64): gray stripes;
 //               24-bit when the code wants that (bits: 24)
 //   .wav        0.5 s of a 440 Hz tone, 16-bit mono, 22050 Hz
+//   .mp3        0.5 s of silence: 19 MPEG-1 Layer III frames, 128 kbit/s, 44.1 kHz, mono
 //   .bdf .pcf   a bitmap font (BDF, or PCF: adafruit_bitmap_font goes by the name): a box per glyph, 6x10
 // The survey reports every stand-in it made.
 
-export const STANDIN_TYPES = ['.bmp', '.wav', '.bdf', '.pcf'];
+export const STANDIN_TYPES = ['.bmp', '.wav', '.mp3', '.bdf', '.pcf'];
 
 function bmp(width, height, bits = 8) {
     if (bits === 24) return bmp24(width, height);
@@ -44,6 +45,14 @@ function bmp24(width, height) {
         b.fill(v, offset + y * rowBytes + x * 3, offset + y * rowBytes + x * 3 + 3);
     }
     return b;
+}
+
+// Silent MP3 frames: a header (MPEG-1 Layer III, 128 kbit/s, 44.1 kHz, mono,
+// no CRC) and zeros, which decoders play as silence; 417 bytes each.
+export function mp3(frames = 19) {
+    const frame = Buffer.alloc(417);
+    frame[0] = 0xFF; frame[1] = 0xFB; frame[2] = 0x90; frame[3] = 0xC4;
+    return Buffer.concat(Array.from({ length: frames }, () => frame));
 }
 
 function wav(seconds = 0.5, rate = 22050, hz = 440) {
@@ -108,6 +117,7 @@ export function standIn(file, { width = 64, height = 64, bits = 8 } = {}) {
     const ext = file.toLowerCase().slice(file.lastIndexOf('.'));
     if (ext === '.bmp') return bmp(width, height, bits);
     if (ext === '.wav') return wav();
+    if (ext === '.mp3') return mp3();
     if (ext === '.bdf') return bdf();
     if (ext === '.pcf') return pcf();
     return null;
@@ -115,5 +125,5 @@ export function standIn(file, { width = 64, height = 64, bits = 8 } = {}) {
 
 /** File names with those types that a program's source mentions as string literals. */
 export function assetsMentioned(source) {
-    return [...new Set([...source.matchAll(/["']([^"'\n]+\.(?:bmp|wav|bdf|pcf))["']/gi)].map((m) => m[1]))];
+    return [...new Set([...source.matchAll(/["']([^"'\n]+\.(?:bmp|wav|mp3|bdf|pcf))["']/gi)].map((m) => m[1]))];
 }

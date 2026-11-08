@@ -277,6 +277,27 @@ await shot('13-pyportal.png');
 check(bg.join() === '16,32,65' && dot[0] > 240 && dot[1] > 190 && dot[2] < 20 && dim === 'none',
     `PyPortal: the display shows the demo (background ${bg}), touching moves the dot there (${dot}), backlight on (${dim})`);
 
+// 10a. The PyPortal's SD card and an MP3 from it, decoded by WebAudio.
+await page.goto(`${base}/board.html?board=adafruit_pyportal&sdcard`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.evaluate(() => {
+    // 19 silent MPEG-1 Layer III frames (as sim_tests/survey/standins.mjs makes)
+    const frame = new Uint8Array(417); frame.set([0xFF, 0xFB, 0x90, 0xC4]);
+    const mp3 = new Uint8Array(417 * 19); for (let i = 0; i < 19; i++) mp3.set(frame, i * 417);
+    sim.cardFile('quiet.mp3', mp3);
+    document.getElementById('code').value = ['import time, board, busio, storage, sdcardio, audioio, audiomp3, os',
+        'sd = sdcardio.SDCard(busio.SPI(board.SCK, board.MOSI, board.MISO), board.SD_CS)',
+        'storage.mount(storage.VfsFat(sd), "/sd")', 'print("card", os.listdir("/sd"))',
+        'import digitalio', 'amp = digitalio.DigitalInOut(board.SPEAKER_ENABLE)', 'amp.switch_to_output(True)   # the speaker amplifier, as adafruit_pyportal turns it on',
+        'a = audioio.AudioOut(board.SPEAKER)', 'a.play(audiomp3.MP3Decoder(open("/sd/quiet.mp3", "rb")))',
+        'while a.playing:', '    time.sleep(0.01)', 'print("mp3 done")'].join('\n');
+});
+await page.click('#run');
+await waitFor(() => /mp3 done/.test(document.getElementById('console').textContent), null, 20000);
+await page.waitForTimeout(500);
+const mp3 = await page.evaluate(() => ({ card: /card \['quiet.mp3'\]/.test(document.getElementById('console').textContent), last: sim.audio.status().last }));
+check(mp3.card && mp3.last?.kind === 'mp3' && mp3.last.decoded > 0.4, `PyPortal SD card and MP3: the card mounts at /sd, and WebAudio decodes the MP3 (${mp3.last?.decoded} s)`);
+
 // 10. The PyPortal online through its ESP32: the Network card on (through
 // this browser, 127.0.0.1 allowed), adafruit_esp32spi + adafruit_requests.
 await page.goto(`${base}/board.html?board=adafruit_pyportal`);

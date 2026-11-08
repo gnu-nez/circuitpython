@@ -183,17 +183,50 @@ void nlr_jump_fail(void *val) {
 
 // ── VfsFat stub ──
 // WHO: storage module (shared-bindings/storage)
-// WHAT: The FatFS VFS type used for USB mass storage
-// WHY STUB: We use VfsPosix, not FatFS.  Provide the type so
-//   storage.VfsFat exists as a placeholder and type checks compile.
-// DEVIATION: Intentional — FAT storage is inappropriate for our
-//   platform.  See design/behavior/07-deviations.md.
+// WHAT: storage.VfsFat, the filesystem a program mounts on an SD card:
+//   sd = sdcardio.SDCard(spi, cs); storage.mount(storage.VfsFat(sd), "/sd")
+// HOW: The port has no FatFs, so a simulated card's files are a folder on
+//   the drive (the sdcardio stand-in's _sim_root, "/.sdcard"), and VfsFat is
+//   a VfsPosix over that folder: mounted at /sd, files there are the card's.
+//   A block device that isn't a simulated card raises OSError(ENODEV).
+// DEVIATION: no FAT on the card; formatting (mkfs) and labels aren't simulated.
 
 #if CIRCUITPY_STORAGE
 #include "py/obj.h"
+#include "py/runtime.h"
+#include "py/mperrno.h"
+#include "extmod/vfs_posix.h"
 
-const mp_obj_type_t mp_fat_vfs_type = {
-    .base = { .type = &mp_type_type },
-    .name = MP_QSTR_VfsFat,
-};
+static mp_obj_t fat_vfs_make_new_sim(const mp_obj_type_t *type, size_t n_args, size_t n_kw, const mp_obj_t *args) {
+    mp_arg_check_num(n_args, n_kw, 1, 1, false);
+    mp_obj_t dest[2];
+    mp_load_method_maybe(args[0], MP_QSTR__sim_root, dest);
+    if (dest[0] == MP_OBJ_NULL) {
+        mp_raise_OSError(MP_ENODEV);
+    }
+    mp_obj_t root = dest[0];
+    return MP_OBJ_TYPE_GET_SLOT(&mp_type_vfs_posix, make_new)(type, 1, 0, &root);
+}
+
+// A native type's methods aren't looked up in its parent, so VfsFat finds
+// VfsPosix's (mount, open, ilistdir, stat, ...) itself.
+static void fat_vfs_attr(mp_obj_t self_in, qstr attr, mp_obj_t *dest) {
+    if (dest[0] != MP_OBJ_NULL) {
+        return;                     // no attributes to store or delete
+    }
+    const mp_obj_dict_t *locals = MP_OBJ_TYPE_GET_SLOT(&mp_type_vfs_posix, locals_dict);
+    mp_map_elem_t *elem = mp_map_lookup((mp_map_t *)&locals->map, MP_OBJ_NEW_QSTR(attr), MP_MAP_LOOKUP);
+    if (elem != NULL) {
+        mp_convert_member_lookup(self_in, &mp_type_vfs_posix, elem->value, dest);
+    }
+}
+
+MP_DEFINE_CONST_OBJ_TYPE(
+    mp_fat_vfs_type,
+    MP_QSTR_VfsFat,
+    MP_TYPE_FLAG_NONE,
+    make_new, fat_vfs_make_new_sim,
+    attr, fat_vfs_attr,
+    parent, &mp_type_vfs_posix
+    );
 #endif

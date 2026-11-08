@@ -10,7 +10,7 @@
 
 const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
 
-export function mount({ dev, entry, boardArea, controls, lower }) {
+export function mount({ dev, entry, board, params, boardArea, controls, lower }) {
     boardArea.append(html(`
       <div id="boardWrap"><div class="pyportal-front" style="display:inline-block;padding:18px 22px;background:#15161a;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)">
         <canvas id="tft" width="320" height="240" style="width:640px;max-width:100%;image-rendering:pixelated;background:#000;cursor:crosshair;touch-action:none;display:block"></canvas>
@@ -26,6 +26,12 @@ export function mount({ dev, entry, boardArea, controls, lower }) {
       <span class="muted">Temperature</span>
       <div class="row"><input type="range" id="temp" min="-10" max="50" value="22"><span id="tempVal"></span> (ADT7410)</div>
       <span class="muted">Touch</span><div class="row"><span class="muted" id="touchVal">press on the screen</span></div>`));
+    lower.append(html(`<div class="card"><h2>SD card</h2>
+        <label><input type="checkbox" id="sdIn"> a card in the slot</label>
+        <div class="row" style="margin-top:6px"><input type="file" id="sdFiles" multiple disabled aria-label="Add files to the card"></div>
+        <div class="muted" id="sdList" style="margin-top:6px;font-size:12px"></div>
+        <p class="muted" style="margin:6px 0 0">Programs mount it as on the board (sdcardio, storage.VfsFat, storage.mount at /sd). Its files live in the drive's /.sdcard folder.</p>
+      </div>`));
     lower.append(html(`<div class="card"><h2>The back of the board</h2><img src="${entry.art}" alt="The back of the Adafruit PyPortal" style="width:100%;max-width:520px"></div>`));
     const $ = (id) => document.getElementById(id);
 
@@ -36,6 +42,32 @@ export function mount({ dev, entry, boardArea, controls, lower }) {
     canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); down = true; dev.touchscreen.touch(...at(e)); });
     canvas.addEventListener('pointermove', (e) => { if (down) dev.touchscreen.touch(...at(e)); });
     canvas.addEventListener('pointerup', () => { down = false; dev.touchscreen.touch(null); });
+
+    // The SD card: its files are the drive's /.sdcard folder (modules/sdcard_sim).
+    const fs = board._wasi;
+    if (fs?.dirs) fs.dirs.add('/sd');                 // the mount point, as a CIRCUITPY drive has
+    const cardFiles = () => fs ? [...fs.files.keys()].filter((f) => f.startsWith('/.sdcard/')).map((f) => f.slice(9)) : [];
+    const showCard = () => {
+        const inserted = Boolean(fs?.dirs.has('/.sdcard'));
+        $('sdIn').checked = inserted; $('sdFiles').disabled = !inserted;
+        $('sdList').textContent = inserted ? `on the card: ${cardFiles().join(', ') || 'nothing yet'}` : 'no card';
+    };
+    $('sdIn').onchange = () => {
+        if (!fs) return;
+        if ($('sdIn').checked) fs.dirs.add('/.sdcard');
+        else {
+            for (const f of [...fs.files.keys()]) if (f.startsWith('/.sdcard/')) fs.files.delete(f);
+            for (const d of [...fs.dirs]) if (d === '/.sdcard' || d.startsWith('/.sdcard/')) fs.dirs.delete(d);
+        }
+        showCard();
+    };
+    $('sdFiles').onchange = async () => {
+        for (const f of $('sdFiles').files) board.writeFile(`/.sdcard/${f.name}`, new Uint8Array(await f.arrayBuffer()));
+        $('sdFiles').value = '';
+        showCard();
+    };
+    if (params?.has('sdcard') && fs) fs.dirs.add('/.sdcard');
+    showCard();
 
     const showLight = () => { dev.light.setBrightness($('light').value / 100); $('lightVal').textContent = `${$('light').value}%`; };
     const showTemp = () => { dev.temperature.setTemperature(Number($('temp').value)); $('tempVal').textContent = `${$('temp').value} °C`; };
@@ -64,7 +96,8 @@ export function mount({ dev, entry, boardArea, controls, lower }) {
         key() { return false; },
         state: () => ({ display: { on: dev.display.on, updates: dev.display.updates }, touch: dev.touchscreen.point,
             pixel: dev.pixels.shown()[0], led: dev.led.on }),
-        api: { touch: (x, y) => dev.touchscreen.touch(x, y), pixel: (x, y) => dev.display.rgb(x, y) },
-        help: 'The display is the touchscreen: press and drag on it. Board artwork (the back): Adafruit Fritzing library (CC BY-SA 3.0). The ESP32 Wi-Fi coprocessor comes next.',
+        api: { touch: (x, y) => dev.touchscreen.touch(x, y), pixel: (x, y) => dev.display.rgb(x, y),
+            cardFile: (name, bytes) => { board.writeFile(`/.sdcard/${name}`, bytes); showCard(); } },
+        help: 'The display is the touchscreen: press and drag on it. Board artwork (the back): Adafruit Fritzing library (CC BY-SA 3.0). The ESP32 Wi-Fi coprocessor goes online through the Network card; the SD card below.',
     };
 }

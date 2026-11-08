@@ -173,6 +173,14 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     const libsMissing = new Set([...wanted].filter((n) => !index.has(n) && /^adafruit_|^circuitpython_/.test(n)));
 
     if (STANDINS) await addStandIns(drive, sources.flatMap(assetsMentioned), made, display);
+    // A guide that uses an SD card (mounts /sd) gets one with two stand-in
+    // images at its top and in images/, as slideshows expect, and two MP3s, as
+    // players do (sdcardio's card
+    // is the /.sdcard folder).
+    if (STANDINS && /["']\/sd["'\/]/.test(all) && !made.some((f) => f.startsWith('.sdcard/'))) {
+        await mkdir(path.join(drive, 'sd'), { recursive: true });
+        await addStandIns(drive, ['.sdcard/standin-1.bmp', '.sdcard/standin-2.bmp', '.sdcard/images/standin-1.bmp', '.sdcard/images/standin-2.bmp', '.sdcard/standin-1.mp3', '.sdcard/standin-2.mp3'], made, display);
+    }
     const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {} });
     await sim.start();
     sim.runFile('/code.py');

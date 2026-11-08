@@ -56,6 +56,33 @@ export class AudioSink {
         return id;
     }
 
+    /** A whole encoded file (MP3): decoded and played by WebAudio in a browser; recorded elsewhere. */
+    playEncoded(bytes, kind, loop, ms) {
+        const id = this._next++;
+        const entry = { id, kind: kind === 0 ? 'mp3' : String(kind), bytes: bytes.length, loop: Boolean(loop), seconds: +(ms / 1000).toFixed(3),
+            frequency: 0, startedAt: Date.now(), node: null, decoded: null };
+        this.playing.set(id, entry);
+        this.history.push({ kind: entry.kind, bytes: entry.bytes, loop: entry.loop, seconds: entry.seconds });
+        if (this.history.length > 50) this.history.shift();
+        if (this.onLog) this.onLog(`[audio] play ${entry.kind} (${bytes.length} bytes, ${entry.seconds} s)${loop ? ', looping' : ''}`);
+        if (this.context && this.enabled()) {
+            this.context.decodeAudioData(bytes.slice().buffer).then((ab) => {
+                if (!this.playing.has(id)) return;
+                entry.decoded = +ab.duration.toFixed(3);
+                this.history[this.history.length - 1].decoded = entry.decoded;
+                const node = this.context.createBufferSource();
+                node.buffer = ab; node.loop = entry.loop;
+                node.connect(this.context.destination);
+                node.start();
+                node.onended = () => { if (!entry.loop) this.playing.delete(id); };
+                entry.node = node;
+            }, (e) => { entry.decoded = false; this.history[this.history.length - 1].decoded = false; if (this.onLog) this.onLog(`[audio] couldn't decode the ${entry.kind}: ${e.message}`); });
+        } else if (!loop) {
+            setTimeout(() => this.playing.delete(id), ms);
+        }
+        return id;
+    }
+
     stop(id) {
         const e = this.playing.get(id);
         if (!e) return;
@@ -79,6 +106,7 @@ export class AudioSink {
         return {
             audio_play: (ptr, len, rate, bits, channels, signed, loop) =>
                 this.play(bus._bytes(ptr, len).slice(), rate, bits, channels, signed, loop),
+            audio_play_encoded: (ptr, len, kind, loop, ms) => this.playEncoded(bus._bytes(ptr, len).slice(), kind, loop, ms),
             audio_stop: (id) => { this.stop(id); return 0; },
             audio_pause: (id, paused) => { this.pause(id, paused); return 0; },
         };

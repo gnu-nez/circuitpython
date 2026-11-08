@@ -31,7 +31,10 @@ class AudioOut:
         self._sample, self._loop, self._paused_left = sample, loop, None
         frames = sample._frames() if hasattr(sample, "_frames") else 0
         self._ends = time.monotonic() + frames / max(1, sample.sample_rate)
-        if hasattr(sample, "_pcm"):
+        if hasattr(sample, "_encoded"):                   # an MP3: the host decodes it
+            data, kind, ms = sample._encoded()
+            self._id = _simaudio.play_encoded(data, kind, loop, ms)
+        elif hasattr(sample, "_pcm"):
             self._id = _simaudio.play(*sample._pcm(), loop)
 
     def stop(self):
