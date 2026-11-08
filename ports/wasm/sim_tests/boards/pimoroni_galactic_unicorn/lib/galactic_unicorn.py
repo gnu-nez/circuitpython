@@ -22,9 +22,9 @@ framebufferio.FramebufferDisplay), for labels, shapes and bitmaps:
     gu = galactic_unicorn.unicorn(display=True)
     gu.display.root_group = label.Label(terminalio.FONT, text="Hi", color=0xFF00FF, y=4)
 
-All three boards use the same pins (``board.COLUMN_CLOCK`` ... ``board.SW_SLEEP``
-in the pimoroni_galactic_unicorn and pimoroni_galactic_unicorn_2w board
-definitions).
+All three boards use the same pins (``board.COLUMN_CLOCK`` ... ``board.SW_SLEEP``),
+as named in CircuitPython's pimoroni_galactic_unicorn, pimoroni_cosmic_unicorn and
+pimoroni_stellar_unicorn board definitions (and their _2w versions, Pico 2 W aboard).
 
 The bitstream, per row and per BCD frame (14 frames, frame n lit for 2^n ticks):
     0: pixels in the row - 1, 1: row select, then one byte per pixel, xxxxxrgb
