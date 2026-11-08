@@ -164,7 +164,12 @@ static void core_init(void) {
     mp_thread_init();
     #endif
 
-    mp_uint_t stack_size = 40000 * (sizeof(void *) / 4);
+    // The C stack check's limit: half of the 512 KB WebAssembly stack
+    // (Makefile -z stack-size).  The Unix port's 40 KB was too tight here:
+    // WebAssembly frames, with pointers spilled to the shadow stack
+    // (wasm-opt --spill-pointers), are bigger than a board's native ones, so
+    // importing a chain of 8 .py libraries (adafruit_rsa's) ran out.
+    mp_uint_t stack_size = 256 * 1024;
     mp_cstack_init_with_sp_here(stack_size);
 
     gc_init(port_gc_heap(), port_gc_heap() + port_gc_heap_size());

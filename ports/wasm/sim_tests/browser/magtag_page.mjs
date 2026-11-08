@@ -277,6 +277,27 @@ await shot('13-pyportal.png');
 check(bg.join() === '16,32,65' && dot[0] > 240 && dot[1] > 190 && dot[2] < 20 && dim === 'none',
     `PyPortal: the display shows the demo (background ${bg}), touching moves the dot there (${dot}), backlight on (${dim})`);
 
+// 10. The PyPortal online through its ESP32: the Network card on (through
+// this browser, 127.0.0.1 allowed), adafruit_esp32spi + adafruit_requests.
+await page.goto(`${base}/board.html?board=adafruit_pyportal`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.check('#netOn');
+await page.fill('#netAllow', '127.0.0.1');
+await page.dispatchEvent('#netAllow', 'change');
+await page.evaluate((url) => { document.getElementById('code').value = [
+    'import board, busio, adafruit_connection_manager, adafruit_requests',
+    'from digitalio import DigitalInOut',
+    'from adafruit_esp32spi import adafruit_esp32spi',
+    'esp = adafruit_esp32spi.ESP_SPIcontrol(busio.SPI(board.SCK, board.MOSI, board.MISO), DigitalInOut(board.ESP_CS), DigitalInOut(board.ESP_BUSY), DigitalInOut(board.ESP_RESET))',
+    'esp.connect_AP("my-network", "secret")',
+    'pool = adafruit_connection_manager.get_radio_socketpool(esp)',
+    'requests = adafruit_requests.Session(pool, adafruit_connection_manager.get_radio_ssl_context(esp))',
+    `print("esp32 got:", requests.get("${url}/api/pyportal").text)`].join('\n'); }, base);
+await page.click('#run');
+await waitFor(() => /esp32 got: hello from the page's server \/api\/pyportal/.test(document.getElementById('console').textContent), null, 30000);
+const espLog = await page.$eval('#netLog', (el) => el.textContent);
+check(/ESP32 joined "my-network"/.test(espLog) && /connect 127\.0\.0\.1:\d+ -> open/.test(espLog), 'PyPortal online through its ESP32 on the page: joins, fetches, and the Network card logs it');
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
