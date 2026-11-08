@@ -246,6 +246,7 @@ SRC_C += \
 	port/simnet.c \
 	port/simaudio.c \
 	port/simpulse.c \
+	port/simpio.c \
 	shared-bindings/rtc/RTC.c \
 	common-hal/rtc/RTC.c \
 	shared-bindings/supervisor/__init__.c \

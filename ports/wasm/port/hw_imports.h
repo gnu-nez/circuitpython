@@ -98,3 +98,10 @@ int32_t hw_pulse_send(uint32_t gpio, const uint16_t *pulses, uint32_t count);
 // or as data, to the display controller's model (js/devices/ili9341.mjs).
 __attribute__((import_module("hw"), import_name("parallel_send")))
 int32_t hw_parallel_send(uint32_t data0_pin, uint32_t is_command, const uint8_t *data, uint32_t len);
+
+// ── PIO state machines (rp2pio stand-in; js/devices/pio.mjs) ──
+// op 0: start (data = the program, cfg = JSON: pins, shifts, frequency);
+// 1: write once (data); 2: loop (data: the host reads it from memory until
+// stopped, as a looping background write); 3: stop the loop; 4: deinit.
+__attribute__((import_module("hw"), import_name("pio")))
+int32_t hw_pio(uint32_t op, uint32_t sm, const uint8_t *data, uint32_t len, const char *cfg, uint32_t cfg_len);

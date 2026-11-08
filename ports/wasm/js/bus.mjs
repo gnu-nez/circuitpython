@@ -57,6 +57,7 @@ export class HardwareBus {
         this.readListeners = [];         // devices with onPinRead(pin)
         this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
         this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
+        this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -169,6 +170,7 @@ export class HardwareBus {
         if (device.pixelData && !this.pixelDevices.includes(device)) this.pixelDevices.push(device);
         if ((device.takePulses || device.onPulses) && !this.pulseDevices.includes(device)) this.pulseDevices.push(device);
         if (device.onParallel && !this.parallelDevices.includes(device)) this.parallelDevices.push(device);
+        if (device.onPio && !this.pioDevices.includes(device)) this.pioDevices.push(device);
         if (device.attach) device.attach(this);
     }
 
@@ -237,6 +239,13 @@ export class HardwareBus {
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
             ...this._audioImports(),
+            // rp2pio state machines (js/devices/pio.mjs): devices with onPio(op, sm, ...).
+            pio: (op, sm, ptr, len, cfgPtr, cfgLen) => {
+                const cfg = cfgLen ? JSON.parse(new TextDecoder().decode(this._bytes(cfgPtr, cfgLen))) : null;
+                const data = len && op !== 2 ? this._bytes(ptr, len).slice() : null;
+                for (const d of this.pioDevices) d.onPio(op, sm, { ptr, len, data, cfg }, this);
+                return 0;
+            },
             // An 8-bit parallel display bus: devices with onParallel(data0, isCommand, bytes).
             parallel_send: (data0, isCommand, ptr, len) => {
                 const bytes = this._bytes(ptr, len);
