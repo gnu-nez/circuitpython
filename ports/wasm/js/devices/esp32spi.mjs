@@ -1,0 +1,259 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/devices/esp32spi.mjs — an ESP32 "AirLift" Wi-Fi coprocessor running
+// Adafruit's NINA firmware, on SPI with its chip select, BUSY ("ready") and
+// RESET pins, as adafruit_esp32spi talks to it (PyPortal, MatrixPortal M4,
+// Metro M4 AirLift, AirLift FeatherWing...).
+//
+// The handshake: BUSY is low while the ESP32 is idle; selecting it (CS low)
+// raises BUSY as an acknowledgement; deselecting it after a command lowers
+// BUSY once the reply is ready (later, for a lookup still in progress).
+// Commands are [0xE0, cmd, n, (len, bytes)..., 0xEE] padded to 4 bytes; a
+// reply is [0xE0, cmd|0x80, n, (len, bytes)..., 0xEE].
+//
+// The network is the simulator's network bridge (js/net/bridge.mjs, D14):
+// off by default, so the ESP32 finds no networks (connect: "No such ssid");
+// on, it joins a simulated access point and its sockets (TCP, TLS, UDP) are
+// the bridge's, with its allow and deny lists and its log.
+
+const START = 0xE0, END = 0xEE, ERR = 0xEF, REPLY = 0x80;
+const WL = { IDLE: 0, NO_SSID: 1, SCAN_COMPLETED: 2, CONNECTED: 3, CONNECT_FAILED: 4, DISCONNECTED: 6 };
+const SOCKET = { CLOSED: 0, SYN_SENT: 2, ESTABLISHED: 4 };
+const LEN16_COMMANDS = new Set([0x40, 0x41, 0x44, 0x45, 0x46]);   // parameters with 16-bit lengths
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+export class Esp32Spi {
+    constructor({ cs, busy, reset, gpio0 = null, clock = null, firmware = '1.7.7' } = {}) {
+        this.csPin = cs;                // for HardwareBus SPI routing
+        this.clockPin = clock ?? undefined;
+        this.busyPin = busy;
+        this.resetPin = reset;
+        this.gpio0Pin = gpio0;
+        this.firmware = firmware;
+        this.mac = [0x24, 0x0A, 0xC4, 0x12, 0x34, 0x56];
+        this.powerOn();
+    }
+
+    powerOn() {
+        this.status = WL.IDLE;
+        this.ssid = '';
+        this.rx = [];
+        this.tx = [];
+        this.busy = 0;
+        this.sockets = new Map();       // socket number -> {id (bridge handle), mode, udpOut}
+        this.dns = null;                // {id} of a lookup in progress, or {ip}
+        this.pending = null;            // a reply waiting on the network
+        this.log = [];
+        this._drive();
+    }
+
+    attach(bus) { this._bus = bus; this._drive(); }
+
+    get _net() { return this._bus?.network || null; }
+
+    _drive() { if (this._bus) this._bus.drivePin(this.busyPin, this.busy); }
+
+    onPinChanged(pin, value) {
+        if (pin === this.resetPin && value === 0) { this.powerOn(); return; }
+        if (pin !== this.csPin) return;
+        if (value === 0) {              // selected: acknowledge
+            this.busy = 1;
+        } else {                        // deselected: a command is complete, or a reply was read
+            if (this.rx.length) {
+                const cmd = this.rx;
+                this.rx = [];
+                this._handle(cmd);
+            } else {
+                this.tx = [];
+            }
+            this.busy = this.pending ? 1 : 0;
+        }
+        this._drive();
+    }
+
+    tick() {
+        if (this.pending && this.pending()) { this.pending = null; this.busy = 0; }
+        this._drive();
+    }
+
+    spiTransfer(out, len) {
+        if (out) { for (const b of out) this.rx.push(b); return null; }
+        const r = new Uint8Array(len).fill(0xFF);
+        for (let i = 0; i < len && this.tx.length; i++) r[i] = this.tx.shift();
+        return r;
+    }
+
+    // ── commands ──
+
+    _reply(cmd, params, { len16 = false } = {}) {
+        const out = [START, cmd | REPLY, params.length];
+        for (const p of params) {
+            const bytes = typeof p === 'string' ? [...enc.encode(p)] : [...p];
+            if (len16) out.push(bytes.length >> 8);
+            out.push(bytes.length & 0xFF, ...bytes);
+        }
+        out.push(END);
+        this.tx = out;
+    }
+
+    _parse(bytes) {
+        if (bytes[0] !== START) return null;
+        const cmd = bytes[1], n = bytes[2], len16 = LEN16_COMMANDS.has(cmd), params = [];
+        let i = 3;
+        for (let k = 0; k < n; k++) {
+            let len = bytes[i++];
+            if (len16) len = (len << 8) | bytes[i++];
+            params.push(Uint8Array.from(bytes.slice(i, i + len)));
+            i += len;
+        }
+        return { cmd, params };
+    }
+
+    _online() { return Boolean(this._net?.enabled); }
+
+    _handle(bytes) {
+        const c = this._parse(bytes);
+        if (!c) { this.tx = [ERR]; return; }
+        const { cmd, params } = c, p = params, net = this._net;
+        const ok = () => this._reply(cmd, [[1]]);
+        const sock = (b) => this.sockets.get(b?.[0]);
+        switch (cmd) {
+        case 0x37: return this._reply(cmd, [this.firmware + '\0']);                 // firmware version
+        case 0x20: return this._reply(cmd, [[this.status]]);                        // connection status
+        case 0x22: return this._reply(cmd, [this.mac.slice().reverse()]);          // MAC (the firmware sends it reversed)
+        case 0x10: case 0x11: {                                                     // join a network
+            this.ssid = dec.decode(p[0]);
+            if (this._online()) { this.status = WL.CONNECTED; net.log(`ESP32 joined "${this.ssid}" (simulated access point)`); }
+            else this.status = WL.NO_SSID;
+            return ok();
+        }
+        case 0x30: this.status = WL.DISCONNECTED; return ok();                     // disconnect
+        case 0x21: return this.status === WL.CONNECTED                              // IP, netmask, gateway
+            ? this._reply(cmd, [[192, 168, 4, 3], [255, 255, 255, 0], [192, 168, 4, 1]])
+            : this._reply(cmd, [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+        case 0x23: return this._reply(cmd, [this.status === WL.CONNECTED ? this.ssid : '']);
+        case 0x24: return this._reply(cmd, [[0x01, 0x00, 0x5E, 0x00, 0x00, 0x02]]);
+        case 0x25: return this._reply(cmd, [[0xD0, 0xFF, 0xFF, 0xFF]]);           // RSSI -48, little-endian int32
+        case 0x26: return this._reply(cmd, [[4]]);                                  // WPA2
+        case 0x36: return ok();                                                     // start a scan
+        case 0x27: return this._reply(cmd, this._online() ? [this.ssid || 'simulated-ap'] : []);
+        case 0x32: return this._reply(cmd, [[0xD0, 0xFF, 0xFF, 0xFF]]);
+        case 0x33: return this._reply(cmd, [[4]]);
+        case 0x3C: return this._reply(cmd, [[0x01, 0x00, 0x5E, 0x00, 0x00, 0x02]]);
+        case 0x3D: return this._reply(cmd, [[6]]);
+        case 0x14: case 0x15: case 0x16: case 0x1A: case 0x50: case 0x51: case 0x52: return ok();
+        case 0x53: return this._reply(cmd, [[0]]);
+        case 0x54: return this._reply(cmd, [[0, 0]]);
+        case 0x3B: {                                                                // time (NTP), little-endian
+            const t = Math.floor(Date.now() / 1000);
+            return this._reply(cmd, [[t & 255, (t >> 8) & 255, (t >> 16) & 255, (t >>> 24) & 255]]);
+        }
+        case 0x3E: return this._reply(cmd, [[20, 0]]);                             // ping: 20 ms
+        case 0x34: {                                                                // start a lookup
+            const name = dec.decode(p[0]);
+            if (!net || this.status !== WL.CONNECTED) { this.dns = { ip: [0, 0, 0, 0] }; return this._reply(cmd, [[0]]); }
+            if (/^\d+\.\d+\.\d+\.\d+$/.test(name)) this.dns = { ip: name.split('.').map(Number) };
+            else this.dns = { id: net.resolve(name), name };
+            return ok();
+        }
+        case 0x35: {                                                                // the lookup's answer
+            const d = this.dns;
+            const answer = () => {
+                if (!d || d.ip) return d?.ip || [0, 0, 0, 0];
+                const r = net.result(d.id);
+                if (!r) return null;
+                if (r.error) return [0, 0, 0, 0];
+                // The real address, remembered with its name: a socket opened to
+                // it is opened by name, so the bridge's lists and TLS see the name.
+                // (The fetch backend answers 0.0.0.0: then a stand-in address.)
+                const ip = r.addrs[0] && r.addrs[0] !== '0.0.0.0' ? r.addrs[0].split('.').map(Number) : this._mapName(d.name);
+                (this._ipNames ||= new Map()).set(ip.join('.'), d.name);
+                return ip;
+            };
+            const now = answer();
+            if (now) return this._reply(cmd, [now]);
+            this.pending = () => { const a = answer(); if (!a) return false; this._reply(cmd, [a]); return true; };
+            return undefined;
+        }
+        case 0x3F: {                                                                // a free socket
+            for (let s = 0; s < 10; s++) if (!this.sockets.has(s)) { this.sockets.set(s, { id: null, mode: 0 }); return this._reply(cmd, [[s]]); }
+            return this._reply(cmd, [[255]]);
+        }
+        case 0x2D: {                                                                // open a client socket
+            // 4 parameters (ip, port, socket, mode) or 5 (name, ip, port, socket, mode)
+            const [host, port, sn, mode] = p.length === 5
+                ? [dec.decode(p[0]), (p[2][0] << 8) | p[2][1], p[3][0], p[4][0]]
+                : [this._unmapIp(p[0]), (p[1][0] << 8) | p[1][1], p[2][0], p[3][0]];
+            const s = this.sockets.get(sn) || {};
+            if (!net || this.status !== WL.CONNECTED) { s.id = null; this.sockets.set(sn, s); return this._reply(cmd, [[1]]); }
+            s.mode = mode;
+            s.id = net.open(mode === 1 ? 'udp' : 'tcp', host, port, mode === 2, mode === 2 ? host : null);
+            s.udpOut = [];
+            this.sockets.set(sn, s);
+            return ok();
+        }
+        case 0x2F: case 0x29: {                                                    // socket state
+            const s = sock(p[0]);
+            if (!s || s.id === null || !net) return this._reply(cmd, [[SOCKET.CLOSED]]);
+            const st = net.state(s.id);
+            return this._reply(cmd, [[st === 0 ? SOCKET.SYN_SENT : st === 1 ? SOCKET.ESTABLISHED : SOCKET.CLOSED]]);
+        }
+        case 0x2B: {                                                                // bytes available
+            const s = sock(p[0]);
+            const n = s && s.id !== null && net ? Math.min(65535, net.available(s.id)) : 0;
+            return this._reply(cmd, [[n & 255, n >> 8]]);
+        }
+        case 0x45: {                                                                // read
+            const s = sock(p[0]);
+            const want = p[1] ? p[1][0] | (p[1][1] << 8) : 0;
+            const data = s && s.id !== null && net ? net.recv(s.id, want || 64) : new Uint8Array(0);
+            return this._reply(cmd, [data], { len16: true });
+        }
+        case 0x44: {                                                                // write (TCP)
+            const s = sock(p[0]);
+            if (!s || s.id === null || !net) return this._reply(cmd, [[0]]);
+            const n = net.send(s.id, p[1]);
+            return this._reply(cmd, [[Math.max(0, n)]]);
+        }
+        case 0x46: {                                                                // write (UDP, buffered)
+            const s = sock(p[0]);
+            if (s) s.udpOut.push(...p[1]);
+            return this._reply(cmd, [[p[1].length ? 1 : 0]]);
+        }
+        case 0x39: {                                                                // send the UDP packet
+            const s = sock(p[0]);
+            if (!s || s.id === null || !net) return this._reply(cmd, [[0]]);
+            net.send(s.id, Uint8Array.from(s.udpOut));
+            s.udpOut = [];
+            return ok();
+        }
+        case 0x2A: return ok();                                                     // data sent
+        case 0x2E: {                                                                // close
+            const s = sock(p[0]);
+            if (s?.id !== null && s?.id !== undefined && net) net.close(s.id);
+            this.sockets.delete(p[0]?.[0]);
+            return ok();
+        }
+        case 0x28: return this._reply(cmd, [[0]]);                                  // servers aren't simulated
+        default:
+            this.tx = [ERR];
+            return undefined;
+        }
+    }
+
+    // Stand-in addresses 10.73.x.y for names whose real address isn't known
+    // (the fetch backend), mapping back to the name.
+    _mapName(name) {
+        this._names ||= [];
+        let i = this._names.indexOf(name);
+        if (i < 0) { this._names.push(name); i = this._names.length - 1; }
+        return [10, 73, (i >> 8) & 255, i & 255];
+    }
+
+    _unmapIp(b) {
+        const ip = [...b].join('.');
+        return this._ipNames?.get(ip) || ip;
+    }
+}

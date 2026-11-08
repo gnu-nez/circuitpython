@@ -23,6 +23,7 @@ import { LED, Backlight } from '../devices/led.mjs';
 import { LightSensor } from '../devices/analog.mjs';
 import { ADT7410 } from '../devices/adt7410.mjs';
 import { ResistiveTouchscreen } from '../devices/touchscreen.mjs';
+import { Esp32Spi } from '../devices/esp32spi.mjs';
 
 const PA = (n) => n, PB = (n) => 32 + n;
 
@@ -42,5 +43,7 @@ export function attachBoard(bus, { light = 0.5, celsius = 22 } = {}) {
     const lightSensor = bus.addPinDevice(new LightSensor(PINS.light, light));
     const temperature = bus.addI2C(0x48, new ADT7410({ celsius }), { bus: PINS.scl });
     const touchscreen = bus.addReadListener(bus.addPinDevice(new ResistiveTouchscreen({ xl: PINS.touchXL, xr: PINS.touchXR, yd: PINS.touchYD, yu: PINS.touchYU })));
-    return { display, backlight, pixels, led, light: lightSensor, temperature, touchscreen };
+    // The ESP32 coprocessor; its network is the bus's network bridge (off by default).
+    const esp32 = bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: PINS.espCs, busy: PINS.espBusy, reset: PINS.espReset, gpio0: PINS.espGpio0, clock: PINS.sck })));
+    return { display, backlight, pixels, led, light: lightSensor, temperature, touchscreen, esp32 };
 }

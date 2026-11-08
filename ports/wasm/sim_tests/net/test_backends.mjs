@@ -131,6 +131,36 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     console.log('SKIP MQTT (set CPWASM_BUNDLE_LIB to an Adafruit bundle lib/ folder)');
 }
 
+// The PyPortal: the same through its ESP32 coprocessor (adafruit_esp32spi,
+// frozen on the board), on the Node backend and through the relay.
+for (const [label, network] of [['PyPortal ESP32, node', { allow: ['127.0.0.1'] }], ['PyPortal ESP32, relay', { backend: 'relay', relayUrl: relay.url, allow: ['127.0.0.1'] }]]) {
+    const sim = new Simulator({ board: 'adafruit_pyportal', drive: await mkdtemp(path.join(os.tmpdir(), 'pp-')), network });
+    await sim.start();
+    await sim.writeDriveFile('t.py', [
+        'import board, busio, adafruit_connection_manager, adafruit_requests',
+        'from digitalio import DigitalInOut',
+        'from adafruit_esp32spi import adafruit_esp32spi',
+        'esp = adafruit_esp32spi.ESP_SPIcontrol(busio.SPI(board.SCK, board.MOSI, board.MISO), DigitalInOut(board.ESP_CS), DigitalInOut(board.ESP_BUSY), DigitalInOut(board.ESP_RESET))',
+        'esp.connect_AP("test-ap", "secret")',
+        'print("ip", esp.pretty_ip(esp.ip_address))',
+        'pool = adafruit_connection_manager.get_radio_socketpool(esp)',
+        'requests = adafruit_requests.Session(pool, adafruit_connection_manager.get_radio_ssl_context(esp))',
+        `print("http:", requests.get("http://127.0.0.1:${web.address().port}/pyportal").text)`,
+        'try:',
+        '    requests.get("http://example.com/")',
+        'except Exception as e:',
+        '    print("example.com:", type(e).__name__)',
+        'print("time ok", esp.get_time()[0] > 1700000000)',
+        'print("done")'].join('\n'));
+    sim.runFile('/t.py');
+    await sim.waitFor({ timeoutMs: 30000, minMs: 50, until: () => sim.state().phase !== 'code' });
+    const out = sim.readConsole({ all: true });
+    sim.close();
+    const ok = /ip 192\.168\.4\.3/.test(out) && /http: hello GET \/pyportal/.test(out) && /example\.com: \w+/.test(out) && /time ok True/.test(out) && /done/.test(out);
+    check(ok, `${label}: Wi-Fi, an adafruit_requests GET, a host off the allow list refused, the time`);
+    if (!ok) console.log(out.split('\n').slice(-15).join('\n'));
+}
+
 // The opt-in holds below the Python layer too: a bridge that isn't enabled
 // never asks its backend for anything, whichever backend it has.
 {

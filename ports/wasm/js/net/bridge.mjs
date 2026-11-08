@@ -166,6 +166,12 @@ export class NetworkBridge {
         return bytes.length;
     }
 
+    /** How many received bytes are waiting (the ESP32 coprocessor model's AVAIL_DATA). */
+    available(id) {
+        const h = this._handles.get(id);
+        return h ? h.inbox.reduce((n, b) => n + b.length, 0) : 0;
+    }
+
     /** Up to `max` received bytes; an empty array means none yet (or end of stream: see state). */
     recv(id, max) {
         const h = this._handles.get(id);

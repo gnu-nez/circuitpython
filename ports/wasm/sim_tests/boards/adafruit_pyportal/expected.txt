@@ -1,3 +1,4 @@
 t01_board|pyportal MicroChip SAMD51 Adafruit PyPortal with samd51j20;True board.TFT_BACKLIGHT;BusDisplay 320 240;i2c ['0x48']
 t02_display|drawn;[display] on true madctl 0xa8 pixels 255,255,255 255,255,255 255,0,0 0,0,255
 t03_touch|before None;touched (240, 60)
+t04_esp32_offline|status 0 firmware 1.7.7;MAC 56:34:12:C4:0A:24;connect: ('No such ssid', b'my-network');connected False
