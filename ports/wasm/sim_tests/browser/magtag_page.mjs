@@ -372,6 +372,30 @@ const lit1 = await page.evaluate(() => sim.state().lit);
 await shot('17-unicorn-displayio.png');
 check(lit1 > 20, `Galactic Unicorn with displayio: the label and shape light ${lit1} LEDs`);
 
+// 14. The page's debugger (the PyPortal's debug build, ?debug): a breakpoint
+// in code.py, the stop shown with its source line, arguments, evaluate, a step,
+// and continuing to the end.
+await page.goto(`${base}/board.html?board=adafruit_pyportal&debug&breakpoints=2`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+const hasDbg = await page.evaluate(() => Boolean(sim.debug));
+await page.evaluate(() => { document.getElementById('code').value = 'def add(a, b):\n    c = a + b\n    return c\n\ntotal = 0\nfor i in range(3):\n    total = add(total, i)\nprint("debugged total", total)\n'; });
+await page.click('#run');
+await waitFor(() => /Stopped/.test(document.getElementById('dbgWhere')?.textContent || ''), null, 15000);
+const where = await page.$eval('#dbgWhere', (el) => el.textContent);
+const vars = await page.$eval('#dbgVars', (el) => el.textContent);
+await page.fill('#dbgExpr', 'a + b + 41');
+await page.click('#dbgEvalGo');
+const evalOut = await page.$eval('#dbgEvalOut', (el) => el.textContent);
+await shot('18-page-debugger.png');
+await page.click('#dbgOver');
+await waitFor(() => /line 3/.test(document.getElementById('dbgWhere').textContent), null, 10000);
+await page.fill('#dbgLines', '');
+await page.dispatchEvent('#dbgLines', 'change');
+await page.click('#dbgContinue');
+await waitFor(() => /debugged total 3/.test(document.getElementById('console').textContent), null, 10000);
+check(hasDbg && /line 2, in add: c = a \+ b/.test(where) && /a0/.test(vars.replace(/\s/g, '')) && evalOut === '41',
+    `page debugger: "${where.trim()}", evaluate a + b + 41 -> ${evalOut}; step over to line 3, continue to the end`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

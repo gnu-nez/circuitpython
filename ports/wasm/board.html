@@ -157,11 +157,13 @@ import { NetworkBridge, offlineBackend } from './js/net/bridge.mjs';
 import { relayBackend } from './js/net/relay-client.mjs';
 import { fetchBackend } from './js/net/fetch-http.mjs';
 import { AudioSink } from './js/audio/sink.mjs';
+import { mountDebuggerCard, debugBuildUrl } from './js/ui/debugger-card.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const entry = byId(params.get('board')) || BOARDS[0];
 let board, dev, ui;
+let debugCard = null;
 const pose = new BoardPose();
 const log = [];
 // The network (DECISIONS.md D14): boards with Wi-Fi get a bridge, off until
@@ -270,6 +272,7 @@ async function loadDemo(name) {
 }
 
 async function run() {
+    debugCard?.beforeRun();
     // Like saving code.py on a board: a program that's still running is
     // stopped first, then the new one starts.
     if (board.state === 'executing') {
@@ -319,8 +322,10 @@ async function start() {
     for (const [name, d] of Object.entries(entry.demos)) $('demo').add(new Option(d.title, name));
     const canvas = entry.canvas ? document.createElement('canvas') : null;
     const boardModule = entry.module ? await import('./' + entry.module) : null;
+    // ?debug: the board's debug build (breakpoints and stepping), if it's been built.
+    const debugUrl = params.has('debug') ? await firstAvailable([debugBuildUrl(entry)]) : null;
     board = await CircuitPython.create({
-        wasmUrl: params.get('wasm') || await firstAvailable(entry.wasm),
+        wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm),
         canvas,
         persist: false,
         autoLifecycle: false,
@@ -334,10 +339,12 @@ async function start() {
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
     if (network) mountNetworkCard();
+    debugCard = mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: params.has('debug'), setStatus });
     window.sim = window.magtag = {       // for automated tests and the console
         board, devices: dev, log, pose, entry, network, audio,
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
+        debug: debugCard?.api || null,
     };
     addEventListener('keydown', (e) => {
         if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName) || e.repeat) return;
@@ -350,7 +357,7 @@ async function start() {
     $('demo').onchange = async () => { $('code').value = (await loadDemo($('demo').value))['code.py']; };
     $('run').onclick = () => { startAudio(); run(); };
     if (audio) $('soundWrap').hidden = false;
-    $('stop').onclick = () => { board.ctrlC(); setStatus('Stopped'); };
+    $('stop').onclick = () => { debugCard?.beforeRun(); board.ctrlC(); setStatus('Stopped'); };
     $('reset').onclick = () => location.reload();
     if (params.get('demo') && entry.demos[params.get('demo')]) $('demo').value = params.get('demo');
     $('code').value = (await loadDemo($('demo').value))['code.py'];

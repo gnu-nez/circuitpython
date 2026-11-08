@@ -8,6 +8,7 @@
 // console, the REPL, and power cycling.  The MCP server (server.mjs) drives
 // one of these.  The drive (CIRCUITPY) is a folder on the host, seen as "/".
 
+import { makeDebugger } from '../js/debugger.mjs';
 import { readFile, mkdir, writeFile, access, rm } from 'node:fs/promises';
 import { openSync } from 'node:fs';
 import { WASI } from 'node:wasi';
@@ -181,29 +182,10 @@ export class Simulator {
         await this._boot(keep);
     }
 
-    /** The debugger, in a DEBUGGER=1 build (port/debugger.c): null otherwise. */
+    /** The debugger, in a DEBUGGER=1 build (port/debugger.c; js/debugger.mjs): null otherwise. */
     get debug() {
-        const ex = this._ex;
-        if (!ex?.dbg_state) return null;
-        const mem = () => ex.memory.buffer;
-        const text = (n) => new TextDecoder().decode(new Uint8Array(mem(), ex.dbg_buf_addr(), n));
-        const call = (f, s) => {
-            // Pass a string through the input buffer area at the end of dbg_buf's neighbour: use a
-            // fresh allocation in linear memory the port exposes for input (cp_input_buf_addr).
-            const bytes = new TextEncoder().encode(s);
-            const at = ex.cp_input_buf_addr();
-            new Uint8Array(mem(), at, bytes.length).set(bytes);
-            return f(at, bytes.length);
-        };
-        return {
-            /** [{ file: '/code.py', line: 5 }, ...] */
-            setBreakpoints: (list) => call(ex.dbg_set_breakpoints, list.map((b) => `${b.file}:${b.line}`).join('\n')),
-            resume: (how = 'continue') => ex.dbg_resume({ continue: 0, over: 1, in: 2, out: 3 }[how] ?? 0),
-            pause: () => ex.dbg_pause(),
-            stopped: () => ex.dbg_stopped() === 1,
-            state: () => JSON.parse(text(ex.dbg_state())),
-            eval: (expr) => JSON.parse(text(call(ex.dbg_eval, expr))),
-        };
+        if (this._debug === undefined || this._debugEx !== this._ex) { this._debug = makeDebugger(this._ex); this._debugEx = this._ex; }
+        return this._debug;
     }
 
     close() {
