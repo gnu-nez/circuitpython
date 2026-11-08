@@ -31,7 +31,7 @@ export const PINS = {
     lcdData0: PA(16), lcdRs: PB(5), lcdCs: PB(6), lcdWr: PB(9), lcdRd: PB(4), lcdReset: PA(0), backlight: PB(31),
     neopixel: PB(22), led: PB(23), light: PA(7), speaker: PA(2), speakerEnable: PA(27),
     touchXL: PB(1), touchXR: PB(8), touchYU: PA(6), touchYD: PB(0),
-    sck: PA(13), mosi: PA(12), miso: PA(14), espCs: PB(14), espBusy: PB(16), espReset: PB(17), espGpio0: PB(15),
+    sck: PA(13), mosi: PA(12), miso: PA(14), espCs: PB(14), espBusy: PB(16), espReset: PB(17), espGpio0: PB(15), espTx: PB(12), espRx: PB(13),
     sda: PB(2), scl: PB(3), sdCs: PB(30), sdDetect: PA(1),
 };
 
@@ -46,6 +46,6 @@ export function attachBoard(bus, { light = 0.5, celsius = 22, display: screen = 
     const temperature = adt7410 ? bus.addI2C(0x48, new ADT7410({ celsius }), { bus: PINS.scl }) : null;
     const touchscreen = bus.addReadListener(bus.addPinDevice(new ResistiveTouchscreen({ xl: PINS.touchXL, xr: PINS.touchXR, yd: PINS.touchYD, yu: PINS.touchYU })));
     // The ESP32 coprocessor; its network is the bus's network bridge (off by default).
-    const esp32 = bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: PINS.espCs, busy: PINS.espBusy, reset: PINS.espReset, gpio0: PINS.espGpio0, clock: PINS.sck })));
+    const esp32 = bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: PINS.espCs, busy: PINS.espBusy, reset: PINS.espReset, gpio0: PINS.espGpio0, clock: PINS.sck, uartTx: PINS.espTx, uartRx: PINS.espRx })));
     return { display, backlight, pixels, led, light: lightSensor, temperature, touchscreen, esp32 };
 }

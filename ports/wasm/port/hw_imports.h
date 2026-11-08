@@ -117,3 +117,18 @@ int32_t hw_audio_record(uint8_t *out, uint32_t count, uint32_t sample_rate, uint
 // handler has that channel, -2 if the answer doesn't fit.
 __attribute__((import_module("hw"), import_name("host_request")))
 int32_t hw_host_request(const char *chan, uint32_t chan_len, const uint8_t *data, uint32_t len, uint8_t *out, uint32_t cap);
+
+// ── UART (common-hal/busio/UART.c): to devices on its pins (js/bus.mjs) ──
+// uart_open(port, tx, rx, baud) (pins as numbers, 255 for none); uart_write;
+// uart_read (up to len bytes the devices sent to rx; returns how many);
+// uart_available; uart_close.
+__attribute__((import_module("hw"), import_name("uart_open")))
+int32_t hw_uart_open(uint32_t port, uint32_t tx, uint32_t rx, uint32_t baud);
+__attribute__((import_module("hw"), import_name("uart_write")))
+int32_t hw_uart_write(uint32_t port, const uint8_t *data, uint32_t len);
+__attribute__((import_module("hw"), import_name("uart_read")))
+int32_t hw_uart_read(uint32_t port, uint8_t *out, uint32_t len);
+__attribute__((import_module("hw"), import_name("uart_available")))
+int32_t hw_uart_available(uint32_t port);
+__attribute__((import_module("hw"), import_name("uart_close")))
+int32_t hw_uart_close(uint32_t port);

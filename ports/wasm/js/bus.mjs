@@ -60,6 +60,8 @@ export class HardwareBus {
         this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
         this.micDevices = [];            // microphones (record)
         this.hostHandlers = {};          // _simhost channels: name -> (bytes, bus) => bytes | string
+        this.uarts = new Map();          // UART port -> { tx, rx, baud, rxq }
+        this.uartDevices = [];           // devices on UARTs (onUartWrite / onUartOpen)
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -159,6 +161,11 @@ export class HardwareBus {
         return device;
     }
 
+    /** A device sends bytes on a pin: every UART whose RX is that pin receives them. */
+    uartFeed(pin, bytes) {
+        for (const u of this.uarts.values()) if (u.rx === pin) u.rxq.push(...bytes);
+    }
+
     addPinDevice(device) {
         this._attach(device);
         return device;
@@ -174,6 +181,7 @@ export class HardwareBus {
         if (device.onParallel && !this.parallelDevices.includes(device)) this.parallelDevices.push(device);
         if (device.onPio && !this.pioDevices.includes(device)) this.pioDevices.push(device);
         if (device.record && !this.micDevices.includes(device)) this.micDevices.push(device);
+        if ((device.onUartWrite || device.onUartOpen) && !this.uartDevices.includes(device)) this.uartDevices.push(device);
         if (device.attach) device.attach(this);
     }
 
@@ -242,6 +250,27 @@ export class HardwareBus {
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
             ...this._audioImports(),
+            // UARTs (common-hal/busio/UART.c): to devices with onUartWrite(txPin, bytes, bus)
+            // or onUartOpen(port, tx, rx, baud, bus); devices send with bus.uartFeed(rxPin, bytes).
+            uart_open: (port, tx, rx, baud) => {
+                this.uarts.set(port, { tx, rx, baud, rxq: [] });
+                for (const d of this.uartDevices) d.onUartOpen?.(port, tx, rx, baud, this);
+                return 0;
+            },
+            uart_write: (port, ptr, len) => {
+                const u = this.uarts.get(port);
+                if (u) { const b = this._bytes(ptr, len).slice(); for (const d of this.uartDevices) d.onUartWrite?.(u.tx, b, this); }
+                return len;
+            },
+            uart_read: (port, ptr, len) => {
+                const u = this.uarts.get(port);
+                if (!u || !u.rxq.length) return 0;
+                const n = Math.min(len, u.rxq.length);
+                new Uint8Array(this._memory.buffer, ptr, n).set(u.rxq.splice(0, n));
+                return n;
+            },
+            uart_available: (port) => this.uarts.get(port)?.rxq.length || 0,
+            uart_close: (port) => { this.uarts.delete(port); return 0; },
             // _simhost.request(channel, data): the host's handler for the channel
             // (bus.hostHandlers[channel](bytes) -> bytes | string | null).
             host_request: (chanPtr, chanLen, ptr, len, outPtr, cap) => {

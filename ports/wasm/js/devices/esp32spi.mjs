@@ -25,7 +25,12 @@ const LEN16_COMMANDS = new Set([0x40, 0x41, 0x44, 0x45, 0x46]);   // parameters 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 export class Esp32Spi {
-    constructor({ cs, busy, reset, gpio0 = null, clock = null, firmware = '1.7.7' } = {}) {
+    constructor({ cs, busy, reset, gpio0 = null, clock = null, uartTx = null, uartRx = null, firmware = '1.7.7' } = {}) {
+        // uartTx / uartRx: the board's pins to the ESP32's UART (ESP_TX, ESP_RX), for its BLE mode.
+        this.uartTxPin = uartTx;
+        this.uartRxPin = uartRx;
+        this.mode = 'wifi';
+        this.csLevel = 1;
         this.csPin = cs;                // for HardwareBus SPI routing
         this.clockPin = clock ?? undefined;
         this.busyPin = busy;
@@ -55,8 +60,23 @@ export class Esp32Spi {
 
     _drive() { if (this._bus) this._bus.drivePin(this.busyPin, this.busy); }
 
+    onUartWrite(tx, bytes) { if (tx === this.uartTxPin) this.uartLog = (this.uartLog || 0) + bytes.length; }   // HCI from the board: not needed
+
     onPinChanged(pin, value) {
         if (pin === this.resetPin && value === 0) { this.powerOn(); return; }
+        if (pin === this.resetPin && value === 1) {
+            // Out of reset: CS low means Bluetooth (adafruit_airlift's
+            // reset(ESP32.BLUETOOTH)), high Wi-Fi.  It prints its boot messages
+            // on its UART, which adafruit_airlift waits for; in BLE mode its UART
+            // then speaks HCI, which the _bleio stand-in doesn't need.
+            this.mode = this.csLevel === 0 ? 'ble' : 'wifi';
+            if (this.uartRxPin !== null && this._bus) {
+                this._bus.uartFeed(this.uartRxPin, enc.encode('ets Jun  8 2016 00:22:57\r\n\r\nrst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)\r\n' +
+                    (this.mode === 'ble' ? 'Bluetooth HCI over UART\r\n' : 'NINA firmware ' + this.firmware + '\r\n')));
+            }
+            return;
+        }
+        if (pin === this.csPin) this.csLevel = value;
         if (pin !== this.csPin) return;
         if (value === 0) {              // selected: acknowledge
             this.busy = 1;

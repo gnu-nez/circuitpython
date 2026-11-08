@@ -488,6 +488,43 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     await page2.close();
 }
 
+// 19. The page's phone (like Bluefruit Connect) with a PyPortal's UART
+// service and adafruit_bluefruit_connect: text both ways, and a control pad
+// button and a colour as the app's packets.
+if (process.env.CPWASM_BUNDLE_LIB) {
+    const { readdir: rd, readFile: rf } = await import('node:fs/promises');
+    const pathm = await import('node:path');
+    const lib = {};
+    const walk = async (dir, rel) => { for (const e of await rd(dir, { withFileTypes: true })) { if (e.isDirectory()) await walk(pathm.join(dir, e.name), `${rel}/${e.name}`); else if (e.name.endsWith('.py')) lib[`${rel}/${e.name}`] = await rf(pathm.join(dir, e.name), 'utf8'); } };
+    for (const l of ['adafruit_ble', 'adafruit_bluefruit_connect']) await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, l), `/lib/${l}`);
+    await page.goto(`${base}/board.html?board=adafruit_pyportal`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+    const code = ['from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
+        'from adafruit_ble.services.nordic import UARTService', 'from adafruit_bluefruit_connect.packet import Packet',
+        'from adafruit_bluefruit_connect.button_packet import ButtonPacket', 'from adafruit_bluefruit_connect.color_packet import ColorPacket',
+        'ble = BLERadio()', 'ble.name = "PhoneTest"', 'uart = UARTService()', 'ble.start_advertising(ProvideServicesAdvertisement(uart))',
+        'while not ble.connected:', '    pass', 'line = uart.readline()', 'print("from the phone", line)', 'uart.write(line.upper())',
+        'n = 0', 'while n < 2:', '    p = Packet.from_stream(uart)', '    if isinstance(p, ButtonPacket) and p.pressed:', '        print("button", p.button); n += 1',
+        '    elif isinstance(p, ColorPacket):', '        print("color", p.color); n += 1'].join('\n');
+    await page.evaluate(({ files, code }) => { for (const [p, t] of Object.entries(files)) sim.board.writeFile(p, t); document.getElementById('code').value = code; }, { files: lib, code });
+    await page.click('#run');
+    await page.waitForTimeout(1500);
+    await page.click('#phoneScan');
+    await page.click('#phoneConnect');
+    await page.fill('#phoneText', 'hello phone');
+    await page.click('#phoneSend');
+    await waitFor(() => /HELLO PHONE/.test(document.getElementById('phoneRx').textContent), null, 15000);
+    const pad = page.locator('.pad[data-b="5"]');
+    await pad.dispatchEvent('pointerdown'); await page.waitForTimeout(200); await pad.dispatchEvent('pointerup');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const c = document.getElementById('phoneColor'); c.value = '#10ff20'; c.dispatchEvent(new Event('change')); });
+    await waitFor(() => /color/.test(document.getElementById('console').textContent), null, 15000);
+    const out = await page.evaluate(() => document.getElementById('console').textContent);
+    await shot('21-ble-phone.png');
+    check(/from the phone b'hello phone\\n'/.test(out) && /button 5/.test(out) && /color \(16, 255, 32\)/.test(out),
+        `the page's phone: text both ways ("HELLO PHONE" back), the up button and a colour as Bluefruit Connect packets: ${(out.match(/button .*|color .*/g) || []).join('; ')}`);
+}
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
