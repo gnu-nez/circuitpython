@@ -116,7 +116,7 @@ function classify(consoleText, state, libsMissing) {
         if (libsMissing.has(name)) return { outcome: 'missing-library', detail: last, where };
         return { outcome: 'missing-module', detail: last, where };
     }
-    if (/Errno 19|No I2C device|No such device|ENODEV/.test(last)) return { outcome: 'missing-device', detail: last, where };
+    if (/Errno 19|OSError: 19\b|No I2C device|No such device|ENODEV/.test(last)) return { outcome: 'missing-device', detail: last, where };
     // A file the guide expects on the drive but its folder in the guides
     // repository doesn't include (fonts, images, other projects to load).
     if (/No such file|ENOENT|Errno (2|44)\]/.test(last) || /^ImportError: no module named '\//.test(last)) {
@@ -151,7 +151,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     const drive = path.join(OUT, 'drive');
     await rm(drive, { recursive: true, force: true });
     await cp(projectDir, drive, { recursive: true });
-    const display = { ...(BOARD.startsWith('adafruit_magtag') ? { width: 296, height: 128 } : {}), ...opts };
+    const display = { ...(BOARD.startsWith('adafruit_magtag') ? { width: 296, height: 128 } : BOARD === 'adafruit_pyportal' ? { width: 320, height: 240 } : {}), ...opts };
     if (made.length) await addStandIns(drive, made, [], display, { replace: true });      // a rerun keeps the stand-ins made so far
     const sources = [];
     for (const f of await pyFiles(drive)) sources.push(await readFile(f, 'utf8'));
@@ -193,6 +193,12 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     const result = { project: rel, board: BOARD, panel: PANEL, seconds: SECONDS, libraries: [...libs].sort(),
         ...outcome, ...(made.length ? { standins: made } : {}), refreshes: sim.devices.panel?.refreshCount ?? null,
         console_tail: consoleText.split('\n').slice(-25).join('\n') };
+    if (sim.devices.display?.frame && sim.devices.display.updates > 1) {      // a TFT (the PyPortal's ILI9341)
+        const d = sim.devices.display;
+        const img = `${rel.replace(/[\\/]/g, '__')}.png`;
+        await writeFile(path.join(OUT, 'images', img), encodePng(d.width, d.height, (x, y) => d.rgb(x, y), 1));
+        result.image = `images/${img}`;
+    }
     if (sim.devices.panel?.refreshCount) {
         const { width, height, levels } = sim.devices.panel.landscape();
         const img = `${rel.replace(/[\\/]/g, '__')}.png`;
