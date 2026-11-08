@@ -329,7 +329,17 @@ async function start() {
     const bleUi = entry.ble ? await import('./js/ui/ble-card.mjs') : null;
     let ble = null;
     const debugUrl = debugUi ? await firstAvailable([debugUi.debugBuildUrl(entry)]) : null;
-    board = await CircuitPython.create({
+    // ?worker: the VM and the device models in a worker (js/worker/), so a long
+    // computation doesn't stall the page.  Not yet with Bluetooth or the
+    // debugger (those boards run on the page as before), and without the
+    // network for now (Wi-Fi boards run offline in the worker).
+    const useWorker = params.has('worker') && !entry.ble && !debugUi && typeof Worker === 'function';
+    if (useWorker) {
+        const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
+        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || await firstAvailable(entry.wasm), entry, options, canvas,
+            onStdout: writeConsole, audio });
+        audioBus = board.bus;
+    } else board = await CircuitPython.create({
         wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm),
         canvas,
         persist: false,
@@ -343,11 +353,11 @@ async function start() {
     ui = uiModule.mount({ board, dev, pose, entry, canvas, params,
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
-    if (network) mountNetworkCard();
+    if (network && !board.remote) mountNetworkCard();
     const bleCard = ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
     if (debugUi) debugCard = debugUi.mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: true, setStatus });
     window.sim = window.magtag = {       // for automated tests and the console
-        board, devices: dev, log, pose, entry, network, audio,
+        board, devices: dev, log, pose, entry, network, audio, worker: Boolean(board.remote),
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
         debug: debugCard?.api || null,
@@ -369,7 +379,10 @@ async function start() {
     if (params.get('demo') && entry.demos[params.get('demo')]) $('demo').value = params.get('demo');
     $('code').value = (await loadDemo($('demo').value))['code.py'];
     setStatus('Ready — press Run');
-    const frame = () => { ui.update(); requestAnimationFrame(frame); };
+    const frame = () => {
+        if (board.remote) { board.sync(); board.reading(() => ui.update()); } else ui.update();
+        requestAnimationFrame(frame);
+    };
     requestAnimationFrame(frame);
     if (params.has('autorun')) run();
 }

@@ -58,6 +58,12 @@ function identify(levels) {
     return 'something else';
 }
 
+// A stale HTTP cache would hand the worker old modules: start without one.
+{
+    const { rmSync } = await import('node:fs');
+    const { homedir } = await import('node:os');
+    for (const d of ['Cache', 'Code Cache']) rmSync(`${homedir()}/.config/Electron/${d}`, { recursive: true, force: true });
+}
 const app = await electron.launch({ executablePath: electronPath, args: ['--no-sandbox', '--disable-gpu',
     path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
@@ -586,6 +592,37 @@ const cpbPage = await page.evaluate(() => ({ art: [...document.images].some((i) 
     ir: Boolean(document.getElementById('irCard')), ble: Boolean(document.getElementById('phoneScan')) }));
 await shot('24-cpb.png');
 check(cpbPage.art && !cpbPage.ir && cpbPage.ble, `the Circuit Playground Bluefruit's page: its artwork, button A (the A key) reaches the program, no IR card, the Bluetooth card and phone ${JSON.stringify(cpbPage)}`);
+
+// 23. The worker mode (?worker): the VM and the device models in a worker.
+// A CPX program sees button A pressed on the page and lights the NeoPixels;
+// the MagTag refreshes its e-paper; and during a computation the VM can't
+// break into (a generator summed in C), the page stays responsive.
+await page.goto(`${base}/board.html?board=circuitplayground_express&worker`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+await page.evaluate(() => { document.getElementById('code').value = 'import time, board, digitalio, neopixel\np = neopixel.NeoPixel(board.NEOPIXEL, 10)\nb = digitalio.DigitalInOut(board.BUTTON_A)\nb.switch_to_input(pull=digitalio.Pull.DOWN)\nwhile not b.value:\n    time.sleep(0.02)\np.fill((0, 50, 0))\nprint("worker pressed")\nwhile True:\n    time.sleep(1)\n'; });
+await page.click('#run');
+await page.waitForTimeout(800);
+await page.keyboard.down('a'); await page.waitForTimeout(300); await page.keyboard.up('a');
+await waitFor(() => /worker pressed/.test(document.getElementById('console').textContent), null, 15000);
+await page.waitForTimeout(300);
+const wk = await page.evaluate(() => ({ worker: sim.worker, pixel: sim.devices.pixels.shown()[0] }));
+await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&worker`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+await page.click('#run');
+await waitFor(() => sim.devices.panel?.refreshCount >= 1, null, 20000);
+const mtRefresh = await page.evaluate(() => sim.devices.panel.refreshCount);
+await shot('25-magtag-worker.png');
+await page.goto(`${base}/board.html?board=generic&worker`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+await page.evaluate(() => { document.getElementById('code').value = 'print("start")\nprint("done", sum(i * i for i in range(6000000)) > 0)\n'; });
+const worst = await page.evaluate(async () => {
+    document.getElementById('run').click();
+    let w = 0; const end = performance.now() + 3000;
+    while (performance.now() < end) { const t = performance.now(); await new Promise((r) => setTimeout(r, 10)); w = Math.max(w, performance.now() - t - 10); }
+    return Math.round(w);
+});
+check(wk.worker && wk.pixel.join() === '0,50,0' && mtRefresh >= 1 && worst < 250,
+    `the worker mode: the CPX program sees button A and lights its NeoPixels (${wk.pixel}); the MagTag refreshes (${mtRefresh}); during a long computation the page's timers are at most ${worst} ms late (on the page's own thread it stalls for seconds)`);
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();

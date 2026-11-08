@@ -1,0 +1,119 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/worker/remote-board.mjs — the page's side of the worker mode (?worker):
+// a board object with the commands board.html uses (writeFile, execFile,
+// ctrlC, state, devices, bus), while the VM and the real device models run in
+// js/worker/vm-worker.mjs.
+//
+//   devices  twins made by the board module's attachBoard on a bus that never
+//            runs, so the board views use them as they use the real ones;
+//            each animation frame a snapshot from the worker is written into
+//            them, and what the views do outside update() goes to the worker
+//            (js/worker/mirror.mjs)
+//   bus      the twins' bus: readPin answers from the snapshot's pin levels;
+//            bus.audio is the page's sound (WebAudio is on the page)
+//   attach   attach(moduleUrl, fn, ...args): a module function such as
+//            attachWing(bus, ...), run on the twins' bus and in the worker
+
+import { HardwareBus } from '../bus.mjs';
+import { apply, collectClasses, wrap } from './mirror.mjs';
+
+const DEVICE_MODULES = ['ble', 'button', 'crickit', 'encoder', 'esp32spi', 'featherwings', 'galactic_unicorn', 'il0373', 'ili9341', 'ir', 'led',
+    'lis3dh', 'microphone', 'neopixel', 'rfm69', 'sensors', 'ssd1680', 'switch', 'sx1276', 'touchpad', 'touchscreen', 'adt7410', 'analog'];
+
+export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null }) {
+    const worker = new Worker(new URL('./vm-worker.mjs', import.meta.url), { type: 'module' });
+    const boardModule = entry.module ? await import(new URL('../../' + entry.module, import.meta.url).href) : null;
+    // The twins: the same models, on a bus that never runs.
+    const twinBus = new HardwareBus();
+    let pinLevels = new Uint8Array(64);
+    twinBus.readPin = (pin) => pinLevels[pin] || 0;
+    if (audio) twinBus.attachAudio(audio);
+    const rawDevices = boardModule ? boardModule.attachBoard(twinBus, { ...(entry.attach || {}), ...options }) : {};
+    // Classes for objects that turn up only in the worker (an auto-attached Crickit).
+    const classes = collectClasses(rawDevices);
+    await Promise.all(DEVICE_MODULES.map(async (name) => {
+        try {
+            const mod = await import(new URL(`../devices/${name}.mjs`, import.meta.url).href);
+            for (const v of Object.values(mod)) if (typeof v === 'function' && v.prototype && v.name) classes.set(v.name, v.prototype);
+        } catch { /* not every board has every device */ }
+    }));
+
+    const pending = new Map();
+    const ctx = { reading: false, nextId: 1, results: new WeakMap(), raw: new WeakMap(), post: (m) => worker.postMessage(m) };
+    const call = (m) => new Promise((resolve, reject) => { const id = ctx.nextId++; pending.set(id, { resolve, reject }); worker.postMessage({ ...m, id }); });
+    const audioIds = new Map();     // the worker's sound ids -> the page's
+    const parts = new Map();        // attach ids -> the twin part
+    let state = 'idle', frames = 0, snapWaiting = false;
+
+    worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.t === 'out') onStdout?.(m.text);
+        else if (m.t === 'reply' || m.t === 'ready') {
+            const p = pending.get(m.id);
+            if (p) { pending.delete(m.id); if (m.error) p.reject(new Error(m.error)); else p.resolve(m.value); }
+        } else if (m.t === 'snap') {
+            snapWaiting = false;
+            ctx.reading = true;
+            try {
+                apply(rawDevices, m.devices, classes);
+                for (const [id, data] of Object.entries(m.parts || {})) if (parts.has(Number(id))) apply(parts.get(Number(id)), data, classes);
+            } finally { ctx.reading = false; }
+            if (m.pins) pinLevels = m.pins;
+            state = m.state; frames = m.frames;
+        } else if (m.t === 'audio' && audio) {
+            if (m.op === 'play' || m.op === 'playEncoded') {
+                const enabled = audio.enabled;
+                audio.enabled = () => m.on && enabled();          // the board's speaker pin, as the worker saw it, and the page's sound switch
+                try { audioIds.set(m.id, audio[m.op](...m.args)); } finally { audio.enabled = enabled; }
+            } else if (audioIds.has(m.id)) audio[m.op](audioIds.get(m.id), ...(m.args || []));
+        }
+    };
+    worker.onerror = (e) => onStdout?.(`[worker] ${e.message}\n`);
+
+    let offscreen = null;
+    if (canvas && canvas.transferControlToOffscreen) offscreen = canvas.transferControlToOffscreen();
+    const shown = await new Promise((resolve, reject) => {
+        const id = ctx.nextId++;
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ t: 'init', id, wasmUrl: new URL(wasmUrl, location.href).href,
+            moduleUrl: boardModule ? new URL('../../' + entry.module, import.meta.url).href : null,
+            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, audio: Boolean(audio), canvas: offscreen },
+        offscreen ? [offscreen] : []);
+    });
+    if (canvas && shown?.width) { canvas.style.width = shown.width + 'px'; canvas.style.height = shown.height + 'px'; }
+
+    const devices = wrap(rawDevices, [], ctx);
+    const board = {
+        remote: true,
+        worker,
+        devices,
+        bus: twinBus,
+        get state() { return state; },
+        get frameCount() { return frames; },
+        /** Ask for a snapshot (the page does each animation frame); one at a time. */
+        sync() { if (!snapWaiting) { snapWaiting = true; worker.postMessage({ t: 'snap' }); } },
+        /** The views' update() reads the twins: nothing it does goes to the worker. */
+        reading(fn) { ctx.reading = true; try { return fn(); } finally { ctx.reading = false; } },
+        writeFile: (path, data) => { worker.postMessage({ t: 'board', method: 'writeFile', args: [path, data] }); },
+        readFile: (path) => call({ t: 'board', method: 'readFile', args: [path] }),
+        execFile: (path) => { state = 'executing'; worker.postMessage({ t: 'board', method: 'execFile', args: [path] }); },
+        exec: (code) => { state = 'executing'; worker.postMessage({ t: 'board', method: 'exec', args: [code] }); },
+        ctrlC: () => worker.postMessage({ t: 'board', method: 'ctrlC', args: [] }),
+        ctrlD: () => worker.postMessage({ t: 'board', method: 'ctrlD', args: [] }),
+        typeInput: (text) => worker.postMessage({ t: 'board', method: 'typeInput', args: [text] }),
+        /** A module function given the bus (attachWing, attachI2CPart): run on the twins and in the worker; returns the twin. */
+        attach(moduleUrl, fn, mod, ...args) {
+            const id = ctx.nextId++;
+            worker.postMessage({ t: 'attach', id, moduleUrl, fn, args });
+            const twin = mod[fn](twinBus, ...args);
+            parts.set(id, twin);
+            for (const [name, p] of collectClasses(twin)) classes.set(name, p);
+            return wrap(twin, [`#${id}`], ctx);
+        },
+        destroy() { worker.terminate(); },
+    };
+    return board;
+}

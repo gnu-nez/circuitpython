@@ -1,0 +1,122 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/worker/vm-worker.mjs — board.html's worker mode (?worker): the VM, the
+// hardware bus and the real device models run here, off the page's thread,
+// so a program that computes for a long time doesn't stall the page.  The
+// page (js/worker/remote-board.mjs) keeps twins of the models to draw them
+// and sends the user's input; this worker answers:
+//   init      start the board (its wasm, its board module's attachBoard, the
+//             page's canvas as an OffscreenCanvas when the board draws one)
+//   call/set  a method or property of a model, by path from the devices
+//   board     the board's own commands (execFile, writeFile, ctrlC, ...)
+//   attach    a module function given the bus (a FeatherWing, a sensor), its
+//             result kept under the call's id
+//   snap      the models' data, the pin levels and the board's state
+// Sound goes back to the page, which has WebAudio (a worker has none).
+
+import { CircuitPython } from '../board.mjs';
+import { AudioSink } from '../audio/sink.mjs';
+import { snapshot, resolve } from './mirror.mjs';
+
+let board = null, devices = {}, entry = null;
+const results = new Map();          // call id -> its result (a part the page attached)
+const attached = new Set();         // the ids of parts attached with 'attach': in every snapshot
+const post = (m, transfer = []) => self.postMessage(m, transfer);
+
+class RelaySink extends AudioSink {
+    constructor() { super({ context: null, enabled: () => true }); this.bus = null; }
+    _speakerOn() {
+        const b = this.bus;
+        return entry.speakerEnablePin === undefined || b?.readPin(entry.speakerEnablePin) === 1 || Boolean(b?.speakerOutputs?.some((on) => on()));
+    }
+    play(samples, rate, bits, channels, signed, loop) {
+        const id = super.play(samples, rate, bits, channels, signed, loop);
+        post({ t: 'audio', op: 'play', id, on: this._speakerOn(), args: [samples.slice(), rate, bits, channels, signed, loop] });
+        return id;
+    }
+    playEncoded(bytes, kind, loop, ms) {
+        const id = super.playEncoded(bytes, kind, loop, ms);
+        post({ t: 'audio', op: 'playEncoded', id, on: this._speakerOn(), args: [bytes.slice(), kind, loop, ms] });
+        return id;
+    }
+    stop(id) { super.stop(id); post({ t: 'audio', op: 'stop', id }); }
+    pause(id, paused) { super.pause(id, paused); post({ t: 'audio', op: 'pause', id, args: [paused] }); }
+}
+
+async function init(m) {
+    entry = m.entry;
+    const boardModule = m.moduleUrl ? await import(m.moduleUrl) : null;
+    const sink = m.audio ? new RelaySink() : null;
+    board = await CircuitPython.create({
+        wasmUrl: m.wasmUrl,
+        canvas: m.canvas || null,
+        persist: false,
+        autoLifecycle: false,
+        onStdout: (text) => post({ t: 'out', text }),
+        onStderr: (text) => { if (!text.startsWith('[sup]')) post({ t: 'out', text }); },
+        setupDevices: (bus) => {
+            bus.onAnnounce = (text) => post({ t: 'out', text: text + '\n' });
+            if (sink) { sink.bus = bus; bus.attachAudio(sink); }
+            return boardModule ? boardModule.attachBoard(bus, { ...(entry.attach || {}), ...(m.options || {}) }) : {};
+        },
+    });
+    devices = board.devices || {};
+    post({ t: 'ready', id: m.id, value: { width: board.displayWidth, height: board.displayHeight } });
+}
+
+function reply(id, value, error) { if (id !== undefined && id !== null) post({ t: 'reply', id, value, error }); }
+
+function pins() {
+    const bus = board?.bus;
+    if (!bus) return null;
+    const out = new Uint8Array(64);
+    for (let p = 0; p < 64; p++) out[p] = bus.readPin(p) ? 1 : 0;
+    return out;
+}
+
+self.onmessage = async (e) => {
+    const m = e.data;
+    try {
+        switch (m.t) {
+        case 'init': await init(m); break;
+        case 'call': {
+            const target = resolve(devices, m.path, results);
+            const r = target?.[m.method]?.(...m.args);
+            if (r && typeof r === 'object') {
+                results.set(m.id, r);
+                if (results.size > 500) results.delete(results.keys().next().value);   // keep the recent ones
+            }
+            break;
+        }
+        case 'set': {
+            const target = resolve(devices, m.path, results);
+            if (target) target[m.key] = m.ref !== undefined ? results.get(m.ref) : m.value;
+            break;
+        }
+        case 'board': {
+            const r = await board[m.method](...(m.args || []));
+            reply(m.id, r === undefined || typeof r === 'object' && !ArrayBuffer.isView(r) ? null : r);
+            break;
+        }
+        case 'attach': {                  // a module function on the real bus: attachWing(bus, ...), attachI2CPart(bus, ...)
+            const mod = await import(m.moduleUrl);
+            const r = mod[m.fn](board.bus, ...m.args);
+            results.set(m.id, r);
+            attached.add(m.id);
+            break;
+        }
+        case 'snap': {
+            const parts = {};
+            for (const id of attached) parts[id] = snapshot(results.get(id));
+            const snap = { t: 'snap', devices: snapshot(devices), parts, pins: pins(), state: board.state, frames: board.frameCount };
+            post(snap);
+            break;
+        }
+        }
+    } catch (err) {
+        if (m.id !== undefined) reply(m.id, null, String(err?.message || err));
+        post({ t: 'out', text: `[worker] ${m.t}: ${err?.message || err}\n` });
+    }
+};

@@ -28,7 +28,7 @@ export class Display {
             : null;
 
         // Scale canvas to match displayio
-        if (canvas) {
+        if (canvas && canvas.style) {          // an OffscreenCanvas (the worker mode) has no style: the page sizes it
             canvas.style.width = this._fbWidth + 'px';
             canvas.style.height = this._fbHeight + 'px';
         }

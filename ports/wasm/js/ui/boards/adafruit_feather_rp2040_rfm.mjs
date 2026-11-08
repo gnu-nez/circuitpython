@@ -9,6 +9,7 @@
 // other tabs, so Feathers in two tabs can talk.
 
 import { linkLoRaAir } from '../../devices/sx1276.mjs';
+import * as sensors from '../../devices/sensors.mjs';
 import { attachWing, attachI2CPart, I2C_PARTS, WINGS } from '../../devices/sensors.mjs';
 import { GAMEPAD_BUTTONS } from '../../devices/featherwings.mjs';
 import { PINS } from '../../boards/adafruit_feather_rp2040_rfm.mjs';
@@ -55,7 +56,9 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
     const views = [];
     const addWing = (name) => {
         if (attached.wings[name]) return;
-        const w = attachWing(bus, name, { cs: PINS.d9, dc: PINS.d10, clock: PINS.sck, scl: PINS.scl });
+        const pins = { cs: PINS.d9, dc: PINS.d10, clock: PINS.sck, scl: PINS.scl };
+        // In the worker mode the wing goes on the worker's bus too (board.attach).
+        const w = board.remote ? board.attach(new URL('../../devices/sensors.mjs', import.meta.url).href, 'attachWing', sensors, name, pins) : attachWing(bus, name, pins);
         attached.wings[name] = w;
         const d = w.display, c = document.createElement('canvas');
         c.width = d.width; c.height = d.height;
@@ -71,7 +74,8 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
     };
     const addPart = (name) => {
         if (attached.parts[name]) return;
-        attached.parts[name] = attachI2CPart(bus, name, { scl: PINS.scl });
+        attached.parts[name] = board.remote ? board.attach(new URL('../../devices/sensors.mjs', import.meta.url).href, 'attachI2CPart', sensors, name, { scl: PINS.scl })
+            : attachI2CPart(bus, name, { scl: PINS.scl });
         document.querySelector(`.addPart[data-part="${name}"]`).disabled = true;
         if (name === 'gamepad') {
             const pad = document.createElement('div');
