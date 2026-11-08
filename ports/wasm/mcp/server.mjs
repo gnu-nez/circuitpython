@@ -613,5 +613,29 @@ server.registerTool('wait', {
     return text({ met: ok, state: s.state() });
 }));
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
+// The transport: stdio (the client starts this server), or with --http=PORT
+// (or CPWASM_MCP_HTTP) MCP's Streamable HTTP on 127.0.0.1:PORT/mcp, for a
+// client that connects to a running server instead.  Only this computer can
+// connect (it listens on 127.0.0.1); one session at a time.
+const HTTP_PORT = flag('http') ?? process.env.CPWASM_MCP_HTTP;
+if (HTTP_PORT) {
+    const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js');
+    const { createServer } = await import('node:http');
+    const { randomUUID } = await import('node:crypto');
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
+    await server.connect(transport);
+    const http = createServer(async (req, res) => {
+        if (!req.url.startsWith('/mcp')) { res.writeHead(404).end('MCP is at /mcp'); return; }
+        let body;
+        if (req.method === 'POST') {
+            const chunks = [];
+            for await (const c of req) chunks.push(c);
+            try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null'); } catch { res.writeHead(400).end('bad JSON'); return; }
+        }
+        await transport.handleRequest(req, res, body);
+    });
+    http.listen(Number(HTTP_PORT), '127.0.0.1', () => process.stderr.write(`circuitpython-wasm MCP server on http://127.0.0.1:${http.address().port}/mcp\n`));
+} else {
+    const transport = new StdioServerTransport();
+    await server.connect(transport);
+}

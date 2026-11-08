@@ -33,6 +33,10 @@ The server finds builds in `ports/wasm` (`build-adafruit_magtag_2.9_grayscale-br
 
 To check it end to end (the dishwasher guide's wake-on-flip driven only through MCP, plus every tool): `npm test`.
 
+## Over HTTP
+
+`node mcp/server.mjs --http=PORT` (or `CPWASM_MCP_HTTP=PORT`) serves MCP's Streamable HTTP on `http://127.0.0.1:PORT/mcp`, for a client that connects to a running server instead of starting one. It listens on 127.0.0.1 only, and takes one session at a time.
+
 ## The network (off unless you allow it)
 
 The server starts with the network forbidden (DECISIONS.md D14, D15). You allow it, and set its limits, when you add the server to your client:

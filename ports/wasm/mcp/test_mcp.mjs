@@ -247,6 +247,27 @@ for (const userSays of [true, false]) {
     check(r.isError && /can't ask/.test(r.content[0].text), "--network=ask with a client that can't ask: refused, saying how to allow it");
     await c.close();
 }
+// The Streamable HTTP transport (--http=PORT): a client that connects to a running server.
+{
+    const { spawn } = await import('node:child_process');
+    const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+    const port = 18000 + (process.pid % 1000);
+    const proc = spawn(process.execPath, [path.join(here, 'server.mjs'), `--http=${port}`], { stdio: ['ignore', 'ignore', 'pipe'] });
+    await new Promise((resolve) => { proc.stderr.on('data', (d) => { if (/MCP server on/.test(String(d))) resolve(); }); setTimeout(resolve, 8000); });
+    const c = new Client({ name: 'circuitpython-wasm-test-http', version: '0.1.0' });
+    let ok = false, detail = '';
+    try {
+        await c.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
+        const r = await c.callTool({ name: 'launch', arguments: { board: 'generic', code: 'print(6 * 7)' } });
+        await c.callTool({ name: 'wait', arguments: { until: 'idle', timeout_ms: 15000 } });
+        const all = (r.content?.[0]?.text || '') + ((await c.callTool({ name: 'console', arguments: {} })).content?.[0]?.text || '');
+        detail = (all.match(/42/) || ['no 42 in: ' + all.slice(-120)])[0];
+        ok = !r.isError && /42/.test(all);
+        await c.close();
+    } catch (e) { detail = String(e.message || e); }
+    proc.kill();
+    check(ok, `--http: a client over MCP's Streamable HTTP launches a board and reads its console (${detail})`);
+}
 web.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);
