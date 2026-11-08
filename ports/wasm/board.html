@@ -157,7 +157,6 @@ import { NetworkBridge, offlineBackend } from './js/net/bridge.mjs';
 import { relayBackend } from './js/net/relay-client.mjs';
 import { fetchBackend } from './js/net/fetch-http.mjs';
 import { AudioSink } from './js/audio/sink.mjs';
-import { mountDebuggerCard, debugBuildUrl } from './js/ui/debugger-card.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -173,7 +172,8 @@ const network = entry.features.includes('wifi') ? new NetworkBridge({ enabled: f
 // board's speaker-enable pin and the page's sound switch must both be on.
 let audioBus = null;
 const audio = entry.features.includes('speaker') ? new AudioSink({
-    enabled: () => $('sound')?.checked !== false && (entry.speakerEnablePin === undefined || audioBus?.readPin(entry.speakerEnablePin) === 1),
+    enabled: () => $('sound')?.checked !== false && (entry.speakerEnablePin === undefined || audioBus?.readPin(entry.speakerEnablePin) === 1
+        || Boolean(audioBus?.speakerOutputs?.some((on) => on()))),     // another amplifier on A0 (the Crickit's)
 }) : null;
 const startAudio = () => {
     if (!audio || audio.context) return;
@@ -323,7 +323,9 @@ async function start() {
     const canvas = entry.canvas ? document.createElement('canvas') : null;
     const boardModule = entry.module ? await import('./' + entry.module) : null;
     // ?debug: the board's debug build (breakpoints and stepping), if it's been built.
-    const debugUrl = params.has('debug') ? await firstAvailable([debugBuildUrl(entry)]) : null;
+    // The debugger's code loads only then, so the normal page doesn't carry it.
+    const debugUi = params.has('debug') ? await import('./js/ui/debugger-card.mjs') : null;
+    const debugUrl = debugUi ? await firstAvailable([debugUi.debugBuildUrl(entry)]) : null;
     board = await CircuitPython.create({
         wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm),
         canvas,
@@ -339,7 +341,7 @@ async function start() {
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
     if (network) mountNetworkCard();
-    debugCard = mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: params.has('debug'), setStatus });
+    if (debugUi) debugCard = debugUi.mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: true, setStatus });
     window.sim = window.magtag = {       // for automated tests and the console
         board, devices: dev, log, pose, entry, network, audio,
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
