@@ -1,8 +1,9 @@
-# Pimoroni Galactic Unicorn: a Raspberry Pi Pico W (RP2040 + CYW43) with 53x11 RGB LEDs.
+# Pimoroni Galactic Unicorn with a Raspberry Pi Pico W (RP2040 + CYW43) aboard: the original
+# version (PIM631, retired in December 2024; pimoroni_galactic_unicorn_2w is the Pico 2 W one).
 # Based on raspberry_pi_pico_w.  The matrix is driven from Python with the galactic_unicorn
 # library (rp2pio), not from the firmware.
 USB_VID = 0x2E8A
-# TODO: a USB PID for this board (Pimoroni or Raspberry Pi assigns it).
+# TODO: a USB PID for this board, assigned by Raspberry Pi (github.com/raspberrypi/usb-pid).
 USB_PID = 0x0000
 USB_PRODUCT = "Galactic Unicorn"
 USB_MANUFACTURER = "Pimoroni"

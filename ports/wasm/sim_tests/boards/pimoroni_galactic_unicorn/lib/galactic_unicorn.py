@@ -14,7 +14,8 @@ as Pimoroni's DMA does), so ``set_pixel`` shows at once.
     if gu.is_pressed(gu.SWITCH_A): ...
 
 Pins are the board's (``board.COLUMN_CLOCK`` ... ``board.SW_SLEEP``), as named
-in the pimoroni_galactic_unicorn board definition.
+in the pimoroni_galactic_unicorn (Pico W) and pimoroni_galactic_unicorn_2w
+(Pico 2 W) board definitions.
 
 The bitstream, per row and per BCD frame (14 frames, frame n lit for 2^n ticks):
     0: pixel count - 1 (52), 1: row select, 2-54: one byte per column, xxxxxrgb
@@ -30,7 +31,7 @@ try:
 except ImportError:          # not an RP2040 board
     rp2pio = None
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 WIDTH = 53
 HEIGHT = 11
@@ -141,7 +142,7 @@ class GalacticUnicorn:
                 self._bitstream[p + 59] = (ticks >> 24) & 0xFF
         self._init_drivers()
         self._sm = rp2pio.StateMachine(
-            _PROGRAM, frequency=125_000_000,
+            _PROGRAM, frequency=0,            # 0: the system clock, as Pimoroni's divider of 1 (RP2040 or RP2350)
             first_out_pin=board.ROW_BIT_0, out_pin_count=4, initial_out_pin_state=0b1111,
             first_set_pin=board.COLUMN_DATA, set_pin_count=3, initial_set_pin_state=0b100,
             first_sideset_pin=board.COLUMN_CLOCK, sideset_pin_count=1, sideset_enable=True,
