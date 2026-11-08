@@ -6,10 +6,10 @@
 // Exit code 0 = program finished (state went idle), 2 = timed out.
 
 import { readFile } from 'node:fs/promises';
-import { WASI } from 'node:wasi';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { HardwareBus } from '../js/bus.mjs';
+import { bootBuild, serialDrain, startFile } from '../js/node-host.mjs';
 
 // Optional: --devices <module.mjs>, a module exporting setup(bus) that
 // attaches JS device models (see js/bus.mjs) before the program runs.
@@ -27,44 +27,14 @@ for (const [flag, set] of [['--devices', (v) => { devicesModule = v; }],
 }
 const [wasmPath, pyPath, budgetArg] = argv;
 const bus = new HardwareBus();
-const registrations = [];
 const BUDGET_US = Number(budgetArg || 8000);   // ~8 ms per frame, like the browser
 const TIMEOUT_MS = 20000;
 
 const wasm = await WebAssembly.compile(await readFile(wasmPath));
 const wasiRoot = root ? path.resolve(root) : process.cwd();
-const wasi = new WASI({ version: 'preview1', preopens: { '/': wasiRoot } });
-const imports = {
-    ...wasi.getImportObject(),
-    ffi: { request_frame: () => {}, notify: (type, pin, arg, data) => bus.notify(type, pin, arg, data) },
-    hw: bus.imports(),
-    port: {
-        getCpuTemperature: () => 25000,
-        getCpuVoltage: () => 3300,
-        getMonotonicMs: () => Math.floor(performance.now()),
-        registerPinListener: () => {},
-        unregisterPinListener: () => {},
-    },
-    memfs: { register: (pathPtr, pathLen, dataPtr, dataSize) => registrations.push({ pathPtr, pathLen, dataPtr, dataSize }) },
-    jsffi: new Proxy({}, { get: () => () => 0 }),  // stubs; only the browser variant imports these
-};
-const instance = await WebAssembly.instantiate(wasm, imports);
-const ex = instance.exports;
-try { wasi.initialize(instance); } catch {}
-
-const tx = ex.cp_serial_tx_addr();
-const TX_DATA = 4096 - 8;
-const txDecoder = new TextDecoder();
-function drain() {
-    const view = new DataView(ex.memory.buffer);
-    const bytes = new Uint8Array(ex.memory.buffer);
-    let r = view.getUint32(tx + 4, true);
-    const w = view.getUint32(tx, true);
-    const chunk = [];
-    while (r !== w) { chunk.push(bytes[tx + 8 + r]); r = (r + 1) % TX_DATA; }
-    view.setUint32(tx + 4, r, true);
-    return txDecoder.decode(new Uint8Array(chunk), { stream: true });   // UTF-8, possibly split
-}
+// The boot is js/node-host.mjs's, as the MCP simulator's is.
+const { ex } = await bootBuild(wasm, { root: wasiRoot, bus });
+const drain = serialDrain(ex);
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 let frames = 0;
 async function frame() {
@@ -74,12 +44,6 @@ async function frame() {
     await sleep(1);
 }
 
-ex.chassis_init();
-bus.setMemory(ex.memory);
-for (const r of registrations) {
-    const name = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, r.pathPtr, r.pathLen));
-    bus.attachRegion(name, r.dataPtr, r.dataSize);
-}
 const programFile = root ? path.join(root, pyPath) : pyPath;
 let devices = null;
 if (devicesModule) {
@@ -92,9 +56,7 @@ drain();
 
 // Put the file path in the input buffer and start it.
 const rel = '/' + path.relative(wasiRoot, path.resolve(root ? path.join(root, pyPath) : pyPath)).split(path.sep).join('/');
-const enc = new TextEncoder().encode(rel);
-new Uint8Array(ex.memory.buffer, ex.cp_input_buf_addr(), enc.length).set(enc);
-ex.cp_exec(1, enc.length);
+startFile(ex, rel);
 
 let out = '';
 const start = performance.now();

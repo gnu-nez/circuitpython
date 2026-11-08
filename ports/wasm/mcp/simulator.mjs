@@ -12,7 +12,7 @@ import { makeDebugger } from '../js/debugger.mjs';
 import { BleAir, BleRadio } from '../js/devices/ble.mjs';
 import { readFile, mkdir, writeFile, access, rm } from 'node:fs/promises';
 import { openSync } from 'node:fs';
-import { WASI } from 'node:wasi';
+import { bootBuild, serialDrain } from '../js/node-host.mjs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HardwareBus } from '../js/bus.mjs';
@@ -111,50 +111,17 @@ export class Simulator {
             log: (line) => this._write(line + '\n'),
         }));
         if (!keep) this._write(n ? `[net] network on (allow: ${(n.allow || []).join(', ') || 'any public host'}${(n.deny || []).length ? '; deny: ' + n.deny.join(', ') : ''})\n` : '');
-        const regions = [];
         // stdin/stdout belong to the MCP transport: give WASI a null input and
-        // send anything it writes to stderr.
+        // send anything it writes to stderr.  Files the program tried to open
+        // that don't exist (missingFiles), so a harness can tell which asset
+        // was missing.  The boot itself is js/node-host.mjs's (the test runner's too).
         const devNull = openSync(process.platform === 'win32' ? 'NUL' : '/dev/null', 'r');
-        const wasi = new WASI({ version: 'preview1', preopens: { '/': this.drive }, returnOnExit: true,
-            stdin: devNull, stdout: 2, stderr: 2 });
-        // Files the program tried to open that don't exist (missingFiles), so a
-        // test harness can tell which asset was missing.
-        const wasiImports = wasi.getImportObject();
-        const preview1 = wasiImports.wasi_snapshot_preview1;
-        if (preview1?.path_open) {
-            const realOpen = preview1.path_open;
-            preview1.path_open = (fd, dirflags, pathPtr, pathLen, ...rest) => {
-                const r = realOpen(fd, dirflags, pathPtr, pathLen, ...rest);
-                if (r === 44 && this._ex) {
-                    const p = new TextDecoder().decode(new Uint8Array(this._ex.memory.buffer, pathPtr, pathLen));
-                    if (!this.missingFiles.includes(p)) this.missingFiles.push(p);
-                }
-                return r;
-            };
-        }
-        const imports = {
-            ...wasiImports,
-            ffi: { request_frame: () => {}, notify: (t, pin, arg, data) => bus.notify(t, pin, arg, data) },
-            hw: bus.imports(),
-            port: {
-                getCpuTemperature: () => 25000, getCpuVoltage: () => 3300,
-                getMonotonicMs: () => Math.floor(performance.now()),
-                registerPinListener: () => {}, unregisterPinListener: () => {},
-            },
-            memfs: { register: (pathPtr, pathLen, dataPtr, dataSize) => regions.push({ pathPtr, pathLen, dataPtr, dataSize }) },
-            jsffi: new Proxy({}, { get: () => () => 0 }),
-        };
-        const instance = await WebAssembly.instantiate(this._module, imports);
-        this._ex = instance.exports;
-        try { wasi.initialize(instance); } catch { /* reactor without _initialize */ }
-        this._ex.chassis_init();
-        bus.setMemory(this._ex.memory);
-        this._statePtr = 0;
-        for (const r of regions) {
-            const name = new TextDecoder().decode(new Uint8Array(this._ex.memory.buffer, r.pathPtr, r.pathLen));
-            bus.attachRegion(name, r.dataPtr, r.dataSize);
-            if (name === '/port/state') this._statePtr = r.dataPtr;
-        }
+        const { ex, regions } = await bootBuild(this._module, { root: this.drive, bus,
+            wasiOptions: { returnOnExit: true, stdin: devNull, stdout: 2, stderr: 2 },
+            onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
+        this._ex = ex;
+        this._statePtr = regions.get('/port/state') || 0;
+        this._serial = serialDrain(ex);
         this.bus = bus;
         this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
         bus.onAnnounce = (t) => this._write(t + '\n');
@@ -168,7 +135,6 @@ export class Simulator {
             this.devices.panel.history = keep.panel.history;
             this.devices.panel.refreshCount = keep.panel.refreshCount;
         }
-        this._txAddr = this._ex.cp_serial_tx_addr();
         this.started = performance.now();
         this._applyPose();
         this._frame();
@@ -221,17 +187,8 @@ export class Simulator {
     // ── serial ──
 
     _drain() {
-        const view = new DataView(this._ex.memory.buffer);
-        const bytes = new Uint8Array(this._ex.memory.buffer);
-        const tx = this._txAddr, size = 4096 - 8;
-        let r = view.getUint32(tx + 4, true);
-        const w = view.getUint32(tx, true);
-        if (r === w) return;
-        const chunk = [];
-        while (r !== w) { chunk.push(bytes[tx + 8 + r]); r = (r + 1) % size; }
-        view.setUint32(tx + 4, r, true);
-        this._txDecoder ??= new TextDecoder();
-        this._write(this._txDecoder.decode(new Uint8Array(chunk), { stream: true }));   // UTF-8, possibly split
+        const text = this._serial();
+        if (text) this._write(text);
     }
 
     _write(text) {
