@@ -35,14 +35,15 @@ export const PINS = {
     sda: PB(2), scl: PB(3), sdCs: PB(30), sdDetect: PA(1),
 };
 
-export function attachBoard(bus, { light = 0.5, celsius = 22, display: screen = null } = {}) {
+export function attachBoard(bus, { light = 0.5, celsius = 22, display: screen = null, adt7410 = true } = {}) {
     // The PyPortal's ILI9341 is 320x240; the Titano's HX8357 is 480x320 (the same commands for drawing).
     const display = bus.addPinDevice(new ILI9341({ data0: PINS.lcdData0, ...(screen || { width: 320, height: 240 }) }));
     const backlight = bus.addPinDevice(new Backlight(PINS.backlight));
     const pixels = bus.addPinDevice(new NeoPixelStrip(PINS.neopixel, 1));
     const led = bus.addPinDevice(new LED(PINS.led));
     const lightSensor = bus.addPinDevice(new LightSensor(PINS.light, light));
-    const temperature = bus.addI2C(0x48, new ADT7410({ celsius }), { bus: PINS.scl });
+    // The PyPortal's ADT7410; the Titano has none (its guides check for it).
+    const temperature = adt7410 ? bus.addI2C(0x48, new ADT7410({ celsius }), { bus: PINS.scl }) : null;
     const touchscreen = bus.addReadListener(bus.addPinDevice(new ResistiveTouchscreen({ xl: PINS.touchXL, xr: PINS.touchXR, yd: PINS.touchYD, yu: PINS.touchYU })));
     // The ESP32 coprocessor; its network is the bus's network bridge (off by default).
     const esp32 = bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: PINS.espCs, busy: PINS.espBusy, reset: PINS.espReset, gpio0: PINS.espGpio0, clock: PINS.sck })));

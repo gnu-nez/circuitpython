@@ -5,7 +5,7 @@ let dev = null;
 const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
 class At { constructor(ms, f, bus) { this.ms = ms; this.f = f; this.t0 = bus.now(); this.done = false; } tick(now) { if (!this.done && now - this.t0 >= this.ms) { this.done = true; this.f(); } } }
 export function setup(bus, { program }) {
-    dev = attachBoard(bus, { display: { width: 480, height: 320 } });
+    dev = attachBoard(bus, { display: { width: 480, height: 320 }, adt7410: false });
     if (testName(program) === 't01_display_touch') bus.addPinDevice(new At(300, () => dev.touchscreen.touch(400 / 479, 280 / 319), bus));
 }
 export function report(bus, { program }) {

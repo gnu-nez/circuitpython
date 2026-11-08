@@ -94,7 +94,7 @@ export const BOARDS = [
         art: null,
         speakerEnablePin: 27,        // PA27: the speaker only sounds while it's high
         options: {},
-        attach: { display: { width: 480, height: 320 } },   // given to attachBoard (options are the page's choices)
+        attach: { display: { width: 480, height: 320 }, adt7410: false },   // given to attachBoard (options are the page's choices)
         demoBase: 'boards/adafruit_pyportal_titano/demos/',
         demos: {
             hello: { title: 'Hello, and a dot that follows your finger', files: ['code.py'] },

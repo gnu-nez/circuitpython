@@ -23,8 +23,8 @@ export function mount({ dev, entry, board, params, boardArea, controls, lower })
     controls.append(html(`
       <span class="muted">Light</span>
       <div class="row"><input type="range" id="light" min="0" max="100" value="50"><span id="lightVal"></span></div>
-      <span class="muted">Temperature</span>
-      <div class="row"><input type="range" id="temp" min="-10" max="50" value="22"><span id="tempVal"></span> (ADT7410)</div>
+      ${dev.temperature ? `<span class="muted">Temperature</span>
+      <div class="row"><input type="range" id="temp" min="-10" max="50" value="22"><span id="tempVal"></span> (ADT7410)</div>` : ''}
       <span class="muted">Touch</span><div class="row"><span class="muted" id="touchVal">press on the screen</span></div>`));
     lower.append(html(`<div class="card"><h2>SD card</h2>
         <label><input type="checkbox" id="sdIn"> a card in the slot</label>
@@ -72,7 +72,8 @@ export function mount({ dev, entry, board, params, boardArea, controls, lower })
 
     const showLight = () => { dev.light.setBrightness($('light').value / 100); $('lightVal').textContent = `${$('light').value}%`; };
     const showTemp = () => { dev.temperature.setTemperature(Number($('temp').value)); $('tempVal').textContent = `${$('temp').value} °C`; };
-    $('light').oninput = showLight; $('temp').oninput = showTemp; showLight(); showTemp();
+    $('light').oninput = showLight; showLight();
+    if (dev.temperature) { $('temp').oninput = showTemp; showTemp(); }      // the Titano has no ADT7410
 
     return {
         update() {
