@@ -573,6 +573,20 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     check(/touch at 3 0/.test(touched), `the Feather's 3.5" TFT FeatherWing on the page: green square drawn, a touch on the canvas read by adafruit_tsc2007 ("${touched}")`);
 }
 
+// 22. The Circuit Playground Bluefruit's page: its artwork, the CPX's controls
+// on its pins (button A reaches the program), no IR card, the Bluetooth card.
+await page.goto(`${base}/board.html?board=circuitplayground_bluefruit`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.evaluate(() => { document.getElementById('code').value = 'import time, board, digitalio\nb = digitalio.DigitalInOut(board.BUTTON_A)\nb.switch_to_input(pull=digitalio.Pull.DOWN)\nwhile not b.value:\n    time.sleep(0.02)\nprint("cpb button A")\n'; });
+await page.click('#run');
+await page.waitForTimeout(700);
+await page.keyboard.down('a'); await page.waitForTimeout(300); await page.keyboard.up('a');
+await waitFor(() => /cpb button A/.test(document.getElementById('console').textContent), null, 10000);
+const cpbPage = await page.evaluate(() => ({ art: [...document.images].some((i) => /cpb-front/.test(i.src) && i.naturalWidth > 0),
+    ir: Boolean(document.getElementById('irCard')), ble: Boolean(document.getElementById('phoneScan')) }));
+await shot('24-cpb.png');
+check(cpbPage.art && !cpbPage.ir && cpbPage.ble, `the Circuit Playground Bluefruit's page: its artwork, button A (the A key) reaches the program, no IR card, the Bluetooth card and phone ${JSON.stringify(cpbPage)}`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

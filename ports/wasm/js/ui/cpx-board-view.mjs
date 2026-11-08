@@ -30,22 +30,27 @@ export const PADS = {
     A0: [123.64, 114.86], A1: [134.46, 94.66], A2: [134.46, 47.93], A3: [123.64, 27.72],
     A4: [20.44, 27.9], A5: [9.62, 47.93], A6: [9.8, 95.38], A7: [21.16, 115.58],
 };
-const PAD_LABELS = {
+const PAD_LABELS_CPX = {
     A0: 'A0 · SPEAKER · PA02', A1: 'A1 · D6 · PA05', A2: 'A2 · D9 · PA06', A3: 'A3 · D10 · PA07',
     A4: 'A4 · SCL · D3 · PB03', A5: 'A5 · SDA · D2 · PB02', A6: 'A6 · RX · D0 · PB09', A7: 'A7 · TX · D1 · PB08',
 };
-const PARTS_LABELS = [
+const PARTS_LABELS_CPX = [
     [[50.0, 46.5], 'LIGHT · A8 · PA11'], [[94.2, 44.2], 'TEMPERATURE · A9 · PA09'], [[100.8, 98.3], 'MICROPHONE · PA10/PA08'],
     [[59.2, 69.2], 'IR_TX · PA23'], [[85.0, 69.2], 'IR_RX · PA12'], [[49.2, 88.3], 'SPEAKER · A0'],
 ];
 
-export function createCpxBoardView(container, { artUrl, devices }) {
+/** view: another Circuit Playground's names on the same pads (the Bluefruit's):
+ *  { padLabels, partLabels, touchKeys: { A7: 'TX' }, alt }. */
+export function createCpxBoardView(container, { artUrl, devices, view = {} }) {
+    const PAD_LABELS = { ...PAD_LABELS_CPX, ...(view.padLabels || {}) };
+    const PARTS_LABELS = view.partLabels || PARTS_LABELS_CPX;
+    const touchKey = (name) => (view.touchKeys || {})[name] || name;
     container.innerHTML = '';
     const wrap = document.createElement('div');
     wrap.style.cssText = 'position:relative;width:520px;max-width:100%;margin:0 auto;aspect-ratio:144.07/143.38';
     const img = document.createElement('img');
     img.src = artUrl;
-    img.alt = 'Adafruit Circuit Playground Express';
+    img.alt = view.alt || 'Adafruit Circuit Playground Express';
     img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
     wrap.appendChild(img);
     const svg = el('svg', { viewBox: VIEWBOX, style: 'position:absolute;inset:0;width:100%;height:100%;overflow:visible' }, wrap);
@@ -87,8 +92,8 @@ export function createCpxBoardView(container, { artUrl, devices }) {
         pads[name] = el('circle', { cx: x, cy: y, r: 7, fill: 'rgba(255,214,90,0)', stroke: 'none' }, g);
         el('title', {}, g, `${PAD_LABELS[name]}${name === 'A0' ? '' : ': hold to touch'}`);
         if (name !== 'A0') {
-            g.addEventListener('pointerdown', () => devices.touch[name].touch(true));
-            for (const ev of ['pointerup', 'pointerleave']) g.addEventListener(ev, () => devices.touch[name].touch(false));
+            g.addEventListener('pointerdown', () => devices.touch[touchKey(name)]?.touch(true));
+            for (const ev of ['pointerup', 'pointerleave']) g.addEventListener(ev, () => devices.touch[touchKey(name)]?.touch(false));
         }
         const left = x < 72;
         el('text', { x: x + (left ? -9 : 9), y: y + 1, 'text-anchor': left ? 'end' : 'start', 'font-size': 3.4, fill: 'currentColor', class: 'pin-label' }, labels, PAD_LABELS[name]);

@@ -7,7 +7,7 @@ module("neopixel.py", "../../../../frozen/Adafruit_CircuitPython_NeoPixel", opt=
 module("adafruit_thermistor.py", "../../../../frozen/Adafruit_CircuitPython_Thermistor", opt=3)
 # audiocore and audioio (C modules on the real board), simulated in Python
 # and silent for now: modules/audio_sim.
-for name in ("audiocore", "audioio"):
+for name in ("audiocore", "audioio", "_simaudioout"):
     module(name + ".py", "../../modules/audio_sim", opt=3)
 # audiobusio (the microphone), usb_hid, usb_midi and pulseio: C modules on the
 # real board, Python stand-ins here (modules/audio_sim, usb_sim, pulseio_sim).

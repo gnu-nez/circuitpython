@@ -62,6 +62,26 @@ export const BOARDS = [
         },
     },
     {
+        id: 'circuitplayground_bluefruit',
+        name: 'Adafruit Circuit Playground Bluefruit',
+        maker: 'Adafruit',
+        chip: 'nRF52840 (Bluetooth LE)',
+        summary: 'The CPX\'s parts on an nRF52840 with Bluetooth LE: 10 NeoPixels, LIS3DH, buttons A/B, slide switch, touch pads, light and temperature sensors, speaker (PWM), microphone; a phone (like Bluefruit Connect) on the page',
+        features: ['ble', 'bluetooth', 'bluefruit', 'nrf52840', 'neopixels', 'accelerometer', 'lis3dh', 'buttons', 'slide switch', 'touch',
+            'light sensor', 'temperature', 'speaker', 'audio', 'microphone', 'i2c', 'cpb', 'circuit playground'],
+        wasm: ['build-circuitplayground_bluefruit-browser/circuitpython.wasm'],
+        speakerEnablePin: 36,        // P1_04: the speaker only sounds while it's high
+        ble: true,                   // _bleio: the Bluetooth card and the phone
+        module: 'js/boards/circuitplayground_bluefruit.mjs',
+        ui: 'js/ui/boards/circuitplayground_express.mjs',
+        art: 'boards/circuitplayground_bluefruit/art/cpb-front.svg',
+        options: {},
+        demoBase: 'boards/circuitplayground_express/demos/',
+        demos: {
+            blink_buttons: { title: 'Buttons, switch and tilt', files: ['code.py'] },
+        },
+    },
+    {
         id: 'adafruit_pyportal',
         name: 'Adafruit PyPortal',
         maker: 'Adafruit',

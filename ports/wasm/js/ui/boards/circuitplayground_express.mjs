@@ -22,7 +22,7 @@ const el = (name, attrs, parent, text) => {
     return e;
 };
 
-import { PADS, PARTS, attachPart } from '../../boards/circuitplayground_express.mjs';
+import { PADS as CPX_PADS, PARTS, attachPart as cpxAttachPart } from '../../boards/circuitplayground_express.mjs';
 import { MINI_REMOTE, miniRemoteBytes, linkIr } from '../../devices/ir.mjs';
 
 // A dial to spin with the mouse: 20 detents a turn, one detent per 18°.
@@ -86,6 +86,9 @@ async function startRealMicrophone(dev, showLevel) {
 }
 
 export function mount({ dev, pose, board, params, entry, boardArea, controls, lower }) {
+    // The board's own pads and parts (the Circuit Playground Bluefruit's differ from the CPX's).
+    const PADS = dev.pads || CPX_PADS;
+    const attachPart = (bus, kind, pads) => (dev.attachPart ? dev.attachPart(kind, pads) : cpxAttachPart(bus, kind, pads));
     boardArea.append(html(`<div id="boardWrap"><div id="cpxView"></div></div>
       <div id="indicators"><label><input type="checkbox" id="pins" checked> show pins</label></div>`));
     controls.append(html(`
@@ -107,7 +110,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         <h2 style="margin-top:14px">Crickit <span class="muted" id="crickitState">(not attached: a program that uses one attaches it)</span></h2>
         <button type="button" id="addCrickit">Attach a Crickit</button>
         <div id="crickit"></div>
-        <h2 style="margin-top:14px">IR remote <span class="muted">(Adafruit Mini Remote, aimed at IR_RX)</span></h2>
+        <div id="irCard"><h2 style="margin-top:14px">IR remote <span class="muted">(Adafruit Mini Remote, aimed at IR_RX)</span></h2>
         <div id="remote" style="display:grid;grid-template-columns:repeat(3,auto);gap:4px;justify-content:start"></div>
         <div style="margin-top:6px;font-size:13px"><span class="muted">Other remotes:</span>
           <button type="button" class="other-remote" data-proto="sony" title="Sony SIRC 12-bit: command 21 (power), address 1 (TV)">Sony TV power</button>
@@ -123,13 +126,13 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
           <button type="button" id="irSend">Send</button>
           <span class="muted" id="irSendNote"></span></div>
         <div class="muted" id="irSent" style="margin-top:6px">IR sent by the board: nothing yet</div>
-        <label><input type="checkbox" id="irLink"> share IR with this page's other tabs (boards facing each other)</label>
+        <label><input type="checkbox" id="irLink"> share IR with this page's other tabs (boards facing each other)</label></div>
         <p class="muted" style="margin:6px 0 0">Wire parts to the pads the way the guide does (e.g. a rotary encoder's A and B on A2 and A3). <code>?parts=rotary_encoder:A2,A3</code> adds one at start.</p>
       </div>`));
     controls.append(html(`<span class="muted">Microphone</span>
       <div class="row"><label><input type="checkbox" id="realMic"> use my microphone (the browser asks)</label></div>`));
     const $ = (id) => document.getElementById(id);
-    const view = createCpxBoardView($('cpxView'), { artUrl: entry.art, devices: dev });
+    const view = createCpxBoardView($('cpxView'), { artUrl: entry.art, devices: dev, view: dev.view || {} });
     view.onButton((k, down) => dev.buttons[k][down ? 'press' : 'release']());
     $('pins').onchange = () => view.setShowPins($('pins').checked);
 
@@ -199,44 +202,48 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     };
     if (/crickit/i.test(params.get('parts') || '')) dev.crickit = attachPart(board.bus, 'crickit', []);
 
-    // The IR remote: each button sends its NEC code to the IR receiver.
-    for (const name of Object.keys(MINI_REMOTE)) {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = name; b.className = 'remote-button'; b.dataset.ir = name;
-        // Held down, a remote sends the code and then NEC repeat codes.
-        b.onpointerdown = () => dev.irReceiver.hold(miniRemoteBytes(name));
-        b.onpointerup = b.onpointerleave = () => dev.irReceiver.release();
-        document.getElementById('remote').appendChild(b);
-    }
-    // Other remotes' codes (js/devices/ir.mjs): Sony SIRC, Samsung, Philips RC5.
-    const OTHER = { sony: { command: 21, address: 1 }, samsung: { bytes: [7, 7, 2, 253] }, rc5: { address: 0, command: 12 } };
-    for (const b of document.querySelectorAll('.other-remote')) b.onclick = () => dev.irReceiver.sendIr(b.dataset.proto, OTHER[b.dataset.proto]);
-    // Any code: NEC and Samsung as their usual 4 bytes (NEC: address, ~address,
-    // command, ~command; Samsung: address, address, command, ~command); Sony
-    // SIRC's command (7 bits) and address (5, 8 or 13 bits); RC5's address (5
-    // bits) and command (6), its toggle bit flipping each send, as a remote's does.
-    let rc5Toggle = 0;
-    const IR_LIMITS = { nec: [255, 255], samsung: [255, 255], sony12: [31, 127], sony15: [255, 127], sony20: [8191, 127], rc5: [31, 63] };
-    document.getElementById('irSend').onclick = () => {
-        const proto = document.getElementById('irProto').value;
-        const num = (id) => Number(document.getElementById(id).value.trim() || 0);
-        const [maxAddr, maxCmd] = IR_LIMITS[proto];
-        const a = num('irAddr'), c = num('irCmd');
-        const note = document.getElementById('irSendNote');
-        if (!(Number.isInteger(a) && Number.isInteger(c) && a >= 0 && c >= 0 && a <= maxAddr && c <= maxCmd)) {
-            note.textContent = `address 0-${maxAddr}, command 0-${maxCmd} (decimal or 0x hex)`;
-            return;
+    // The IR remote (boards with IR: not the Circuit Playground Bluefruit).
+    if (!dev.irReceiver) document.getElementById('irCard').remove();
+    else {
+        // The IR remote: each button sends its NEC code to the IR receiver.
+        for (const name of Object.keys(MINI_REMOTE)) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.textContent = name; b.className = 'remote-button'; b.dataset.ir = name;
+            // Held down, a remote sends the code and then NEC repeat codes.
+            b.onpointerdown = () => dev.irReceiver.hold(miniRemoteBytes(name));
+            b.onpointerup = b.onpointerleave = () => dev.irReceiver.release();
+            document.getElementById('remote').appendChild(b);
         }
-        if (proto === 'nec') dev.irReceiver.sendIr('nec', { bytes: [a, a ^ 255, c, c ^ 255] });
-        else if (proto === 'samsung') dev.irReceiver.sendIr('samsung', { bytes: [a, a, c, c ^ 255] });
-        else if (proto.startsWith('sony')) dev.irReceiver.sendIr('sony', { command: c, address: a, bits: Number(proto.slice(4)) });
-        else { dev.irReceiver.sendIr('rc5', { address: a, command: c, toggle: rc5Toggle }); rc5Toggle ^= 1; }
-        note.textContent = `sent ${proto.replace(/(\d+)$/, ' $1-bit')} address ${a}, command ${c}`;
-    };
-    // IR between this page's tabs.
-    let unlinkIr = null;
-    document.getElementById('irLink').onchange = (e) => { if (e.target.checked) unlinkIr = linkIr(dev); else if (unlinkIr) { unlinkIr(); unlinkIr = null; } };
-    if (params.has('irlink')) { document.getElementById('irLink').checked = true; unlinkIr = linkIr(dev); }
+        // Other remotes' codes (js/devices/ir.mjs): Sony SIRC, Samsung, Philips RC5.
+        const OTHER = { sony: { command: 21, address: 1 }, samsung: { bytes: [7, 7, 2, 253] }, rc5: { address: 0, command: 12 } };
+        for (const b of document.querySelectorAll('.other-remote')) b.onclick = () => dev.irReceiver.sendIr(b.dataset.proto, OTHER[b.dataset.proto]);
+        // Any code: NEC and Samsung as their usual 4 bytes (NEC: address, ~address,
+        // command, ~command; Samsung: address, address, command, ~command); Sony
+        // SIRC's command (7 bits) and address (5, 8 or 13 bits); RC5's address (5
+        // bits) and command (6), its toggle bit flipping each send, as a remote's does.
+        let rc5Toggle = 0;
+        const IR_LIMITS = { nec: [255, 255], samsung: [255, 255], sony12: [31, 127], sony15: [255, 127], sony20: [8191, 127], rc5: [31, 63] };
+        document.getElementById('irSend').onclick = () => {
+            const proto = document.getElementById('irProto').value;
+            const num = (id) => Number(document.getElementById(id).value.trim() || 0);
+            const [maxAddr, maxCmd] = IR_LIMITS[proto];
+            const a = num('irAddr'), c = num('irCmd');
+            const note = document.getElementById('irSendNote');
+            if (!(Number.isInteger(a) && Number.isInteger(c) && a >= 0 && c >= 0 && a <= maxAddr && c <= maxCmd)) {
+                note.textContent = `address 0-${maxAddr}, command 0-${maxCmd} (decimal or 0x hex)`;
+                return;
+            }
+            if (proto === 'nec') dev.irReceiver.sendIr('nec', { bytes: [a, a ^ 255, c, c ^ 255] });
+            else if (proto === 'samsung') dev.irReceiver.sendIr('samsung', { bytes: [a, a, c, c ^ 255] });
+            else if (proto.startsWith('sony')) dev.irReceiver.sendIr('sony', { command: c, address: a, bits: Number(proto.slice(4)) });
+            else { dev.irReceiver.sendIr('rc5', { address: a, command: c, toggle: rc5Toggle }); rc5Toggle ^= 1; }
+            note.textContent = `sent ${proto.replace(/(\d+)$/, ' $1-bit')} address ${a}, command ${c}`;
+        };
+        // IR between this page's tabs.
+        let unlinkIr = null;
+        document.getElementById('irLink').onchange = (e) => { if (e.target.checked) unlinkIr = linkIr(dev); else if (unlinkIr) { unlinkIr(); unlinkIr = null; } };
+        if (params.has('irlink')) { document.getElementById('irLink').checked = true; unlinkIr = linkIr(dev); }
+    }
 
     // The real microphone.
     let stopMic = null;
@@ -269,7 +276,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         update() {
             view.update();
             updateCrickit();
-            const last = dev.irLed.sent[dev.irLed.sent.length - 1];
+            const last = dev.irLed ? dev.irLed.sent[dev.irLed.sent.length - 1] : null;
             if (last) document.getElementById('irSent').textContent = `IR sent by the board: ${dev.irLed.sent.length} time${dev.irLed.sent.length === 1 ? '' : 's'}, last ${last.nec ? 'NEC ' + JSON.stringify(last.nec) : last.pulses + ' pulses'}`;
         },
         key(e, down) {
@@ -279,7 +286,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
             return false;
         },
         state: () => ({ pixels: dev.pixels.shown(), led: dev.led.on, switch: dev.slideSwitch.position,
-            sound: dev.microphone.level, encoders: parts.map((p) => ({ pads: p.pads, turned: p.turned })), irSent: dev.irLed.sent, crickit: dev.crickit ? dev.crickit.outputs() : null,
+            sound: dev.microphone.level, encoders: parts.map((p) => ({ pads: p.pads, turned: p.turned })), irSent: dev.irLed?.sent || [], crickit: dev.crickit ? dev.crickit.outputs() : null,
             orientation: pose.nearestNamed(), accelG: pose.accelerometerG() }),
         api: { press: (k) => dev.buttons[k].press(), release: (k) => dev.buttons[k].release(),
             touch: (pad, on = true) => dev.touch[pad].touch(on), toggleSwitch, turnEncoder: (n) => parts[0]?.turn(n) },

@@ -53,9 +53,10 @@
 #undef CIRCUITPY_BOARD_SPI_PIN
 #define CIRCUITPY_BOARD_SPI_PIN     {{ .clock = DEFAULT_SPI_BUS_SCK, .mosi = DEFAULT_SPI_BUS_MOSI, .miso = DEFAULT_SPI_BUS_MISO }}
 
-// Default UART bus: TX=D1(GPIO1), RX=D0(GPIO0), unless the board has none
-// (WASM_BOARD_NO_UART: the PyPortal, whose UART pins go to its ESP32).
-#ifndef WASM_BOARD_NO_UART
+// Default UART bus: the board's own (the Feather's, the Bluefruit's), else
+// TX=D1(GPIO1), RX=D0(GPIO0), unless the board has none (WASM_BOARD_NO_UART:
+// the PyPortal, whose UART pins go to its ESP32).
+#if !defined(WASM_BOARD_NO_UART) && !defined(DEFAULT_UART_BUS_TX)
 #define CIRCUITPY_BOARD_UART        (1)
 #define CIRCUITPY_BOARD_UART_PIN    {{ .tx = &pin_GPIO1, .rx = &pin_GPIO0 }}
 #define DEFAULT_UART_BUS_TX         (&pin_GPIO1)

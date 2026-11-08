@@ -252,6 +252,15 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
         await addStandIns(drive, sim.missingFiles, made, display);
         if (made.length > before) return runProject(rel, made, round + 1, opts);
     }
+    // A stand-in image of the wrong size: the code wants an exact height (the
+    // POV poi's images are as high as its LED strip: 36 pixels) or width.
+    const size = /must be exactly (\d+) pixels (high|wide)/.exec(outcome.detail || '');
+    if (STANDINS && made.some((f) => /\.bmp$/i.test(f)) && size && round < 4 && !opts[size[2] === 'high' ? 'height' : 'width']) {
+        const want = { ...opts, [size[2] === 'high' ? 'height' : 'width']: Number(size[1]) };
+        if (size[2] === 'high' && !want.width) want.width = 64;
+        if (size[2] === 'wide' && !want.height) want.height = 64;
+        return runProject(rel, made, round + 1, want);
+    }
     // A stand-in image of the wrong kind: the code wants 24-bit color.
     if (STANDINS && made.some((f) => /\.bmp$/i.test(f)) && /24-bit/.test(outcome.detail || '') && !display.bits) {
         return runProject(rel, made, round + 1, { ...opts, bits: 24 });
