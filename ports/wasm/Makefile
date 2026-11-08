@@ -73,6 +73,12 @@ QSTR_GLOBAL_DEPENDENCIES += $(VARIANT_DIR)/mpconfigvariant.h
 # CircuitPython's full builds have it; a board without it (the CPX's small
 # build) sets CIRCUITPY_ULAB = 0.  py.mk adds its sources.
 CIRCUITPY_ULAB ?= 1
+ifeq ($(CIRCUITPY_ULAB),1)
+GIT_SUBMODULES += extmod/ulab
+ifeq ($(wildcard $(TOP)/extmod/ulab/code/ulab.c)$(filter submodules,$(MAKECMDGOALS)),)
+$(error ulab is on but extmod/ulab is empty: run make submodules (with the same VARIANT and BOARD) first)
+endif
+endif
 include $(TOP)/py/py.mk
 CFLAGS += $(CFLAGS_MOD)
 ifeq ($(CIRCUITPY_ULAB),0)
