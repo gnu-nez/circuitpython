@@ -8,7 +8,7 @@ include("$(PORT_DIR)/variants/browser/manifest.py")
 module("adafruit_connection_manager.py", "../../../../frozen/Adafruit_CircuitPython_ConnectionManager", opt=3)
 module("adafruit_requests.py", "../../../../frozen/Adafruit_CircuitPython_Requests", opt=3)
 module("rp2pio.py", "../../modules/rp2pio_sim", opt=3)
-for name in ("audiocore", "audiobusio", "audiomp3"):
+for name in ("audiocore", "audiomixer", "audiobusio", "audiomp3"):
     module(name + ".py", "../../modules/audio_sim", opt=3)
 module("pulseio.py", "../../modules/pulseio_sim", opt=3)
 module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)

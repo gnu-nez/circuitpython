@@ -50,6 +50,10 @@ class I2SOut:
         import time
         import _simaudio
         self.stop()
+        if hasattr(sample, "_attach_output"):              # an audiomixer.Mixer: its voices play
+            self._sample, self._loop, self._paused_left = sample, True, None
+            sample._attach_output(self)
+            return
         self._sample, self._loop, self._paused_left = sample, loop, None
         frames = sample._frames() if hasattr(sample, "_frames") else 0
         self._ends = time.monotonic() + frames / max(1, sample.sample_rate)
@@ -60,6 +64,8 @@ class I2SOut:
             self._id = _simaudio.play(*sample._pcm(), loop)
 
     def stop(self):
+        if self._sample is not None and hasattr(self._sample, "_detach_output"):
+            self._sample._detach_output()
         if self._id is not None:
             import _simaudio
             _simaudio.stop(self._id)

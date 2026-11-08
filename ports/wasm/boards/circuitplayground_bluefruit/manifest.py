@@ -5,7 +5,7 @@
 # adafruit_circuitplayground isn't frozen: guides copy it to lib/.
 include("$(PORT_DIR)/variants/browser/manifest.py")
 module("_bleio.py", "../../modules/ble_sim", opt=3)
-for name in ("audiocore", "audiopwmio", "_simaudioout", "audiobusio", "audiomp3"):
+for name in ("audiocore", "audiomixer", "audiopwmio", "_simaudioout", "audiobusio", "audiomp3"):
     module(name + ".py", "../../modules/audio_sim", opt=3)
 module("pulseio.py", "../../modules/pulseio_sim", opt=3)
 module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
