@@ -123,6 +123,26 @@ export class WasiMemfs {
     }
 
     _view() { return new DataView(this.memory.buffer); }
+
+    // A path under a directory, normalized ('.', '..', repeated and trailing
+    // slashes): '/' + '.' is '/', '/sd' + 'x/' is '/sd/x'.
+    _full(base, path) {
+        const out = [];
+        for (const part of `${base}/${path}`.split('/')) {
+            if (!part || part === '.') continue;
+            if (part === '..') out.pop(); else out.push(part);
+        }
+        return '/' + out.join('/');
+    }
+
+    // A directory's entries: [{name, type}] (WASI file types: 3 directory, 4 file).
+    _children(dir) {
+        const prefix = dir === '/' ? '/' : dir + '/';
+        const direct = (p) => p.startsWith(prefix) && p !== dir && !p.slice(prefix.length).includes('/');
+        return [...[...this.dirs].filter(direct).map((d) => ({ name: d.slice(prefix.length), type: 3 })),
+            ...[...this.files.keys()].filter(direct).map((f) => ({ name: f.slice(prefix.length), type: 4 }))]
+            .sort((a, b) => (a.name < b.name ? -1 : 1));
+    }
     _u8() { return new Uint8Array(this.memory.buffer); }
 
     _readString(ptr, len) {
@@ -326,9 +346,7 @@ export class WasiMemfs {
                     const dirEntry = self.fds.get(dirfd);
                     if (!dirEntry) return ERRNO.BADF;
 
-                    const fullPath = dirEntry.path === '/'
-                        ? '/' + path
-                        : dirEntry.path + '/' + path;
+                    const fullPath = self._full(dirEntry.path, path);
 
                     // Check if it's a directory
                     if (self.dirs.has(fullPath)) {
@@ -368,9 +386,7 @@ export class WasiMemfs {
                     const path = self._readString(path_ptr, path_len);
                     const dirEntry = self.fds.get(dirfd);
                     if (!dirEntry) return ERRNO.BADF;
-                    const fullPath = dirEntry.path === '/'
-                        ? '/' + path
-                        : dirEntry.path + '/' + path;
+                    const fullPath = self._full(dirEntry.path, path);
 
                     // WASI filestat layout (64 bytes):
                     //   0: u64 dev, 8: u64 ino, 16: u8 filetype,
@@ -397,9 +413,7 @@ export class WasiMemfs {
                     const path = self._readString(path_ptr, path_len);
                     const dirEntry = self.fds.get(dirfd);
                     if (!dirEntry) return ERRNO.BADF;
-                    const fullPath = dirEntry.path === '/'
-                        ? '/' + path
-                        : dirEntry.path + '/' + path;
+                    const fullPath = self._full(dirEntry.path, path);
                     self.dirs.add(fullPath);
                     return ERRNO.SUCCESS;
                 },
@@ -458,8 +472,7 @@ export class WasiMemfs {
                     const path = self._readString(path_ptr, path_len);
                     const dirEntry = self.fds.get(dirfd);
                     if (!dirEntry) return ERRNO.BADF;
-                    const fullPath = dirEntry.path === '/'
-                        ? '/' + path : dirEntry.path + '/' + path;
+                    const fullPath = self._full(dirEntry.path, path);
                     if (!self.files.has(fullPath)) return ERRNO.NOENT;
                     self.files.delete(fullPath);
                     if (self.idb && self.idb.shouldPersist(fullPath)) {
@@ -467,7 +480,32 @@ export class WasiMemfs {
                     }
                     return ERRNO.SUCCESS;
                 },
-                fd_readdir() { return ERRNO.NOSYS; },
+                // os.listdir(): dirents (d_next, d_ino, d_namlen, d_type, name) from
+                // the cookie on, the last one cut short if the buffer fills.
+                fd_readdir(fd, buf, buf_len, cookie, bufused_ptr) {
+                    const entry = self.fds.get(fd);
+                    if (!entry) return ERRNO.BADF;
+                    if (entry.type !== 'dir') return 54;            // NOTDIR
+                    const names = self._children(entry.path);
+                    const mem = new Uint8Array(self.memory.buffer);
+                    const enc = new TextEncoder();
+                    let off = 0;
+                    for (let i = Number(cookie); i < names.length && off < buf_len; i++) {
+                        const name = enc.encode(names[i].name);
+                        const rec = new Uint8Array(24 + name.length);
+                        const dv = new DataView(rec.buffer);
+                        dv.setBigUint64(0, BigInt(i + 1), true);
+                        dv.setBigUint64(8, BigInt(i + 1), true);
+                        dv.setUint32(16, name.length, true);
+                        dv.setUint8(20, names[i].type);
+                        rec.set(name, 24);
+                        const n = Math.min(rec.length, buf_len - off);
+                        mem.set(rec.subarray(0, n), buf + off);
+                        off += n;
+                    }
+                    self._view().setUint32(bufused_ptr, off, true);
+                    return ERRNO.SUCCESS;
+                },
                 fd_filestat_get(fd, buf) {
                     const entry = self.fds.get(fd);
                     if (!entry) return ERRNO.BADF;
