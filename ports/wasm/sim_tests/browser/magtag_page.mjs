@@ -432,6 +432,24 @@ await page.click('#dbgContinue');
 await waitFor(() => /debugged total 3/.test(document.getElementById('console').textContent), null, 10000);
 check(hasDbg && /line 2, in add: c = a \+ b/.test(where) && /a0/.test(vars.replace(/\s/g, '')) && evalOut === '41',
     `page debugger: "${where.trim()}", evaluate a + b + 41 -> ${evalOut}; step over to line 3, continue to the end`);
+// 14b. The same debugger in the worker mode (?debug&worker): the debugger is
+// the worker's; the stop and the stack come back in the snapshots, evaluate
+// is answered by message.
+await page.goto(`${base}/board.html?board=adafruit_pyportal&debug&worker&breakpoints=2`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+await page.evaluate(() => { document.getElementById('code').value = 'def add(a, b):\n    c = a + b\n    return c\n\ntotal = 0\nfor i in range(3):\n    total = add(total, i)\nprint("debugged total", total)\n'; });
+await page.click('#run');
+await waitFor(() => /Stopped/.test(document.getElementById('dbgWhere')?.textContent || ''), null, 20000);
+const whereW = await page.$eval('#dbgWhere', (el) => el.textContent);
+await page.fill('#dbgExpr', 'a + b + 41');
+await page.click('#dbgEvalGo');
+await waitFor(() => document.getElementById('dbgEvalOut').textContent !== '', null, 5000);
+const evalW = await page.$eval('#dbgEvalOut', (el) => el.textContent);
+await page.fill('#dbgLines', '');
+await page.dispatchEvent('#dbgLines', 'change');
+await page.click('#dbgContinue');
+await waitFor(() => /debugged total 3/.test(document.getElementById('console').textContent), null, 15000);
+check(/line 2, in add/.test(whereW) && evalW === '41' && await page.evaluate(() => sim.worker), `the debugger in the worker mode: "${whereW.trim()}", evaluate -> ${evalW}, continue to the end`);
 
 // 15. The CPX on a Crickit: attaching one draws the CPX sitting on the
 // Crickit's artwork; its speaker terminal plays the CPX's A0 without the CPX's

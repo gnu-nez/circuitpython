@@ -17,6 +17,7 @@
 // Sound goes back to the page, which has WebAudio (a worker has none).
 
 import { CircuitPython } from '../board.mjs';
+import { makeDebugger } from '../debugger.mjs';
 import { AudioSink } from '../audio/sink.mjs';
 import { snapshot, resolve } from './mirror.mjs';
 import { BleAir, BleRadio } from '../devices/ble.mjs';
@@ -26,6 +27,7 @@ import { fetchBackend } from '../net/fetch-http.mjs';
 
 let board = null, devices = {}, entry = null;
 let ble = null;                     // { air, radio, phone }: the board's Bluetooth (boards with _bleio)
+let dbg = null;                     // the debugger, in a debug build (?debug)
 let network = null;                 // the network bridge (Wi-Fi boards): off until the page's Network card turns it on
 const results = new Map();          // call id -> its result (a part the page attached)
 const attached = new Set();         // the ids of parts attached with 'attach': in every snapshot
@@ -81,6 +83,7 @@ async function init(m) {
         },
     });
     devices = board.devices || {};
+    if (m.debug) dbg = makeDebugger(board._exports);
     post({ t: 'ready', id: m.id, value: { width: board.displayWidth, height: board.displayHeight } });
 }
 
@@ -140,6 +143,12 @@ self.onmessage = async (e) => {
             network.log(m.enabled ? `network on, through ${network.backend.name}; allow: ${(m.allow || []).join(', ') || 'any public host'}${(m.deny || []).length ? '; deny: ' + m.deny.join(', ') : ''}` : 'network off');
             break;
         }
+        case 'dbg': {                     // the debugger card: breakpoints, resume, pause, eval
+            if (!dbg) break;
+            const r = dbg[m.op](...(m.args || []));
+            reply(m.id, r === undefined ? null : r);
+            break;
+        }
         case 'ble': {                     // the card's phone: a request on the air (scan, connect, write, ...)
             if (m.op === 'request') reply(m.id, ble.phone.request(m.req));
             else if (m.op === 'forget') ble.air.remote.clear();
@@ -149,6 +158,7 @@ self.onmessage = async (e) => {
             const parts = {};
             for (const id of attached) parts[id] = snapshot(results.get(id));
             const snap = { t: 'snap', devices: snapshot(devices), parts, pins: pins(), state: board.state, frames: board.frameCount };
+            if (dbg) { const stopped = dbg.stopped(); snap.debug = { stopped, state: stopped ? dbg.state() : null }; }
             if (ble) {
                 const names = {};
                 for (const r of ble.air.others(ble.phone.id)) names[r.id] = r.name;

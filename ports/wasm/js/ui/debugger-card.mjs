@@ -18,7 +18,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export const debugBuildUrl = (entry) => `build-${entry.id === 'generic' ? 'browser' : entry.id}-debug/circuitpython.wasm`;
 
 export function mountDebuggerCard({ board, entry, params, lower, code, debugMode, setStatus }) {
-    const dbg = debugMode ? makeDebugger(board._exports) : null;
+    // In the worker mode the debugger is the worker's (board.debug: the same calls, eval answered later).
+    const dbg = !debugMode ? null : board.remote ? board.debug : makeDebugger(board._exports);
     const url = new URL(location.href);
     url.searchParams.set('debug', '');
     if (!dbg) {
@@ -88,9 +89,9 @@ export function mountDebuggerCard({ board, entry, params, lower, code, debugMode
     $('dbgOver').onclick = () => resume('over');
     $('dbgIn').onclick = () => resume('in');
     $('dbgOut').onclick = () => resume('out');
-    const evaluate = () => {
+    const evaluate = async () => {
         if (!dbg.stopped()) return;
-        const r = dbg.eval($('dbgExpr').value);
+        const r = await dbg.eval($('dbgExpr').value);
         $('dbgEvalOut').textContent = r.error ? `error: ${r.error}` : r.result;
     };
     $('dbgEvalGo').onclick = evaluate;

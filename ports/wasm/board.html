@@ -394,13 +394,13 @@ async function start() {
     let ble = null;
     const debugUrl = debugUi ? await firstAvailable([debugUi.debugBuildUrl(entry)]) : null;
     // ?worker: the VM and the device models in a worker (js/worker/), so a long
-    // computation doesn't stall the page.  Not yet with the debugger (its
-    // pages run as before).  The network and Bluetooth run in the worker too.
-    const useWorker = params.has('worker') && !debugUi && typeof Worker === 'function';
+    // computation doesn't stall the page.  The network, Bluetooth and the
+    // debugger run in the worker too.
+    const useWorker = params.has('worker') && typeof Worker === 'function';
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
-        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || await firstAvailable(entry.wasm), entry, options, canvas,
-            onStdout: writeConsole, audio, network: Boolean(network) });
+        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas,
+            onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl) });
         audioBus = board.bus;
         if (board.network) network = board.network;     // the Network card configures the worker's bridge
     } else board = await CircuitPython.create({

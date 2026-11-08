@@ -23,7 +23,7 @@ import { apply, collectClasses, wrap } from './mirror.mjs';
 const DEVICE_MODULES = ['ble', 'button', 'crickit', 'encoder', 'esp32spi', 'featherwings', 'galactic_unicorn', 'il0373', 'ili9341', 'ir', 'led',
     'lis3dh', 'microphone', 'neopixel', 'rfm69', 'sensors', 'ssd1680', 'switch', 'sx1276', 'touchpad', 'touchscreen', 'adt7410', 'analog'];
 
-export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null, network = false }) {
+export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null, network = false, debug = false }) {
     const worker = new Worker(new URL('./vm-worker.mjs', import.meta.url), { type: 'module' });
     const boardModule = entry.module ? await import(new URL('../../' + entry.module, import.meta.url).href) : null;
     // The twins: the same models, on a bus that never runs.
@@ -48,6 +48,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
     const parts = new Map();        // attach ids -> the twin part
     let state = 'idle', frames = 0, snapWaiting = false;
     const bleState = { radio: null, others: [], names: {}, events: [] };
+    let dbgState = { stopped: false, state: null };
 
     worker.onmessage = (e) => {
         const m = e.data;
@@ -64,6 +65,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
                 for (const [id, data] of Object.entries(m.parts || {})) if (parts.has(Number(id))) apply(parts.get(Number(id)), data, classes);
             } finally { ctx.reading = false; }
             if (m.pins) pinLevels = m.pins;
+            if (m.debug) dbgState = m.debug;
             if (m.ble) {
                 bleState.radio = { ...m.ble.radio, connections: m.ble.radio.connections?.__map ? new Map(m.ble.radio.connections.__map) : new Map() };
                 bleState.others = m.ble.others; bleState.names = m.ble.names;
@@ -91,7 +93,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         pending.set(id, { resolve, reject });
         worker.postMessage({ t: 'init', id, wasmUrl: new URL(wasmUrl, location.href).href,
             moduleUrl: boardModule ? new URL('../../' + entry.module, import.meta.url).href : null,
-            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, audio: Boolean(audio), ble: Boolean(entry.ble), network: Boolean(network), canvas: offscreen },
+            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, audio: Boolean(audio), ble: Boolean(entry.ble), network: Boolean(network), debug: Boolean(debug), canvas: offscreen },
         offscreen ? [offscreen] : []);
     });
     if (canvas && shown?.width) { canvas.style.width = shown.width + 'px'; canvas.style.height = shown.height + 'px'; }
@@ -135,6 +137,15 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
             worker.postMessage({ t: 'link', id, moduleUrl, fn, path, options });
             return () => worker.postMessage({ t: 'unlink', id });
         },
+        /** The debugger in the worker (a debug build, ?debug): js/debugger.mjs's calls; stopped and state from the snapshots, eval answered later. */
+        debug: debug ? {
+            setBreakpoints: (list) => { worker.postMessage({ t: 'dbg', op: 'setBreakpoints', args: [list] }); },
+            resume: (how) => { dbgState = { stopped: false, state: null }; worker.postMessage({ t: 'dbg', op: 'resume', args: [how] }); },
+            pause: () => worker.postMessage({ t: 'dbg', op: 'pause', args: [] }),
+            stopped: () => dbgState.stopped,
+            state: () => dbgState.state,
+            eval: (expr) => call({ t: 'dbg', op: 'eval', args: [expr] }),
+        } : null,
         /** The network in the worker (Wi-Fi boards): the page's Network card configures it; its log comes back to onLog. */
         network: network ? {
             onLog: null,
