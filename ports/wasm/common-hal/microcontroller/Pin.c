@@ -46,17 +46,30 @@ const mcu_pin_obj_t *mcu_pin_by_number(uint8_t number) {
 
 // ---- Pin management ----
 
+// (A chip's pin list can have gaps, such as the SAMD21's PA26: no pin there.)
 void reset_all_pins(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
         mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[i];
-        if (!p->never_reset) {
+        if (p != NULL && !p->never_reset) {
             p->claimed = false;
         }
     }
 }
 
+// Release the JS-visible roles of every pin that's no longer claimed, keeping
+// those of never-reset pins (a display's bus, its backlight), which stay in
+// use across runs as on a board.
+void release_unclaimed_pin_roles(void) {
+    for (int i = 0; i < GPIO_MAX_PINS; i++) {
+        const mcu_pin_obj_t *p = pin_table[i];
+        if ((p == NULL || !p->claimed) && hal_pin_is_claimed(i)) {
+            hal_release_pin(i);
+        }
+    }
+}
+
 void reset_pin_number(uint8_t pin_number) {
-    if (pin_number < GPIO_MAX_PINS) {
+    if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
         mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[pin_number];
         p->claimed = false;
         hal_clear_role(pin_number);  // clears role + flags, preserves category
@@ -64,7 +77,7 @@ void reset_pin_number(uint8_t pin_number) {
 }
 
 void never_reset_pin_number(uint8_t pin_number) {
-    if (pin_number < GPIO_MAX_PINS) {
+    if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
         mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[pin_number];
         p->never_reset = true;
     }
@@ -83,7 +96,7 @@ bool pin_number_is_free(uint8_t pin_number) {
     if (pin_number >= GPIO_MAX_PINS) {
         return false;
     }
-    return !pin_table[pin_number]->claimed;
+    return pin_table[pin_number] != NULL && !pin_table[pin_number]->claimed;
 }
 
 void common_hal_reset_pin(const mcu_pin_obj_t *pin) {
@@ -105,3 +118,10 @@ bool common_hal_mcu_pin_is_free(const mcu_pin_obj_t *pin) {
 }
 
 // validate_obj_is_free_pin is provided by shared-bindings/microcontroller/Pin.c
+
+// Claim a pin by number (a bus that owns a run of pins, like ParallelBus's data pins).
+void claim_pin_number(uint8_t pin_number) {
+    if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
+        claim_pin(pin_table[pin_number]);
+    }
+}

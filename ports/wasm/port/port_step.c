@@ -138,7 +138,7 @@ void port_step_go_idle(void) {
 
 void port_step_soft_reboot(void) {
     reset_all_pins();
-    hal_release_all();
+    release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
     #if MICROPY_VM_YIELD_ENABLED
     vm_yield_stop();
     #endif
@@ -230,7 +230,7 @@ static void cleanup_between_runs(void) {
     MP_STATE_VM(vm_abort) = false;
     #endif
     reset_all_pins();
-    hal_release_all();
+    release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
 }
 
 // Start over as after a reset: release the board's devices, then a fresh GC
@@ -244,7 +244,7 @@ static void vm_restart(void) {
     keypad_reset();
     #endif
     reset_all_pins();
-    hal_release_all();
+    release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
     port_mem.vm_flags &= ~VM_FLAG_INITIALIZED;
     core_init();
 }
