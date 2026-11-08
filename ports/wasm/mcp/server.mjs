@@ -22,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Simulator, BOARDS, PORT_DIR, findBuild } from './simulator.mjs';
 import { NAMED, LABELS } from '../js/ui/pose.mjs';
+import { linkIr } from '../js/devices/ir.mjs';
 import { encodePng, PANEL_PALETTES } from './png.mjs';
 
 const VERSION = '0.1.0';
@@ -43,7 +44,10 @@ const NETWORK_POLICY = {
     deny: list(flag('deny') ?? process.env.CPWASM_NETWORK_DENY),
 };
 const DEMOS_DIR = path.join(PORT_DIR, 'boards/adafruit_magtag_2.9_grayscale/demos');
-let sim = null;
+let sim = null;                 // the board the tools act on: the one launched or selected last, or the one a tool's target names
+const sims = new Map();         // every running board, by its launch name
+let current = null;             // the selected board's name
+const irLinks = new Map();      // name -> unlink, for boards whose IR is shared (link_ir)
 
 const text = (t) => ({ content: [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) }] });
 const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
@@ -81,6 +85,23 @@ function devicesInfo() {
 }
 
 const server = new McpServer({ name: 'circuitpython-wasm', version: VERSION });
+// More than one board: every tool but launch takes an optional target (a
+// running board's launch name); without it, a tool acts on the selected one.
+{
+    const register = server.registerTool.bind(server);
+    server.registerTool = (name, def, handler) => {
+        if (['launch', 'boards', 'running', 'select', 'close'].includes(name)) return register(name, def, handler);
+        const inputSchema = { ...(def.inputSchema || {}), target: z.string().optional().describe('which running board (its launch name); default: the selected one') };
+        return register(name, { ...def, inputSchema }, async (args, extra) => {
+            if (!args?.target) return handler(args, extra);
+            const s = sims.get(args.target);
+            if (!s) return fail(`no running board named ${args.target} (running: ${[...sims.keys()].join(', ') || 'none'})`);
+            const prev = sim;
+            sim = s;
+            try { return await handler(args, extra); } finally { sim = prev; }
+        });
+    };
+}
 
 server.registerTool('boards', {
     title: 'List simulated boards',
@@ -96,10 +117,13 @@ server.registerTool('boards', {
 
 server.registerTool('launch', {
     title: 'Start a simulated board',
-    description: 'Power on a simulated board with a drive (CIRCUITPY) folder and run its code.py. Replaces any board already running. '
+    description: 'Power on a simulated board with a drive (CIRCUITPY) folder and run its code.py. Several can run at once: each has a name '
+        + '(default "board"; launching a name again replaces that board), the last launched is selected, and every other tool takes target=<name>. '
+        + 'Boards running here share the air: Bluetooth LE (_bleio) and LoRa/RFM69 radios hear each other; link_ir shares IR. '
         + 'Give `code` to write code.py, or `demo` (MagTag: wake_on_flip, wake_on_button, layout_check) to copy a demo onto the drive. '
         + 'Without `drive`, a new temporary folder is used.',
     inputSchema: {
+        name: z.string().regex(/^[\w-]{1,32}$/).default('board').describe('a name for this running board (target=<name> in the other tools)'),
         board: z.enum(Object.keys(BOARDS)).default('adafruit_magtag_2.9_grayscale'),
         drive: z.string().optional().describe('folder on this computer to use as CIRCUITPY'),
         code: z.string().optional().describe('source for code.py'),
@@ -110,7 +134,7 @@ server.registerTool('launch', {
         clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ board, drive, code, demo, run, wasm, panel, clock, network }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, run, wasm, panel, clock, network }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -129,11 +153,13 @@ server.registerTool('launch', {
         }
         if (answer.action !== 'accept' || !answer.content?.allow) throw new Error('The user did not allow network access for this run.');
     }
-    if (sim) sim.close();
+    if (sims.has(name)) { irLinks.get(name)?.(); irLinks.delete(name); sims.get(name).close(); sims.delete(name); }
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
     sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
         network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null });
     await sim.start();
+    sims.set(name, sim);
+    current = name;
     if (clock === 'host') sim.setClockFromHost();
     if (demo) await cp(path.join(DEMOS_DIR, demo), dir, { recursive: true });
     if (code !== undefined) await sim.writeDriveFile('code.py', code);
@@ -142,7 +168,49 @@ server.registerTool('launch', {
         try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
     }
     await sim.waitFor({ timeoutMs: 300 });
-    return text({ board, panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
+    return text({ name, board, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
+}));
+
+server.registerTool('running', {
+    title: 'The running boards',
+    description: 'Every board running in this server: its launch name, board, whether it is selected, and what it is doing.',
+    inputSchema: {},
+}, async () => guarded(async () => text([...sims].map(([n, s]) => ({ name: n, board: s.board, selected: n === current, phase: s.state().phase, ir_linked: irLinks.has(n) })))));
+
+server.registerTool('select', {
+    title: 'Select a running board',
+    description: 'Make a running board (by its launch name) the one the tools act on when they are given no target.',
+    inputSchema: { name: z.string() },
+}, async ({ name }) => guarded(async () => {
+    if (!sims.has(name)) throw new Error(`no running board named ${name} (running: ${[...sims.keys()].join(', ') || 'none'})`);
+    current = name; sim = sims.get(name);
+    return text({ selected: name, board: sim.board });
+}));
+
+server.registerTool('close', {
+    title: 'Power off a running board',
+    description: 'Power off and remove a running board (by its launch name).',
+    inputSchema: { name: z.string() },
+}, async ({ name }) => guarded(async () => {
+    const s = sims.get(name);
+    if (!s) throw new Error(`no running board named ${name}`);
+    irLinks.get(name)?.(); irLinks.delete(name);
+    s.close(); sims.delete(name);
+    if (current === name) { current = [...sims.keys()].pop() || null; sim = current ? sims.get(current) : null; }
+    return text({ closed: name, running: [...sims.keys()], selected: current });
+}));
+
+server.registerTool('link_ir', {
+    title: 'Share IR between running boards',
+    description: "Point a board's IR at the other linked boards (as boards facing each other): what its IR LED sends reaches their IR receivers. For boards with IR (the CPX).",
+    inputSchema: { on: z.boolean().default(true) },
+}, async ({ on }) => guarded(async () => {
+    const s = need();
+    const name = [...sims].find(([, v]) => v === s)[0];
+    if (!s.devices.irReceiver) throw new Error(`${name} (${s.board}) has no IR`);
+    if (on && !irLinks.has(name)) irLinks.set(name, linkIr(s.devices, { channel: `cpwasm-mcp-ir-${process.pid}` }));
+    if (!on && irLinks.has(name)) { irLinks.get(name)(); irLinks.delete(name); }
+    return text({ name, linked: [...irLinks.keys()] });
 }));
 
 server.registerTool('state', {

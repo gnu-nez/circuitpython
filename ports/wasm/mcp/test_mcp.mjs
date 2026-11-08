@@ -137,6 +137,35 @@ check(bad.error && /outside the drive/.test(bad.text), 'files outside the drive 
 // The network (D14/D15): forbidden unless the user starts the server with it.
 const off = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' });
 check(off.error && /--network=allow/.test(off.text), 'launch network=online is refused unless the user allowed it');
+// More than one board: two Feather RP2040 RFM95s, named, on this server's
+// shared LoRa air; target= picks the board; running, select and close.
+if (process.env.CPWASM_BUNDLE_LIB) {
+    const { readFile: rf } = await import('node:fs/promises');
+    const rfm = await rf(path.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_rfm9x.py'), 'utf8');
+    const head = 'import time, board, digitalio, adafruit_rfm9x\nrfm = adafruit_rfm9x.RFM9x(board.SPI(), digitalio.DigitalInOut(board.RFM_CS), digitalio.DigitalInOut(board.RFM_RST), 915.0)\n';
+    const rx = await call('launch', { name: 'rx', board: 'adafruit_feather_rp2040_rfm', run: false });
+    await call('write_file', { target: 'rx', path: 'lib/adafruit_rfm9x.py', content: rfm });
+    await call('write_file', { target: 'rx', path: 'code.py', content: head + 'print("listening")\nprint("got", rfm.receive(timeout=30.0))\n' });
+    await call('run_file', { target: 'rx', path: '/code.py' });
+    await call('wait', { target: 'rx', until: 'console', pattern: 'listening', timeout_ms: 15000 });
+    const tx = await call('launch', { name: 'tx', board: 'adafruit_feather_rp2040_rfm', run: false });
+    await call('write_file', { path: 'lib/adafruit_rfm9x.py', content: rfm });
+    await call('write_file', { path: 'code.py', content: head + 'rfm.send(b"over mcp")\nprint("sent")\n' });
+    await call('run_file', { path: '/code.py' });
+    const got = await call('wait', { target: 'rx', until: 'console', pattern: 'got', timeout_ms: 40000 });
+    const running = await call('running');
+    const rxConsole = await call('console', { target: 'rx' });
+    const txConsole = await call('console', { target: 'tx' });
+    check(!rx.error && !tx.error && running.json?.length >= 2 && running.json.find((b) => b.name === 'tx')?.selected
+        && /got bytearray\(b'over mcp'\)/.test(rxConsole.text + JSON.stringify(got.json || {})),
+        `two boards at once: "rx" and "tx" running (tx selected), tx's LoRa packet in rx's console (target=rx): ${(String(rxConsole.text).match(/got .*/) || ['?'])[0]}${/over mcp/.test(rxConsole.text) ? '' : ' | tx: ' + String(txConsole.text).slice(-300)}`);
+    const sel = await call('select', { name: 'rx' });
+    const bad = await call('state', { target: 'nope' });
+    const closed = await call('close', { name: 'tx' });
+    check(sel.json?.selected === 'rx' && bad.error && /no running board named nope/.test(bad.text) && closed.json?.running?.includes('rx') && !closed.json.running.includes('tx'),
+        'select, an unknown target refused, close');
+    await call('close', { name: 'rx' });
+}
 await client.close();
 
 // A second server, started by "the user" with the network allowed for 127.0.0.1 only.

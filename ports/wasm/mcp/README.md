@@ -76,6 +76,12 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 | `ir` | Send an IR code to the receiver: a Mini Remote button (`Vol+`, `1`...) or four NEC bytes; `state` shows what the board's IR LED sent |
 | `network` | Whether the server may go online (your setting), whether the board is online, the allow/deny lists, and the network log |
 
+## More than one board
+
+`launch` takes a `name` (default `board`); launching a name again replaces that board, and other names run alongside it. The last board launched (or chosen with `select`) is the one the tools act on; every other tool takes `target=<name>` to act on another. `running` lists them, `close` powers one off.
+
+Boards in one server share the air: Bluetooth LE (`_bleio`) and the LoRa and RFM69 radios hear each other, and `link_ir` points a board's IR at the other linked boards. For example, two Feather RP2040 RFM95s named `tx` and `rx`: `tx` sends with `adafruit_rfm9x`, and `console target=rx` shows the packet.
+
 ## Feature parity with the page
 
 When a feature is added to the page or the simulated hardware, update this table and, where it makes sense, the server (DECISIONS.md D11). A feature that's presentation only can stay out, but say so here.
