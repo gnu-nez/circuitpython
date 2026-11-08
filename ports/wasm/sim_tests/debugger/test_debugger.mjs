@@ -21,7 +21,7 @@ await writeFile(path.join(drive, 'code.py'), [
     '    total = add(total, i)',   // 7
     'print("total", total)',       // 8
 ].join('\n'));
-const sim = new Simulator({ board: 'generic', drive, wasmPath: WASM });
+const sim = new Simulator({ board: process.env.BOARD || 'generic', drive, wasmPath: WASM });
 await sim.start();
 const dbg = sim.debug;
 check(dbg !== null, 'the debug build has the debugger exports');

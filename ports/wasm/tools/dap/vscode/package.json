@@ -1,0 +1,43 @@
+{
+  "name": "circuitpython-simulator-debug",
+  "displayName": "CircuitPython Simulator Debugger",
+  "description": "Debug code.py in the CircuitPython WebAssembly simulator: breakpoints, stepping, the call stack, arguments, globals, evaluate.",
+  "version": "0.1.0",
+  "publisher": "circuitpython-wasm-port",
+  "license": "MIT",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Debuggers"],
+  "contributes": {
+    "breakpoints": [{ "language": "python" }],
+    "debuggers": [
+      {
+        "type": "circuitpython-sim",
+        "label": "CircuitPython Simulator",
+        "program": "../adapter.mjs",
+        "runtime": "node",
+        "languages": ["python"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": { "type": "string", "description": "The folder to use as CIRCUITPY (code.py, lib/, assets).", "default": "${workspaceFolder}" },
+              "code": { "type": "string", "description": "The file to run, in that folder.", "default": "code.py" },
+              "board": { "type": "string", "description": "The simulated board: generic, adafruit_magtag_2.9_grayscale, circuitplayground_express, adafruit_pyportal, pimoroni_galactic_unicorn, ...", "default": "generic" },
+              "wasm": { "type": "string", "description": "A debug build to use instead of the board's build-<board>-debug (make ... DEBUGGER=1)." },
+              "stopOnEntry": { "type": "boolean", "description": "Stop at the first line.", "default": false }
+            }
+          }
+        },
+        "initialConfigurations": [
+          { "type": "circuitpython-sim", "request": "launch", "name": "code.py in the simulator", "program": "${workspaceFolder}", "board": "generic" }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "CircuitPython Simulator: launch code.py",
+            "body": { "type": "circuitpython-sim", "request": "launch", "name": "code.py in the simulator", "program": "^\"\\${workspaceFolder}\"", "board": "generic" }
+          }
+        ]
+      }
+    ]
+  }
+}
