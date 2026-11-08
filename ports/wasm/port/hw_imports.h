@@ -105,3 +105,8 @@ int32_t hw_parallel_send(uint32_t data0_pin, uint32_t is_command, const uint8_t 
 // stopped, as a looping background write); 3: stop the loop; 4: deinit.
 __attribute__((import_module("hw"), import_name("pio")))
 int32_t hw_pio(uint32_t op, uint32_t sm, const uint8_t *data, uint32_t len, const char *cfg, uint32_t cfg_len);
+
+// audio_record: count samples (bits 8 or 16, unsigned, around the midpoint)
+// at sample_rate from the board's microphone, into out; returns how many.
+__attribute__((import_module("hw"), import_name("audio_record")))
+int32_t hw_audio_record(uint8_t *out, uint32_t count, uint32_t sample_rate, uint32_t bits);

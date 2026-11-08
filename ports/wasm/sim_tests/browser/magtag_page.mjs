@@ -255,6 +255,19 @@ await page.waitForTimeout(500);
 await page.click('.remote-button[data-ir="Vol+"]');
 await waitFor(() => /ir code \[255, 2, 191, 64\]/.test(document.getElementById('console').textContent));
 check(true, 'CPX IR remote: pressing Vol+ on the page reaches the program as [255, 2, 191, 64]');
+// Holding a remote button sends NEC repeat codes.
+await page.evaluate(() => { document.getElementById('code').value = 'import time, board, pulseio\np = pulseio.PulseIn(board.IR_RX, maxlen=300, idle_state=True)\nwhile len(p) < 67:\n    time.sleep(0.01)\ntime.sleep(0.6)\nq = [p[i] for i in range(len(p))]\nprint("ir repeats", sum(1 for i in range(len(q) - 2) if 8000 < q[i] < 10000 and 2000 < q[i + 1] < 3000))\n'; });
+await page.click('#run');
+await page.waitForTimeout(500);
+await page.locator('.remote-button[data-ir="Vol-"]').scrollIntoViewIfNeeded();
+const remote = await page.locator('.remote-button[data-ir="Vol-"]').boundingBox();
+await page.mouse.move(remote.x + 5, remote.y + 5);
+await page.mouse.down();
+await page.waitForTimeout(450);
+await page.mouse.up();
+await waitFor(() => /ir repeats \d+/.test(document.getElementById('console').textContent));
+const reps = await page.evaluate(() => Number(document.getElementById('console').textContent.match(/ir repeats (\d+)/)[1]));
+check(reps >= 3 && reps <= 5, `CPX IR remote: holding Vol- about 0.45 s sends the code and ${reps} NEC repeat codes`);
 await page.check('#realMic');
 let level = 0;          // Chromium's fake microphone beeps once a second
 for (let i = 0; i < 40 && level <= 0.05; i++) { await page.waitForTimeout(100); level = Math.max(level, await page.evaluate(() => sim.state().sound)); }

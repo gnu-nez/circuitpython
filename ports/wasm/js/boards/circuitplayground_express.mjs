@@ -16,7 +16,7 @@
 //   temp     10 kΩ NTC thermistor on PA09 (A9), high side, 10 kΩ series
 //   touch    A1-A7: PA05 PA06 PA07 PB03 PB02 PB09 PB08 (A0 is the speaker)
 //   speaker  A0 (PA02, DAC), enable PA30
-//   mic      PDM microphone: clock PA10, data PA08 (its loudness: see below)
+//   mic      PDM microphone: clock PA10, data PA08 (js/devices/microphone.mjs)
 //   IR       receiver on PA12 (IR_RX), LED on PA23 (IR_TX): pulse trains (js/devices/ir.mjs)
 
 import { LIS3DH } from '../devices/lis3dh.mjs';
@@ -24,7 +24,8 @@ import { Button } from '../devices/button.mjs';
 import { SlideSwitch } from '../devices/switch.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
 import { LED } from '../devices/led.mjs';
-import { LightSensor, Thermistor, AnalogSource } from '../devices/analog.mjs';
+import { LightSensor, Thermistor } from '../devices/analog.mjs';
+import { Microphone } from '../devices/microphone.mjs';
 import { TouchPad } from '../devices/touchpad.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { IRReceiver, IRTransmitter } from '../devices/ir.mjs';
@@ -57,11 +58,8 @@ export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius
     const led = bus.addPinDevice(new LED(PINS.led));
     const lightSensor = bus.addPinDevice(new LightSensor(PINS.light, light));
     const thermistor = bus.addPinDevice(new Thermistor(PINS.temperature, celsius));
-    // The PDM microphone's loudness (0..1) as a level on its data pin, which
-    // the simulated audiobusio.PDMIn reads (modules/audio_sim/audiobusio.py).
-    const microphone = bus.addPinDevice(new AnalogSource(PINS.micData, 0.02 * 3.3));
-    microphone.setLevel = (l) => { microphone.level = Math.max(0, Math.min(1, l)); microphone.set(microphone.level * 3.3); };
-    microphone.setLevel(0.02);
+    // The PDM microphone: audiobusio.PDMIn records from it (js/devices/microphone.mjs).
+    const microphone = bus.addPinDevice(new Microphone({ level: 0.02 }));
     const touch = {};
     for (const [k, pin] of Object.entries(PINS.touch)) {
         touch[k] = bus.addReadListener(bus.addPinDevice(new TouchPad(pin)));

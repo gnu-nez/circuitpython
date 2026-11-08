@@ -39,5 +39,24 @@ sim.devices.crickit.touch(1, true);
 await sim.waitFor({ timeoutMs: 5000, until: () => /pressed and touched/.test(sim.readConsole({ all: true })) });
 check(/pressed and touched/.test(sim.readConsole({ all: true })), 'grounding signal 1 and touching pad 1 reach the program');
 sim.close();
+
+// Steppers with adafruit_crickit (adafruit_motor's stepper): 10 steps forward
+// and 4 back on the motor terminals, and 6 interleaved half steps on the drives.
+const drive2 = await mkdtemp(path.join(os.tmpdir(), 'crickit-'));
+await mkdir(path.join(drive2, 'lib'));
+for (const l of ['adafruit_crickit.py', 'adafruit_seesaw', 'adafruit_motor', 'adafruit_pixelbuf.py']) await cp(path.join(B, l), path.join(drive2, 'lib', l), { recursive: true });
+await writeFile(path.join(drive2, 'code.py'), [
+    'from adafruit_crickit import crickit', 'from adafruit_motor import stepper',
+    'for _ in range(10):', '    crickit.stepper_motor.onestep(direction=stepper.FORWARD)',
+    'for _ in range(4):', '    crickit.stepper_motor.onestep(direction=stepper.BACKWARD)',
+    'for _ in range(6):', '    crickit.drive_stepper_motor.onestep(style=stepper.INTERLEAVE)',
+    'print("stepped")'].join('\n'));
+const sim2 = new Simulator({ board: 'circuitplayground_express', drive: drive2 });
+await sim2.start();
+sim2.runFile('/code.py');
+await sim2.waitFor({ timeoutMs: 20000, until: () => sim2.state().phase !== 'code' });
+const st = sim2.devices.crickit?.outputs().steppers;
+check(/stepped/.test(sim2.readConsole({ all: true })) && st?.motor === 6 && st?.drive === 3, `steppers: motor terminals ${st?.motor} steps (10 forward, 4 back), drives ${st?.drive} (6 half steps)`);
+sim2.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

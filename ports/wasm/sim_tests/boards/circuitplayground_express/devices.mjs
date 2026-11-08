@@ -14,6 +14,7 @@ const SCENARIOS = {
     t04_cp_modules: [[300, 'sound:0.8']],
     t05_rotary_encoder: [[200, 'turn:3'], [500, 'turn:-5']],
     t06_ir: [[300, 'ir:Vol+']],
+    t07_ir_repeat_mic: [[0, 'sound:0.5'], [200, 'irhold:Vol+'], [580, 'irrelease']],
     t02_cp_inputs: [[300, 'press:A'], [300, 'switch:right'], [300, 'touch:A3'], [300, 'temp:30'], [300, 'light:0.9'], [300, 'upright']],
 };
 const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
@@ -33,6 +34,8 @@ class Scenario {
             else if (verb === 'sound') dev.microphone.setLevel(Number(arg));
             else if (verb === 'turn') dev.encoder.turn(Number(arg));
             else if (verb === 'ir') dev.irReceiver.sendNec(miniRemoteBytes(arg));
+            else if (verb === 'irhold') dev.irReceiver.hold(miniRemoteBytes(arg));
+            else if (verb === 'irrelease') dev.irReceiver.release();
             else dev.accel.setOrientation(verb);
         }
     }

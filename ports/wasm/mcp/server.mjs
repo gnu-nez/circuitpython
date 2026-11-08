@@ -387,16 +387,21 @@ server.registerTool('encoder', {
 
 server.registerTool('ir', {
     title: 'Press an IR remote button',
-    description: "Send an infrared code to the board's IR receiver: a button of Adafruit's Mini Remote (e.g. 'Vol+', 'Play/Pause', '1'), or four NEC bytes as adafruit_irremote decodes them (e.g. [255, 2, 191, 64]). State shows what the board sent with its IR LED.",
-    inputSchema: { button: z.string().optional(), bytes: z.array(z.number().int().min(0).max(255)).length(4).optional() },
-}, async ({ button, bytes }) => guarded(async () => {
+    description: "Send an infrared code to the board's IR receiver: a button of Adafruit's Mini Remote (e.g. 'Vol+', 'Play/Pause', '1'), or four NEC bytes as adafruit_irremote decodes them (e.g. [255, 2, 191, 64]); repeats adds the NEC repeat codes a held button sends. State shows what the board sent with its IR LED.",
+    inputSchema: { button: z.string().optional(), bytes: z.array(z.number().int().min(0).max(255)).length(4).optional(),
+        repeats: z.number().int().min(0).max(50).default(0).describe('NEC repeat codes after the code, 108 ms apart, as a held button sends') },
+}, async ({ button, bytes, repeats }) => guarded(async () => {
     const rx = need().devices.irReceiver;
     if (!rx) throw new Error('no IR receiver on this board');
     const { miniRemoteBytes, MINI_REMOTE } = await import('../js/devices/ir.mjs');
     if (!button && !bytes) throw new Error(`give a button (${Object.keys(MINI_REMOTE).join(', ')}) or four bytes`);
     const code = bytes || miniRemoteBytes(button);
     rx.sendNec(code);
-    return text({ sent_to_receiver: code });
+    if (repeats) {
+        const { NEC_REPEAT_MS } = await import('../js/devices/ir.mjs');
+        for (let i = 0; i < repeats; i++) { await new Promise((r) => setTimeout(r, NEC_REPEAT_MS)); rx.sendRepeat(); }
+    }
+    return text({ sent_to_receiver: code, repeats });
 }));
 
 server.registerTool('crickit', {

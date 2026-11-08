@@ -58,6 +58,7 @@ export class HardwareBus {
         this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
         this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
         this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
+        this.micDevices = [];            // microphones (record)
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -171,6 +172,7 @@ export class HardwareBus {
         if ((device.takePulses || device.onPulses) && !this.pulseDevices.includes(device)) this.pulseDevices.push(device);
         if (device.onParallel && !this.parallelDevices.includes(device)) this.parallelDevices.push(device);
         if (device.onPio && !this.pioDevices.includes(device)) this.pioDevices.push(device);
+        if (device.record && !this.micDevices.includes(device)) this.micDevices.push(device);
         if (device.attach) device.attach(this);
     }
 
@@ -239,6 +241,15 @@ export class HardwareBus {
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
             ...this._audioImports(),
+            // The microphone: devices with record(count, rate, bits) -> Uint8Array | Uint16Array.
+            audio_record: (ptr, count, rate, bits) => {
+                this.tick(this.now());
+                for (const d of this.micDevices) {
+                    const got = d.record(count, rate, bits);
+                    if (got) { new (bits === 16 ? Uint16Array : Uint8Array)(this._memory.buffer, ptr, got.length).set(got); return got.length; }
+                }
+                return 0;
+            },
             // rp2pio state machines (js/devices/pio.mjs): devices with onPio(op, sm, ...).
             pio: (op, sm, ptr, len, cfgPtr, cfgLen) => {
                 const cfg = cfgLen ? JSON.parse(new TextDecoder().decode(this._bytes(cfgPtr, cfgLen))) : null;

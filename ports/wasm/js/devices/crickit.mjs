@@ -23,7 +23,7 @@ const PWM_NAMES = ['servo4', 'servo3', 'servo2', 'servo1', 'motor2b', 'motor2a',
 const SIGNAL_PINS = [2, 3, 40, 41, 11, 10, 9, 8];          // signals 1-8 (also ADC channels 0-7)
 
 export class SeesawCrickit {
-    constructor() { this.reset(); this.touched = [false, false, false, false]; this.signalIn = new Map(); }
+    constructor() { this.reset(); this.touched = [false, false, false, false]; this.signalIn = new Map(); this.steppers = { motor: new StepperTracker(), drive: new StepperTracker() }; }
 
     reset() {
         this.pwm = new Array(12).fill(0);
@@ -71,7 +71,7 @@ export class SeesawCrickit {
             else if (reg === 0x0C) this.pull &= ~m;
         } else if (base === TIMER && d.length >= 3 && d[0] < 12) {
             const v = (d[1] << 8) | d[2];
-            if (reg === 0x01) this.pwm[d[0]] = v;
+            if (reg === 0x01) { this.pwm[d[0]] = v; this._trackSteppers(); }
             else if (reg === 0x02) this.freq[d[0]] = v;
         } else if (base === NEOPIXEL) {
             if (reg === 0x01) this.pixelPin = d[0];
@@ -107,6 +107,16 @@ export class SeesawCrickit {
         return out;
     }
 
+    // A stepper on the motor terminals (coils motor1 a/b, motor2 a/b, as
+    // adafruit_crickit's stepper_motor) or on the drives (drive 1, 3, 2, 4, as
+    // drive_stepper_motor): the coils' currents give an electrical angle, and
+    // its changes, a quarter turn per full step, give the position.
+    _trackSteppers() {
+        const d = (name) => this.pwm[PWM_NAMES.indexOf(name)] / 65535;
+        this.steppers.motor.update([d('motor1a'), d('motor1b'), d('motor2a'), d('motor2b')]);
+        this.steppers.drive.update([d('drive1'), d('drive3'), d('drive2'), d('drive4')]);
+    }
+
     /** What the program is driving, by name. */
     outputs() {
         const duty = (name) => this.pwm[PWM_NAMES.indexOf(name)] / 65535;
@@ -124,6 +134,26 @@ export class SeesawCrickit {
             drives: [1, 2, 3, 4].map((k) => +duty(`drive${k}`).toFixed(2)),
             signals: SIGNAL_PINS.map((p) => this._level(p)),
             neopixels: px(20),
+            steppers: { motor: this.steppers.motor.steps(), drive: this.steppers.drive.steps() },
         };
     }
 }
+
+/** Follows a 4-coil stepper (adafruit_motor's coil order: A+, A-, B+, B-) from its coil currents. */
+class StepperTracker {
+    constructor() { this.angle = null; this.total = 0; }
+    update([a1, a2, b1, b2]) {
+        if (!(a1 || a2 || b1 || b2)) return;                  // nothing energized (between writes, or released)
+        const angle = Math.atan2(b1 - b2, a1 - a2) * 180 / Math.PI;
+        if (this.angle !== null) {
+            let delta = angle - this.angle;
+            if (delta > 180) delta -= 360;
+            if (delta <= -180) delta += 360;
+            this.total += delta;
+        }
+        this.angle = angle;
+    }
+    /** Full steps from the start (adafruit_motor's FORWARD counts up), to a tenth for microsteps. */
+    steps() { return Math.round((-this.total / 90) * 10) / 10; }
+}
+

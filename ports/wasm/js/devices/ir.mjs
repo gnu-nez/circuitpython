@@ -18,7 +18,12 @@ export function necPulses(bytes) {
     return out;
 }
 
+/** The NEC repeat code a remote sends about every 108 ms while a button is held. */
+export const NEC_REPEAT = [9000, 2250, 562];
+export const NEC_REPEAT_MS = 108;
+
 export function decodeNec(pulses) {
+    if (pulses.length === 3 && pulses[0] > 7000 && pulses[1] > 1800 && pulses[1] < 3000) return 'repeat';
     const p = [...pulses];
     const start = p.findIndex((v, i) => v > 7000 && p[i + 1] > 3500);
     if (start < 0 || p.length - start < 2 + 64) return null;
@@ -48,6 +53,15 @@ export class IRReceiver {
     /** A press of a remote's button (its four NEC bytes). */
     sendNec(bytes) { this.queue.push(...necPulses(bytes)); this.received.push(bytes); }
     sendPulses(pulses) { this.queue.push(...pulses); }
+    /** The repeat code (a held button). */
+    sendRepeat() { this.queue.push(...NEC_REPEAT); }
+    /** Press and hold: the code, then a repeat every 108 ms until release() (browser and Node timers). */
+    hold(bytes) {
+        this.release();
+        this.sendNec(bytes);
+        this._held = setInterval(() => this.sendRepeat(), NEC_REPEAT_MS);
+    }
+    release() { if (this._held) { clearInterval(this._held); this._held = null; } }
     takePulses(pin, max) { return pin === this.pin ? this.queue.splice(0, max) : null; }
 }
 

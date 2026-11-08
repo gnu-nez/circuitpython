@@ -62,27 +62,27 @@ function createDial(container, encoder) {
     return { show };
 }
 
-// The user's real microphone (off by default; the browser asks): its loudness
-// drives the simulated microphone.
-async function startRealMicrophone(dev) {
+// The user's real microphone (off by default; the browser asks): its samples
+// go to the simulated microphone, which audiobusio.PDMIn records (resampled
+// to the program's rate), and its loudness shows on the sound slider.
+async function startRealMicrophone(dev, showLevel) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ctx = new AudioContext();
     await ctx.resume();                  // started by the user's click, so allowed to run
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 1024;
-    ctx.createMediaStreamSource(stream).connect(analyser);
-    const data = new Float32Array(analyser.fftSize);
-    let running = true;
-    const loop = () => {
-        if (!running) return;
-        analyser.getFloatTimeDomainData(data);
+    const source = ctx.createMediaStreamSource(stream);
+    const tap = ctx.createScriptProcessor(1024, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;                 // keeps the tap running without playing the room back
+    tap.onaudioprocess = (e) => {
+        const samples = e.inputBuffer.getChannelData(0);
+        dev.microphone.feed(samples, ctx.sampleRate);
         let sum = 0;
-        for (const v of data) sum += v * v;
-        dev.microphone.setLevel(Math.min(1, Math.sqrt(sum / data.length) * 4));
-        requestAnimationFrame(loop);
+        for (const v of samples) sum += v * v;
+        dev.microphone.setLevel(Math.min(1, Math.sqrt(sum / samples.length) * 4));
+        showLevel?.(dev.microphone.level);
     };
-    loop();
-    return () => { running = false; stream.getTracks().forEach((t) => t.stop()); ctx.close(); };
+    source.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
+    return () => { tap.disconnect(); stream.getTracks().forEach((t) => t.stop()); ctx.close(); dev.microphone.stopFeed(); };
 }
 
 export function mount({ dev, pose, board, params, entry, boardArea, controls, lower }) {
@@ -141,6 +141,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     const buildCrickit = () => {
         const c = document.getElementById('crickit');
         c.innerHTML = `
+          <img src="boards/circuitplayground_express/art/crickit-front.svg" alt="Adafruit Crickit for Circuit Playground Express" style="width:100%;max-width:360px;display:block;margin:6px 0" title="Crickit artwork: Adafruit Fritzing library (CC BY-SA 3.0)">
           <div class="crickit-grid" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;margin-top:6px;font-size:13px">
             ${[1, 2, 3, 4].map((k) => `<span class="muted">Servo ${k}</span><span><svg width="60" height="34" viewBox="-30 -30 60 34"><path d="M-26 0 A26 26 0 0 1 26 0" fill="none" stroke="#999"/><line class="servo-arm" data-servo="${k}" x1="0" y1="0" x2="-24" y2="0" stroke="#e8a33d" stroke-width="3" stroke-linecap="round"/></svg> <span class="servo-val" data-servo="${k}"></span></span>`).join('')}
             ${[1, 2].map((k) => `<span class="muted">Motor ${k}</span><span><meter class="motor-bar" data-motor="${k}" min="-1" max="1" value="0" style="width:140px"></meter> <span class="motor-val" data-motor="${k}"></span></span>`).join('')}
@@ -148,6 +149,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
             <span class="muted">Signals</span><span>${[1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<button type="button" class="crickit-signal" data-signal="${k}" title="Signal ${k}: click to ground it (a button to GND), click again to release">${k}</button>`).join(' ')}</span>
             <span class="muted">Touch</span><span>${[1, 2, 3, 4].map((k) => `<button type="button" class="crickit-touch" data-touch="${k}" title="Hold to touch">T${k}</button>`).join(' ')}</span>
             <span class="muted">NeoPixels</span><span class="crickit-pixels"></span>
+            <span class="muted">Steppers</span><span class="crickit-steppers muted"></span>
           </div>`;
         for (const b of c.querySelectorAll('.crickit-signal')) b.onclick = () => {
             const k = Number(b.dataset.signal); b.classList.toggle('on');
@@ -175,6 +177,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         });
         o.motors.forEach((m, i) => { crickitPanel.querySelector(`.motor-bar[data-motor="${i + 1}"]`).value = m; crickitPanel.querySelector(`.motor-val[data-motor="${i + 1}"]`).textContent = m.toFixed(2); });
         o.drives.forEach((d, i) => { crickitPanel.querySelector(`.drive-bar[data-drive="${i + 1}"]`).value = d; crickitPanel.querySelector(`.drive-val[data-drive="${i + 1}"]`).textContent = `${Math.round(d * 100)}%`; });
+        crickitPanel.querySelector('.crickit-steppers').textContent = `on the motor terminals ${o.steppers.motor} steps · on the drives ${o.steppers.drive} steps`;
         crickitPanel.querySelector('.crickit-pixels').innerHTML = o.neopixels.map(([r, g, b]) => `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:3px;border:1px solid #888;background:rgb(${r},${g},${b})"></span>`).join('') || '<span class="muted">none</span>';
     };
     if (/crickit/i.test(params.get('parts') || '')) dev.crickit = attachPart(board.bus, 'crickit', []);
@@ -183,7 +186,9 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     for (const name of Object.keys(MINI_REMOTE)) {
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = name; b.className = 'remote-button'; b.dataset.ir = name;
-        b.onclick = () => dev.irReceiver.sendNec(miniRemoteBytes(name));
+        // Held down, a remote sends the code and then NEC repeat codes.
+        b.onpointerdown = () => dev.irReceiver.hold(miniRemoteBytes(name));
+        b.onpointerup = b.onpointerleave = () => dev.irReceiver.release();
         document.getElementById('remote').appendChild(b);
     }
     // IR between this page's tabs.
@@ -195,7 +200,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     let stopMic = null;
     document.getElementById('realMic').onchange = async (e) => {
         if (e.target.checked) {
-            try { stopMic = await startRealMicrophone(dev); }
+            try { stopMic = await startRealMicrophone(dev, (l) => { document.getElementById('soundVal').textContent = `${Math.round(l * 100)}% (your microphone)`; }); }
             catch (err) { e.target.checked = false; alert(`No microphone: ${err.message}`); }
         } else if (stopMic) { stopMic(); stopMic = null; dev.microphone.setLevel(Number(document.getElementById('sound').value) / 100); }
     };
