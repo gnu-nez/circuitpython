@@ -40,8 +40,14 @@ def _req(op, **kw):
     return r
 
 
+def _bytes(data):
+    """A value as bytes: any buffer, or a str (the C module takes a str's UTF-8
+    bytes, as it takes any object with the buffer protocol)."""
+    return data.encode() if isinstance(data, str) else bytes(data)
+
+
 def _list(data):
-    return list(bytes(data)) if data is not None else []
+    return list(_bytes(data)) if data is not None else []
 
 
 class Attribute:
@@ -198,7 +204,7 @@ class Characteristic:
     @classmethod
     def add_to_service(cls, service, uuid, *, properties=0, read_perm=Attribute.OPEN, write_perm=Attribute.OPEN,
                        max_length=20, fixed_length=False, initial_value=None, user_description=None):
-        value = bytes(initial_value) if initial_value is not None else bytes(max_length if fixed_length else 0)
+        value = _bytes(initial_value) if initial_value is not None else bytes(max_length if fixed_length else 0)
         ch = cls(service, uuid, properties, max_length, value, False)
         ch.user_description = user_description
         service._chars.append(ch)
@@ -215,7 +221,7 @@ class Characteristic:
 
     @value.setter
     def value(self, data):
-        data = bytes(data)[:self.max_length] if self.max_length else bytes(data)
+        data = _bytes(data)[:self.max_length] if self.max_length else _bytes(data)
         if self._remote:
             _req("write", conn=self.service.connection._conn, service=self.service.uuid._key(),
                  char=self.uuid._key(), data=_list(data))
@@ -231,6 +237,21 @@ class Characteristic:
         self._value = bytes(data)
         for b in self._buffers:
             b._feed(self._value)
+
+
+class Descriptor:
+    """A characteristic's descriptor (its user description, a report reference):
+    kept on this side; a central reads it as the characteristic's."""
+
+    def __init__(self, characteristic, uuid, value):
+        self.characteristic, self.uuid, self.value = characteristic, uuid, _bytes(value)
+
+    @classmethod
+    def add_to_characteristic(cls, characteristic, uuid, *, read_perm=Attribute.OPEN, write_perm=Attribute.OPEN,
+                              max_length=20, fixed_length=False, initial_value=b""):
+        d = cls(characteristic, uuid, initial_value)
+        characteristic.descriptors = tuple(characteristic.descriptors) + (d,)
+        return d
 
 
 class CharacteristicBuffer:

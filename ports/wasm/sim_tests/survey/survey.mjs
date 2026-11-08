@@ -227,6 +227,12 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
         if (all.includes(lib)) { attachI2CPart(sim.bus, part, { scl }); made.push(`part: ${part}`); }
     }
     if (/Seesaw\([^)]*0x50/s.test(all) || /0x50[^\n]*[Gg]amepad|[Gg]amepad[^\n]*0x50/.test(all)) { attachI2CPart(sim.bus, 'gamepad', { scl }); made.push('part: Mini I2C Gamepad (0x50)'); }
+    // A TFT Gizmo on a Circuit Playground: its SPI on SCL (clock) and SDA, CS RX, D/C TX.
+    const cpPins = BOARDS[BOARD]?.pins;
+    if (/tft_gizmo|TFT_Gizmo/.test(all) && cpPins?.touch?.A6 !== undefined) {
+        attachWing(sim.bus, 'tft_gizmo', { cs: cpPins.touch.A6, dc: cpPins.touch.A7 ?? cpPins.touch.TX, clock: cpPins.scl });
+        made.push('part: TFT Gizmo');
+    }
     // FeatherWings, on the Feather's D9 (CS) and D10 (D/C), as the guides wire them.
     const fp = BOARDS[BOARD]?.pins;
     if (fp?.d9 !== undefined) {
@@ -260,6 +266,12 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
         if (size[2] === 'high' && !want.width) want.width = 64;
         if (size[2] === 'wide' && !want.height) want.height = 64;
         return runProject(rel, made, round + 1, want);
+    }
+    // A stand-in sprite sheet the program cuts into tiles: a whole number of
+    // tiles (the code's tile_width x tile_height, 4 across).
+    if (STANDINS && made.some((f) => /\.bmp$/i.test(f)) && /Tile (width|height) must exactly divide/.test(outcome.detail || '') && !opts.tiles) {
+        const tw = Number((all.match(/tile_width\s*=\s*(\d+)/) || [])[1] || 16), th = Number((all.match(/tile_height\s*=\s*(\d+)/) || [])[1] || tw);
+        return runProject(rel, made, round + 1, { ...opts, tiles: true, width: tw * 4, height: th });
     }
     // A stand-in image of the wrong kind: the code wants 24-bit color.
     if (STANDINS && made.some((f) => /\.bmp$/i.test(f)) && /24-bit/.test(outcome.detail || '') && !display.bits) {

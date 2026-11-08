@@ -81,6 +81,7 @@ export const I2C_PARTS = {
 export const WINGS = {
     tft35: { title: 'Adafruit 3.5" TFT FeatherWing V2 (HX8357 480x320, TSC2007 touch)', make: ({ cs, dc, clock }) => new SpiTft({ cs, dc, clock, width: 480, height: 320 }), i2c: 'tsc2007' },
     lorawing: { title: 'Adafruit LoRa Radio FeatherWing (RFM95W) on its CS, IRQ and RST jumpers', make: ({ cs, dc, busy = null, clock }) => new SX1276({ cs, dio0: dc, reset: busy, clock }) },
+    tft_gizmo: { title: 'Adafruit TFT Gizmo (ST7789 240x240) on a Circuit Playground', make: ({ cs, dc, clock }) => new SpiTft({ cs, dc, clock, width: 240, height: 240 }) },
     eink42: { title: 'Adafruit 4.2" e-ink (SSD1683 400x300, black/white/red) on an eInk Feather Friend', make: ({ cs, dc, busy = null, clock }) => new SsdEpaper({ cs, dc, busy, clock, width: 400, height: 300 }) },
 };
 
