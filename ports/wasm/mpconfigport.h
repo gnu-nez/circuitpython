@@ -404,4 +404,3 @@ extern void background_callback_run_all(void);
 // math/random/struct, which CircuitPython builds as its own modules
 // (CIRCUITPY_MATH etc.) while this port uses MicroPython's (so
 // MICROPY_PY_RANDOM_EXTRA_FUNCS stays on for randint() and friends).
-

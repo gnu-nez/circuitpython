@@ -19,4 +19,3 @@ SRC_BOARD += \
 	shared-module/adafruit_bus_device/__init__.c \
 	shared-module/adafruit_bus_device/i2c_device/I2CDevice.c \
 	shared-module/adafruit_bus_device/spi_device/SPIDevice.c
-

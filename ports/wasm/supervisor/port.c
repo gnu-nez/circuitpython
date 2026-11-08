@@ -217,4 +217,3 @@ void set_status_brightness(uint8_t level) { _status_brightness = level; }
 // supervisor.runtime.usb_connected (see the Makefile): the board is plugged in.
 bool usb_connected(void) { return true; }
 #endif
-

@@ -156,4 +156,3 @@ class StepperTracker {
     /** Full steps from the start (adafruit_motor's FORWARD counts up), to a tenth for microsteps. */
     steps() { return Math.round((-this.total / 90) * 10) / 10; }
 }
-

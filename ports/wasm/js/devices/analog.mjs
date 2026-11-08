@@ -54,4 +54,3 @@ export class Thermistor extends AnalogSource {
         this.set(fraction * this.vref);
     }
 }
-

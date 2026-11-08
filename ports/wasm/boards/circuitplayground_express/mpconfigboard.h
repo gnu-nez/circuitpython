@@ -36,4 +36,3 @@
 // The SAMD21 build isn't a full build (its mpconfigboard.mk): fewer language
 // features, terse errors, no exception chaining (mpconfigport.h).
 #define CIRCUITPY_FULL_BUILD        (0)
-

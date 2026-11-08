@@ -107,4 +107,3 @@ export function attachPart(bus, kind, pads = []) {
     }
     throw new Error(`unknown part ${kind}; parts: ${Object.keys(PARTS).join(', ')}`);
 }
-

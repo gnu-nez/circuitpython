@@ -405,4 +405,3 @@ $(BUILD)/shared-bindings/supervisor/Runtime.o: CFLAGS += -UCIRCUITPY_USB_DEVICE 
 # sys.stdin/stdout/stderr come from shared/runtime/sys_stdio_mphal.c (through
 # the HAL); the POSIX VFS's own stdio objects are renamed out of the way.
 $(BUILD)/extmod/vfs_posix_file.o: CFLAGS += -Dmp_sys_stdin_obj=mp_vfs_posix_stdin_obj -Dmp_sys_stdout_obj=mp_vfs_posix_stdout_obj -Dmp_sys_stderr_obj=mp_vfs_posix_stderr_obj
-

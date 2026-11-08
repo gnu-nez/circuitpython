@@ -92,4 +92,3 @@ export function linkIr(devices, { channel = 'cpwasm-ir' } = {}) {
     bc.onmessage = (e) => { if (e.data?.from !== id && Array.isArray(e.data?.pulses)) devices.irReceiver.sendPulses(e.data.pulses); };
     return () => { bc.close(); devices.irLed.listeners = devices.irLed.listeners.filter((f) => f !== send); };
 }
-
