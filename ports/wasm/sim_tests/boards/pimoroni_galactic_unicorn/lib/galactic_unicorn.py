@@ -30,7 +30,7 @@ try:
 except ImportError:          # not an RP2040 board
     rp2pio = None
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 WIDTH = 53
 HEIGHT = 11
@@ -79,8 +79,33 @@ _PROGRAM = array.array("H", (
     0x7A65, 0x0082, 0x6068, 0xE506, 0xE000, 0x6040, 0x0096, 0xE004,
 ))
 
-# 8-bit level to 14-bit LED on-time (gamma 2.8).
-_GAMMA_14BIT = array.array("H", (int(((i / 255) ** 2.8) * 16383 + 0.5) for i in range(256)))
+# 8-bit level to 14-bit LED on-time: Pimoroni's GAMMA_14BIT
+# (pimoroni-pico/common/pimoroni_common.hpp), (n / 255) ** 2.2 * 16383 + 0.5,
+# copied rather than computed so single-precision floats can't round it differently.
+_GAMMA_14BIT = array.array("H", (
+    0, 0, 0, 1, 2, 3, 4, 6, 8, 10, 13, 16,
+    20, 23, 28, 32, 37, 42, 48, 54, 61, 67, 75, 82,
+    90, 99, 108, 117, 127, 137, 148, 159, 170, 182, 195, 207,
+    221, 234, 249, 263, 278, 294, 310, 326, 343, 361, 379, 397,
+    416, 435, 455, 475, 496, 517, 539, 561, 583, 607, 630, 654,
+    679, 704, 730, 756, 783, 810, 838, 866, 894, 924, 953, 983,
+    1014, 1045, 1077, 1110, 1142, 1176, 1210, 1244, 1279, 1314, 1350, 1387,
+    1424, 1461, 1499, 1538, 1577, 1617, 1657, 1698, 1739, 1781, 1823, 1866,
+    1910, 1954, 1998, 2044, 2089, 2136, 2182, 2230, 2278, 2326, 2375, 2425,
+    2475, 2525, 2577, 2629, 2681, 2734, 2787, 2841, 2896, 2951, 3007, 3063,
+    3120, 3178, 3236, 3295, 3354, 3414, 3474, 3535, 3596, 3658, 3721, 3784,
+    3848, 3913, 3978, 4043, 4110, 4176, 4244, 4312, 4380, 4449, 4519, 4589,
+    4660, 4732, 4804, 4876, 4950, 5024, 5098, 5173, 5249, 5325, 5402, 5479,
+    5557, 5636, 5715, 5795, 5876, 5957, 6039, 6121, 6204, 6287, 6372, 6456,
+    6542, 6628, 6714, 6801, 6889, 6978, 7067, 7156, 7247, 7337, 7429, 7521,
+    7614, 7707, 7801, 7896, 7991, 8087, 8183, 8281, 8378, 8477, 8576, 8675,
+    8775, 8876, 8978, 9080, 9183, 9286, 9390, 9495, 9600, 9706, 9812, 9920,
+    10027, 10136, 10245, 10355, 10465, 10576, 10688, 10800, 10913, 11027, 11141, 11256,
+    11371, 11487, 11604, 11721, 11840, 11958, 12078, 12198, 12318, 12440, 12562, 12684,
+    12807, 12931, 13056, 13181, 13307, 13433, 13561, 13688, 13817, 13946, 14076, 14206,
+    14337, 14469, 14602, 14735, 14868, 15003, 15138, 15273, 15410, 15547, 15685, 15823,
+    15962, 16102, 16242, 16383,
+))
 
 
 class GalacticUnicorn:
@@ -121,7 +146,15 @@ class GalacticUnicorn:
             first_set_pin=board.COLUMN_DATA, set_pin_count=3, initial_set_pin_state=0b100,
             first_sideset_pin=board.COLUMN_CLOCK, sideset_pin_count=1, sideset_enable=True,
             auto_pull=True, pull_threshold=32, out_shift_right=True, wrap_target=0, wrap=23)
-        self._sm.background_write(loop=self._bitstream)
+        # 32-bit transfers, as Pimoroni's DMA does: rp2pio moves one element of
+        # the buffer per transfer, and the FIFO takes a whole word per transfer
+        # (a byte would be repeated across it), so the bytes go as 32-bit words,
+        # low byte first, which is the order the program shifts them out.
+        # (CircuitPython re-arms the loop from its DMA interrupt, where Pimoroni
+        # chains a second DMA channel: the FIFO and the last frame's long delay
+        # cover the restart.)
+        self._words = memoryview(self._bitstream).cast("L")
+        self._sm.background_write(loop=self._words)
         self._buttons = {}
         self._audio = None
         self._amp = digitalio.DigitalInOut(board.SPEAKER_ENABLE)

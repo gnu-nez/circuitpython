@@ -31,7 +31,7 @@ export class GalacticUnicornMatrix {
             const p = cfg?.pins || {};
             if (p.out?.[0] === this.rowBit0 && p.set?.[0] === this.data && p.sideset?.[0] === this.clock) { this.sm = sm; this.loop = null; }
         } else if (sm === this.sm) {
-            if (op === 2) this.loop = { ptr, len };
+            if (op === 2) this.loop = { ptr, len, stride: Number(cfg) || 1 };
             else if (op === 3 || op === 4) { this.loop = null; this.light.fill(0); if (op === 4) this.sm = null; }
         }
     }
@@ -41,18 +41,26 @@ export class GalacticUnicornMatrix {
         const out = this.light;
         out.fill(0);
         if (!this.loop || !this._bus) return out;
-        const buf = this._bus._bytes(this.loop.ptr, this.loop.len);
+        const raw = this._bus._bytes(this.loop.ptr, this.loop.len);
+        // What the state machine's output shift register sees: DMA moves one
+        // element per transfer and the FIFO takes a 32-bit word per transfer, a
+        // narrower element repeated across it (as the RP2040's bus does), and the
+        // program shifts each word out low byte first.
+        let s = raw;
+        if (this.loop.stride === 1) { s = new Uint8Array(raw.length * 4); for (let i = 0; i < raw.length; i++) s.fill(raw[i], i * 4, i * 4 + 4); }
+        else if (this.loop.stride === 2) { s = new Uint8Array(raw.length * 2); for (let i = 0; i + 1 < raw.length; i += 2) s.set([raw[i], raw[i + 1], raw[i], raw[i + 1]], i * 2); }
+        // Walk it as Pimoroni's program does: per frame, pixel count - 1, the row
+        // select (4 row pins), that many pixels plus one, a padding byte, 32-bit ticks.
         const total = new Float64Array(HEIGHT), acc = new Float64Array(WIDTH * HEIGHT * 3);
-        const rows = Math.floor(buf.length / ROW_BYTES);
-        for (let r = 0; r < rows; r++) {
-            for (let f = 0; f < FRAMES; f++) {
-                const o = r * ROW_BYTES + f * FRAME_BYTES;
-                const count = Math.min(WIDTH, buf[o] + 1), row = buf[o + 1];
-                if (row >= HEIGHT) continue;
-                const ticks = buf[o + 56] | (buf[o + 57] << 8) | (buf[o + 58] << 16) | (buf[o + 59] << 24);
+        for (let o = 0; o + 8 <= s.length;) {
+            const count = s[o] + 1, row = s[o + 1] & 15;
+            const end = o + 2 + count + 1 + 4;
+            if (end > s.length) break;
+            const ticks = s[end - 4] | (s[end - 3] << 8) | (s[end - 2] << 16) | (s[end - 1] << 24) >>> 0;
+            if (row < HEIGHT) {
                 total[row] += ticks;
-                for (let i = 0; i < count; i++) {
-                    const b = buf[o + 2 + i];
+                for (let i = 0; i < Math.min(count, WIDTH); i++) {
+                    const b = s[o + 2 + i];
                     if (!(b & 7)) continue;
                     // The first byte shifted out lands in the far column, and rows count
                     // from the bottom: Pimoroni's driver mirrors both, so undo that here.
@@ -62,6 +70,7 @@ export class GalacticUnicornMatrix {
                     if (b & 1) acc[k + 2] += ticks;
                 }
             }
+            o = end;
         }
         for (let y = 0; y < HEIGHT; y++) {
             const t = total[HEIGHT - 1 - y] || 1;

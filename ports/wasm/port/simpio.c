@@ -10,6 +10,10 @@
 //
 //   start(sm, program, cfg_json)   write(sm, data)   loop(sm, buffer)   stop(sm)   deinit(sm)
 
+#include <stdio.h>
+#include <string.h>
+
+#include "py/binary.h"
 #include "py/runtime.h"
 #include "port/hw_imports.h"
 
@@ -27,7 +31,17 @@ static mp_obj_t simpio_start(mp_obj_t sm, mp_obj_t program, mp_obj_t cfg) { retu
 static MP_DEFINE_CONST_FUN_OBJ_3(simpio_start_obj, simpio_start);
 static mp_obj_t simpio_write(mp_obj_t sm, mp_obj_t data) { return simpio_op(1, sm, data, mp_const_none); }
 static MP_DEFINE_CONST_FUN_OBJ_2(simpio_write_obj, simpio_write);
-static mp_obj_t simpio_loop(mp_obj_t sm, mp_obj_t data) { return simpio_op(2, sm, data, mp_const_none); }
+// A loop tells the host its element size too: rp2pio's DMA moves one element
+// per transfer (bytearray: 8-bit, array 'H': 16, 'L' or memoryview.cast('L'):
+// 32), and the PIO's FIFO gets a 32-bit word per transfer, a narrower one
+// repeated across it, so the host can read the data as the state machine would.
+static mp_obj_t simpio_loop(mp_obj_t sm, mp_obj_t data) {
+    mp_buffer_info_t buf;
+    mp_get_buffer_raise(data, &buf, MP_BUFFER_READ);
+    char cfg[16];
+    snprintf(cfg, sizeof(cfg), "%d", (int)mp_binary_get_size('@', buf.typecode, NULL));
+    return simpio_op(2, sm, data, mp_obj_new_str(cfg, strlen(cfg)));
+}
 static MP_DEFINE_CONST_FUN_OBJ_2(simpio_loop_obj, simpio_loop);
 static mp_obj_t simpio_stop(mp_obj_t sm) { return simpio_op(3, sm, mp_const_none, mp_const_none); }
 static MP_DEFINE_CONST_FUN_OBJ_1(simpio_stop_obj, simpio_stop);
