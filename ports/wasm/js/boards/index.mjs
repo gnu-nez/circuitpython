@@ -81,6 +81,27 @@ export const BOARDS = [
         },
     },
     {
+        id: 'pimoroni_galactic_unicorn',
+        name: 'Pimoroni Galactic Unicorn',
+        maker: 'Pimoroni',
+        chip: 'RP2040 (Pico W)',
+        summary: '53x11 RGB LED matrix, 9 buttons, light sensor, I2S speaker, Qw/ST, Wi-Fi (Pico W); CircuitPython with the galactic_unicorn library',
+        features: ['led matrix', 'matrix', 'rgb', 'pio', 'rp2pio', 'buttons', 'light sensor', 'speaker', 'audio', 'i2s',
+            'wifi', 'i2c', 'rp2040', 'pico w', 'unicorn'],
+        wasm: ['build-pimoroni_galactic_unicorn-browser/circuitpython.wasm'],
+        module: 'js/boards/pimoroni_galactic_unicorn.mjs',
+        ui: 'js/ui/boards/pimoroni_galactic_unicorn.mjs',
+        art: null,
+        speakerEnablePin: 22,        // the amplifier enable: sound only while it's high
+        options: {},
+        demoBase: 'boards/pimoroni_galactic_unicorn/demos/',
+        // Files every demo gets: the galactic_unicorn library, in lib/ as on a board.
+        libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
+        demos: {
+            rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+        },
+    },
+    {
         id: 'generic',
         name: 'Generic WASM board',
         maker: 'CircuitPython WASM port',

@@ -265,6 +265,7 @@ async function loadDemo(name) {
         const r = await fetch(entry.demoBase + name + '/' + f);
         files[f] = f.endsWith('.py') ? await r.text() : new Uint8Array(await r.arrayBuffer());
     }
+    for (const [dest, src] of Object.entries(entry.libs || {})) files[dest] = await (await fetch(src)).text();
     return files;
 }
 

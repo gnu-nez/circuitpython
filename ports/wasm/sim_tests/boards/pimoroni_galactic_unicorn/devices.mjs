@@ -1,0 +1,23 @@
+// Devices for the simulated Galactic Unicorn's tests.
+import path from 'node:path';
+import { attachBoard } from '../../../js/boards/pimoroni_galactic_unicorn.mjs';
+import { AudioSink } from '../../../js/audio/sink.mjs';
+let sink = null;
+let dev = null;
+const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
+class At { constructor(ms, f, bus) { this.ms = ms; this.f = f; this.t0 = bus.now(); this.done = false; } tick(now) { if (!this.done && now - this.t0 >= this.ms) { this.done = true; this.f(); } } }
+export function setup(bus, { program }) {
+    dev = attachBoard(bus);
+    sink = bus.attachAudio(new AudioSink());
+    if (testName(program) === 't03_sound_light') bus.addPinDevice(new At(300, () => dev.light.setBrightness(0.1), bus));
+    if (testName(program) === 't02_matrix') bus.addPinDevice(new At(300, () => dev.buttons.A.press(), bus));
+}
+export function report(bus, { program }) {
+    const name = testName(program), lines = [];
+    if (name === 't02_matrix') {
+        const at = (x, y) => dev.matrix.rgb(x, y).join(',');
+        lines.push(`[matrix] (0,0) ${at(0, 0)}  (52,0) ${at(52, 0)}  (26,5) ${at(26, 5)}  (52,10) ${at(52, 10)}  (10,10) ${at(10, 10)}`);
+    }
+    if (name === 't03_sound_light') lines.push(`[audio] ${sink.history[0]?.frequency} Hz, ${sink.history[0]?.loop ? 'looping' : 'once'}`);
+    return lines;
+}

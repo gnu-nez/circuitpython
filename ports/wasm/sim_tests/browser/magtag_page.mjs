@@ -319,6 +319,21 @@ await waitFor(() => /esp32 got: hello from the page's server \/api\/pyportal/.te
 const espLog = await page.$eval('#netLog', (el) => el.textContent);
 check(/ESP32 joined "my-network"/.test(espLog) && /connect 127\.0\.0\.1:\d+ -> open/.test(espLog), 'PyPortal online through its ESP32 on the page: joins, fetches, and the Network card logs it');
 
+// 11. The Galactic Unicorn: the rainbow demo (with the galactic_unicorn
+// library in lib/) lights every LED, in rainbow colours, and button D stops it.
+await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn&demo=rainbow&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await waitFor(() => sim.state().lit === 583, null, 20000);
+await page.dispatchEvent('.unicorn-button[data-key="D"]', 'pointerdown');
+await page.waitForTimeout(500);
+const stillA = await page.evaluate(() => sim.led(0, 5).join());
+await page.waitForTimeout(500);
+const stillB = await page.evaluate(() => sim.led(0, 5).join());
+await page.dispatchEvent('.unicorn-button[data-key="D"]', 'pointerup');
+const hues = await page.evaluate(() => [0, 9, 18, 27, 36, 45].map((x) => sim.led(x, 5).join()));
+await shot('14-galactic-unicorn.png');
+check(new Set(hues).size >= 5 && stillA === stillB, `Galactic Unicorn: all 583 LEDs lit in rainbow colours (${hues.slice(0, 3).join(' / ')} ...); holding D stops the scroll`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
