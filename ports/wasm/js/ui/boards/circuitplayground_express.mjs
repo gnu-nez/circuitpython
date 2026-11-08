@@ -113,6 +113,15 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
           <button type="button" class="other-remote" data-proto="sony" title="Sony SIRC 12-bit: command 21 (power), address 1 (TV)">Sony TV power</button>
           <button type="button" class="other-remote" data-proto="samsung" title="Samsung: 07 07 02 FD (power)">Samsung TV power</button>
           <button type="button" class="other-remote" data-proto="rc5" title="Philips RC5: address 0, command 12 (standby); biphase, which adafruit_irremote can't decode meaningfully">Philips RC5 standby</button></div>
+        <div style="margin-top:6px;font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="muted">Any code:</span>
+          <select id="irProto" aria-label="IR protocol">
+            <option value="nec">NEC</option><option value="samsung">Samsung</option>
+            <option value="sony12">Sony SIRC 12-bit</option><option value="sony15">Sony SIRC 15-bit</option><option value="sony20">Sony SIRC 20-bit</option>
+            <option value="rc5">Philips RC5</option></select>
+          <label class="muted">address <input id="irAddr" value="0" size="5" aria-label="address"></label>
+          <label class="muted">command <input id="irCmd" value="0" size="5" aria-label="command"></label>
+          <button type="button" id="irSend">Send</button>
+          <span class="muted" id="irSendNote"></span></div>
         <div class="muted" id="irSent" style="margin-top:6px">IR sent by the board: nothing yet</div>
         <label><input type="checkbox" id="irLink"> share IR with this page's other tabs (boards facing each other)</label>
         <p class="muted" style="margin:6px 0 0">Wire parts to the pads the way the guide does (e.g. a rotary encoder's A and B on A2 and A3). <code>?parts=rotary_encoder:A2,A3</code> adds one at start.</p>
@@ -202,6 +211,28 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
     // Other remotes' codes (js/devices/ir.mjs): Sony SIRC, Samsung, Philips RC5.
     const OTHER = { sony: { command: 21, address: 1 }, samsung: { bytes: [7, 7, 2, 253] }, rc5: { address: 0, command: 12 } };
     for (const b of document.querySelectorAll('.other-remote')) b.onclick = () => dev.irReceiver.sendIr(b.dataset.proto, OTHER[b.dataset.proto]);
+    // Any code: NEC and Samsung as their usual 4 bytes (NEC: address, ~address,
+    // command, ~command; Samsung: address, address, command, ~command); Sony
+    // SIRC's command (7 bits) and address (5, 8 or 13 bits); RC5's address (5
+    // bits) and command (6), its toggle bit flipping each send, as a remote's does.
+    let rc5Toggle = 0;
+    const IR_LIMITS = { nec: [255, 255], samsung: [255, 255], sony12: [31, 127], sony15: [255, 127], sony20: [8191, 127], rc5: [31, 63] };
+    document.getElementById('irSend').onclick = () => {
+        const proto = document.getElementById('irProto').value;
+        const num = (id) => Number(document.getElementById(id).value.trim() || 0);
+        const [maxAddr, maxCmd] = IR_LIMITS[proto];
+        const a = num('irAddr'), c = num('irCmd');
+        const note = document.getElementById('irSendNote');
+        if (!(Number.isInteger(a) && Number.isInteger(c) && a >= 0 && c >= 0 && a <= maxAddr && c <= maxCmd)) {
+            note.textContent = `address 0-${maxAddr}, command 0-${maxCmd} (decimal or 0x hex)`;
+            return;
+        }
+        if (proto === 'nec') dev.irReceiver.sendIr('nec', { bytes: [a, a ^ 255, c, c ^ 255] });
+        else if (proto === 'samsung') dev.irReceiver.sendIr('samsung', { bytes: [a, a, c, c ^ 255] });
+        else if (proto.startsWith('sony')) dev.irReceiver.sendIr('sony', { command: c, address: a, bits: Number(proto.slice(4)) });
+        else { dev.irReceiver.sendIr('rc5', { address: a, command: c, toggle: rc5Toggle }); rc5Toggle ^= 1; }
+        note.textContent = `sent ${proto.replace(/(\d+)$/, ' $1-bit')} address ${a}, command ${c}`;
+    };
     // IR between this page's tabs.
     let unlinkIr = null;
     document.getElementById('irLink').onchange = (e) => { if (e.target.checked) unlinkIr = linkIr(dev); else if (unlinkIr) { unlinkIr(); unlinkIr = null; } };

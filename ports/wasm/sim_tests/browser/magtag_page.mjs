@@ -422,6 +422,32 @@ check(onCrickit.art.some((s) => /crickit-front/.test(s)) && onCrickit.art.some((
     `CPX on a Crickit: drawn on its artwork; its speaker terminal ${onCrickit.speaker}; a Sony remote's code reaches the program ${JSON.stringify(onCrickit)}`);
 await page.click('#stop');
 
+// 16. Any IR code from the CPX page: a Sony SIRC 20-bit code (address 300,
+// command 5) reaches the program as 41 pulses with Sony's 2.4 ms header; an
+// out-of-range address is refused.
+await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.evaluate(() => { document.getElementById('code').value = 'import time, board, pulseio\np = pulseio.PulseIn(board.IR_RX, maxlen=100, idle_state=True)\nwhile len(p) < 41:\n    time.sleep(0.01)\ntime.sleep(0.2)\nprint("any code", len(p), p[0])\n'; });
+await page.click('#run');
+await page.waitForTimeout(600);
+await page.selectOption('#irProto', 'sony20');
+await page.fill('#irAddr', '9000');
+await page.click('#irSend');
+const refused = await page.$eval('#irSendNote', (el) => el.textContent);
+await page.fill('#irAddr', '300');
+await page.fill('#irCmd', '5');
+await page.click('#irSend');
+await waitFor(() => /any code \d+ \d+/.test(document.getElementById('console').textContent), null, 10000);
+const anyCode = await page.evaluate(() => document.getElementById('console').textContent.match(/any code (\d+) (\d+)/).slice(1).map(Number));
+check(/address 0-8191/.test(refused) && anyCode[0] === 41 && anyCode[1] === 2400, `CPX "any code": Sony 20-bit reaches the program as ${anyCode[0]} pulses, header ${anyCode[1]} µs; an address out of range is refused ("${refused}")`);
+
+// 17. The PyPortal Titano's page shows the back of the board from Adafruit's artwork.
+await page.goto(`${base}/board.html?board=adafruit_pyportal_titano`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+await page.waitForTimeout(500);
+const titanoArt = await page.evaluate(() => { const img = [...document.images].find((i) => /titano-back/.test(i.src)); return img ? img.naturalWidth : 0; });
+check(titanoArt > 0, `PyPortal Titano: the back of the board drawn from Adafruit's artwork (${titanoArt} px wide)`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
