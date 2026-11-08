@@ -73,6 +73,7 @@ export const BOARDS = [
         module: 'js/boards/adafruit_pyportal.mjs',
         ui: 'js/ui/boards/adafruit_pyportal.mjs',
         art: 'boards/adafruit_pyportal/art/pyportal-back.svg',
+        ble: true,                   // _bleio (BLE through the AirLift): the Bluetooth card
         speakerEnablePin: 27,        // PA27: the speaker only sounds while it's high
         options: {},
         demoBase: 'boards/adafruit_pyportal/demos/',
@@ -92,6 +93,7 @@ export const BOARDS = [
         module: 'js/boards/adafruit_pyportal.mjs',
         ui: 'js/ui/boards/adafruit_pyportal.mjs',
         art: 'boards/adafruit_pyportal_titano/art/titano-back.svg',
+        ble: true,                   // _bleio (BLE through the AirLift): the Bluetooth card
         speakerEnablePin: 27,        // PA27: the speaker only sounds while it's high
         options: {},
         attach: { display: { width: 480, height: 320 }, adt7410: false },   // given to attachBoard (options are the page's choices)

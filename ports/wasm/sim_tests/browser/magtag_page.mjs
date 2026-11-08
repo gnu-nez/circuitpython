@@ -448,6 +448,46 @@ await page.waitForTimeout(500);
 const titanoArt = await page.evaluate(() => { const img = [...document.images].find((i) => /titano-back/.test(i.src)); return img ? img.naturalWidth : 0; });
 check(titanoArt > 0, `PyPortal Titano: the back of the board drawn from Adafruit's artwork (${titanoArt} px wide)`);
 
+// 18. Bluetooth LE between two tabs (two PyPortals, ?blelink), with Adafruit's
+// adafruit_ble from the bundle (CPWASM_BUNDLE_LIB): one advertises the UART
+// service and answers in capitals, the other scans, connects and writes.
+if (process.env.CPWASM_BUNDLE_LIB) {
+    const { readdir: rd, readFile: rf } = await import('node:fs/promises');
+    const pathm = await import('node:path');
+    const lib = {};
+    const walk = async (dir, rel) => { for (const e of await rd(dir, { withFileTypes: true })) { if (e.isDirectory()) await walk(pathm.join(dir, e.name), `${rel}/${e.name}`); else if (e.name.endsWith('.py')) lib[`${rel}/${e.name}`] = await rf(pathm.join(dir, e.name), 'utf8'); } };
+    await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_ble'), '/lib/adafruit_ble');
+    const url = `${base}/board.html?board=adafruit_pyportal&blelink`;
+    await page.goto(url);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+    await page.evaluate((u) => window.open(u, '_blank', 'width=900,height=700'), url);
+    const page2 = await app.waitForEvent('window', { timeout: 20000 });
+    await page2.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
+    const peripheralCode = ['from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
+        'from adafruit_ble.services.nordic import UARTService', 'ble = BLERadio()', 'ble.name = "TabOne"', 'uart = UARTService()',
+        'ble.start_advertising(ProvideServicesAdvertisement(uart))', 'print("advertising")', 'while not ble.connected:', '    pass',
+        'line = uart.readline()', 'print("tab one got", line)', 'uart.write(line.upper())', 'while ble.connected:', '    pass', 'print("tab one done")'].join('\n');
+    const centralCode = ['import time', 'from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
+        'from adafruit_ble.services.nordic import UARTService', 'ble = BLERadio()', 'found = None',
+        'for adv in ble.start_scan(ProvideServicesAdvertisement, timeout=10):', '    if UARTService in adv.services:', '        found = adv', '        break',
+        'ble.stop_scan()', 'conn = ble.connect(found)', 'uart = conn[UARTService]', 'uart.write(b"across tabs\\n")', 'time.sleep(0.5)',
+        'print("tab two got", uart.readline())', 'conn.disconnect()'].join('\n');
+    for (const [pg, code] of [[page, peripheralCode], [page2, centralCode]]) {
+        await pg.evaluate(({ files, code }) => { for (const [p, t] of Object.entries(files)) sim.board.writeFile(p, t); document.getElementById('code').value = code; }, { files: lib, code });
+    }
+    await page.click('#run');
+    await waitFor(() => /advertising/.test(document.getElementById('console').textContent), null, 20000);
+    await page2.waitForTimeout(500);
+    await page2.click('#run');
+    await page2.waitForFunction(() => /tab two got/.test(document.getElementById('console').textContent), null, { timeout: 30000 });
+    const two = await page2.evaluate(() => document.getElementById('console').textContent.match(/tab two got .*/)[0]);
+    await waitFor(() => /tab one done/.test(document.getElementById('console').textContent), null, 15000);
+    const one = await page.evaluate(() => document.getElementById('console').textContent.match(/tab one got .*/)?.[0]);
+    await shot('20-ble-two-tabs.png');
+    check(/ACROSS TABS/.test(two) && /across tabs/.test(one || ''), `BLE between two tabs (two PyPortals): "${one}", "${two}"`);
+    await page2.close();
+}
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

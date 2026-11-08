@@ -110,3 +110,10 @@ int32_t hw_pio(uint32_t op, uint32_t sm, const uint8_t *data, uint32_t len, cons
 // at sample_rate from the board's microphone, into out; returns how many.
 __attribute__((import_module("hw"), import_name("audio_record")))
 int32_t hw_audio_record(uint8_t *out, uint32_t count, uint32_t sample_rate, uint32_t bits);
+
+// host_request: a request on a named channel to the host's handler for it
+// (js/bus.mjs hostHandlers: the BLE air, later the LoRa air), answered at
+// once into out (up to cap bytes); returns the answer's length, or -1 if no
+// handler has that channel, -2 if the answer doesn't fit.
+__attribute__((import_module("hw"), import_name("host_request")))
+int32_t hw_host_request(const char *chan, uint32_t chan_len, const uint8_t *data, uint32_t len, uint8_t *out, uint32_t cap);

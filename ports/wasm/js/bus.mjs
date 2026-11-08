@@ -59,6 +59,7 @@ export class HardwareBus {
         this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
         this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
         this.micDevices = [];            // microphones (record)
+        this.hostHandlers = {};          // _simhost channels: name -> (bytes, bus) => bytes | string
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -241,6 +242,19 @@ export class HardwareBus {
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
             ...this._audioImports(),
+            // _simhost.request(channel, data): the host's handler for the channel
+            // (bus.hostHandlers[channel](bytes) -> bytes | string | null).
+            host_request: (chanPtr, chanLen, ptr, len, outPtr, cap) => {
+                const chan = new TextDecoder().decode(this._bytes(chanPtr, chanLen));
+                const h = this.hostHandlers[chan];
+                if (!h) return -1;
+                let r = h(this._bytes(ptr, len).slice(), this);
+                if (r == null) r = new Uint8Array(0);
+                if (typeof r === 'string') r = new TextEncoder().encode(r);
+                if (r.length > cap) return -2;
+                new Uint8Array(this._memory.buffer, outPtr, r.length).set(r);
+                return r.length;
+            },
             // The microphone: devices with record(count, rate, bits) -> Uint8Array | Uint16Array.
             audio_record: (ptr, count, rate, bits) => {
                 this.tick(this.now());

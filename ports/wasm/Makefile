@@ -259,6 +259,7 @@ SRC_C += \
 	port/simaudio.c \
 	port/simpulse.c \
 	port/simpio.c \
+	port/simhost.c \
 	port/debugger.c \
 	port/modules_hidden.c \
 	port/errno_map.c \

@@ -9,6 +9,7 @@
 // one of these.  The drive (CIRCUITPY) is a folder on the host, seen as "/".
 
 import { makeDebugger } from '../js/debugger.mjs';
+import { BleAir, BleRadio } from '../js/devices/ble.mjs';
 import { readFile, mkdir, writeFile, access, rm } from 'node:fs/promises';
 import { openSync } from 'node:fs';
 import { WASI } from 'node:wasi';
@@ -60,6 +61,9 @@ export async function findBuild(board, buildDir = process.env.CPWASM_BUILD_DIR |
 }
 
 export class Simulator {
+    /** The Bluetooth LE air every simulator in this process is on (js/devices/ble.mjs). */
+    static bleAir = new BleAir();
+
     /**
      * @param {object} o {board, drive (folder used as CIRCUITPY), wasmPath (optional)}
      */
@@ -155,6 +159,10 @@ export class Simulator {
         this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
         bus.onAnnounce = (t) => this._write(t + '\n');
         this.devices = BOARDS[this.board].attach(bus, this.boardOptions) || {};
+        // Bluetooth LE: every simulator in this process shares one air
+        // (Simulator.bleAir), so boards running here hear each other.
+        this.ble = new BleRadio().attach(bus);
+        Simulator.bleAir.add(this.ble);
         if (keep?.panel && this.devices.panel) {          // e-paper keeps its image without power
             this.devices.panel.glass = keep.panel.glass;
             this.devices.panel.history = keep.panel.history;

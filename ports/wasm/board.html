@@ -325,6 +325,9 @@ async function start() {
     // ?debug: the board's debug build (breakpoints and stepping), if it's been built.
     // The debugger's code loads only then, so the normal page doesn't carry it.
     const debugUi = params.has('debug') ? await import('./js/ui/debugger-card.mjs') : null;
+    // Bluetooth LE: boards whose firmware has _bleio (registry ble: true).
+    const bleUi = entry.ble ? await import('./js/ui/ble-card.mjs') : null;
+    let ble = null;
     const debugUrl = debugUi ? await firstAvailable([debugUi.debugBuildUrl(entry)]) : null;
     board = await CircuitPython.create({
         wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm),
@@ -333,7 +336,7 @@ async function start() {
         autoLifecycle: false,
         onStdout: writeConsole,
         onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },
-        setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return boardModule ? boardModule.attachBoard(bus, { ...(entry.attach || {}), ...options }) : {}; },
+        setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (bleUi) ble = bleUi.makePageRadio(bus); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return boardModule ? boardModule.attachBoard(bus, { ...(entry.attach || {}), ...options }) : {}; },
     });
     dev = board.devices || {};
     const uiModule = await import('./' + entry.ui);
@@ -341,12 +344,14 @@ async function start() {
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
     if (network) mountNetworkCard();
+    const bleCard = ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
     if (debugUi) debugCard = debugUi.mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: true, setStatus });
     window.sim = window.magtag = {       // for automated tests and the console
         board, devices: dev, log, pose, entry, network, audio,
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
         debug: debugCard?.api || null,
+        ble: bleCard ? { ...bleCard, radio: ble.radio, air: ble.air } : null,
     };
     addEventListener('keydown', (e) => {
         if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName) || e.repeat) return;

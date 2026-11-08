@@ -19,3 +19,5 @@ module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
 for name in ("usb_hid", "usb_midi"):
     module(name + ".py", "../../modules/usb_sim", opt=3)
 module("sdcardio.py", "../../modules/sdcard_sim", opt=3)
+# _bleio: BLE through the AirLift (HCI), on the simulated air (modules/ble_sim).
+module("_bleio.py", "../../modules/ble_sim", opt=3)
