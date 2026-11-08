@@ -290,6 +290,27 @@ extern void wasm_vm_hook_loop(void *code_state);
 #define WASM_DEBUGGER (0)
 #endif
 
+// Modules a board hides (port/modules_hidden.c).
+#include <stdbool.h>
+#include <stddef.h>
+extern bool wasm_module_hidden(const char *name, size_t len);
+#define MICROPY_PORT_MODULE_HIDDEN(name, len) wasm_module_hidden(name, len)
+
+// CircuitPython's errno numbers (ENOENT 2, not WASI's 44): MP_E* are
+// MicroPython's own, and errors from libc are translated (port/errno_map.c).
+#define MICROPY_USE_INTERNAL_ERRNO (1)
+extern int wasm_errno_from_libc(int e);
+#define MICROPY_VFS_POSIX_ERRNO(e) wasm_errno_from_libc(e)
+
+// os.uname()'s sysname and nodename are the chip, as CircuitPython's
+// (MICROPY_HW_MCU_NAME: "samd21g18", "rp2040"), not sys.platform.
+#define MICROPY_PY_OS_UNAME_SYSNAME MICROPY_HW_MCU_NAME
+
+// CIRCUITPY is FAT, which ignores case: a path that doesn't exist as written
+// is matched case-insensitively against what's there (port/path_case.c).
+extern const char *wasm_path_case(const char *path);
+#define MICROPY_VFS_POSIX_PATH_FIXUP(path) wasm_path_case(path)
+
 // The debugger (DEBUGGER=1 builds; port/debugger.c): before each instruction,
 // while the debugger is active, save the frame as HOOK_LOOP does and ask
 // whether to stop here; a stop goes through HOOK_LOOP's pause.

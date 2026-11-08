@@ -172,6 +172,27 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     }
     if (/\bsecrets\b/.test(all)) { try { await stat(path.join(drive, 'secrets.py')); } catch { await writeFile(path.join(drive, 'secrets.py'), SECRETS); } }
     const index = await bundle();
+    // A module the guide imports that's in neither its folder nor the bundle,
+    // but in a folder beside it (the Spirit Board's Titano version uses the
+    // PyPortal folder's spirit_board.py): copy it, as the guide says to.
+    {
+        const index = await bundle();
+        const parent = path.dirname(projectDir);
+        const siblings = (await readdir(parent, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => path.join(parent, e.name));
+        for (const n of new Set(sources.flatMap((src) => [...importsOf(src)]))) {
+            if (index.has(n)) continue;
+            try { await stat(path.join(drive, n + '.py')); continue; } catch { /* not in the guide's folder */ }
+            for (const dir of siblings) {
+                try {
+                    await stat(path.join(dir, n + '.py'));
+                    await cp(path.join(dir, n + '.py'), path.join(drive, n + '.py'));
+                    sources.push(await readFile(path.join(drive, n + '.py'), 'utf8'));
+                    made.push(`copied ${path.basename(dir)}/${n}.py (beside the guide)`);
+                    break;
+                } catch { /* not there */ }
+            }
+        }
+    }
     const libs = await librariesFor(sources);
     await mkdir(path.join(drive, 'lib'), { recursive: true });
     for (const n of libs) await cp(index.get(n), path.join(drive, 'lib', path.basename(index.get(n))), { recursive: true });

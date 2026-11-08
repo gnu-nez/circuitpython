@@ -30,6 +30,14 @@
 #include "py/stream.h"
 #include "extmod/vfs_posix.h"
 
+// CIRCUITPY-CHANGE: see vfs_posix.c.
+#ifndef MICROPY_VFS_POSIX_ERRNO
+#define MICROPY_VFS_POSIX_ERRNO(e) (e)
+#endif
+#ifndef MICROPY_VFS_POSIX_PATH_FIXUP
+#define MICROPY_VFS_POSIX_PATH_FIXUP(p) (p)
+#endif
+
 #if MICROPY_VFS_POSIX
 
 #include <fcntl.h>
@@ -103,7 +111,7 @@ mp_obj_t mp_vfs_posix_file_open(const mp_obj_type_t *type, mp_obj_t file_in, mp_
 
     const char *fname = mp_obj_str_get_str(fid);
     int fd;
-    MP_HAL_RETRY_SYSCALL(fd, open(fname, mode_x | mode_rw, 0644), mp_raise_OSError(err));
+    MP_HAL_RETRY_SYSCALL(fd, open(fname, mode_x | mode_rw, 0644), mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(err)));
     o->fd = fd;
     return MP_OBJ_FROM_PTR(o);
 }

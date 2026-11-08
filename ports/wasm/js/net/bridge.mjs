@@ -19,7 +19,7 @@
 // Backends: nodeBackend() (Node's net/tls/dgram/dns), offlineBackend().  The
 // browser relay and fetch() backends are separate modules.
 
-const E = { AGAIN: 6, CONNREFUSED: 14, HOSTUNREACH: 23, TIMEDOUT: 73, ACCES: 2, NOENT: 44 };   // WASI errno numbers
+const E = { AGAIN: 11, CONNREFUSED: 111, HOSTUNREACH: 113, TIMEDOUT: 110, ACCES: 13, NOENT: 2 };   // CircuitPython's errno numbers
 const STATE = { PENDING: 0, OPEN: 1, CLOSED: 2 };
 
 // ── host patterns and address classes ──

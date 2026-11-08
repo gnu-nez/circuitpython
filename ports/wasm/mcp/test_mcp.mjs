@@ -173,7 +173,7 @@ const net = await call2('exec', { timeout_ms: 30000, code: [
 ].join('\n') });
 check(/status 200 hello from \/magtag/.test(net.json?.output), `network on: adafruit_requests GET through the bridge: ${(net.json?.output || net.text).trim().split('\n')[1]}`);
 check(/example\.com: gaierror/.test(net.json?.output), 'a host not on the allow list is blocked (gaierror)');
-check(/closed port: OSError \[Errno 14\] ECONNREFUSED/.test(net.json?.output) && net.json?.finished, 'a refused connection is an OSError (ECONNREFUSED); the program keeps running and ends');
+check(/closed port: OSError \[Errno 111\] ECONNREFUSED/.test(net.json?.output) && net.json?.finished, 'a refused connection is an OSError (ECONNREFUSED); the program keeps running and ends');
 const nlog = await call2('network');
 const logText = nlog.json.log.map((l) => l.text).join('\n');
 check(nlog.json.server_allows_network && /connect 127\.0\.0\.1:\d+ -> open/.test(logText) && /lookup example\.com: blocked \(not on the allow list\)/.test(logText),

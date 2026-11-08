@@ -64,7 +64,26 @@ extern const mp_frozen_module_t *const mp_frozen_mpy_content[];
 // Search for "str" as a frozen entry, returning the stat result
 // (no-exist/file/dir), as well as the type (none/str/mpy) and data.
 // frozen_type can be NULL if its value isn't needed (and then data is assumed to be NULL).
+// CIRCUITPY-CHANGE: a port can hide frozen modules (MICROPY_PORT_MODULE_HIDDEN),
+// by their top-level name.
+#ifndef MICROPY_PORT_MODULE_HIDDEN
+#define MICROPY_PORT_MODULE_HIDDEN(name, len) (false)
+#endif
+
 mp_import_stat_t mp_find_frozen_module(const char *str, int *frozen_type, void **data) {
+    {
+        const char *top = str;
+        if (strncmp(top, ".frozen/", 8) == 0) {
+            top += 8;
+        }
+        const char *end = top;
+        while (*end && *end != '/' && *end != '.') {
+            end++;
+        }
+        if (MICROPY_PORT_MODULE_HIDDEN(top, (size_t)(end - top))) {
+            return MP_IMPORT_STAT_NO_EXIST;
+        }
+    }
     size_t len = strlen(str);
     const char *name = mp_frozen_names;
 

@@ -39,6 +39,11 @@ endif
 
 include ../../py/mkenv.mk
 -include mpconfigport.mk
+# A board build (BOARD=...) hides the port's own extras (port/modules_hidden.c).
+ifneq ($(BOARD),)
+CFLAGS += -DWASM_BOARD_BUILD=1
+endif
+
 # DEBUGGER=1: the debug build (breakpoints and stepping for the VS Code
 # debugger, port/debugger.c; DECISIONS.md D6).  Its own build folder.
 DEBUGGER ?= 0
@@ -255,6 +260,11 @@ SRC_C += \
 	port/simpulse.c \
 	port/simpio.c \
 	port/debugger.c \
+	port/modules_hidden.c \
+	port/errno_map.c \
+	port/path_case.c \
+	shared-bindings/traceback/__init__.c \
+	shared-module/traceback/__init__.c \
 	shared-bindings/rtc/RTC.c \
 	common-hal/rtc/RTC.c \
 	shared-bindings/supervisor/__init__.c \

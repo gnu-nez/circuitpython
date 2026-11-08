@@ -23,3 +23,4 @@ t21_monotonic_from_boot|starts near 0: True
 t22_settings_toml|CIRCUITPY_WIFI_SSID 'home';NUMBER '42';QUOTED 'a "b" cé';IGNORED None;MISSING None;default
 t23_exception_chain|cause ZeroDivisionError
 t24_sys_stdio|out;written;err;True
+t25_errno_traceback_case|ENOENT 2 2 True;Traceback (most recent call last):;  File "/sim_tests/t25_errno_traceback_case.py", line 10, in <module>;ZeroDivisionError: division by zero;format_exception Traceback (most recent call last):;  File "/sim_tests/t25_errno_traceback_case.py", line 10, in <module>;ZeroDivisionError: division by zero;sysname is not the platform True;case-insensitive open True

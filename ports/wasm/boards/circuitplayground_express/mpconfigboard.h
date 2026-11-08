@@ -36,3 +36,9 @@
 // The SAMD21 build isn't a full build (its mpconfigboard.mk): fewer language
 // features, terse errors, no exception chaining (mpconfigport.h).
 #define CIRCUITPY_FULL_BUILD        (0)
+
+// Modules the real CPX firmware (10.3.1) doesn't have: hidden here
+// (port/modules_hidden.c).  asyncio is frozen into every simulated board,
+// and _asyncio, aesio, alarm, getpass, keypad, msgpack and traceback are
+// built for all of them.
+#define WASM_HIDDEN_MODULES "_asyncio,asyncio,aesio,alarm,getpass,keypad,msgpack,traceback"

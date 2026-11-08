@@ -59,9 +59,15 @@ static void mp_help_print_info_about_object(mp_obj_t name_o, mp_obj_t value) {
 }
 
 #if MICROPY_PY_BUILTINS_HELP_MODULES
+// CIRCUITPY-CHANGE: modules a port hides (MICROPY_PORT_MODULE_HIDDEN) aren't listed.
+#ifndef MICROPY_PORT_MODULE_HIDDEN
+#define MICROPY_PORT_MODULE_HIDDEN(name, len) (false)
+#endif
+
 static void mp_help_add_from_map(mp_obj_t list, const mp_map_t *map) {
     for (size_t i = 0; i < map->alloc; i++) {
-        if (mp_map_slot_is_filled(map, i)) {
+        if (mp_map_slot_is_filled(map, i)
+            && !MICROPY_PORT_MODULE_HIDDEN(qstr_str(MP_OBJ_QSTR_VALUE(map->table[i].key)), qstr_len(MP_OBJ_QSTR_VALUE(map->table[i].key)))) {
             mp_obj_list_append(list, map->table[i].key);
         }
     }
@@ -72,7 +78,10 @@ static void mp_help_add_from_names(mp_obj_t list, const char *name) {
     while (*name) {
         size_t len = strlen(name);
         // name should end in '.py' and we strip it off
-        mp_obj_list_append(list, mp_obj_new_str(name, len - 3));
+        const char *slash = memchr(name, '/', len);
+        if (!MICROPY_PORT_MODULE_HIDDEN(name, slash ? (size_t)(slash - name) : len - 3)) {
+            mp_obj_list_append(list, mp_obj_new_str(name, len - 3));
+        }
         name += len + 1;
     }
 }
