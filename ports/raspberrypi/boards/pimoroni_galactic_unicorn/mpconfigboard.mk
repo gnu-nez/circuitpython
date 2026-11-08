@@ -39,3 +39,9 @@ CFLAGS += \
 
 # Must be accompanied by a linker script change
 CFLAGS += -DCIRCUITPY_FIRMWARE_SIZE='(1536 * 1024)'
+
+# The matrix as a displayio framebuffer (unicornmatrix + framebufferio). The
+# firmware is otherwise full (as the Pico W's is), so rgbmatrix (HUB75
+# panels, which a Unicorn has no use for) is left out to make room.
+CIRCUITPY_UNICORNMATRIX = 1
+CIRCUITPY_RGBMATRIX = 0

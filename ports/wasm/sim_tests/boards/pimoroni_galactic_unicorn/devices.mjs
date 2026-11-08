@@ -24,6 +24,15 @@ export function report(bus, { program }) {
         const xs = on.map((p) => p[0]), ys = on.map((p) => p[1]);
         lines.push(`[matrix] lit ${on.length}, x ${Math.min(...xs)}-${Math.max(...xs)}, y ${Math.min(...ys)}-${Math.max(...ys)}`);
     }
+    if (name === 't07_library_display') {
+        let m = 0; for (let y = 0; y < 11; y++) for (let x = 0; x < 20; x++) { const [r, g, b] = dev.matrix.rgb(x, y); if (r > 200 && g === 0 && b > 200) m++; }
+        lines.push(`[matrix] magenta LEDs ${m}`);
+    }
+    if (name === 't06_displayio') {
+        let text = 0;
+        for (let y = 0; y < 11; y++) for (let x = 18; x < 34; x++) if (dev.matrix.rgb(x, y).every((v) => v > 100)) text++;
+        lines.push(`[matrix] at brightness 0.5: ${['0,0', '52,0', '52,10'].map((k) => dev.matrix.rgb(...k.split(',').map(Number)).join(',')).join(' ')}, white text LEDs ${text}`);
+    }
     if (name === 't04_dma_size') lines.push(`[matrix] 32-bit: (5,5) ${dev.sample}; 8-bit: (5,5) ${dev.matrix.rgb(5, 5).join(',')}`);
     if (name === 't03_sound_light') lines.push(`[audio] ${sink.history[0]?.frequency} Hz, ${sink.history[0]?.loop ? 'looping' : 'once'}`);
     return lines;

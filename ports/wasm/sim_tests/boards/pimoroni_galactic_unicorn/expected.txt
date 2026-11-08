@@ -3,3 +3,5 @@ t02_matrix|A before False;A after True;[matrix] (0,0) 254,0,0  (52,0) 0,254,0  (
 t03_sound_light|light dims True;tone 0.3;[audio] 660 Hz, looping
 t04_dma_size|[matrix] 32-bit: (5,5) 254,0,0; 8-bit: (5,5) 0,0,0
 t05_text|text ends at 13 width 12;[matrix] lit 30, x 1-10, y 0-8
+t06_displayio|display 53 11;brightness 0.5019608;[matrix] at brightness 0.5: 127,0,0 0,127,0 0,0,127, white text LEDs 30
+t07_library_display|A False brightness 1.0;set_pixel: display=True: draw with gu.display.root_group;[matrix] magenta LEDs 34

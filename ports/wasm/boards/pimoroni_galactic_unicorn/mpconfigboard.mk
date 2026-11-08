@@ -7,3 +7,13 @@ WASM_CHIP = rp2040
 GIT_SUBMODULES += frozen/Adafruit_CircuitPython_ConnectionManager \
 	frozen/Adafruit_CircuitPython_Requests
 FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
+
+# unicornmatrix: the matrix as a displayio framebuffer (framebufferio.FramebufferDisplay),
+# the same C module as the real board's, streaming to the matrix model (hw.pio).
+CFLAGS += -DCIRCUITPY_UNICORNMATRIX=1
+SRC_BOARD += \
+	shared-bindings/unicornmatrix/__init__.c \
+	shared-bindings/unicornmatrix/UnicornMatrix.c \
+	shared-module/unicornmatrix/__init__.c \
+	shared-module/unicornmatrix/UnicornMatrix.c \
+	common-hal/unicornmatrix/UnicornMatrix.c

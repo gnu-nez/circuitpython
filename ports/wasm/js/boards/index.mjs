@@ -119,6 +119,7 @@ export const BOARDS = [
         libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
         demos: {
             rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py'] },
         },
     },
     {
@@ -141,6 +142,7 @@ export const BOARDS = [
         libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
         demos: {
             rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py'] },
         },
     },
     {
@@ -163,6 +165,7 @@ export const BOARDS = [
         libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
         demos: {
             rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py'] },
         },
     },
     {

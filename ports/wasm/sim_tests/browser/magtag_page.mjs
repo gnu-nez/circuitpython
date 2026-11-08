@@ -363,6 +363,15 @@ await waitFor(() => sim.state().lit === 1024, null, 30000);
 await shot('16-cosmic-unicorn.png');
 check(true, 'Cosmic Unicorn: the rainbow demo lights all 1024 LEDs of the 32x32 matrix');
 
+// 13. displayio on the Galactic Unicorn: the native unicornmatrix module under
+// framebufferio, through the library (display=True): a scrolling label lights LEDs.
+await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn&demo=displayio_text&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await waitFor(() => sim.state().lit > 20, null, 20000);
+const lit1 = await page.evaluate(() => sim.state().lit);
+await shot('17-unicorn-displayio.png');
+check(lit1 > 20, `Galactic Unicorn with displayio: the label and shape light ${lit1} LEDs`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

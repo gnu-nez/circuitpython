@@ -15,6 +15,13 @@ DMA does), so drawing shows at once, with 14-bit gamma-corrected brightness.
     gu.text("Hello", 1, 1, (0, 255, 0))
     if gu.is_pressed(gu.SWITCH_A): ...
 
+With firmware that has the native unicornmatrix module, ``display=True``
+gives a displayio display instead (``gu.display``, a
+framebufferio.FramebufferDisplay), for labels, shapes and bitmaps:
+
+    gu = galactic_unicorn.unicorn(display=True)
+    gu.display.root_group = label.Label(terminalio.FONT, text="Hi", color=0xFF00FF, y=4)
+
 All three boards use the same pins (``board.COLUMN_CLOCK`` ... ``board.SW_SLEEP``
 in the pimoroni_galactic_unicorn and pimoroni_galactic_unicorn_2w board
 definitions).
@@ -34,7 +41,7 @@ try:
 except ImportError:          # not an RP2040 or RP2350 board
     rp2pio = None
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 _FRAMES = 14
 
@@ -134,7 +141,24 @@ class _Unicorn:
     SWITCH_BRIGHTNESS_UP = board.SW_LUX_UP
     SWITCH_BRIGHTNESS_DOWN = board.SW_LUX_DOWN
 
-    def __init__(self, brightness=0.5):
+    def __init__(self, brightness=0.5, *, display=False):
+        self._buttons = {}
+        self._audio = None
+        self._tone = None
+        self.display = None
+        if display:
+            # displayio draws: the native module streams the matrix (in C), and
+            # framebufferio's refresh turns what displayio renders into the bitstream.
+            import framebufferio
+            import unicornmatrix
+            self._matrix = unicornmatrix.UnicornMatrix(
+                self.WIDTH, self.HEIGHT, column_clock=board.COLUMN_CLOCK,
+                column_data=board.COLUMN_DATA, row_bit_0=board.ROW_BIT_0, brightness=brightness)
+            self.display = framebufferio.FramebufferDisplay(self._matrix)
+            self._sm = None
+            self._amp = digitalio.DigitalInOut(board.SPEAKER_ENABLE)
+            self._amp.switch_to_output(True)
+            return
         if rp2pio is None:
             raise RuntimeError("galactic_unicorn needs rp2pio (an RP2040 or RP2350 board)")
         self._brightness = 0
@@ -165,9 +189,6 @@ class _Unicorn:
         # cover the restart.)
         self._words = memoryview(self._bitstream).cast("L")
         self._sm.background_write(loop=self._words)
-        self._buttons = {}
-        self._audio = None
-        self._tone = None
         self._amp = digitalio.DigitalInOut(board.SPEAKER_ENABLE)
         self._amp.switch_to_output(True)
 
@@ -205,10 +226,15 @@ class _Unicorn:
     @property
     def brightness(self):
         """0.0 to 1.0."""
+        if self.display is not None:
+            return self.display.brightness
         return self._brightness / 255
 
     @brightness.setter
     def brightness(self, value):
+        if getattr(self, "display", None) is not None:
+            self.display.brightness = max(0.0, min(1.0, value))
+            return
         self._brightness = int(max(0.0, min(1.0, value)) * 255)
 
     def set_brightness(self, value):
@@ -222,6 +248,8 @@ class _Unicorn:
 
     def set_pixel(self, x, y, r, g, b):
         """Set one LED (0..255 per colour), scaled by the brightness; shown at once."""
+        if self.display is not None:
+            raise RuntimeError("display=True: draw with gu.display.root_group")
         if not (0 <= x < self.WIDTH and 0 <= y < self.HEIGHT):
             return
         row, i = self._place(x, y)
@@ -352,7 +380,11 @@ class _Unicorn:
             self._audio.stop()
 
     def deinit(self):
-        self._sm.deinit()
+        if self.display is not None:
+            self.display.root_group = None
+            self._matrix.deinit()
+        else:
+            self._sm.deinit()
         for io in self._buttons.values():
             io.deinit()
         self._amp.deinit()
@@ -402,14 +434,14 @@ class StellarUnicorn(_Unicorn):
     _PROGRAM = _PROGRAM_16
 
 
-def unicorn(brightness=0.5):
+def unicorn(brightness=0.5, *, display=False):
     """The Unicorn this is running on, from board.board_id (galactic, cosmic or stellar)."""
     name = board.board_id
     if "cosmic" in name:
-        return CosmicUnicorn(brightness)
+        return CosmicUnicorn(brightness, display=display)
     if "stellar" in name:
-        return StellarUnicorn(brightness)
-    return GalacticUnicorn(brightness)
+        return StellarUnicorn(brightness, display=display)
+    return GalacticUnicorn(brightness, display=display)
 
 
 WIDTH = GalacticUnicorn.WIDTH
