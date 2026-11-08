@@ -476,7 +476,8 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const url = `${base}/board.html?board=adafruit_pyportal&blelink`;
     await page.goto(url);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
-    await page.evaluate((u) => window.open(u, '_blank', 'width=900,height=700'), url);
+    // The second tab runs in the worker mode: its radio, air and link are in its worker.
+    await page.evaluate((u) => window.open(u + '&worker', '_blank', 'width=900,height=700'), url);
     const page2 = await app.waitForEvent('window', { timeout: 20000 });
     await page2.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
     const peripheralCode = ['from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
@@ -500,7 +501,8 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     await waitFor(() => /tab one done/.test(document.getElementById('console').textContent), null, 15000);
     const one = await page.evaluate(() => document.getElementById('console').textContent.match(/tab one got .*/)?.[0]);
     await shot('20-ble-two-tabs.png');
-    check(/ACROSS TABS/.test(two) && /across tabs/.test(one || ''), `BLE between two tabs (two PyPortals): "${one}", "${two}"`);
+    const twoInWorker = await page2.evaluate(() => sim.worker);
+    check(/ACROSS TABS/.test(two) && /across tabs/.test(one || '') && twoInWorker, `BLE between two tabs (two PyPortals, the second in the worker mode): "${one}", "${two}"`);
     await page2.close();
 }
 
@@ -513,8 +515,9 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const lib = {};
     const walk = async (dir, rel) => { for (const e of await rd(dir, { withFileTypes: true })) { if (e.isDirectory()) await walk(pathm.join(dir, e.name), `${rel}/${e.name}`); else if (e.name.endsWith('.py')) lib[`${rel}/${e.name}`] = await rf(pathm.join(dir, e.name), 'utf8'); } };
     for (const l of ['adafruit_ble', 'adafruit_bluefruit_connect']) await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, l), `/lib/${l}`);
-    await page.goto(`${base}/board.html?board=adafruit_pyportal`);
-    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
+    // In the worker mode: the phone's requests go through the worker.
+    await page.goto(`${base}/board.html?board=adafruit_pyportal&worker`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const code = ['from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
         'from adafruit_ble.services.nordic import UARTService', 'from adafruit_bluefruit_connect.packet import Packet',
         'from adafruit_bluefruit_connect.button_packet import ButtonPacket', 'from adafruit_bluefruit_connect.color_packet import ColorPacket',
@@ -538,7 +541,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const out = await page.evaluate(() => document.getElementById('console').textContent);
     await shot('21-ble-phone.png');
     check(/from the phone b'hello phone\\n'/.test(out) && /button 5/.test(out) && /color \(16, 255, 32\)/.test(out),
-        `the page's phone: text both ways ("HELLO PHONE" back), the up button and a colour as Bluefruit Connect packets: ${(out.match(/button .*|color .*/g) || []).join('; ')}`);
+        `the page's phone (in the worker mode): text both ways ("HELLO PHONE" back), the up button and a colour as Bluefruit Connect packets: ${(out.match(/button .*|color .*/g) || []).join('; ')}`);
 }
 
 // 20. LoRa between two tabs: two Feather RP2040 RFM95s (?loralink) running the

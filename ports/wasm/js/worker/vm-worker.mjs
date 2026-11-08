@@ -19,8 +19,10 @@
 import { CircuitPython } from '../board.mjs';
 import { AudioSink } from '../audio/sink.mjs';
 import { snapshot, resolve } from './mirror.mjs';
+import { BleAir, BleRadio } from '../devices/ble.mjs';
 
 let board = null, devices = {}, entry = null;
+let ble = null;                     // { air, radio, phone }: the board's Bluetooth (boards with _bleio)
 const results = new Map();          // call id -> its result (a part the page attached)
 const attached = new Set();         // the ids of parts attached with 'attach': in every snapshot
 const links = new Map();            // link id -> its unlink (a BroadcastChannel between tabs, run here where the models are)
@@ -61,6 +63,13 @@ async function init(m) {
         setupDevices: (bus) => {
             bus.onAnnounce = (text) => post({ t: 'out', text: text + '\n' });
             if (sink) { sink.bus = bus; bus.attachAudio(sink); }
+            if (m.ble) {                  // the Bluetooth card's radio, air and phone, here with the models
+                const air = new BleAir();
+                const radio = new BleRadio().attach(bus);
+                const phone = new BleRadio({ name: 'Phone' });
+                air.add(radio); air.add(phone);
+                ble = { air, radio, phone };
+            }
             return boardModule ? boardModule.attachBoard(bus, { ...(entry.attach || {}), ...(m.options || {}) }) : {};
         },
     });
@@ -111,15 +120,26 @@ self.onmessage = async (e) => {
         }
         case 'link': {                    // a module function given a model (linkIr(devices), linkLoRaAir(air)): returns its unlink
             const mod = await import(m.moduleUrl);
-            const target = resolve(devices, m.path, results);
+            const target = m.path[0] === '__ble' ? resolve(ble, m.path.slice(1), results) : resolve(devices, m.path, results);
             links.set(m.id, mod[m.fn](target, m.options || {}));
             break;
         }
         case 'unlink': { links.get(m.id)?.(); links.delete(m.id); break; }
+        case 'ble': {                     // the card's phone: a request on the air (scan, connect, write, ...)
+            if (m.op === 'request') reply(m.id, ble.phone.request(m.req));
+            else if (m.op === 'forget') ble.air.remote.clear();
+            break;
+        }
         case 'snap': {
             const parts = {};
             for (const id of attached) parts[id] = snapshot(results.get(id));
             const snap = { t: 'snap', devices: snapshot(devices), parts, pins: pins(), state: board.state, frames: board.frameCount };
+            if (ble) {
+                const names = {};
+                for (const r of ble.air.others(ble.phone.id)) names[r.id] = r.name;
+                snap.ble = { radio: snapshot(ble.radio), others: ble.air.others(ble.radio.id).map((r) => ({ id: r.id, name: r.name, advertising: Boolean(r.advertising) })),
+                    names, phoneEvents: ble.phone.queue.splice(0) };
+            }
             post(snap);
             break;
         }

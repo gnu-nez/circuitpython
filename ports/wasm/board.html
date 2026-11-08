@@ -388,10 +388,10 @@ async function start() {
     let ble = null;
     const debugUrl = debugUi ? await firstAvailable([debugUi.debugBuildUrl(entry)]) : null;
     // ?worker: the VM and the device models in a worker (js/worker/), so a long
-    // computation doesn't stall the page.  Not yet with Bluetooth or the
-    // debugger (those boards run on the page as before), and without the
-    // network for now (Wi-Fi boards run offline in the worker).
-    const useWorker = params.has('worker') && !entry.ble && !debugUi && typeof Worker === 'function';
+    // computation doesn't stall the page.  Not yet with the debugger (its
+    // pages run as before), and without the network for now (Wi-Fi boards run
+    // offline in the worker).  Bluetooth runs in the worker too.
+    const useWorker = params.has('worker') && !debugUi && typeof Worker === 'function';
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
         board = await createRemoteBoard({ wasmUrl: params.get('wasm') || await firstAvailable(entry.wasm), entry, options, canvas,
@@ -412,7 +412,8 @@ async function start() {
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
     if (network && !board.remote) mountNetworkCard();
-    const bleCard = ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
+    const bleCard = board.remote && board.ble ? bleUi.mountBleCard({ lower: $('lower'), params, backend: board.ble })
+        : ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
     if (debugUi) debugCard = debugUi.mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: true, setStatus });
     // Every card gets a bar: drag to move it, fold it up, pop it out (js/ui/cards.mjs).
     const { setupCards } = await import('./js/ui/cards.mjs');
@@ -424,7 +425,7 @@ async function start() {
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
         debug: debugCard?.api || null,
-        ble: bleCard ? { ...bleCard, radio: ble.radio, air: ble.air } : null,
+        ble: bleCard ? { ...bleCard, radio: ble?.radio, air: ble?.air } : null,
     };
     addEventListener('keydown', (e) => {
         if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName) || e.repeat) return;

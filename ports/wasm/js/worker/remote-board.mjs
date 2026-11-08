@@ -47,6 +47,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
     const audioIds = new Map();     // the worker's sound ids -> the page's
     const parts = new Map();        // attach ids -> the twin part
     let state = 'idle', frames = 0, snapWaiting = false;
+    const bleState = { radio: null, others: [], names: {}, events: [] };
 
     worker.onmessage = (e) => {
         const m = e.data;
@@ -62,6 +63,11 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
                 for (const [id, data] of Object.entries(m.parts || {})) if (parts.has(Number(id))) apply(parts.get(Number(id)), data, classes);
             } finally { ctx.reading = false; }
             if (m.pins) pinLevels = m.pins;
+            if (m.ble) {
+                bleState.radio = { ...m.ble.radio, connections: m.ble.radio.connections?.__map ? new Map(m.ble.radio.connections.__map) : new Map() };
+                bleState.others = m.ble.others; bleState.names = m.ble.names;
+                bleState.events.push(...m.ble.phoneEvents);
+            }
             state = m.state; frames = m.frames;
         } else if (m.t === 'audio' && audio) {
             if (m.op === 'tone') {
@@ -84,7 +90,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         pending.set(id, { resolve, reject });
         worker.postMessage({ t: 'init', id, wasmUrl: new URL(wasmUrl, location.href).href,
             moduleUrl: boardModule ? new URL('../../' + entry.module, import.meta.url).href : null,
-            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, audio: Boolean(audio), canvas: offscreen },
+            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, audio: Boolean(audio), ble: Boolean(entry.ble), canvas: offscreen },
         offscreen ? [offscreen] : []);
     });
     if (canvas && shown?.width) { canvas.style.width = shown.width + 'px'; canvas.style.height = shown.height + 'px'; }
@@ -128,6 +134,16 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
             worker.postMessage({ t: 'link', id, moduleUrl, fn, path, options });
             return () => worker.postMessage({ t: 'unlink', id });
         },
+        /** The Bluetooth card's backend (js/ui/ble-card.mjs) for boards with _bleio: the radio, air and phone are in the worker. */
+        ble: entry.ble ? {
+            radio: () => bleState.radio,
+            others: () => bleState.others,
+            nameOf: (id) => bleState.names[id] || bleState.others.find((o) => o.id === id)?.name || null,
+            request: (req) => call({ t: 'ble', op: 'request', req }),
+            takePhoneEvents: () => bleState.events.splice(0),
+            link: () => board.link(new URL('../devices/ble.mjs', import.meta.url).href, 'linkBleAir', ['__ble', 'air']),
+            forgetOthers: () => worker.postMessage({ t: 'ble', op: 'forget' }),
+        } : null,
         destroy() { worker.terminate(); },
     };
     return board;
