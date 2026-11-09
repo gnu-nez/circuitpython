@@ -349,10 +349,31 @@ SHARED_SRC_C += $(addprefix shared/,\
 
 SRC_CXX += \
 
+# ── Flags and sources stamp ──
+# The qstr list, the frozen modules and the objects depend on the compiler
+# flags and on which sources are built (a module turned on or off), which
+# make doesn't track by itself: so turning a module on used to need a clean
+# rebuild (stale qstrs: ISSUES.md #20).  When they differ from the last
+# build's, the generated headers and frozen modules are removed before make
+# looks at anything (this runs as the Makefile is read), so they're made
+# again from the new set, and every object is rebuilt.
+CONFIG_STAMP = $(BUILD)/config.stamp
+CONFIG_TEXT = $(CFLAGS) | $(sort $(SRC_C) $(SHARED_SRC_C) $(SRC_MOD)) | $(FROZEN_MANIFEST)
+ifeq ($(filter clean submodules print-%,$(MAKECMDGOALS)),)
+CONFIG_CHANGED := $(shell mkdir -p $(BUILD); printf '%s\n' '$(subst ','"'"',$(CONFIG_TEXT))' > $(CONFIG_STAMP).new; \
+    if cmp -s $(CONFIG_STAMP).new $(CONFIG_STAMP); then rm -f $(CONFIG_STAMP).new; \
+    else if [ -e $(CONFIG_STAMP) ]; then rm -rf $(BUILD)/genhdr $(BUILD)/frozen_content.c $(BUILD)/frozen_mpy; echo yes; fi; mv -f $(CONFIG_STAMP).new $(CONFIG_STAMP); fi)
+ifeq ($(CONFIG_CHANGED),yes)
+$(info CONFIG changed since the last build: the generated headers, the frozen modules and every object are made again)
+endif
+endif
+QSTR_GLOBAL_DEPENDENCIES += $(CONFIG_STAMP)
+
 OBJ = $(PY_O)
 OBJ += $(addprefix $(BUILD)/, $(SRC_C:.c=.o))
 OBJ += $(addprefix $(BUILD)/, $(SRC_CXX:.cpp=.o))
 OBJ += $(addprefix $(BUILD)/, $(SHARED_SRC_C:.c=.o))
+$(OBJ): $(CONFIG_STAMP)
 
 SRC_QSTR += $(SRC_C) $(SRC_CXX) $(SHARED_SRC_C)
 
