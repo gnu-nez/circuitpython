@@ -308,6 +308,9 @@ export class CircuitPython {
     /** Remove a file from the drive. */
     removeFile(path) { return Boolean(this._wasi?.files?.delete(path)); }
 
+    /** The board's power: true over USB (CircuitPython pretends to deep sleep), false on battery (it really sleeps). */
+    setPower(usb) { this._exports?.wasm_set_power?.(usb ? 1 : 0); return Boolean(usb); }
+
     /** The VM's share of each frame in microseconds (the board speed setting; 0 or 8000: full speed). */
     setBudget(us) { this.budgetUs = us; return us; }
 

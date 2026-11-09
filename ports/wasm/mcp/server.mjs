@@ -132,10 +132,11 @@ server.registerTool('launch', {
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
         clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
+        power: z.enum(['usb', 'battery']).default('usb').describe("usb (default: CircuitPython only pretends to deep sleep, with its messages) or battery (it really sleeps: silent, and reset_reason is DEEP_SLEEP_ALARM after)"),
         speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ name, board, drive, code, demo, run, wasm, panel, clock, speed, network }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, run, wasm, panel, clock, power, speed, network }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -162,6 +163,7 @@ server.registerTool('launch', {
     sims.set(name, sim);
     current = name;
     if (clock === 'host') sim.setClockFromHost();
+    sim.setPower(power);
     if (speed !== 'full') await sim.setSpeed(speed);
     if (demo) await cp(path.join(DEMOS_DIR, demo), dir, { recursive: true });
     if (code !== undefined) await sim.writeDriveFile('code.py', code);
@@ -170,7 +172,7 @@ server.registerTool('launch', {
         try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
     }
     await sim.waitFor({ timeoutMs: 300 });
-    return text({ name, board, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
+    return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
 }));
 
 server.registerTool('running', {
@@ -426,7 +428,7 @@ server.registerTool('sensor', {
 
 server.registerTool('touch', {
     title: 'Touch a pad',
-    description: 'Touch or let go of a capacitive touch pad (CPX: A1-A7). With ms, touch for that long, then let go.',
+    description: "Touch or let go of a capacitive touch pad (the CPX's and Bluefruit's A1-A6 and TX; the MagTag's D10, which also wakes it from alarm.touch.TouchAlarm). With ms, touch for that long, then let go.",
     inputSchema: { pad: z.string(), on: z.boolean().default(true), ms: z.number().int().min(1).max(60000).optional() },
 }, async ({ pad, on, ms }) => guarded(async () => {
     const p = need().devices.touch?.[pad.toUpperCase()];

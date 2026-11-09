@@ -25,3 +25,8 @@ GIT_SUBMODULES += frozen/Adafruit_CircuitPython_LIS3DH \
 	frozen/Adafruit_CircuitPython_FakeRequests \
 	frozen/Adafruit_CircuitPython_PortalBase
 FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
+
+# alarm.touch.TouchAlarm: the ESP32-S2 has touch alarms.
+CIRCUITPY_ALARM_TOUCH = 1
+# preserve_dios: the ESP32-S2 holds those outputs through deep sleep.
+CIRCUITPY_ALARM_PRESERVE_DIOS = 1

@@ -156,6 +156,14 @@ export class Simulator {
         await this._boot(keep);
     }
 
+    /** The board's power: 'usb' (CircuitPython pretends to deep sleep: its messages, the reset reason kept)
+     *  or 'battery' (it really sleeps: silent, reset_reason DEEP_SLEEP_ALARM after). */
+    setPower(power) {
+        this.power = power === 'battery' ? 'battery' : 'usb';
+        this._ex?.wasm_set_power?.(this.power === 'usb' ? 1 : 0);
+        return this.power;
+    }
+
     /** The VM's share of each frame (us): 8000 is full speed (the board speed setting). */
     setBudget(us) { this.budgetUs = us; return us; }
 
@@ -234,6 +242,9 @@ export class Simulator {
     }
 
     _write(text) {
+        // What a deep sleep waits for comes in a hidden escape sequence (port/port_step.c).
+        const m = text.match(/\x1b\]cpwasm;deep-sleep;([^\x1b]*)\x1b\\/);
+        if (m) this._sleepingFor = m[1];
         // Leave out the status-bar title escape and carriage returns.
         this.log += text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
         if (this.log.length > MAX_LOG) {
@@ -316,11 +327,7 @@ export class Simulator {
         }
         const sleeping = phase === 'code' && sub === SUB_DEEP_SLEEP;
         let waitingFor = null;
-        if (sleeping) {
-            const key = 'Deep sleep (simulated) until: ';
-            const i = this.log.lastIndexOf(key);
-            if (i >= 0) waitingFor = this.log.slice(i + key.length).split('\n')[0];
-        }
+        if (sleeping) waitingFor = this._sleepingFor || null;
         const cp = this._ex.cp_state();     // 0 idle, 1 running, 2 REPL
         return {
             board: this.board,

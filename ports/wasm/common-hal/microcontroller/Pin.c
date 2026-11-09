@@ -83,6 +83,28 @@ void never_reset_pin_number(uint8_t pin_number) {
     }
 }
 
+// The chip goes to deep sleep: every pin that may be reset is released
+// (input, not driven, its role gone), so its output goes off, as the chip's
+// do; never-reset pins (a display's, preserve_dios) keep theirs.
+void release_all_pins_for_sleep(void) {
+    for (int i = 0; i < GPIO_MAX_PINS; i++) {
+        mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[i];
+        if (p != NULL && !p->never_reset) {
+            p->claimed = false;
+            hal_release_pin(i);
+        }
+    }
+}
+
+// A pin that was never to be reset (preserve_dios through a deep sleep) is
+// an ordinary pin again.
+void allow_reset_pin_number(uint8_t pin_number) {
+    if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
+        mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[pin_number];
+        p->never_reset = false;
+    }
+}
+
 void claim_pin(const mcu_pin_obj_t *pin) {
     mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin;
     p->claimed = true;

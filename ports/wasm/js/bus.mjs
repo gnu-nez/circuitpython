@@ -252,6 +252,8 @@ export class HardwareBus {
             // The network bridge (js/net/bridge.mjs); without one, no network.
             ...this._networkImports(),
             ...this._audioImports(),
+            // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
+            touch_state: (pin) => (this.pinDevices || []).some((d) => d.pin === pin && d.touched) ? 1 : 0,
             // PWM outputs (common-hal/pwmio/PWMOut.c): to devices with onPwm(pin, duty, frequency, bus).
             pwm_set: (pin, duty, frequency) => { for (const d of this.pwmDevices) d.onPwm(pin, duty, frequency, this); return 0; },
             // UARTs (common-hal/busio/UART.c): to devices with onUartWrite(txPin, bytes, bus)

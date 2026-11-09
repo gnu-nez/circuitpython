@@ -138,3 +138,8 @@ int32_t hw_uart_close(uint32_t port);
 // (js/devices/pwm-speaker.mjs: a piezo or speaker beeping at that pitch).
 __attribute__((import_module("hw"), import_name("pwm_set")))
 int32_t hw_pwm_set(uint32_t pin, uint32_t duty, uint32_t frequency);
+
+// touch_state(pin): whether something touches a pin's pad (the device models'
+// touch pads, js/bus.mjs), for alarm.touch.TouchAlarm.
+__attribute__((import_module("hw"), import_name("touch_state")))
+int32_t hw_touch_state(uint32_t pin);

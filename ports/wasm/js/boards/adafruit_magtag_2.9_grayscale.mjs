@@ -17,6 +17,7 @@
 //
 // Used by the browser page (magtag.html) and the sim_tests.
 
+import { TouchPad } from '../devices/touchpad.mjs';
 import { PwmSpeaker } from '../devices/pwm-speaker.mjs';
 import { SSD1680 } from '../devices/ssd1680.mjs';
 import { IL0373 } from '../devices/il0373.mjs';
@@ -31,6 +32,7 @@ export const PINS = {
     accelAddress: 0x19, accelInt1: 9,
     buttons: { A: 15, B: 14, C: 12, D: 11 },
     neopixel: 1, neopixelPower: 21, led: 13, light: 3, battery: 4,
+    d10: 10,                            // D10 (its JST port): a touch pad here, for touchio and alarm.touch
     speaker: 17, speakerEnable: 16,     // the speaker: PWM (pwmio, simpleio.tone), only while SPEAKER_ENABLE is high
 };
 
@@ -63,7 +65,8 @@ export function attachMagTag(bus, {
     const lightSensor = bus.addPinDevice(new LightSensor(PINS.light, light));
     const battery = bus.addPinDevice(new BatteryMonitor(PINS.battery, batteryVolts));
     const speaker = bus.addPinDevice(new PwmSpeaker(PINS.speaker));
-    return { panel, accel, buttons, pixels, led, light: lightSensor, battery, speaker };
+    const touch = { D10: bus.addPinDevice(new TouchPad(PINS.d10)) };
+    return { panel, accel, buttons, pixels, led, light: lightSensor, battery, speaker, touch };
 }
 
 /** The registry's entry point (js/boards/index.mjs): every board module exports attachBoard. */

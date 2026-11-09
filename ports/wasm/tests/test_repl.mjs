@@ -16,7 +16,7 @@ const wasi = new WASI({ version: 'preview1', preopens: { '/': '.' } });
 let frameRequested = false;
 const imports = {
     ...wasi.getImportObject(),
-    hw: { i2c_transfer: () => -19, spi_transfer: () => {}, pin_update: () => {}, pixels: () => {}, net_enabled: () => 0, net_resolve: () => 0, net_result: () => -23, net_open: () => 0, net_state: () => -23, net_send: () => -23, net_recv: () => -23, net_close: () => 0, audio_play: () => 0, audio_play_encoded: () => 0, audio_stop: () => 0, audio_pause: () => 0, pulse_read: () => 0, pulse_send: () => 0, parallel_send: () => 0, pio: () => 0, audio_record: () => 0, host_request: () => -1, uart_open: () => 0, uart_write: (p, a, n) => n, uart_read: () => 0, uart_available: () => 0, uart_close: () => 0, pwm_set: () => 0 },  // no devices
+    hw: { i2c_transfer: () => -19, spi_transfer: () => {}, pin_update: () => {}, pixels: () => {}, net_enabled: () => 0, net_resolve: () => 0, net_result: () => -23, net_open: () => 0, net_state: () => -23, net_send: () => -23, net_recv: () => -23, net_close: () => 0, audio_play: () => 0, audio_play_encoded: () => 0, audio_stop: () => 0, audio_pause: () => 0, pulse_read: () => 0, pulse_send: () => 0, parallel_send: () => 0, pio: () => 0, audio_record: () => 0, host_request: () => -1, uart_open: () => 0, uart_write: (p, a, n) => n, uart_read: () => 0, uart_available: () => 0, uart_close: () => 0, pwm_set: () => 0, touch_state: () => 0 },  // no devices
     ffi: {
         request_frame: () => { frameRequested = true; },
         notify: () => {},

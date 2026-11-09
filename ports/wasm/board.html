@@ -144,6 +144,8 @@
           <input type="range" id="volume" min="0" max="100" value="80" style="width:70px;vertical-align:middle" title="Volume" aria-label="Volume"></label>
         <select id="speed" title="How fast the board runs Python: as fast as this computer can, or about as fast as the real board (for code whose timing depends on the chip being slow)" aria-label="Board speed">
           <option value="full">full speed</option><option value="board">about the real board</option></select>
+        <select id="power" title="How the board is powered: over USB CircuitPython only pretends to deep sleep (with its messages); on battery it really sleeps (silent; reset_reason DEEP_SLEEP_ALARM after)" aria-label="Power" hidden>
+          <option value="usb">USB power</option><option value="battery">battery</option></select>
         <button id="stop" title="Ctrl-C">Stop</button>
         <button id="reset" title="Power cycle the board">Reset</button>
       </div>
@@ -199,7 +201,8 @@ function writeConsole(text) {
     const c = $('console');
     c.textContent += clean;
     c.scrollTop = c.scrollHeight;
-    const m = clean.match(/Deep sleep \(simulated\) until: ([^\n]*)/);
+    // What a deep sleep waits for comes in a hidden escape sequence (port/port_step.c).
+    const m = text.match(/\x1b\]cpwasm;deep-sleep;([^\x1b]*)\x1b\\/);
     if (m) setStatus(`Deep sleep — waiting for ${m[1]}`, 'sleep');
     if (/Traceback/.test(clean)) setStatus('Error (see console)', 'error');
 }
@@ -397,6 +400,9 @@ function mountDriveCard() {
         for (const f of $('driveAdd').files) board.writeFile(dir + f.name, new Uint8Array(await f.arrayBuffer()));
         $('driveAdd').value = '';
         setTimeout(refresh, 100);
+        // Auto-reload, as a board does when a file is saved to CIRCUITPY: a
+        // running program starts again (with the new files).
+        if (/Running/.test($('status').textContent)) { writeConsole('\nCode stopped by auto-reload. Reloading soon.\n'); run(); }
     };
     $('run').addEventListener('click', () => setTimeout(refresh, 300));
     refresh();
@@ -492,6 +498,14 @@ async function start() {
         $('volume').oninput = () => { audio.setVolume($('volume').value / 100); try { localStorage.setItem('cpwasm-volume', $('volume').value); } catch { /* no storage */ } };
     }
     mountDriveCard();
+    // The power (USB or battery): shown for boards with deep sleep; ?power=battery.
+    if (entry.features.includes('deep sleep') || entry.features.includes('alarm')) {
+        $('power').hidden = false;
+        if (params.get('power') === 'battery') $('power').value = 'battery';
+        const applyPower = () => board.setPower($('power').value === 'usb');
+        $('power').onchange = applyPower;
+        applyPower();
+    }
     // The board speed: kept in the browser; only boards with a real chip have "about the real board".
     {
         const { realSpeed } = await import('./js/speed.mjs');

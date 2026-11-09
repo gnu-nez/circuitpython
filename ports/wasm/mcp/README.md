@@ -33,6 +33,10 @@ The server finds builds in `ports/wasm` (`build-adafruit_magtag_2.9_grayscale-br
 
 To check it end to end (the dishwasher guide's wake-on-flip driven only through MCP, plus every tool): `npm test`.
 
+## Power, and deep sleep
+
+`launch power=usb` (the default) is a board on a USB cable: CircuitPython only pretends to deep sleep ("Pretending to deep sleep until alarm, CTRL-C or file write.", then "Woken up by alarm."), and the reset reason stays what it was. `power=battery` is a board on battery: it really sleeps, says nothing, and `microcontroller.cpu.reset_reason` is `DEEP_SLEEP_ALARM` when it wakes. Either way `alarm.wake_alarm` says what woke it, and `state` says what a sleeping board waits for. On the MagTag, `alarm.touch.TouchAlarm(pin=board.D10)` wakes it when its D10 pad is touched (`touch name=D10`), and `preserve_dios` keeps outputs on through the sleep.
+
 ## Over HTTP
 
 `node mcp/server.mjs --http=PORT` (or `CPWASM_MCP_HTTP=PORT`) serves MCP's Streamable HTTP on `http://127.0.0.1:PORT/mcp`, for a client that connects to a running server instead of starting one. It listens on 127.0.0.1 only, and takes one session at a time.

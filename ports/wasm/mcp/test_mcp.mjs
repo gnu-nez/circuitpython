@@ -183,6 +183,20 @@ if (process.env.CPWASM_BUNDLE_LIB) {
         'select, an unknown target refused, close');
     await call('close', { name: 'rx' });
 }
+// The power: on battery a MagTag really sleeps (silent, reset_reason
+// DEEP_SLEEP_ALARM after); a TouchAlarm on D10 wakes it, touched through MCP.
+{
+    const l3 = await call('launch', { name: 'batt', board: 'adafruit_magtag_2.9_grayscale', run: false, power: 'battery' });
+    await call('write_file', { target: 'batt', path: 'code.py', content: 'import alarm, board, microcontroller\nprint("boot", microcontroller.cpu.reset_reason)\nif alarm.wake_alarm is None:\n    alarm.exit_and_deep_sleep_until_alarms(alarm.touch.TouchAlarm(pin=board.D10))\nprint("woke", type(alarm.wake_alarm).__name__)\n' });
+    await call('run_file', { target: 'batt', path: '/code.py' });
+    const asleep = await call('wait', { target: 'batt', until: 'deep_sleep', timeout_ms: 15000 });
+    await call('touch', { target: 'batt', pad: 'D10', ms: 300 });
+    const woke = await call('wait', { target: 'batt', until: 'console', pattern: 'woke', timeout_ms: 15000 });
+    const out = (await call('console', { target: 'batt', all: true })).text;
+    check(l3.json?.power === 'battery' && /touch on GPIO10/.test(JSON.stringify(asleep.json)) && /DEEP_SLEEP_ALARM/.test(out) && /woke TouchAlarm/.test(out) && !/Pretending/.test(out),
+        `power battery: a MagTag sleeps silently until D10 is touched, then reset_reason DEEP_SLEEP_ALARM (${(out.match(/boot .*/g) || []).slice(-1)[0]})`);
+    await call('close', { name: 'batt' });
+}
 // The board speed and the sleep checks: a CPX launched at "about the real
 // board" runs a loop near the SAMD21's estimated speed; state shows the
 // sleeps, none ending early.

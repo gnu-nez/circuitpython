@@ -33,7 +33,6 @@
 //   design/behavior/05-vm-lifecycle.md     (cleanup_after_vm, start_mp)
 //   design/behavior/06-runtime-environments.md (frame budget, abort-resume)
 
-void wasm_sleep_end(void);           // port/vm_abort.c: sleep checks
 #include <stdbool.h>
 #include <string.h>
 
@@ -98,6 +97,10 @@ static bool _repl_initialized = false;
 #if CIRCUITPY_ALARM
 #include "shared-bindings/alarm/__init__.h"
 #include "common-hal/alarm/__init__.h"
+
+bool wasm_alarm_usb_power(void);        // common-hal/alarm: powered over USB (pretend sleep) or battery
+void wasm_alarm_enter_deep_sleep(void);   // common-hal/alarm: pins reset, but for preserve_dios
+void wasm_sleep_end(void);           // port/vm_abort.c: sleep checks
 #endif
 static char _code_path[256];
 static bool _waking;
@@ -421,9 +424,17 @@ static uint32_t step_code(void) {
                 #endif
                 #if CIRCUITPY_ALARM
                 if (mp_obj_get_type(exc) == &mp_type_DeepSleepRequest) {
+                    // What it waits for goes to the host in an escape sequence
+                    // the console doesn't show (the page's status, MCP's state).
+                    // Then, over USB, what CircuitPython prints; on battery the
+                    // chip really sleeps and says nothing.
                     char alarms[160];
-                    mp_printf(&mp_plat_print, "\nDeep sleep (simulated) until: %s\n",
+                    mp_printf(&mp_plat_print, "\x1b]cpwasm;deep-sleep;%s\x1b\\",
                         wasm_alarm_describe(alarms, sizeof(alarms)));
+                    if (wasm_alarm_usb_power()) {
+                        mp_printf(&mp_plat_print, "\nPretending to deep sleep until alarm, CTRL-C or file write.\n");
+                    }
+                    wasm_alarm_enter_deep_sleep();     // pins reset, but for preserve_dios
                     _code_state = NULL;
                     wasm_vm_set_top(NULL);
                     port_mem.state.sub_phase = SUB_DEEP_SLEEP;
@@ -453,6 +464,9 @@ static uint32_t step_code(void) {
         }
         if (!wasm_alarm_deep_sleep_poll()) {
             return RC_YIELD;
+        }
+        if (wasm_alarm_usb_power()) {
+            mp_printf(&mp_plat_print, "Woken up by alarm.\n");
         }
         alarm_reset();
         vm_restart();                   // like a reset: fresh heap, VM and board

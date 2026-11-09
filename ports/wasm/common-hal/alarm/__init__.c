@@ -28,6 +28,9 @@
 #include "shared-bindings/alarm/SleepMemory.h"
 #include "shared-bindings/alarm/pin/PinAlarm.h"
 #include "shared-bindings/alarm/time/TimeAlarm.h"
+#if CIRCUITPY_ALARM_TOUCH
+#include "shared-bindings/alarm/touch/TouchAlarm.h"
+#endif
 #include "shared-bindings/microcontroller/Pin.h"
 #include "shared-bindings/time/__init__.h"
 #include "common-hal/microcontroller/Pin.h"
@@ -42,7 +45,7 @@ const alarm_sleep_memory_obj_t alarm_sleep_memory_obj = {
 
 // ── alarms as plain data ──
 
-enum { KIND_PIN = 1, KIND_TIME = 2 };
+enum { KIND_PIN = 1, KIND_TIME = 2, KIND_TOUCH = 3 };
 
 typedef struct {
     uint8_t kind;
@@ -63,6 +66,41 @@ static size_t _n_light;
 static wasm_alarm_t _wake;          // the alarm that ended the last deep sleep
 static bool _wake_pending;          // _wake not yet given to Python this boot
 static bool _woke_this_boot;
+static uint64_t _preserve_mask;     // preserve_dios: pins that keep their output in deep sleep
+static bool _usb_power = true;      // powered over USB (CircuitPython "pretends" to deep sleep), or on battery
+
+// The board's power (wasm_set_power, from the host): 1 USB, 0 battery.
+__attribute__((export_name("wasm_set_power")))
+void wasm_set_power(uint32_t usb) {
+    _usb_power = usb != 0;
+}
+
+bool wasm_alarm_usb_power(void) {
+    return _usb_power;
+}
+
+// The chip goes to sleep: every pin is reset (outputs off), except
+// preserve_dios.  (Over USB, CircuitPython only pretends to sleep, but its
+// clean-up after code.py resets the pins the same way.)
+void wasm_alarm_enter_deep_sleep(void) {
+    for (uint8_t p = 0; p < 64; p++) {
+        if ((_preserve_mask >> p) & 1) {
+            never_reset_pin_number(p);
+        }
+    }
+    release_all_pins_for_sleep();       // outputs go off, as the chip's do; preserve_dios keep theirs
+}
+
+// Awake: the preserved pins are ordinary pins again.
+static void _release_preserved(void) {
+    for (uint8_t p = 0; p < 64; p++) {
+        if ((_preserve_mask >> p) & 1) {
+            allow_reset_pin_number(p);
+            reset_pin_number(p);
+        }
+    }
+    _preserve_mask = 0;
+}
 
 MP_REGISTER_ROOT_POINTER(mp_obj_t wasm_light_sleep_alarms);
 
@@ -95,6 +133,12 @@ static size_t _convert(size_t n_alarms, const mp_obj_t *alarms, wasm_alarm_t *ou
             alarm_time_timealarm_obj_t *t = MP_OBJ_TO_PTR(alarms[i]);
             a->kind = KIND_TIME;
             a->monotonic_time = t->monotonic_time;
+        #if CIRCUITPY_ALARM_TOUCH
+        } else if (mp_obj_is_type(alarms[i], &alarm_touch_touchalarm_type)) {
+            alarm_touch_touchalarm_obj_t *t = MP_OBJ_TO_PTR(alarms[i]);
+            a->kind = KIND_TOUCH;
+            a->pin = t->pin->number;
+        #endif
         } else {
             mp_raise_TypeError_varg(MP_ERROR_TEXT("Expected an %q"), MP_QSTR_Alarm);
         }
@@ -119,6 +163,10 @@ static int _find_triggered(wasm_alarm_t *alarms, size_t n) {
             if (fired) {
                 return i;
             }
+        } else if (a->kind == KIND_TOUCH) {
+            if (hw_touch_state(a->pin)) {
+                return i;
+            }
         }
     }
     return -1;
@@ -138,6 +186,13 @@ static mp_obj_t _alarm_object(const wasm_alarm_t *a) {
         t->monotonic_time = a->monotonic_time;
         return MP_OBJ_FROM_PTR(t);
     }
+    #if CIRCUITPY_ALARM_TOUCH
+    if (a->kind == KIND_TOUCH) {
+        alarm_touch_touchalarm_obj_t *t = mp_obj_malloc(alarm_touch_touchalarm_obj_t, &alarm_touch_touchalarm_type);
+        t->pin = mcu_pin_by_number(a->pin);
+        return MP_OBJ_FROM_PTR(t);
+    }
+    #endif
     return mp_const_none;
 }
 
@@ -145,8 +200,13 @@ static mp_obj_t _alarm_object(const wasm_alarm_t *a) {
 
 void common_hal_alarm_set_deep_sleep_alarms(size_t n_alarms, const mp_obj_t *alarms,
     size_t n_dios, digitalio_digitalinout_obj_t **preserve_dios) {
-    (void)n_dios;
-    (void)preserve_dios;
+    // preserve_dios: these outputs keep their level through the sleep (the
+    // ESP32-S2 holds them); every other pin is reset as the chip sleeps
+    // (wasm_alarm_enter_deep_sleep).
+    _preserve_mask = 0;
+    for (size_t i = 0; i < n_dios; i++) {
+        _preserve_mask |= (uint64_t)1 << preserve_dios[i]->pin->number;
+    }
     size_t low = 0, high = 0, times = 0;
     for (size_t i = 0; i < n_alarms; i++) {
         if (mp_obj_is_type(alarms[i], &alarm_pin_pinalarm_type)) {
@@ -183,8 +243,14 @@ bool wasm_alarm_deep_sleep_poll(void) {
 }
 
 void wasm_alarm_boot(bool from_deep_sleep) {
-    _woke_this_boot = from_deep_sleep;
+    // On battery the chip really slept, so it resets: reset_reason is
+    // DEEP_SLEEP_ALARM.  Over USB it only pretended, so the reset reason stays
+    // what it was; either way alarm.wake_alarm says what woke it.
+    _woke_this_boot = from_deep_sleep && !_usb_power;
     _wake_pending = from_deep_sleep;
+    if (from_deep_sleep) {
+        _release_preserved();
+    }
 }
 
 bool wasm_alarm_woke_this_boot(void) {
@@ -198,6 +264,8 @@ const char *wasm_alarm_describe(char *buf, size_t len) {
         const wasm_alarm_t *a = &_deep[i];
         int n = (a->kind == KIND_PIN)
             ? snprintf(buf + used, len - used, "%sGPIO%u %s", i ? ", " : "", a->pin, a->value ? "high" : "low")
+            : (a->kind == KIND_TOUCH)
+            ? snprintf(buf + used, len - used, "%stouch on GPIO%u", i ? ", " : "", a->pin)
             : snprintf(buf + used, len - used, "%sTimeAlarm in %.1f s", i ? ", " : "",
                 (double)(a->monotonic_time - _monotonic()));
         used += n > 0 ? (size_t)n : 0;

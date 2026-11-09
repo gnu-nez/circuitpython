@@ -42,6 +42,8 @@ typedef struct {
 void reset_all_pins(void);
 void reset_pin_number(uint8_t pin_number);
 void never_reset_pin_number(uint8_t pin_number);
+void allow_reset_pin_number(uint8_t pin_number);
+void release_all_pins_for_sleep(void);
 void claim_pin(const mcu_pin_obj_t *pin);
 void claim_pin_number(uint8_t pin_number);
 void release_unclaimed_pin_roles(void);

@@ -40,6 +40,8 @@ export function mount({ board, dev, pose, entry, boardArea, controls, lower, set
       </div>
       <span class="muted">Light</span>
       <div class="row"><input type="range" id="light" min="0" max="100" value="50"><span id="lightVal"></span></div>
+      <span class="muted">D10 touch</span>
+      <div class="row"><button type="button" id="touchD10" title="Hold to touch the D10 pad (touchio, alarm.touch.TouchAlarm)">touch D10</button></div>
       <span class="muted">Battery</span>
       <div class="row"><input type="range" id="battery" min="300" max="420" value="400"><span id="batteryVal"></span></div>`));
     lower.append(html(`
@@ -92,6 +94,14 @@ export function mount({ board, dev, pose, entry, boardArea, controls, lower, set
         ctx.putImageData(img, 0, 0);
     }
     pose.reset();
+
+    // D10's touch pad: hold the button (touchio.TouchIn(board.D10), alarm.touch.TouchAlarm(pin=board.D10)).
+    const pad = dev.touch?.D10;
+    if (pad) {
+        const b = document.getElementById('touchD10');
+        b.onpointerdown = () => { pad.touch(true); b.classList.add('on'); };
+        b.onpointerup = b.onpointerleave = () => { pad.touch(false); b.classList.remove('on'); };
+    }
 
     return {
         update() {

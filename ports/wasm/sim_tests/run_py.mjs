@@ -81,7 +81,9 @@ for (let quiet = 0; quiet < 3; ) {
 const finished = runFor !== null || (ex.cp_state() === IDLE && sawRunning);
 // The status-bar title (an OSC escape CircuitPython sends at every boot) is
 // left out, since it carries the build's version string.
-process.stdout.write(out.replace(/\r/g, '').replace(/\x1b\]0;[^\x1b]*\x1b\\\n?/g, ''));
+// Leave out the escape sequences the console doesn't show: the status-bar title,
+// and what a deep sleep waits for (port/port_step.c).
+process.stdout.write(out.replace(/\r/g, '').replace(/\x1b\]0;[^\x1b]*\x1b\\\n?/g, '').replace(/\x1b\]cpwasm;[^\x1b]*\x1b\\/g, ''));
 // Devices can add lines about their own state (e.g. what a display shows).
 if (devices && devices.report) {
     for (const line of await devices.report(bus, { program: programFile })) console.log(line);
