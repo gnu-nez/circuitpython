@@ -40,6 +40,7 @@ size_t serial_rx_read(uint8_t *buf, size_t max_len);
 
 // Check how many bytes are available to read from RX.
 size_t serial_rx_available(void);
+int serial_rx_peek(size_t offset);
 
 // Check if TX ring has space for len bytes.
 bool serial_tx_has_space(size_t len);

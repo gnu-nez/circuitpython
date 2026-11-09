@@ -327,6 +327,14 @@ export class WasiMemfs {
                     return ERRNO.SUCCESS;
                 },
 
+                // The C library sets a file's flags (append, non-blocking) when
+                // it opens it with stdio (fopen: port/port_step.c's
+                // boot_out.txt).  Nothing here depends on them: accept them.
+                fd_fdstat_set_flags(fd, flags) {
+                    if (fd > 2 && !self.fds.get(fd)) return ERRNO.BADF;
+                    return ERRNO.SUCCESS;
+                },
+
                 fd_prestat_get(fd, buf) {
                     if (fd !== 3) return ERRNO.BADF;
                     const view = self._view();

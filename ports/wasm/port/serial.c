@@ -154,6 +154,16 @@ size_t serial_rx_write(const uint8_t *data, size_t len) {
     return written;
 }
 
+// The byte `offset` places into the serial input, without taking it (-1 if
+// there are fewer).  For input(), which waits for a whole line.
+int serial_rx_peek(size_t offset) {
+    serial_ring_t *rx = &port_mem.serial_rx;
+    if (offset >= serial_rx_available()) {
+        return -1;
+    }
+    return rx->data[(rx->read_head + offset) % RING_DATA_SIZE];
+}
+
 size_t serial_rx_available(void) {
     serial_ring_t *rx = &port_mem.serial_rx;
     if (rx->write_head >= rx->read_head) {

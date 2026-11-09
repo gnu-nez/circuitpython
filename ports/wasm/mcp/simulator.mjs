@@ -318,6 +318,13 @@ export class Simulator {
     softReboot() { this._ex.cp_ctrl_d(); }
 
     /** Type a line into the REPL (starting the REPL if needed). */
+    /** A line typed into the serial console, then Enter: a running program's
+     *  input(), or the REPL (entered first if nothing runs). */
+    sendLine(line) {
+        if (this._ex.cp_state() === 0) this._ex.cp_start_repl();
+        for (const b of new TextEncoder().encode(line + '\r')) this._ex.cp_serial_push(b);
+    }
+
     replLine(line) {
         if (this.state().phase !== 'repl') this._ex.cp_start_repl();
         for (const b of new TextEncoder().encode(line + '\r')) this._ex.cp_serial_push(b);

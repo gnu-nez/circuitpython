@@ -770,6 +770,23 @@ const tcon = await page.evaluate(() => document.getElementById('console').textCo
 check(/DEEP_SLEEP_ALARM/.test(tcon) && !/Pretending|cpwasm/.test(tcon) && /Code done running/.test(tcon),
     `MagTag on battery: "${sleepStatus.trim()}", woken by touching D10, reset_reason DEEP_SLEEP_ALARM, no sleep messages, "Code done running." at the end`);
 
+// 28. input() in code.py, typed on the page (the serial input line), in the
+// worker mode; then the same line at the REPL once the program has ended.
+await page.goto(`${base}/board.html?board=generic`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+await page.evaluate(() => { document.getElementById('code').value = 'import time\nname = input("Name? ")\nprint("Hello", name)\n'; });
+await page.click('#run');
+await waitFor(() => /Name\? /.test(document.getElementById('console').textContent), null, 20000);
+await page.fill('#serialIn', 'Ada');
+await page.press('#serialIn', 'Enter');
+await waitFor(() => /Hello Ada/.test(document.getElementById('console').textContent) && /Code done running/.test(document.getElementById('console').textContent), null, 20000);
+await page.fill('#serialIn', 'import time; time.sleep(0.5); print(6 * 7)');
+await page.press('#serialIn', 'Enter');
+await waitFor(() => /\n42\s*\n>>> $/.test(document.getElementById('console').textContent), null, 20000);
+const icon = await page.evaluate(() => document.getElementById('console').textContent);
+check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\); print\(6 \* 7\)\n42\n>>> $/.test(icon),
+    'the page\'s serial input: code.py\'s input() gets the typed line; afterwards a line goes to the REPL, where time.sleep() pauses and the prompt comes back');
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

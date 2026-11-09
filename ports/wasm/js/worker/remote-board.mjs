@@ -130,6 +130,8 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         ctrlC: () => worker.postMessage({ t: 'board', method: 'ctrlC', args: [] }),
         ctrlD: () => worker.postMessage({ t: 'board', method: 'ctrlD', args: [] }),
         typeInput: (text) => worker.postMessage({ t: 'board', method: 'typeInput', args: [text] }),
+        sendLine: (text) => worker.postMessage({ t: 'board', method: 'sendLine', args: [text] }),
+        startRepl: () => worker.postMessage({ t: 'board', method: 'startRepl', args: [] }),
         /** A module function given the bus (attachWing, attachI2CPart): run on the twins and in the worker; returns the twin. */
         attach(moduleUrl, fn, mod, ...args) {
             const id = ctx.nextId++;

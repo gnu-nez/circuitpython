@@ -210,46 +210,59 @@ static float mp_decode_half_float(uint16_t hf) {
     return fpu.f;
 }
 
+// CIRCUITPY-CHANGE: a correct float -> binary16 conversion.  The one this
+// replaces lost the carry when rounding the mantissa up crossed into the
+// exponent (32767.9 packed as 16384.0, 2047.9 as 1024.0), and let exponents
+// past the half range spill into the sign and exponent bits (70000.0 packed as
+// nan, 1e9 as -0.2327881) instead of becoming infinity.  This rounds to
+// nearest, ties to even (as IEEE 754 and CPython do), lets the carry run into
+// the exponent, overflows to infinity, makes subnormals, and keeps a NaN a NaN.
+// (CPython raises OverflowError for values too large; MicroPython's intent,
+// kept here, is infinity.)
+static uint16_t half_round(uint32_t mant, int shift) {
+    // mant >> shift, rounded to nearest, ties to even.
+    uint32_t q = mant >> shift;
+    uint32_t r = mant & ((1u << shift) - 1);
+    uint32_t half = 1u << (shift - 1);
+    if (r > half || (r == half && (q & 1))) {
+        q++;
+    }
+    return (uint16_t)q;
+}
+
 static uint16_t mp_encode_half_float(float x) {
     union {
         uint32_t i;
         float f;
     } fpu = { .f = x };
 
-    uint16_t m = (fpu.i >> 13) & 0x3ff;
-    if (fpu.i & (1 << 12)) {
-        // Round up.
-        ++m;
-    }
+    uint16_t sign = (fpu.i >> 16) & 0x8000;
     int e = (fpu.i >> 23) & 0xff;
+    uint32_t m = fpu.i & 0x7fffff;
 
     if (e == 0xff) {
-        // Infinity.
-        e = 0x1f;
-    } else if (e != 0) {
-        e -= 127 - 15;
-        if (e < 0) {
-            // Underflow: denormalized, or zero.
-            if (e >= -11) {
-                m = (m | 0x400) >> -e;
-                if (m & 1) {
-                    m = (m >> 1) + 1;
-                } else {
-                    m >>= 1;
-                }
-            } else {
-                m = 0;
-            }
-            e = 0;
-        } else if (e > 0x3f) {
-            // Overflow: infinity.
-            e = 0x1f;
-            m = 0;
-        }
+        // Infinity, or NaN (kept a NaN: a quiet one).
+        return sign | 0x7c00 | (m ? 0x200 : 0);
     }
-
-    uint16_t bits = ((fpu.i >> 16) & 0x8000) | (e << 10) | m;
-    return bits;
+    int he = e - 127 + 15;              // the half-float's biased exponent
+    if (he >= 0x1f) {
+        return sign | 0x7c00;           // too large: infinity
+    }
+    if (he <= 0) {
+        // A subnormal half-float (or zero): value = q * 2^-24.
+        if (e == 0 || he < -10) {
+            return sign;                // too small: zero
+        }
+        // Rounding up to 0x400 gives the smallest normal, which is right.
+        return sign | half_round(m | 0x800000, 14 - he);
+    }
+    // Normal: the rounded mantissa's carry runs into the exponent; past the
+    // largest exponent that's infinity (0x7c00), as it should be.
+    uint32_t bits = ((uint32_t)he << 10) + half_round(m, 13);
+    if (bits >= 0x7c00) {
+        return sign | 0x7c00;
+    }
+    return sign | (uint16_t)bits;
 }
 
 #endif

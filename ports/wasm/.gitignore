@@ -1,0 +1,4 @@
+# Written by the simulated board at each boot (port/port_step.c), as CircuitPython does
+sim_tests/**/boot_out.txt
+boards/**/boot_out.txt
+/boot_out.txt

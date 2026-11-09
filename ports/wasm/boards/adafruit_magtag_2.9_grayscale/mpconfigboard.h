@@ -36,6 +36,9 @@
 #define WASM_ALARM_SLEEP_MEMORY_LENGTH (4 * 1024)
 #define WASM_ALARM_TOUCH_PINS         (0x7FFEull)   // the ESP32-S2's touch sensor: GPIO1-14 (on the MagTag, D10 is GPIO10)
 #define WASM_INPUT_ONLY_PINS          (1ull << 46)  // the ESP32-S2's GPIO46: input only, so preserve_dios can't hold it
+// boot_out.txt's "MAC:" line, as the Espressif port's port_boot_info() writes it:
+// the same made-up address wifi.radio.mac_address gives (modules/network_sim/wifi.py).
+#define WASM_BOOT_INFO_MAC            { 0x7c, 0xdf, 0xa1, 0x00, 0x5e, 0x01 }
 
 // A reset pin (after code.py, as the chip sleeps), as CircuitPython's
 // espressif _reset_pin and the MagTag's board.c leave it: an input with the

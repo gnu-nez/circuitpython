@@ -279,6 +279,15 @@ export class CircuitPython {
         this._enterRepl();
     }
 
+    /** A line typed into the serial console (then Enter): for a running
+     *  program's input(), or the REPL.  With nothing running, it enters the
+     *  REPL first, as a key does after "Press any key to enter the REPL". */
+    sendLine(text) {
+        if (!this._exports) return;
+        if (this._exports.cp_state() === 0) this._enterRepl();
+        this.typeInput(text + '\r');
+    }
+
     /** Set supervisor debug verbosity level (0=off, 1=on). */
     setDebug(level) {
         this._exports?.cp_set_debug(level);

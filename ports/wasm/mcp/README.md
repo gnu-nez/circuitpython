@@ -33,6 +33,10 @@ The server finds builds in `ports/wasm` (`build-adafruit_magtag_2.9_grayscale-br
 
 To check it end to end (the dishwasher guide's wake-on-flip driven only through MCP, plus every tool): `npm test`.
 
+## Typing into the serial console
+
+`send_line line=...` types a line and Enter: a running program's `input()` waits for it (as on a board), and with nothing running it goes to the REPL. At the REPL, statements run as `code.py` does: `time.sleep()` pauses, `input()` waits, and `stop` (Ctrl-C) interrupts a long one.
+
 ## Power, and deep sleep
 
 `launch power=usb` (the default) is a board on a USB cable: CircuitPython only pretends to deep sleep ("Pretending to deep sleep until alarm, CTRL-C or file write.", then "Woken up by alarm."), and the reset reason stays what it was. `power=battery` is a board on battery: it really sleeps, says nothing, and `microcontroller.cpu.reset_reason` is `DEEP_SLEEP_ALARM` when it wakes. Either way `alarm.wake_alarm` says what woke it, and `state` says what a sleeping board waits for. On the MagTag, `alarm.touch.TouchAlarm(pin=board.D10)` wakes it when its D10 pad is touched (`touch name=D10`), and `preserve_dios` keeps outputs on through the sleep.

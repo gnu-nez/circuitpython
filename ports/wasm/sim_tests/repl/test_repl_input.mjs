@@ -1,0 +1,127 @@
+// The REPL, boot.py and input() on the pause mechanism code.py uses
+// (port/port_step.c run_resumable, supervisor/micropython.c, the
+// MICROPY_PORT_REPL_EXECUTE hook in shared/runtime/pyexec.c):
+// - input() in code.py waits (the board stays in code.py) until a whole line is
+//   typed, with backspace editing, then returns it, echoed;
+// - at the prompt, time.sleep() pauses rather than blocks, input() waits for a
+//   line, Ctrl-C stops a long loop with KeyboardInterrupt, and compound
+//   statements, continuation lines, errors, expression values and paste mode
+//   work as before;
+// - boot.py runs once after the chip starts, before the first program, in a VM
+//   of its own, sleeping across frames; not before the next run;
+// - boot_out.txt is written at each boot as CircuitPython writes it (the
+//   version, Board ID, UID, then "boot.py output:" and its output, CR LF),
+//   not rewritten when unchanged, written without a boot.py too, and cut at
+//   512 bytes.
+//   node sim_tests/repl/test_repl_input.mjs [build-standard-sdk34/circuitpython.wasm]
+import { mkdtemp, writeFile, readFile, stat, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Simulator } from '../../mcp/simulator.mjs';
+
+const wasm = process.argv[2];
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const drive = await mkdtemp(path.join(os.tmpdir(), 'repl-'));
+await writeFile(path.join(drive, 'code.py'), 'name = input("Name? ")\nprint("Hello", name)\nn = input("Number? ")\nprint("double", int(n) * 2)\n');
+await writeFile(path.join(drive, 'boot.py'), 'import time\nprint("boot.py starts")\ntime.sleep(0.3)\nboot_value = 42\nprint("boot.py done")\n');
+const sim = new Simulator({ board: 'generic', drive, ...(wasm ? { wasm } : {}) });
+await sim.start();
+const type = (s) => { for (const b of new TextEncoder().encode(s)) sim._ex.cp_serial_push(b); };
+const lines = (n) => sim.readConsole().trim().split('\n').slice(-n);
+
+// boot.py, then code.py with input().
+const t0 = Date.now();
+sim.runFile('/code.py');
+await sim.waitFor({ timeoutMs: 5000, until: () => /Name\? /.test(sim.log) });
+await wait(300);
+const waiting = sim.state().phase;
+type('Adx\b'); await wait(150); type('a\r');
+await sim.waitFor({ timeoutMs: 5000, until: () => /Number\? /.test(sim.log) });
+type('21\r');
+await sim.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(sim.log) });
+const first = sim.readConsole({ all: true });
+check(/boot\.py starts\nboot\.py done\n/.test(first) && Date.now() - t0 >= 300, 'boot.py runs first after the chip starts, its time.sleep(0.3) paused across frames');
+check(waiting === 'code' && /Name\? Ada\nHello Ada\nNumber\? 21\ndouble 42/.test(first),
+    `input() in code.py waits in code.py until a line is typed (backspace edits it), then returns it, echoed: ${JSON.stringify(first.match(/Name[\s\S]*?double \d+/)?.[0])}`);
+sim.readConsole();
+await writeFile(path.join(drive, 'code.py'), 'print("code.py, boot_value seen:", "boot_value" in globals())\n');
+sim.runFile('/code.py');
+await sim.waitFor({ timeoutMs: 5000, until: () => (sim.log.match(/Code done/g) || []).length >= 2 });
+const second = sim.readConsole();
+check(!/boot\.py/.test(second) && /boot_value seen: False/.test(second), 'boot.py doesn\'t run before the next program, and its VM was its own (boot_value not seen)');
+
+// boot_out.txt.
+const bootOut = await readFile(path.join(drive, 'boot_out.txt'), 'utf8');
+check(/^Adafruit CircuitPython \S+ on \S+; .+\r\nBoard ID:wasm_wasi\r\nUID:[0-9A-F]{32}\r\nboot\.py output:\r\nboot\.py starts\r\nboot\.py done\r\n$/.test(bootOut),
+    `boot_out.txt as CircuitPython writes it: ${JSON.stringify(bootOut.replace(/^Adafruit CircuitPython [^;]+;/, 'Adafruit CircuitPython …;'))}`);
+const mtime = (await stat(path.join(drive, 'boot_out.txt'))).mtimeMs;
+{
+    const again = new Simulator({ board: 'generic', drive, ...(wasm ? { wasm } : {}) });
+    await again.start();
+    again.runFile('/code.py');
+    await again.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(again.log) });
+    again.close();
+}
+const unchanged = (await stat(path.join(drive, 'boot_out.txt'))).mtimeMs === mtime;
+const drive2 = await mkdtemp(path.join(os.tmpdir(), 'boot-'));
+await writeFile(path.join(drive2, 'code.py'), 'print("hi")\n');
+await writeFile(path.join(drive2, 'boot.py'), 'for i in range(40):\n    print("line", i, "of boot.py output")\n');
+{
+    const long = new Simulator({ board: 'generic', drive: drive2, ...(wasm ? { wasm } : {}) });
+    await long.start();
+    long.runFile('/code.py');
+    await long.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(long.log) });
+    long.close();
+}
+const cut = await readFile(path.join(drive2, 'boot_out.txt'), 'utf8');
+await rm(path.join(drive2, 'boot.py')); await rm(path.join(drive2, 'boot_out.txt'));
+{
+    const none = new Simulator({ board: 'generic', drive: drive2, ...(wasm ? { wasm } : {}) });
+    await none.start();
+    none.runFile('/code.py');
+    await none.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(none.log) });
+    none.close();
+}
+const noBoot = await readFile(path.join(drive2, 'boot_out.txt'), 'utf8');
+check(unchanged && cut.length === 512 && /\[truncated due to length\]\n$/.test(cut) && /^Adafruit CircuitPython .*\r\nBoard ID:wasm_wasi\r\nUID:[0-9A-F]{32}\r\n$/.test(noBoot),
+    `boot_out.txt not rewritten when unchanged (${unchanged}), cut at 512 bytes with "[truncated due to length]" (${cut.length}), and written with no boot.py (the version lines only)`);
+
+// The REPL.
+const t1 = Date.now();
+sim.replLine('import time; t = time.monotonic(); time.sleep(1); print("slept", round(time.monotonic() - t, 1))');
+await wait(400);
+const sleeping = sim.state().phase;
+await sim.waitFor({ timeoutMs: 6000, pattern: /slept[\s\S]*>>> $/ });
+check(sleeping === 'repl' && /slept 1\.0/.test(lines(2).join('\n')) && Date.now() - t1 < 3000, `time.sleep(1) at the prompt pauses (the board stays responsive), then the prompt: ${JSON.stringify(lines(0))}`);
+sim.replLine('x = input("? "); print("got", x)');
+await wait(300);
+type('hello\r');
+await sim.waitFor({ timeoutMs: 3000, pattern: /got hello[\s\S]*>>> $/ });
+check(/\? hello\ngot hello\n>>>/.test(sim.readConsole()), 'input() at the prompt waits for a line');
+sim.replLine('while True: pass');
+sim.replLine('');
+await wait(400);
+type('\x03');
+await sim.waitFor({ timeoutMs: 3000, pattern: /KeyboardInterrupt[\s\S]*>>> $/ });
+check(/KeyboardInterrupt: \n>>>/.test(sim.readConsole()), 'Ctrl-C stops a loop at the prompt with KeyboardInterrupt, then the prompt');
+sim.replLine('for i in range(3):'); sim.replLine('    print(i)'); sim.replLine('');
+await sim.waitFor({ timeoutMs: 3000, pattern: /2\s*\n>>> $/ });
+const compound = sim.readConsole();
+sim.replLine('1/0');
+await sim.waitFor({ timeoutMs: 3000, pattern: /ZeroDivisionError[\s\S]*>>> $/ });
+const error = sim.readConsole();
+sim.replLine('print(1'); await sim.waitFor({ timeoutMs: 3000, pattern: /\.\.\. $/ }); sim.replLine(')');
+await sim.waitFor({ timeoutMs: 3000, pattern: /1\s*\n>>> $/ });
+sim.replLine('2 + 3');
+await sim.waitFor({ timeoutMs: 3000, pattern: /5\s*\n>>> $/ });
+const values = sim.readConsole();
+check(/0\n1\n2\n>>>/.test(compound) && /ZeroDivisionError: division by zero\n>>>/.test(error) && /\n1\n>>> 2 \+ 3\n5\n>>>/.test(values),
+    'a compound statement, an error, a continuation line and an expression\'s value');
+type('\x05'); await wait(100); type('a = 6\rprint(a * 7)\r'); await wait(100); type('\x04');
+await sim.waitFor({ timeoutMs: 3000, pattern: /42\s*\n>>> $/ });
+check(/42\n>>>/.test(sim.readConsole()), 'paste mode (Ctrl-E ... Ctrl-D) runs the pasted lines');
+sim.close();
+console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
+process.exit(failed ? 1 : 0);

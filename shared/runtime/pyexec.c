@@ -491,10 +491,18 @@ static int pyexec_friendly_repl_process_char(int c) {
         } else if (c == CHAR_CTRL_D) {
             // end of input
             mp_hal_stdout_tx_str("\r\n");
+            #ifdef MICROPY_PORT_REPL_EXECUTE
+            // CIRCUITPY-CHANGE: the port runs it (see below).
+            repl.paste_mode = false;
+            if (MICROPY_PORT_REPL_EXECUTE(MP_STATE_VM(repl_line), MP_PARSE_FILE_INPUT)) {
+                return 0;
+            }
+            #else
             int ret = parse_compile_execute(MP_STATE_VM(repl_line), MP_PARSE_FILE_INPUT, EXEC_FLAG_ALLOW_DEBUGGING | EXEC_FLAG_IS_REPL | EXEC_FLAG_SOURCE_IS_VSTR, NULL);
             if (ret & PYEXEC_FORCED_EXIT) {
                 return ret;
             }
+            #endif
             goto input_restart;
         } else {
             // add char to buffer and echo
@@ -583,10 +591,23 @@ static int pyexec_friendly_repl_process_char(int c) {
         }
 
     exec:;
+        #ifdef MICROPY_PORT_REPL_EXECUTE
+        // CIRCUITPY-CHANGE: a port can run the statement itself, later, as it
+        // runs code.py (the WebAssembly port: across frames, so it can sleep
+        // and wait for input() without blocking).  It returns true when it
+        // took the statement, and calls pyexec_event_repl_restart() when it's
+        // done, which shows the prompt; false (a syntax error, already
+        // printed) goes back to the prompt now.
+        repl.cont_line = false;
+        if (MICROPY_PORT_REPL_EXECUTE(MP_STATE_VM(repl_line), MP_PARSE_SINGLE_INPUT)) {
+            return 0;
+        }
+        #else
         int ret = parse_compile_execute(MP_STATE_VM(repl_line), MP_PARSE_SINGLE_INPUT, EXEC_FLAG_ALLOW_DEBUGGING | EXEC_FLAG_IS_REPL | EXEC_FLAG_SOURCE_IS_VSTR, NULL);
         if (ret & PYEXEC_FORCED_EXIT) {
             return ret;
         }
+        #endif
 
     input_restart:
         vstr_reset(MP_STATE_VM(repl_line));
@@ -595,6 +616,15 @@ static int pyexec_friendly_repl_process_char(int c) {
         readline_init(MP_STATE_VM(repl_line), mp_repl_get_ps1());
         return 0;
     }
+}
+
+// CIRCUITPY-CHANGE: back to the prompt after a statement the port ran
+// (MICROPY_PORT_REPL_EXECUTE).
+void pyexec_event_repl_restart(void) {
+    vstr_reset(MP_STATE_VM(repl_line));
+    repl.cont_line = false;
+    repl.paste_mode = false;
+    readline_init(MP_STATE_VM(repl_line), mp_repl_get_ps1());
 }
 
 uint8_t pyexec_repl_active;

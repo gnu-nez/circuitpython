@@ -111,6 +111,13 @@ uint32_t cp_serial_tx_size(void) {
 __attribute__((export_name("cp_serial_push")))
 void cp_serial_push(int c) {
     uint8_t byte = (uint8_t)c;
+    // Ctrl-C while Python runs (code.py, boot.py, a REPL statement) interrupts
+    // it, as on a board; at the prompt it goes to the REPL (cancel the line).
+    extern bool port_python_running(void);
+    if (byte == 3 && port_python_running()) {
+        mp_sched_keyboard_interrupt();
+        return;
+    }
     serial_rx_write(&byte, 1);
 }
 

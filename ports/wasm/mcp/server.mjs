@@ -287,6 +287,19 @@ server.registerTool('repl', {
     return text(s.log.slice(from));
 }));
 
+server.registerTool('send_line', {
+    title: 'Type a line into the serial console',
+    description: 'Type a line and Enter into the serial console: for a running program\'s input() (it waits for the line), or the REPL when nothing runs. Returns what was printed after it.',
+    inputSchema: { line: z.string(), wait_ms: z.number().int().min(0).max(60000).default(500) },
+}, async ({ line, wait_ms }) => guarded(async () => {
+    const s = need();
+    const from = s.log.length;
+    s.sendLine(line);
+    await new Promise((r) => setTimeout(r, wait_ms));
+    s._readPos = s.log.length;
+    return text(s.log.slice(from));
+}));
+
 server.registerTool('stop', {
     title: 'Stop (Ctrl-C)',
     description: 'Interrupt the running program with Ctrl-C (also cancels a deep sleep).',

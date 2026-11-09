@@ -375,6 +375,14 @@ void port_gc_free_heap(void *area);
 void port_gc_collect_explicit(void *self);
 #define MICROPY_PORT_GC_COLLECT_EXPLICIT(self) port_gc_collect_explicit((void *)(self))
 
+// ── REPL statements run across frames, as code.py (port/port_step.c) ──
+// shared/runtime/pyexec.c's event-driven REPL hands each finished statement
+// to wasm_repl_execute(), so time.sleep() and input() at the prompt pause
+// rather than block, and Ctrl-C stops a long one.
+#define MICROPY_PORT_REPL_EXECUTE(line, kind) wasm_repl_execute((line), (kind))
+struct _vstr_t;
+bool wasm_repl_execute(struct _vstr_t *line, int kind);
+
 // ── How objects are stored: as on CircuitPython's 32-bit ports ──
 // py/circuitpy_mpconfig.h's REPR_C: small ints and floats live in the object
 // word (floats in 30 bits), so a float prints and compares exactly as on a

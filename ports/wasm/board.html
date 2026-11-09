@@ -153,6 +153,11 @@
       <div class="muted" id="codeSaved" style="font-size:12px;margin-top:2px" hidden>Your edits to this demo are kept in this browser. <button type="button" id="revert" style="font-size:12px">Back to the demo's code</button></div>
       <p class="muted" id="help" style="margin:8px 0"></p>
       <pre id="console" aria-label="Serial console"></pre>
+      <div class="row" style="margin-top:4px">
+        <input id="serialIn" type="text" autocomplete="off" spellcheck="false" style="flex:1;font-family:ui-monospace,monospace"
+          aria-label="Serial input" placeholder="Type here, then Enter: a line for the program's input(), or the REPL (>>>) when nothing runs">
+        <button type="button" id="serialSend">Send</button>
+      </div>
     </div>
   </section>
 </main>
@@ -498,6 +503,11 @@ async function start() {
         $('volume').oninput = () => { audio.setVolume($('volume').value / 100); try { localStorage.setItem('cpwasm-volume', $('volume').value); } catch { /* no storage */ } };
     }
     mountDriveCard();
+    // The serial console's input line: board.sendLine (a running program's
+    // input(), or the REPL when nothing runs).
+    const sendSerial = () => { board.sendLine($('serialIn').value); $('serialIn').value = ''; };
+    $('serialIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendSerial(); } });
+    $('serialSend').onclick = sendSerial;
     // The power (USB or battery): shown for boards with deep sleep; ?power=battery.
     if (entry.features.includes('deep sleep') || entry.features.includes('alarm')) {
         $('power').hidden = false;

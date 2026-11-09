@@ -46,6 +46,7 @@
 #define SUB_EXECUTE      2  // VM executing (abort-resume loop)
 #define SUB_CLEANUP      3  // cleanup_after_vm
 #define SUB_DEEP_SLEEP   4  // code.py asked for deep sleep: waiting for an alarm
+#define SUB_BOOT_PY      5  // boot.py runs first, after a power-on or a real deep sleep's wake
 
 // Sub-phases for PHASE_REPL:
 #define SUB_REPL_PROMPT  0  // waiting for input

@@ -33,6 +33,10 @@
 //   design/behavior/05-vm-lifecycle.md     (cleanup_after_vm, start_mp)
 //   design/behavior/06-runtime-environments.md (frame budget, abort-resume)
 
+#include "shared-bindings/microcontroller/Processor.h"
+#include "genhdr/mpversion.h"
+#include <stdio.h>
+#include "py/builtin.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -107,6 +111,7 @@ static char _code_path[256];
 static bool _waking;
 static bool _rerun;               // supervisor.reload(): run _code_path again
 static bool _has_run;             // a program has run on this VM (so the next one gets a fresh VM)
+static bool _boot_pending = true; // the chip has (re)started: boot.py runs before the first program
 
 // VM pause/resume bookkeeping (port/vm_abort.c).
 extern bool wasm_vm_pause_ready(void);
@@ -273,6 +278,128 @@ static uint32_t step_idle(void) {
     return RC_DONE;
 }
 
+// ── boot_out.txt ──
+// As CircuitPython's main.c writes it at each boot (power-on, the reset
+// button, a real deep sleep's wake), whether or not there's a boot.py: the
+// version, the board ID and the chip's UID, then "boot.py output:" and what
+// boot.py printed (errors too), capped at 512 bytes.  It's rewritten only
+// when it has changed.  The version lines go only to the file: the console
+// here is a terminal opened after the board started, so it shows boot.py's
+// output (with its "boot.py output:" line) but not the lines before it.
+extern vstr_t *wasm_boot_output;     // supervisor/micropython.c
+static vstr_t _boot_text;
+static char _boot_buf[512];
+
+static void boot_output_begin(void) {
+    vstr_init_fixed_buf(&_boot_text, sizeof(_boot_buf), _boot_buf);
+    #ifdef CIRCUITPY_BOARD_ID
+    const char *board_id = CIRCUITPY_BOARD_ID;
+    #else
+    const char *board_id = "wasm";
+    #endif
+    // The newlines as CircuitPython writes them: everything it prints goes through
+    // the cooked output, which makes "\n" "\r\n".
+    vstr_printf(&_boot_text, "%s\r\nBoard ID:%s\r\n", MICROPY_FULL_VERSION_INFO, board_id);
+    #if CIRCUITPY_MICROCONTROLLER && COMMON_HAL_MCU_PROCESSOR_UID_LENGTH > 0
+    uint8_t raw_id[COMMON_HAL_MCU_PROCESSOR_UID_LENGTH];
+    common_hal_mcu_processor_get_uid(raw_id);
+    vstr_add_str(&_boot_text, "UID:");
+    for (size_t i = 0; i < COMMON_HAL_MCU_PROCESSOR_UID_LENGTH; i++) {
+        vstr_printf(&_boot_text, "%02X", raw_id[i]);
+    }
+    vstr_add_str(&_boot_text, "\r\n");
+    #endif
+    #ifdef WASM_BOOT_INFO_MAC
+    // port_boot_info(): an ESP32 board writes its Wi-Fi MAC address.
+    static const uint8_t mac[6] = WASM_BOOT_INFO_MAC;
+    vstr_add_str(&_boot_text, "MAC");
+    for (size_t i = 0; i < 6; i++) {
+        vstr_printf(&_boot_text, ":%02X", mac[i]);
+    }
+    vstr_add_str(&_boot_text, "\r\n");
+    #endif
+    wasm_boot_output = &_boot_text;
+}
+
+static void boot_output_end(void) {
+    wasm_boot_output = NULL;
+    // Write it only when it differs from what's there (a board spares its flash).
+    FILE *f = fopen("/boot_out.txt", "rb");
+    if (f != NULL) {
+        char old[sizeof(_boot_buf) + 1];
+        size_t n = fread(old, 1, sizeof(old), f);
+        fclose(f);
+        if (n == _boot_text.len && memcmp(old, _boot_text.buf, n) == 0) {
+            return;
+        }
+    }
+    f = fopen("/boot_out.txt", "wb");
+    if (f != NULL) {
+        fwrite(_boot_text.buf, 1, _boot_text.len, f);
+        fclose(f);
+    }
+}
+
+// ── Resumable runs: REPL statements and boot.py ──
+// They run as code.py does (step_code's SUB_EXECUTE): across frames, so
+// time.sleep() pauses, input() waits for a line, a long loop doesn't block
+// the page, and Ctrl-C stops them.  run_resumable() does one frame's worth;
+// it returns true when the program has finished, with *exc the exception it
+// raised (or MP_OBJ_NULL).  When the VM aborts (its budget is spent, or a
+// call paused), it doesn't return: the next frame calls it again.
+static mp_code_state_t *_resumable_cs;
+
+static void start_resumable(mp_code_state_t *cs) {
+    _resumable_cs = cs;
+    wasm_vm_set_top(cs);                // frames chained to this one may pause
+}
+
+static bool run_resumable(mp_obj_t *exc) {
+    *exc = MP_OBJ_NULL;
+    if (port_mem.wakeup_ms > 0 && mp_hal_ticks_ms() < port_mem.wakeup_ms) {
+        return false;
+    }
+    port_mem.wakeup_ms = 0;
+    if (!wasm_vm_pause_ready()) {
+        return false;
+    }
+    wasm_sleep_end();
+    mp_code_state_t *top = _resumable_cs;
+    mp_code_state_t *cs = wasm_vm_take_resume();
+    if (cs == NULL) {
+        cs = top;
+    }
+    mp_globals_set(cs->fun_bc->context->module.globals);
+    mp_vm_return_kind_t kind = mp_execute_bytecode(cs, MP_OBJ_NULL);
+    if (kind == MP_VM_RETURN_EXCEPTION) {
+        *exc = top->state[0];
+    }
+    _resumable_cs = NULL;
+    wasm_vm_set_top(NULL);
+    return true;
+}
+
+static bool _repl_busy;                 // a REPL statement is running (run_resumable)
+
+// MICROPY_PORT_REPL_EXECUTE (shared/runtime/pyexec.c): take a finished REPL
+// statement and run it across frames (step_repl).  False if it doesn't
+// compile (the error is printed): pyexec shows the prompt again itself.
+bool wasm_repl_execute(struct _vstr_t *line, int kind) {
+    mp_code_state_t *cs = cp_compile_str(vstr_str(line), vstr_len(line), (mp_parse_input_kind_t)kind);
+    if (cs == NULL) {
+        return false;
+    }
+    start_resumable(cs);
+    _repl_busy = true;
+    return true;
+}
+
+// Is Python running (code.py, boot.py, a REPL statement)?  Then a typed Ctrl-C
+// interrupts it (cp_serial_push), as on a board.
+bool port_python_running(void) {
+    return port_mem.state.phase == PHASE_CODE || port_mem.state.phase == PHASE_BOOT || _repl_busy;
+}
+
 static uint32_t step_boot(void) {
     switch (port_mem.state.sub_phase) {
     case SUB_START_MP:
@@ -280,8 +407,26 @@ static uint32_t step_boot(void) {
         return RC_YIELD;
 
     case SUB_EXECUTE: {
-        pyexec_result_t result;
-        pyexec_file_if_exists("boot.py", &result);
+        // boot.py runs as code.py does, across frames (run_resumable).
+        if (_resumable_cs == NULL) {
+            mp_import_stat_t st = mp_import_stat("boot.py");
+            mp_code_state_t *cs = (st == MP_IMPORT_STAT_FILE) ? cp_compile_file("boot.py") : NULL;
+            if (cs == NULL) {
+                port_step_go_idle();
+                return RC_DONE;
+            }
+            start_resumable(cs);
+        }
+        mp_obj_t exc;
+        if (!run_resumable(&exc)) {
+            return RC_YIELD;
+        }
+        if (exc != MP_OBJ_NULL && !mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
+            MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
+            mp_obj_print_exception(&mp_plat_print, exc);
+        }
+        reset_all_pins();                   // as after code.py: boot.py's pins are reset
+        release_unclaimed_pin_roles();
         port_step_go_idle();
         return RC_DONE;
     }
@@ -356,12 +501,32 @@ static uint32_t step_code(void) {
             // ISSUES.md #21.
             vm_restart();
         }
-        _has_run = true;
         if (!_waking && !_rerun) {
             // A new run: remember the file, so a deep-sleep wake can run it again.
             strncpy(_code_path, port_input_buf(), sizeof(_code_path) - 1);
             _code_path[sizeof(_code_path) - 1] = '\0';
         }
+        // boot.py, as a board runs it: once after the chip starts (power-on,
+        // the reset button, a real deep sleep's wake), before the first
+        // program, in a VM of its own, across frames as code.py runs.  (Not
+        // before the host's own helper programs, whose names start with "/."
+        // or "/__": MCP's exec, the board speed's measuring.)
+        if (_boot_pending && strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0) {
+            _boot_pending = false;
+            boot_output_begin();
+            if (mp_import_stat("/boot.py") == MP_IMPORT_STAT_FILE) {
+                mp_printf(&mp_plat_print, "boot.py output:\n");   // cooked, as CircuitPython prints it
+                mp_code_state_t *boot = cp_compile_file("/boot.py");
+                if (boot != NULL) {
+                    _has_run = true;
+                    start_resumable(boot);
+                    port_mem.state.sub_phase = SUB_BOOT_PY;
+                    return RC_YIELD;
+                }
+            }
+            boot_output_end();
+        }
+        _has_run = true;
         _code_state = (_code_path[0] != '\0')
             ? cp_compile_file(_code_path)
             : NULL;
@@ -453,6 +618,26 @@ static uint32_t step_code(void) {
         port_mem.state.sub_phase = SUB_CLEANUP;
         return RC_YIELD;
 
+    case SUB_BOOT_PY: {
+        mp_obj_t exc;
+        if (!run_resumable(&exc)) {
+            return RC_YIELD;
+        }
+        if (exc != MP_OBJ_NULL && !mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
+            MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
+            mp_obj_print_exception(&mp_plat_print, exc);
+        }
+        boot_output_end();
+        // Then the program, in a fresh VM: SUB_START_MP restarts it (_has_run),
+        // except after a wake, when it has just been restarted (so here).
+        if (_waking) {
+            cleanup_between_runs();
+            vm_restart();
+        }
+        port_mem.state.sub_phase = SUB_START_MP;
+        return RC_YIELD;
+    }
+
     #if CIRCUITPY_ALARM
     case SUB_DEEP_SLEEP:
         // The chip sleeps; the device models keep running.  Ctrl-C cancels.
@@ -471,6 +656,9 @@ static uint32_t step_code(void) {
         }
         alarm_reset();
         wasm_alarm_wake_reset();        // on battery the chip resets: pin holds go
+        if (!wasm_alarm_usb_power()) {
+            _boot_pending = true;       // ... and so boot.py runs again first
+        }
         vm_restart();                   // a fresh heap, VM and board
         _waking = true;
         port_mem.state.sub_phase = SUB_START_MP;
@@ -509,6 +697,33 @@ static uint32_t step_repl(void) {
     vm_yield_set_frame_start();
     #endif
 
+    // A statement running (MICROPY_PORT_REPL_EXECUTE): carry it on.  What's
+    // typed meanwhile waits in the serial input, for its input() or the
+    // next prompt.
+    if (_repl_busy) {
+        mp_obj_t exc;
+        if (!run_resumable(&exc)) {
+            return RC_YIELD;
+        }
+        _repl_busy = false;
+        if (exc != MP_OBJ_NULL) {
+            const mp_obj_type_t *type = mp_obj_get_type(exc);
+            if (mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(type), MP_OBJ_FROM_PTR(&mp_type_SystemExit))
+                #if CIRCUITPY_SUPERVISOR
+                || type == &mp_type_ReloadException
+                #endif
+                ) {
+                // sys.exit() or supervisor.reload() at the prompt: a soft reboot, as Ctrl-D.
+                _repl_initialized = false;
+                port_step_soft_reboot();
+                return RC_DONE;
+            }
+            mp_obj_print_exception(&mp_plat_print, exc);
+        }
+        pyexec_event_repl_restart();        // the prompt again
+        return RC_YIELD;
+    }
+
     while (serial_bytes_available()) {
         int c = serial_read();
         int ret = pyexec_event_repl_process_char(c);
@@ -516,6 +731,9 @@ static uint32_t step_repl(void) {
             _repl_initialized = false;
             port_step_soft_reboot();
             return RC_DONE;
+        }
+        if (_repl_busy) {
+            return RC_YIELD;                // the statement starts next frame
         }
     }
 

@@ -197,6 +197,17 @@ if (process.env.CPWASM_BUNDLE_LIB) {
         `power battery: a MagTag sleeps silently until D10 is touched, then reset_reason DEEP_SLEEP_ALARM (${(out.match(/boot .*/g) || []).slice(-1)[0]})`);
     await call('close', { name: 'batt' });
 }
+// input() in code.py, through send_line.
+{
+    await call('launch', { name: 'ask', board: 'generic', run: false });
+    await call('write_file', { target: 'ask', path: 'code.py', content: 'name = input("Name? ")\nprint("Hello", name)\n' });
+    await call('run_file', { target: 'ask', path: '/code.py' });
+    await call('wait', { target: 'ask', until: 'console', pattern: 'Name\\? ', timeout_ms: 10000 });
+    const st = await call('state', { target: 'ask' });
+    const reply = await call('send_line', { target: 'ask', line: 'Grace', wait_ms: 800 });
+    check(st.json?.phase === 'code' && /Grace\s*\nHello Grace/.test(reply.text), `send_line: code.py's input() waits (phase ${st.json?.phase}), then gets the line: ${JSON.stringify(reply.text.split('\n').slice(0, 2))}`);
+    await call('close', { name: 'ask' });
+}
 // The board speed and the sleep checks: a CPX launched at "about the real
 // board" runs a loop near the SAMD21's estimated speed; state shows the
 // sleeps, none ending early.
