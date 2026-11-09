@@ -26,3 +26,4 @@ t24_sys_stdio|out;written;err;True
 t25_errno_traceback_case|ENOENT 2 2 True;Traceback (most recent call last):;  File "/sim_tests/t25_errno_traceback_case.py", line 10, in <module>;ZeroDivisionError: division by zero;format_exception Traceback (most recent call last):;  File "/sim_tests/t25_errno_traceback_case.py", line 10, in <module>;ZeroDivisionError: division by zero;sysname is not the platform True;case-insensitive open True
 t26_ulab|array array([3.0, 5.0, 7.0, 9.0], dtype=float32) 10.0 2.5;std 1.118 max 4.0 argmax 3;fft peak bin 4;inv array([[0.5, 0.0],;       [0.0, 0.25]], dtype=float32) dot array([2.0, 4.0], dtype=float32);version True
 t27_floats_as_boards|0.3 0.3333333 3.141592;16777220.0 inf;ten 0.1s True;3 days + 1 ms 0.0
+t28_gc_safe_points|rounds 30 r29 435;flat True;sorted [49, 48, 47];map 3000 2999 50;dict 3000 [2999, '2999'] 4498500

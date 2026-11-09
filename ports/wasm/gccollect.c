@@ -1,47 +1,112 @@
 // This file is part of the CircuitPython project: https://circuitpython.org
 //
-// SPDX-FileCopyrightText: Copyright (c) 2013, 2014 Damien P. George
-// SPDX-FileCopyrightText: Based on ports/wasm/gccollect.c by CircuitPython contributors
-// SPDX-FileCopyrightText: Adapted by CircuitPython WASM Port Devs
-//
 // SPDX-License-Identifier: MIT
 //
-// gccollect.c — Garbage collection root scanning.
+// gccollect.c — garbage collection at safe points.
 //
-// On WASM, the GC heap lives in port_mem (MEMFS-in-linear-memory).
-// We scan registers + C stack via gc_helper, then scan all non-free
-// pystack regions as additional GC roots.
-//
-// Design refs:
-//   design/wasm-layer.md                    (wasm layer, port owns memory)
-//   design/behavior/05-vm-lifecycle.md      (GC heap, pystack)
+// MicroPython's GC finds live objects by scanning memory conservatively, but
+// clang keeps many pointers in WebAssembly locals, which aren't in linear
+// memory: an object referenced only from a local could be freed while still
+// in use (sim_tests/t17_gc_pressure.py).  Rather than copy every pointer
+// local to the C stack around every call (binaryen's --spill-pointers, which
+// cost about 30% of the speed), collections run only where no C code holds
+// objects in its locals:
+//   - at the start of each frame (port_gc_safe_point, port/main.c): the VM
+//     has unwound to JavaScript, so the C stack is empty and every live object
+//     is reachable from the VM's state, the Python stacks and the root
+//     pointers, all in linear memory;
+//   - an explicit gc.collect() called straight from Python on the main chain
+//     (no C in between), which collects at once, so gc.mem_free() after it
+//     is right.
+// Anywhere else gc_collect() only asks for one at the next safe point, and an
+// allocation that finds the heap full grows it instead (MICROPY_GC_SPLIT_HEAP
+// _AUTO: a new heap area, doubling the total), up to PORT_GC_GROWTH_MAX.  The
+// heap areas stay; the next collection frees what's in them.
 
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "py/mpstate.h"
 #include "py/gc.h"
+#include "py/obj.h"
 
 #include "shared/runtime/gchelper.h"
 
 #if MICROPY_ENABLE_GC
 
-void gc_collect(void) {
-    gc_collect_start();
-    gc_helper_collect_regs_and_stack();
+#ifndef PORT_GC_GROWTH_MAX
+#define PORT_GC_GROWTH_MAX (256u * 1024u * 1024u)   // the most the heap may grow by (beyond port_mem's)
+#endif
 
+bool wasm_vm_called_from_python(mp_obj_t callee);   // port/vm_abort.c
+
+static bool gc_pending;
+static size_t gc_grown;              // bytes of heap areas added
+
+// scan_stack: also scan the C stack (an explicit gc.collect(), with the VM's
+// frames under it).  At a frame's start there's nothing on it to scan, and
+// the stack top recorded when the VM started can be below where we are.
+static void collect_now(bool scan_stack) {
+    gc_pending = false;
+    gc_collect_start();
+    if (scan_stack) {
+        volatile char here = 0;
+        if ((const char *)&here < (const char *)MP_STATE_THREAD(stack_top)) {
+            gc_helper_collect_regs_and_stack();
+        }
+    }
     #if MICROPY_PY_THREAD
     mp_thread_gc_others();
     #endif
-
-    // TODO(Phase 4.4): Scan all context pystack regions as GC roots.
-    // Inactive contexts' pystacks are in static arrays in port_mem,
-    // so the GC can see them directly — no copy needed.
-    //
-    // When supervisor/context.c migrates:
-    //   #include "supervisor/context.h"
-    //   cp_context_gc_collect();
-
     gc_collect_end();
+}
+
+// Called from anywhere (the allocator when the heap is full, an import's
+// clean-up): only asks for a collection at the next safe point.
+void gc_collect(void) {
+    gc_pending = true;
+}
+
+// The start of a frame: the C stack is empty.
+void port_gc_safe_point(void) {
+    if (gc_pending) {
+        collect_now(false);
+    }
+}
+
+// gc.collect() (py/modgc.c's MICROPY_PORT_GC_COLLECT_EXPLICIT).
+void port_gc_collect_explicit(void *self) {
+    if (wasm_vm_called_from_python((mp_obj_t)self)) {
+        collect_now(true);
+    } else {
+        gc_pending = true;
+    }
+}
+
+// How much more the heap may grow (py/gc.c's gc_try_add_heap).
+size_t gc_get_max_new_split(void) {
+    return gc_grown < PORT_GC_GROWTH_MAX ? PORT_GC_GROWTH_MAX - gc_grown : 0;
+}
+
+// A new heap area (MP_PLAT_ALLOC_HEAP), with its size kept in front of it so
+// freeing it (an area the sweep found empty) gives the growth back.
+#define AREA_HEADER 16              // keeps the area 16-byte aligned
+void *port_gc_alloc_heap(size_t size) {
+    uint8_t *p = malloc(size + AREA_HEADER);
+    if (p == NULL) {
+        return NULL;
+    }
+    *(size_t *)p = size;
+    gc_grown += size;
+    return p + AREA_HEADER;
+}
+
+// MP_PLAT_FREE_HEAP.
+void port_gc_free_heap(void *area) {
+    uint8_t *p = (uint8_t *)area - AREA_HEADER;
+    gc_grown -= *(size_t *)p;
+    free(p);
 }
 
 #endif // MICROPY_ENABLE_GC

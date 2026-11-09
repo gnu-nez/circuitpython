@@ -390,24 +390,24 @@ $(BUILD)/supervisor:
 
 NODE ?= $(shell which node)
 
-# ── GC safety: make pointers in WebAssembly locals visible to the GC ──
+# ── wasm-opt ──
 #
-# gc_collect() finds live objects by scanning memory conservatively, but
-# clang keeps many pointers in WebAssembly locals, which aren't in linear
-# memory.  An object referenced only from a local can then be freed while
-# still in use (sim_tests/t17_gc_pressure.py).  Binaryen's --spill-pointers
-# pass copies pointer-typed locals to the C stack, where the GC scans.
-# It costs roughly 20-40% speed; WASM_OPT=none skips it (unsafe).
+# The GC no longer needs binaryen's --spill-pointers (which made pointers in
+# WebAssembly locals visible to its scan, at about 30% of the speed):
+# collections run only at safe points, where no C code holds objects in its
+# locals (gccollect.c).  wasm-opt now just optimizes (-O2: smaller, and a
+# little faster); WASM_OPT=none skips it.  WASM_OPT_FLAGS=--spill-pointers
+# brings the old belt-and-braces back, for comparison.
 WASM_OPT ?= $(shell command -v wasm-opt 2>/dev/null)
-WASM_OPT_FLAGS ?= --spill-pointers
+WASM_OPT_FLAGS ?= -O2
 
 all: $(BUILD)/.gc-safe
 
 $(BUILD)/.gc-safe: $(BUILD)/$(PROG)
 ifeq ($(WASM_OPT),none)
-	$(ECHO) "WARNING: WASM_OPT=none, $(PROG) is not GC-safe"
+	$(ECHO) "WASM_OPT=none: $(PROG) left as the linker made it"
 else
-	@if [ -z "$(WASM_OPT)" ]; then echo "wasm-opt (binaryen) not found: set WASM_OPT=/path/to/wasm-opt (or WASM_OPT=none to skip the GC fix)"; exit 1; fi
+	@if [ -z "$(WASM_OPT)" ]; then echo "wasm-opt (binaryen) not found: set WASM_OPT=/path/to/wasm-opt (or WASM_OPT=none to skip optimizing)"; exit 1; fi
 	$(ECHO) "WASM-OPT $(WASM_OPT_FLAGS) $<"
 	$(Q)$(WASM_OPT) $(WASM_OPT_FLAGS) $< -o $<
 endif

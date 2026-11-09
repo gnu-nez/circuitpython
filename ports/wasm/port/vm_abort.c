@@ -130,6 +130,21 @@ bool wasm_vm_on_main_chain(mp_code_state_t *cs) {
     return on_main_chain(cs);
 }
 
+// Is the call running now to `callee`, made straight from Python on the main
+// chain (no C in between, so no C locals hold objects)?  For an explicit
+// gc.collect() (gccollect.c), which can then collect at once.
+bool wasm_vm_called_from_python(mp_obj_t callee) {
+    #if MICROPY_ENABLE_VM_ABORT
+    mp_code_state_t *cs = wasm_call_site.code_state;
+    mp_obj_t *sp = wasm_call_site.sp;
+    return top_cs != NULL && background_depth == 0 && cs != NULL && sp != NULL
+           && sp[0] == callee && on_main_chain(cs);
+    #else
+    (void)callee;
+    return false;
+    #endif
+}
+
 void wasm_vm_request_suspend(void) {
     suspend_pending = true;
 }

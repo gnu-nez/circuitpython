@@ -360,6 +360,21 @@ extern void background_callback_run_all(void);
 #define MICROPY_PY_OS_UNAME (1)
 #endif
 
+// ── Garbage collection at safe points (gccollect.c) ──
+// Collections run only at frame starts and in an explicit gc.collect() called
+// straight from Python; anywhere else the heap grows instead.  So pointers in
+// WebAssembly locals never need to be visible to the GC, and the build needs
+// no --spill-pointers pass.
+#define MICROPY_GC_SPLIT_HEAP           (1)
+#define MICROPY_GC_SPLIT_HEAP_AUTO      (1)
+#define MICROPY_GC_MEM_FREE_WITHOUT_GROWTH (1)   // gc.mem_free(): what's free in the heap there is, not what it may grow by
+#define MP_PLAT_ALLOC_HEAP(size)        port_gc_alloc_heap(size)
+#define MP_PLAT_FREE_HEAP(ptr)          port_gc_free_heap(ptr)
+void *port_gc_alloc_heap(size_t size);
+void port_gc_free_heap(void *area);
+void port_gc_collect_explicit(void *self);
+#define MICROPY_PORT_GC_COLLECT_EXPLICIT(self) port_gc_collect_explicit((void *)(self))
+
 // ── How objects are stored: as on CircuitPython's 32-bit ports ──
 // py/circuitpy_mpconfig.h's REPR_C: small ints and floats live in the object
 // word (floats in 30 bits), so a float prints and compares exactly as on a

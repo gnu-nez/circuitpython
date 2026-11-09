@@ -126,11 +126,8 @@ void port_free(void *ptr) {
 }
 
 // ── GC split heap ──
-// We use a single contiguous heap in port_mem — no split heap.
-
-size_t gc_get_max_new_split(void) {
-    return 0;
-}
+// The heap starts in port_mem and grows with new areas when it's full
+// between safe points: gc_get_max_new_split is gccollect.c's.
 
 void port_gc_collect(void) {}
 

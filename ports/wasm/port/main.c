@@ -93,6 +93,8 @@ void port_init(void) {
 // When MICROPY_ENABLE_VM_ABORT is set, nlr_set_abort wraps port_step()
 // so abort-resume lands back here with RC_YIELD.
 
+void port_gc_safe_point(void);       // gccollect.c
+
 uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     port_state_t *st = port_state();
 
@@ -113,6 +115,10 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
         budget_set_deadlines(0, 0);
     }
     budget_frame_start();
+
+    // A safe point for the garbage collector (gccollect.c): the VM has
+    // unwound to JavaScript, so no C code holds objects in its locals.
+    port_gc_safe_point();
 
     // Phase 0: JS drained the TX ring since the last frame; refill it
     // from the spill buffer first so output stays in order.
