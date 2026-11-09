@@ -752,6 +752,24 @@ const hidden = await page.evaluate(() => !/\u0002speed/.test(document.getElement
 await page.evaluate(() => localStorage.clear());
 check(lps > 40000 && lps < 160000 && hidden, `board speed "about the real board" on the CPX: a loop at ${lps} iterations a second (the SAMD21's estimated ~80k), the measuring hidden from the console`);
 
+// 27. The MagTag on battery, a touch alarm on D10: the status line says what
+// the sleep waits for (from the hidden escape), nothing is printed while it
+// sleeps, the page's "touch D10" wakes it, and the end of the program prints
+// CircuitPython's "Code done running.".
+await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&power=battery`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+await page.evaluate(() => { document.getElementById('code').value = 'import alarm, board, microcontroller\nprint("boot", microcontroller.cpu.reset_reason)\nif alarm.wake_alarm is None:\n    alarm.exit_and_deep_sleep_until_alarms(alarm.touch.TouchAlarm(pin=board.D10))\nprint("woke", type(alarm.wake_alarm).__name__)\n'; });
+await page.click('#run');
+await waitFor(() => /waiting for touch on GPIO10/.test(document.getElementById('status').textContent), null, 30000);
+const sleepStatus = await page.evaluate(() => document.getElementById('status').textContent);
+await page.dispatchEvent('#touchD10', 'pointerdown');
+await waitFor(() => /woke TouchAlarm/.test(document.getElementById('console').textContent), null, 30000);
+await page.dispatchEvent('#touchD10', 'pointerup');
+await waitFor(() => /Code done running\./.test(document.getElementById('console').textContent), null, 15000);
+const tcon = await page.evaluate(() => document.getElementById('console').textContent);
+check(/DEEP_SLEEP_ALARM/.test(tcon) && !/Pretending|cpwasm/.test(tcon) && /Code done running/.test(tcon),
+    `MagTag on battery: "${sleepStatus.trim()}", woken by touching D10, reset_reason DEEP_SLEEP_ALARM, no sleep messages, "Code done running." at the end`);
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

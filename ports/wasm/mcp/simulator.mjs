@@ -228,6 +228,12 @@ export class Simulator {
         this.bus.tick(now);
         this._ex.chassis_frame(Math.floor(now * 1000), this.budgetUs || 8000);   // less than 8000: the board speed setting
         this._drain();
+        // A program run as a board runs code.py has ended: what CircuitPython
+        // prints then (not after a deep sleep starts, nor for exec's snippets).
+        if (this._announceEnd && this._ex.cp_state() === 0 && this.state().phase !== 'code') {
+            this._announceEnd = false;
+            this._write('\nCode done running.\n\nPress any key to enter the REPL. Use CTRL-D to reload.\n');
+        }
     }
 
     _applyPose() {
@@ -283,10 +289,11 @@ export class Simulator {
     }
 
     /** Run a file on the drive (default /code.py), as a board does at start. */
-    runFile(file = '/code.py') {
+    runFile(file = '/code.py', { announceEnd = true } = {}) {
         const r = this._ex.cp_exec(CP_EXEC_FILE, this._input(file));
         if (r === -1) throw new Error('busy: stop the running program first');
         if (r === -2) throw new Error(`could not compile ${file} (see the console)`);
+        this._announceEnd = announceEnd;
         return r;
     }
 
@@ -297,7 +304,7 @@ export class Simulator {
     async execString(code) {
         if (this.state().phase === 'code') throw new Error('busy: stop the running program first');
         await this.writeDriveFile(EXEC_FILE, code);
-        return this.runFile('/' + EXEC_FILE);
+        return this.runFile('/' + EXEC_FILE, { announceEnd: false });
     }
 
     async cleanUpExec() {

@@ -818,6 +818,7 @@ export class CircuitPython {
                 new Uint8Array(mem.buffer, pathPtr, pathLen));
             this._wasi.registerLiveView(path, mem, dataPtr, dataSize);
             this._bus.attachRegion(path, dataPtr, dataSize);
+            if (path === '/port/state') this._statePtr = dataPtr;
         }
         this._bus.setMemory(mem);
         // The board's devices (options.setupDevices(bus)), attached before the
@@ -1118,7 +1119,21 @@ export class CircuitPython {
         // Step 2: Apply outbound packet — update JS from what C changed
         this._applyFrameResult(port, sup, vm);
 
+        // A program run with execFile has ended (not into a deep sleep, which
+        // keeps the VM's phase "code"): what CircuitPython prints then.
+        if (this._ctx0IsCode && this._exports.cp_state() === 0 && this._phase() !== 'code') {
+            this._ctx0IsCode = false;
+            this._handleStdout('\r\nCode done running.\r\n\r\nPress any key to enter the REPL. Use CTRL-D to reload.\r\n');
+        }
+
         this._frameCount++;
+    }
+
+    /** The port's phase ('idle', 'code', 'repl', ...), from its state in memory. */
+    _phase() {
+        if (!this._statePtr) return 'unknown';
+        const names = ['uninit', 'init', 'idle', 'boot', 'code', 'repl', 'safe_mode', 'shutdown'];   // port/port_step.h
+        return names[new DataView(this._exports.memory.buffer, this._statePtr, 4).getUint32(0, true)] || 'unknown';
     }
 
     /** Apply the outbound packet: read what C changed, update JS state.
