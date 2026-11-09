@@ -87,3 +87,25 @@ The port uses WASI POSIX filesystem calls (`fd_read`, `fd_write`,
 etc.) backed by an in-memory filesystem (`wasi.js`). The
 `/CIRCUITPY/` drive is optionally persisted to IndexedDB across
 browser page reloads. No block device or FAT filesystem is used.
+
+## Credits
+
+- **The port** began as johnnohj's CircuitPython WebAssembly port
+  (https://github.com/johnnohj/circuitpython, branch `browser-board`, commit
+  `5c06c20`), imported unchanged as its first commit and credited to him: the
+  frame-budgeted VM that pauses and resumes, the supervisor, the
+  `common-hal` modules on memory-mapped state, the JavaScript host
+  (`js/board.mjs`, the WASI filesystem, the display, `jsffi`), the variants
+  and the design notes.  His two fixes to CircuitPython's core (the REPL's
+  `parse_compile_execute` call, `terminalio`'s nested function) come first in
+  the series too.
+- **Ideas from cp-desktop-lab** (https://github.com/MakerClassCZ/cp-desktop-lab,
+  Vladimir Smitka, MIT), reimplemented here, no code copied: the Learning Guide
+  survey's method (`sim_tests/survey/survey.mjs`, after its
+  `tools/survey_learning_guides.py`), an MCP server for the simulator (after
+  its `cp_mcp.py`), auto-attaching an I2C chip when a program looks for it,
+  and a VS Code debugger through the Debug Adapter Protocol.
+- **Board artwork** from Adafruit's Fritzing library (CC BY-SA 3.0), each
+  credited in its board's `art/README.md`.
+- **Pimoroni's** PIO program, bitstream layout and gamma table for the
+  Unicorns (MIT), in `galactic_unicorn.py` and `unicornmatrix`.

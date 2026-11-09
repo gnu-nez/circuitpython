@@ -360,6 +360,15 @@ extern void background_callback_run_all(void);
 #define MICROPY_PY_OS_UNAME (1)
 #endif
 
+// ── How objects are stored: as on CircuitPython's 32-bit ports ──
+// py/circuitpy_mpconfig.h's REPR_C: small ints and floats live in the object
+// word (floats in 30 bits), so a float prints and compares exactly as on a
+// SAMD21, SAMD51, RP2040, ESP32-S2 or nRF52840 board (1/3 is 0.3333333, ten
+// 0.1s add up to 1.0, float(16777217) is 16777220.0).  DECISIONS.md Q4.
+#ifndef MICROPY_OBJ_REPR
+#define MICROPY_OBJ_REPR (MICROPY_OBJ_REPR_C)
+#endif
+
 // ── CircuitPython's language settings ──
 // This port began as MicroPython's Unix port and doesn't include
 // py/circuitpy_mpconfig.h, so the settings that change what Python code can

@@ -124,3 +124,7 @@ Not yet: a display image for boards without a panel model (the generic browser b
 - **`exec` runs its snippet as a file on the drive** (`.mcp-exec.py`, removed afterwards). The port's `cp_exec()` doesn't run source strings yet (ISSUES.md #23).
 - **One board at a time.** `launch` replaces the board that's running.
 - **Real time.** The board runs in real time: about one frame per millisecond.
+
+## Credit
+
+The idea of an MCP server for a CircuitPython simulator comes from cp-desktop-lab's `cp_mcp.py` (https://github.com/MakerClassCZ/cp-desktop-lab, Vladimir Smitka, MIT). This server is written separately, for this simulator; no code is copied.
