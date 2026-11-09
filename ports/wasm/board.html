@@ -199,8 +199,10 @@ const status = () => $('status').textContent;
 // The board speed's calibration (js/speed.mjs) runs a hidden program: what it
 // prints goes here, not to the console.
 let capture = null;
+const consoleListeners = [];     // MCP's page link (js/ui/mcp-link.mjs) hears the console too
 function writeConsole(text) {
     if (capture !== null) { capture.text += text; return; }
+    for (const f of consoleListeners) f(text);
     const clean = text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
     log.push(clean);
     const c = $('console');
@@ -503,6 +505,13 @@ async function start() {
         $('volume').oninput = () => { audio.setVolume($('volume').value / 100); try { localStorage.setItem('cpwasm-volume', $('volume').value); } catch { /* no storage */ } };
     }
     mountDriveCard();
+    // ?mcp=PORT&mcptoken=TOKEN: an MCP server (attach_page) drives this page's board.
+    if (params.has('mcp') && params.has('mcptoken')) {
+        const { connectMcp } = await import('./js/ui/mcp-link.mjs');
+        connectMcp({ port: Number(params.get('mcp')), token: params.get('mcptoken'), board, sim: window.sim, entry, run,
+            getCode: () => $('code').value, setCode: (t) => { $('code').value = t; },
+            status: () => $('status').textContent, consoleListeners, cardArea: document.querySelector('#lower') || document.querySelector('main') });
+    }
     // The serial console's input line: board.sendLine (a running program's
     // input(), or the REPL when nothing runs).
     const sendSerial = () => { board.sendLine($('serialIn').value); $('serialIn').value = ''; };

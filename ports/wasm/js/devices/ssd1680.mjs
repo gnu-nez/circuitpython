@@ -17,9 +17,21 @@
 //     resets and deep sleep, like real e-paper.
 //
 // Gray levels: CircuitPython writes luma bit 7 to the black/white RAM and
-// bit 6 to the "red" RAM; the MagTag's waveform table maps those to four
-// levels, so the visible level is (bw << 1) | red: 0 black ... 3 white.
-// The waveform (LUT) itself isn't simulated, and neither is ghosting.
+// bit 6 to the "red" RAM.  Each pixel's two bits pick one of the waveforms in
+// the table the driver sends (command 0x32, 153 bytes: board.c's start
+// sequence), and what that waveform does to the pixel's grey decides its new
+// level (js/devices/ssd1680-waveform.mjs): so a table with its polarity or its
+// grey levels the wrong way round shows wrong greys, and a table without a
+// reset phase leaves ghosts.  The table's timing groups give the refresh's
+// frames exactly, and its steps (the flash the page plays); their duration in
+// milliseconds depends on the frame-rate codes, whose table the datasheet
+// doesn't give, so it's only an estimate (waveform.ms).  BUSY therefore stays
+// high for refreshMs, as before, with the flash's steps scaled to it, unless
+// the model is made with tableTiming: true.  With no table sent (or after a
+// soft reset) the panel's own: the level is (bw << 1) | red, 0 black ... 3
+// white.
+
+import { LUT_BYTES, decodeLut, waveformTable } from './ssd1680-waveform.mjs';
 
 const RAM_BYTES_PER_ROW = 32;    // 250 sources rounded up to whole bytes
 const RAM_ROWS = 296;            // gates
@@ -33,8 +45,10 @@ export class SSD1680 {
      *   userId     byte returned by the User ID read (0x44: FPC-7519 rev.b,
      *              which uses RAM column offset 8; 0x00: earlier panel)
      *   refreshMs  how long BUSY stays high after a display update
+     *   tableTiming  BUSY for as long as the waveform table's timing (an estimate)
      */
-    constructor(pins, { userId = 0x44, refreshMs = 1000 } = {}) {
+    constructor(pins, { userId = 0x44, refreshMs = 1000, tableTiming = false } = {}) {
+        this.tableTiming = tableTiming;
         this.kind = 'SSD1680';
         this.pins = pins;
         this.csPin = pins.cs;            // for HardwareBus SPI routing
@@ -53,6 +67,11 @@ export class SSD1680 {
         this._now = 0;
         this._busyUntil = 0;
         this._pendingImage = null;
+        this.lut = null;                 // the waveform table the driver sent (0x32), or null
+        this.waveform = null;            // decoded: { table, steps, ms, frames }
+        this._flash = null;              // while refreshing: the waveform's steps
+        this.flashImage = null;          // ... and the image of the step reached (tick)
+        this.flashStep = -1;
         this._resetState();
         this._bitbang = null;
         this._asleep = false;
@@ -83,11 +102,15 @@ export class SSD1680 {
 
     tick(nowMs) {
         this._now = nowMs;
+        if (this._flash && this._busyUntil && nowMs < this._busyUntil) this._flashAt(nowMs);
         if (this._busyUntil && nowMs >= this._busyUntil) {
             this._busyUntil = 0;
             if (this._pendingImage) {
                 this.glass = this._pendingImage;
                 this._pendingImage = null;
+                this._flash = null;
+                this.flashImage = null;
+                this.flashStep = -1;
                 this.refreshCount++;
                 this.history.push(this.glass);
             }
@@ -156,17 +179,34 @@ export class SSD1680 {
         this._args = [];
         this._writing = null;
         switch (cmd) {
-            case 0x12:                     // SW reset: defaults, busy briefly
+            case 0x12:                     // SW reset: defaults (the panel's own waveform), busy briefly
                 this._resetState();
+                this.lut = null;
+                this.waveform = null;
                 this._setBusy(10);
                 break;
+            case 0x32: this._lutBytes = []; break;   // the waveform table follows
             case 0x24: this._writing = 'bw'; break;
             case 0x26: this._writing = 'red'; break;
-            case 0x20:                     // master activation: refresh the glass
-                this._pendingImage = this.render();
-                this._setBusy(this.refreshMs);
+            case 0x20: {                   // master activation: refresh the glass
+                if (this.waveform) {
+                    // Each pixel's waveform, run from what the glass shows now.
+                    const lut = this.render().map((lvl) => ((lvl & 1) << 1) | (lvl >> 1));   // 2 * red + bw
+                    const start = this.glass;
+                    const end = this.waveform.table;
+                    this._pendingImage = lut.map((l, i) => end[l][start[i]]);
+                    const ms = this.tableTiming ? this.waveform.ms : this.refreshMs;
+                    const scale = this.waveform.ms ? ms / this.waveform.ms : 0;
+                    const steps = this.waveform.steps.map((s) => ({ atMs: s.atMs * scale, levels: s.levels }));
+                    this._flash = { from: this._bus ? this._bus.now() : this._now, lut, start, steps };
+                    this._setBusy(ms);
+                } else {
+                    this._pendingImage = this.render();
+                    this._setBusy(this.refreshMs);
+                }
                 this.log.push('refresh');
                 break;
+            }
         }
     }
 
@@ -174,6 +214,16 @@ export class SSD1680 {
         if (this._asleep || this._command === null) return;
         if (this._writing) {
             this._writeRam(this._writing === 'bw' ? this.bw : this.red, byte);
+            return;
+        }
+        if (this._command === 0x32) {
+            if (this._lutBytes.length < LUT_BYTES) this._lutBytes.push(byte);
+            if (this._lutBytes.length === LUT_BYTES) {
+                this.lut = Uint8Array.from(this._lutBytes);
+                const decoded = decodeLut(this.lut);
+                const { table, steps } = waveformTable(decoded);
+                this.waveform = { table, steps, ms: decoded.ms, frames: decoded.frames };
+            }
             return;
         }
         this._args.push(byte);
@@ -235,6 +285,26 @@ export class SSD1680 {
             }
         }
         return img;
+    }
+
+    // The flash: the image of the waveform step reached at nowMs (computed in
+    // tick(), so the page's copy of the model in the worker mode gets it in
+    // its snapshot as flashImage, with flashStep).
+    _flashAt(nowMs) {
+        const f = this._flash;
+        const t = nowMs - f.from;
+        let k = -1;
+        for (let i = 0; i < f.steps.length; i++) { if (f.steps[i].atMs <= t) k = i; else break; }
+        if (k === this.flashStep && this.flashImage) return;
+        this.flashStep = k;
+        const levels = k < 0 ? null : f.steps[k].levels;
+        this.flashImage = levels ? f.lut.map((l, i) => levels[l][f.start[i]]) : f.start;
+    }
+
+    /** What the glass shows now: during a refresh with a waveform table, the step
+     *  the refresh's flash has reached (for the page); else the glass. */
+    visible() {
+        return (this._busyUntil && this.flashImage) ? this.flashImage : this.glass;
     }
 
     /** The glass as a viewer sees it with the board upright: 296x128. */

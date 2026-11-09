@@ -33,6 +33,12 @@ The server finds builds in `ports/wasm` (`build-adafruit_magtag_2.9_grayscale-br
 
 To check it end to end (the dishwasher guide's wake-on-flip driven only through MCP, plus every tool): `npm test`.
 
+## Driving a board on a browser page (attach_page)
+
+`attach_page name=tab board=adafruit_magtag_2.9_grayscale` returns an address to open in a browser (`board.html?...&mcp=PORT&mcptoken=TOKEN`). The page connects back to this server and shows a "Controlled from MCP" card (with Disconnect); then `target=tab` drives that page's board, so the person watches it happen: `state`, `console`, `run_file` (for `/code.py`, the page's own Run, and `write_file` of `code.py` puts it in the editor), `exec`, `send_line`, `stop`, `list_files`, `read_file`, `write_file`, `button`, `display` (the page's screen as a PNG) and `wait`. The other tools say they aren't available for a page.
+
+The server listens for pages on 127.0.0.1 only (`CPWASM_MCP_PAGE_PORT` picks the port; any free one otherwise), and each address carries a random token, so only a page opened with it can connect. `base_url` is where `board.html` is served (default `http://127.0.0.1:8125/board.html`).
+
 ## Typing into the serial console
 
 `send_line line=...` types a line and Enter: a running program's `input()` waits for it (as on a board), and with nothing running it goes to the REPL. At the REPL, statements run as `code.py` does: `time.sleep()` pauses, `input()` waits, and `stop` (Ctrl-C) interrupts a long one.

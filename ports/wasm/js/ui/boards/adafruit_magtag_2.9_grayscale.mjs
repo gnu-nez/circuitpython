@@ -82,12 +82,15 @@ export function mount({ board, dev, pose, entry, boardArea, controls, lower, set
     const showBattery = () => { dev.battery.setBattery($('battery').value / 100); $('batteryVal').textContent = `${($('battery').value / 100).toFixed(2)} V`; };
     $('light').oninput = showLight; $('battery').oninput = showBattery; showLight(); showBattery();
 
-    let drawnRefresh = -1, drawnPalette = null;
+    let drawnRefresh = -1, drawnPalette = null, drawnFlash = null;
     function drawPanel() {
         const palette = $('paper').checked ? 'paper' : 'exact';
-        if (dev.panel.refreshCount === drawnRefresh && palette === drawnPalette) return;
-        drawnRefresh = dev.panel.refreshCount; drawnPalette = palette;
-        const { width, height, levels } = dev.panel.landscape();
+        // During a refresh the panel plays its waveform (the flash), step by step.
+        const flashing = Boolean(dev.panel._busyUntil && dev.panel.flashImage);
+        const flashKey = flashing ? dev.panel.flashStep : null;
+        if (dev.panel.refreshCount === drawnRefresh && palette === drawnPalette && flashKey === drawnFlash) return;
+        drawnRefresh = dev.panel.refreshCount; drawnPalette = palette; drawnFlash = flashKey;
+        const { width, height, levels } = dev.panel.landscape(flashing ? dev.panel.flashImage : dev.panel.glass);
         const ctx = view.panelCanvas.getContext('2d');
         const img = ctx.createImageData(width, height);
         for (let i = 0; i < levels.length; i++) img.data.set([...GRAYS[palette][levels[i]], 255], i * 4);

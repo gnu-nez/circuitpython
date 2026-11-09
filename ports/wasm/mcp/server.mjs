@@ -46,6 +46,9 @@ const NETWORK_POLICY = {
 const DEMOS_DIR = path.join(PORT_DIR, 'boards/adafruit_magtag_2.9_grayscale/demos');
 let sim = null;                 // the board the tools act on: the one launched or selected last, or the one a tool's target names
 const sims = new Map();         // every running board, by its launch name
+// The tools a board on a browser page answers (attach_page, mcp/page-bridge.mjs).
+const PAGE_TOOLS = new Set(['state', 'console', 'run_file', 'exec', 'send_line', 'stop', 'list_files', 'read_file', 'write_file', 'button', 'display', 'wait']);
+let pageBridge = null;
 let current = null;             // the selected board's name
 const irLinks = new Map();      // name -> unlink, for boards whose IR is shared (link_ir)
 
@@ -93,9 +96,11 @@ const server = new McpServer({ name: 'circuitpython-wasm', version: VERSION });
         if (['launch', 'boards', 'running', 'select', 'close'].includes(name)) return register(name, def, handler);
         const inputSchema = { ...(def.inputSchema || {}), target: z.string().optional().describe('which running board (its launch name); default: the selected one') };
         return register(name, { ...def, inputSchema }, async (args, extra) => {
+            const s = args?.target ? sims.get(args.target) : sim;
+            if (args?.target && !s) return fail(`no running board named ${args.target} (running: ${[...sims.keys()].join(', ') || 'none'})`);
+            // A board on a browser page (attach_page) answers the tools in PAGE_TOOLS.
+            if (s?.isPage && !PAGE_TOOLS.has(name)) return fail(`${name} isn't available for a board on a page (attach_page); these are: ${[...PAGE_TOOLS].join(', ')}`);
             if (!args?.target) return handler(args, extra);
-            const s = sims.get(args.target);
-            if (!s) return fail(`no running board named ${args.target} (running: ${[...sims.keys()].join(', ') || 'none'})`);
             const prev = sim;
             sim = s;
             try { return await handler(args, extra); } finally { sim = prev; }
@@ -181,6 +186,33 @@ server.registerTool('running', {
     inputSchema: {},
 }, async () => guarded(async () => text([...sims].map(([n, s]) => ({ name: n, board: s.board, selected: n === current, phase: s.state().phase, ir_linked: irLinks.has(n) })))));
 
+server.registerTool('attach_page', {
+    title: 'Attach to a board on a browser page',
+    description: 'Drive a board running on a browser page (board.html) instead of one this server simulates, so the person sees it happen. '
+        + 'Returns an address to open (or give to the person to open) in a browser: the page connects back to this server on 127.0.0.1 (no other host can), '
+        + 'with a token, and shows that it is controlled. Then the board is a running board named `name`: state, console, run_file, exec, send_line, stop, '
+        + 'list_files, read_file, write_file, button, display and wait work with target=<name>. base_url: where board.html is served (default http://127.0.0.1:8125/board.html).',
+    inputSchema: {
+        name: z.string().regex(/^[\w-]{1,32}$/).default('page'),
+        board: z.string().optional().describe('the board the page should load (e.g. adafruit_magtag_2.9_grayscale); default the page\'s own choice'),
+        base_url: z.string().default('http://127.0.0.1:8125/board.html'),
+        wait_ms: z.number().int().min(0).max(300000).default(0).describe('how long to wait for the page to connect (0: return the address at once)'),
+    },
+}, async ({ name, board, base_url, wait_ms }) => guarded(async () => {
+    if (!pageBridge) {
+        const { PageBridge } = await import('./page-bridge.mjs');
+        pageBridge = new PageBridge();
+        await pageBridge.start(Number(process.env.CPWASM_MCP_PAGE_PORT || 0));
+    }
+    if (sims.has(name) && !sims.get(name).isPage) { sims.get(name).close?.(); }
+    const p = pageBridge.board(name, board);
+    sims.set(name, p);
+    sim = p;
+    const url = pageBridge.url(base_url, name, board);
+    const connected = wait_ms ? await p.waitConnected(wait_ms) : p.connected;
+    return text({ name, url, connected, note: connected ? 'the page is connected' : 'open the url in a browser; the page connects by itself' });
+}));
+
 server.registerTool('select', {
     title: 'Select a running board',
     description: 'Make a running board (by its launch name) the one the tools act on when they are given no target.',
@@ -237,7 +269,8 @@ server.registerTool('state', {
     title: 'Board state',
     description: 'Whether code is running, in deep sleep (and what it waits for), or idle; the board speed; the sleep checks (each time.sleep() against the clock: how many ended early or late); the devices and the pose.',
     inputSchema: {},
-}, async () => guarded(async () => text({ ...need().state(), speed: need().speed || { mode: 'full' }, sleeps: need().sleepReport(), devices: devicesInfo(), pose: poseInfo() })));
+}, async () => guarded(async () => need().isPage ? text(need().state())
+    : text({ ...need().state(), speed: need().speed || { mode: 'full' }, sleeps: need().sleepReport(), devices: devicesInfo(), pose: poseInfo() })));
 
 server.registerTool('console', {
     title: 'Read the serial console',
@@ -327,6 +360,17 @@ server.registerTool('list_files', {
     title: 'List files on the drive',
     inputSchema: { path: z.string().default('/') },
 }, async ({ path: rel }) => guarded(async () => {
+    if (need().isPage) {
+        const dir = '/' + rel.replace(/^\/+|\/+$/g, '');
+        const prefix = dir === '/' ? '/' : dir + '/';
+        const names = new Set();
+        for (const f of await need().listFiles()) {
+            if (!f.path.startsWith(prefix)) continue;
+            const rest = f.path.slice(prefix.length);
+            names.add(rest.includes('/') ? rest.split('/')[0] + '/' : rest);
+        }
+        return text([...names].sort());
+    }
     const dir = need().drivePath(rel);
     const entries = await readdir(dir, { withFileTypes: true });
     return text(entries.map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort());
@@ -336,7 +380,7 @@ server.registerTool('read_file', {
     title: 'Read a file on the drive',
     inputSchema: { path: z.string(), base64: z.boolean().default(false) },
 }, async ({ path: rel, base64 }) => guarded(async () => {
-    const data = await readFile(need().drivePath(rel));
+    const data = need().isPage ? await need().readDriveFile(rel) : await readFile(need().drivePath(rel));
     return text(base64 ? data.toString('base64') : data.toString('utf8'));
 }));
 
@@ -561,6 +605,13 @@ server.registerTool('display', {
     inputSchema: { scale: z.number().int().min(1).max(6).default(2), palette: z.enum(['exact', 'paper']).default('exact'), which: z.string().optional() },
 }, async ({ scale, palette, which }) => guarded(async () => {
     const s = need();
+    if (s.isPage) {                     // the page draws its screen (js/ui/mcp-link.mjs)
+        const shot = await s.screen();
+        return { content: [
+            { type: 'image', data: shot.png, mimeType: 'image/png' },
+            { type: 'text', text: JSON.stringify({ screen: 'the page\'s', width: shot.width, height: shot.height }) },
+        ] };
+    }
     const panel = s.devices.panel;
     // Every other screen: something with width, height and rgb(x, y).
     const screens = [];
@@ -623,7 +674,7 @@ server.registerTool('wait', {
     const tests = {
         deep_sleep: () => Boolean(s.state().deepSleep),
         idle: () => s.state().phase !== 'code',
-        refreshes: () => (s.devices.panel?.refreshCount || 0) >= (refreshes || 1),
+        refreshes: () => !s.isPage && (s.devices.panel?.refreshCount || 0) >= (refreshes || 1),
         console: null,
     };
     const ok = await s.waitFor({ timeoutMs: timeout_ms, until: tests[until], pattern: until === 'console' && pattern ? new RegExp(pattern) : null, from: s._readPos });

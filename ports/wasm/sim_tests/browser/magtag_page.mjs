@@ -787,6 +787,48 @@ const icon = await page.evaluate(() => document.getElementById('console').textCo
 check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\); print\(6 \* 7\)\n42\n>>> $/.test(icon),
     'the page\'s serial input: code.py\'s input() gets the typed line; afterwards a line goes to the REPL, where time.sleep() pauses and the prompt comes back');
 
+// 29. MCP attached to the page (attach_page): an MCP client drives the
+// MagTag on this page through the server's bridge: the page shows it's
+// controlled; write_file and run_file run a program (the editor shows it),
+// console and button work, display returns the glass as a PNG, send_line
+// answers input(), and a tool the page doesn't answer says so.
+{
+    const here = path.join(root, 'sim_tests/browser');   // run from ports/wasm
+    const require2 = createRequire(path.join(here, '../../mcp/package.json'));
+    const { Client } = await import(require2.resolve('@modelcontextprotocol/sdk/client/index.js'));
+    const { StdioClientTransport } = await import(require2.resolve('@modelcontextprotocol/sdk/client/stdio.js'));
+    const client = new Client({ name: 'browser-test', version: '0.1.0' });
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../../mcp/server.mjs')] }));
+    const call = async (name, args = {}) => {
+        const r = await client.callTool({ name, arguments: args });
+        const t = r.content?.find((c) => c.type === 'text')?.text ?? '';
+        let json = null; try { json = JSON.parse(t); } catch { /* text */ }
+        return { r, text: t, json, error: r.isError ? t : null, image: r.content?.find((c) => c.type === 'image') };
+    };
+    const a = await call('attach_page', { name: 'tab', board: 'adafruit_magtag_2.9_grayscale', base_url: `${base}/board.html` });
+    await page.goto(a.json.url);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const shown = await page.waitForSelector('text=Controlled from MCP', { timeout: 10000 }).then(() => true, () => false);
+    for (let i = 0; i < 50 && !(await call('state', { target: 'tab' })).json?.connected; i++) await page.waitForTimeout(100);
+    const code = 'import board, keypad, displayio, terminalio\nfrom adafruit_display_text import label\nkeys = keypad.Keys((board.BUTTON_A,), value_when_pressed=False, pull=True)\nprint("waiting for A")\nwhile not (e := keys.events.get()) or not e.pressed:\n    pass\nname = input("Name? ")\nprint("hello", name)\n';
+    const w = await call('write_file', { target: 'tab', path: 'code.py', content: code });
+    const editor = await page.evaluate(() => document.getElementById('code').value);
+    await call('run_file', { target: 'tab', path: '/code.py' });
+    const waiting = await call('wait', { target: 'tab', until: 'console', pattern: 'waiting for A', timeout_ms: 20000 });
+    await call('button', { target: 'tab', name: 'A', action: 'tap', ms: 200 });
+    await call('wait', { target: 'tab', until: 'console', pattern: 'Name\\? ', timeout_ms: 10000 });
+    const reply = await call('send_line', { target: 'tab', line: 'Ada', wait_ms: 800 });
+    const done = { json: { met: /hello Ada/.test(reply.text) } };     // send_line returns what was printed after the line
+    const shot = await call('display', { target: 'tab' });
+    const files = await call('list_files', { target: 'tab', path: '/' });
+    const notHere = await call('pose', { target: 'tab', orientation: 'upright' });
+    const pageConsole = await page.evaluate(() => document.getElementById('console').textContent);
+    check(shown && !w.error && editor === code && waiting.json?.met && done.json?.met && /hello Ada/.test(pageConsole)
+        && shot.image && JSON.parse(shot.text).width === 296 && /code\.py/.test(files.text) && /isn't available for a board on a page/.test(notHere.error || ''),
+        `MCP attached to the page: it shows "Controlled from MCP"; write_file put code.py in the editor, run_file ran it, button A and send_line got it to "hello Ada" on the page's console; display gave the ${JSON.parse(shot.text || '{}').width}x${JSON.parse(shot.text || '{}').height} glass; list_files saw code.py; pose said it isn't available`);
+    await client.close();
+}
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
