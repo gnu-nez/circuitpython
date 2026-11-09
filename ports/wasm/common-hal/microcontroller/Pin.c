@@ -47,6 +47,35 @@ const mcu_pin_obj_t *mcu_pin_by_number(uint8_t number) {
 // ---- Pin management ----
 
 // (A chip's pin list can have gaps, such as the SAMD21's PA26: no pin there.)
+// Pins held through a deep sleep (preserve_dios), as the ESP32's gpio_hold_en
+// holds them: their state is latched, so writes to them change nothing; the
+// resets after code.py leave them alone (but they're free to claim); a reset
+// of the pin itself (reset_pin_number: a DigitalInOut on it deinitialised)
+// lets go, and so does a reset of the chip (pin_release_holds).
+static uint64_t _held_mask;
+
+bool pin_number_is_held(uint8_t pin_number) {
+    return pin_number < 64 && ((_held_mask >> pin_number) & 1);
+}
+
+void hold_pin_number(uint8_t pin_number) {
+    if (pin_number < 64) {
+        _held_mask |= (uint64_t)1 << pin_number;
+    }
+}
+
+// The chip resets (it wakes from a real deep sleep): the holds go, and those
+// pins are reset.
+void pin_release_holds(void) {
+    uint64_t held = _held_mask;
+    _held_mask = 0;
+    for (uint8_t i = 0; i < 64 && held; i++, held >>= 1) {
+        if (held & 1) {
+            reset_pin_number(i);
+        }
+    }
+}
+
 void reset_all_pins(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
         mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[i];
@@ -62,17 +91,21 @@ void reset_all_pins(void) {
 void release_unclaimed_pin_roles(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
         const mcu_pin_obj_t *p = pin_table[i];
-        if ((p == NULL || !p->claimed) && hal_pin_is_claimed(i)) {
+        if ((p == NULL || !p->claimed) && hal_pin_is_claimed(i) && !pin_number_is_held(i)) {
             hal_release_pin(i);
         }
     }
 }
 
+// Reset one pin to its quiescent state (the chip's reset state: hal_release_pin),
+// letting go of a hold on it first, as CircuitPython's reset_pin_number does.
 void reset_pin_number(uint8_t pin_number) {
     if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
         mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[pin_number];
         p->claimed = false;
-        hal_clear_role(pin_number);  // clears role + flags, preserves category
+        p->never_reset = false;
+        _held_mask &= ~((uint64_t)1 << pin_number);
+        hal_release_pin(pin_number);   // preserves the category
     }
 }
 
@@ -89,19 +122,10 @@ void never_reset_pin_number(uint8_t pin_number) {
 void release_all_pins_for_sleep(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
         mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[i];
-        if (p != NULL && !p->never_reset) {
+        if (p != NULL && !p->never_reset && !pin_number_is_held(i)) {
             p->claimed = false;
             hal_release_pin(i);
         }
-    }
-}
-
-// A pin that was never to be reset (preserve_dios through a deep sleep) is
-// an ordinary pin again.
-void allow_reset_pin_number(uint8_t pin_number) {
-    if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
-        mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[pin_number];
-        p->never_reset = false;
     }
 }
 

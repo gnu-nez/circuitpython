@@ -100,6 +100,7 @@ static bool _repl_initialized = false;
 
 bool wasm_alarm_usb_power(void);        // common-hal/alarm: powered over USB (pretend sleep) or battery
 void wasm_alarm_enter_deep_sleep(void);   // common-hal/alarm: pins reset, but for preserve_dios
+void wasm_alarm_wake_reset(void);         // common-hal/alarm: a real deep sleep's wake resets the chip
 void wasm_sleep_end(void);           // port/vm_abort.c: sleep checks
 #endif
 static char _code_path[256];
@@ -469,7 +470,8 @@ static uint32_t step_code(void) {
             mp_printf(&mp_plat_print, "Woken up by alarm.\n");
         }
         alarm_reset();
-        vm_restart();                   // like a reset: fresh heap, VM and board
+        wasm_alarm_wake_reset();        // on battery the chip resets: pin holds go
+        vm_restart();                   // a fresh heap, VM and board
         _waking = true;
         port_mem.state.sub_phase = SUB_START_MP;
         return RC_YIELD;
@@ -478,6 +480,11 @@ static uint32_t step_code(void) {
     case SUB_CLEANUP:
         _code_state = NULL;
         wasm_vm_set_top(NULL);
+        // code.py has ended (or stopped with an error): its pins are reset now,
+        // as CircuitPython's cleanup_after_vm resets them before "Code done
+        // running." (a lit LED goes off); never-reset and held pins keep theirs.
+        reset_all_pins();
+        release_unclaimed_pin_roles();
         port_step_go_idle();
         return RC_DONE;
 

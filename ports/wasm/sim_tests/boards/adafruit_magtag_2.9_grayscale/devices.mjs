@@ -142,7 +142,8 @@ export function report(bus, { program }) {
         lines.push(`[panel] band levels ${[37, 111, 185, 259].map((x) => levelAt(view, x, 64)).join(' ')}`);
     }
     if (name === 't12_neopixels_led' || name === 't14_layout_check') {
-        lines.push(`[pixels] ${pixels.shown().map((c) => `(${c.join(',')})`).join(' ')}${pixels.ignoredWhileUnpowered ? ', data ignored while unpowered' : ''}`);
+        lines.push(`[pixels] ${pixels.shown().map((c) => `(${c.join(',')})`).join(' ')}${pixels.ignoredWhileUnpowered ? ', data ignored while unpowered' : ''}`
+            + (pixels.lastShownBeforePowerOff ? `; showed ${pixels.lastShownBeforePowerOff.map((c) => `(${c.join(',')})`).join(' ')} until NEOPIXEL_POWER was reset at the end` : ''));
     }
     if (name === 't12_neopixels_led') lines.push(`[led] ${led.on ? 'on' : 'off'}, ${led.changes} changes`);
     if (name === 't14_layout_check') {

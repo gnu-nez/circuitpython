@@ -28,7 +28,11 @@ export class NeoPixelStrip {
     onPinChanged(pin, value) {
         if (pin !== this.powerPin) return;
         this.powered = this._isPowered(value);
-        if (!this.powered) this.colors = this.colors.map(() => [0, 0, 0]);
+        if (!this.powered) {
+            // Unpowered NeoPixels forget their colours (kept here for reports: what they showed last).
+            if (this.colors.some((c) => c.some(Boolean))) this.lastShownBeforePowerOff = this.colors.map((c) => [...c]);
+            this.colors = this.colors.map(() => [0, 0, 0]);
+        }
     }
 
     pixelData(bytes) {

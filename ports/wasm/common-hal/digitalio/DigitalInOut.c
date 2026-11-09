@@ -27,6 +27,7 @@
 #include "common-hal/digitalio/DigitalInOut.h"
 #include "shared-bindings/digitalio/DigitalInOut.h"
 #include "shared-bindings/microcontroller/Pin.h"
+#include "common-hal/microcontroller/Pin.h"   // pin_number_is_held
 #include "port/hal.h"
 #include "port/port_memory.h"
 #include "port/constants.h"
@@ -52,15 +53,26 @@ extern void port_unregister_pin_listener(int pin);
 
 // ──────────────────────────────────────────────────────────────────────
 
+// A pin held through a deep sleep (preserve_dios, Pin.c) keeps its latched
+// state: as with the ESP32's gpio_hold_en, configuring or writing it changes
+// nothing until the hold goes (this DigitalInOut deinitialised, or a reset).
+static inline bool held(const digitalio_digitalinout_obj_t *self) {
+    return pin_number_is_held(self->pin->number);
+}
+
 digitalinout_result_t common_hal_digitalio_digitalinout_construct(
     digitalio_digitalinout_obj_t *self, const mcu_pin_obj_t *pin) {
     self->pin = pin;
     claim_pin(pin);
 
-    uint8_t *slot = gpio_slot(pin->number);
-    memset(slot, 0, GPIO_SLOT_SIZE);
-    slot[GPIO_ENABLED] = HAL_ENABLED_YES;
-    slot[GPIO_ROLE] = ROLE_DIGITAL_IN;
+    if (!pin_number_is_held(pin->number)) {
+        uint8_t *slot = gpio_slot(pin->number);
+        uint8_t category = slot[GPIO_CATEGORY];
+        memset(slot, 0, GPIO_SLOT_SIZE);        // an input, no pull
+        slot[GPIO_CATEGORY] = category;
+        slot[GPIO_ENABLED] = HAL_ENABLED_YES;
+        slot[GPIO_ROLE] = ROLE_DIGITAL_IN;
+    }
 
     // Tell JS to attach a DOM event listener for this pin.
     // JS maps pin number -> board image element and wires
@@ -77,8 +89,7 @@ void common_hal_digitalio_digitalinout_deinit(digitalio_digitalinout_obj_t *self
     // Detach DOM event listener before clearing pin state.
     port_unregister_pin_listener(self->pin->number);
 
-    uint8_t *slot = gpio_slot(self->pin->number);
-    memset(slot, 0, GPIO_SLOT_SIZE);  // enabled=0
+    // The pin's reset state (and a hold on it goes), keeping its category.
     reset_pin_number(self->pin->number);
     self->pin = NULL;
 }
@@ -96,6 +107,9 @@ digitalio_direction_t common_hal_digitalio_digitalinout_get_direction(
 
 digitalinout_result_t common_hal_digitalio_digitalinout_switch_to_input(
     digitalio_digitalinout_obj_t *self, digitalio_pull_t pull) {
+    if (held(self)) {
+        return DIGITALINOUT_OK;
+    }
     uint8_t *slot = gpio_slot(self->pin->number);
     slot[GPIO_DIRECTION] = HAL_DIR_INPUT;
     slot[GPIO_PULL] = (uint8_t)pull;
@@ -113,6 +127,9 @@ digitalinout_result_t common_hal_digitalio_digitalinout_switch_to_input(
 digitalinout_result_t common_hal_digitalio_digitalinout_switch_to_output(
     digitalio_digitalinout_obj_t *self, bool value,
     digitalio_drive_mode_t drive_mode) {
+    if (held(self)) {
+        return DIGITALINOUT_OK;
+    }
     uint8_t *slot = gpio_slot(self->pin->number);
     slot[GPIO_DIRECTION] = (drive_mode == DRIVE_MODE_OPEN_DRAIN)
         ? HAL_DIR_OUTPUT_OPEN_DRAIN : HAL_DIR_OUTPUT;
@@ -148,6 +165,9 @@ bool common_hal_digitalio_digitalinout_get_value(digitalio_digitalinout_obj_t *s
 
 void common_hal_digitalio_digitalinout_set_value(digitalio_digitalinout_obj_t *self,
     bool value) {
+    if (held(self)) {
+        return;
+    }
     uint8_t *slot = gpio_slot(self->pin->number);
     uint8_t v = value ? 1 : 0;
     bool changed = slot[GPIO_VALUE] != v;
@@ -168,6 +188,9 @@ digitalio_pull_t common_hal_digitalio_digitalinout_get_pull(
 
 digitalinout_result_t common_hal_digitalio_digitalinout_set_pull(
     digitalio_digitalinout_obj_t *self, digitalio_pull_t pull) {
+    if (held(self)) {
+        return DIGITALINOUT_OK;
+    }
     uint8_t *slot = gpio_slot(self->pin->number);
     slot[GPIO_PULL] = (uint8_t)pull;
     if (pull == PULL_UP) {
@@ -187,6 +210,9 @@ digitalio_drive_mode_t common_hal_digitalio_digitalinout_get_drive_mode(
 
 digitalinout_result_t common_hal_digitalio_digitalinout_set_drive_mode(
     digitalio_digitalinout_obj_t *self, digitalio_drive_mode_t drive_mode) {
+    if (held(self)) {
+        return DIGITALINOUT_OK;
+    }
     uint8_t *slot = gpio_slot(self->pin->number);
     slot[GPIO_DIRECTION] = (drive_mode == DRIVE_MODE_OPEN_DRAIN)
         ? HAL_DIR_OUTPUT_OPEN_DRAIN : HAL_DIR_OUTPUT;

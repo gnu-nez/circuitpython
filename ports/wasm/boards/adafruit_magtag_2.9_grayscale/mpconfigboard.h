@@ -35,6 +35,15 @@
 #define WASM_ALARM_ESP32S2_PIN_RULES  (1)
 #define WASM_ALARM_SLEEP_MEMORY_LENGTH (4 * 1024)
 #define WASM_ALARM_TOUCH_PINS         (0x7FFEull)   // the ESP32-S2's touch sensor: GPIO1-14 (on the MagTag, D10 is GPIO10)
+#define WASM_INPUT_ONLY_PINS          (1ull << 46)  // the ESP32-S2's GPIO46: input only, so preserve_dios can't hold it
+
+// A reset pin (after code.py, as the chip sleeps), as CircuitPython's
+// espressif _reset_pin and the MagTag's board.c leave it: an input with the
+// pull-up on; the status LED (GPIO13) and the double-tap pin (GPIO38) pulled
+// down; the speaker enable (GPIO16, pulled down on the board) with no pulls.
+#define WASM_RESET_PULL_UP_PINS       (0x7FFFFFFFFFFFull)
+#define WASM_RESET_PULL_DOWN_PINS     ((1ull << 13) | (1ull << 38))
+#define WASM_RESET_NO_PULL_PINS       (1ull << 16)
 
 // sys.platform, as on the real chip (libraries check it).
 #define WASM_SYS_PLATFORM           "Espressif"

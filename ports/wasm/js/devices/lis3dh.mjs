@@ -254,7 +254,9 @@ export class LIS3DH {
     /** Advance the interrupt generator to time `now` (seconds). */
     update(now) {
         const odr = this._odrHz();
-        if (!odr) return;                  // power-down: no samples, state holds
+        // Power-down: no samples, the interrupt state holds, and INT1 keeps
+        // driving its level (a pin reset with a pull-up mustn't change it).
+        if (!odr) { this._driveInt1(); return; }
         const cfg = this.regs[INT1_CFG];
         const mask = cfg & 0x3F;
         const aoi = (cfg & 0x80) !== 0;

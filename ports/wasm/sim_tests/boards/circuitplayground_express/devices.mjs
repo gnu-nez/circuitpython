@@ -59,7 +59,7 @@ export function report(bus, { program }) {
     if (name === 't06_ir') lines.push(`[ir led] ${dev.irLed.sent.map((x) => JSON.stringify(x.nec)).join(' ')}`);
     if (name === 't03_cp_outputs') {
         lines.push(`[pixels] ${dev.pixels.shown().map((c) => c.join(',')).join(' ')}`);
-        lines.push(`[led] ${dev.led.on ? 'on' : 'off'}`);
+        lines.push(`[led] ${dev.led.on ? 'on' : 'off'} (${dev.led.changes} changes: its pin is reset when code.py ends)`);
         const t = sink.history[0];
         lines.push(t ? `[audio] ${t.frequency} Hz tone, ${t.loop ? 'looping' : 'once'}; still playing: ${sink.status().playing.length}` : '[audio] nothing played');
     }

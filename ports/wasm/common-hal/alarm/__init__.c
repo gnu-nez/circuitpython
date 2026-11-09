@@ -28,6 +28,7 @@
 #include "shared-bindings/alarm/SleepMemory.h"
 #include "shared-bindings/alarm/pin/PinAlarm.h"
 #include "shared-bindings/alarm/time/TimeAlarm.h"
+#include "shared-bindings/digitalio/DigitalInOut.h"
 #if CIRCUITPY_ALARM_TOUCH
 #include "shared-bindings/alarm/touch/TouchAlarm.h"
 #endif
@@ -44,6 +45,10 @@ const alarm_sleep_memory_obj_t alarm_sleep_memory_obj = {
 };
 
 // ── alarms as plain data ──
+
+#ifndef WASM_INPUT_ONLY_PINS
+#define WASM_INPUT_ONLY_PINS (0)       // pins the chip can't drive (so can't hold)
+#endif
 
 enum { KIND_PIN = 1, KIND_TIME = 2, KIND_TOUCH = 3 };
 
@@ -66,7 +71,6 @@ static size_t _n_light;
 static wasm_alarm_t _wake;          // the alarm that ended the last deep sleep
 static bool _wake_pending;          // _wake not yet given to Python this boot
 static bool _woke_this_boot;
-static uint64_t _preserve_mask;     // preserve_dios: pins that keep their output in deep sleep
 static bool _usb_power = true;      // powered over USB (CircuitPython "pretends" to deep sleep), or on battery
 
 // The board's power (wasm_set_power, from the host): 1 USB, 0 battery.
@@ -79,27 +83,20 @@ bool wasm_alarm_usb_power(void) {
     return _usb_power;
 }
 
-// The chip goes to sleep: every pin is reset (outputs off), except
-// preserve_dios.  (Over USB, CircuitPython only pretends to sleep, but its
-// clean-up after code.py resets the pins the same way.)
+// The chip goes to sleep: every pin is reset to the chip's reset state, but
+// for the held ones (preserve_dios) and never-reset ones (the display's).
+// (Over USB, CircuitPython only pretends to sleep, but its clean-up after
+// code.py resets the pins the same way.)
 void wasm_alarm_enter_deep_sleep(void) {
-    for (uint8_t p = 0; p < 64; p++) {
-        if ((_preserve_mask >> p) & 1) {
-            never_reset_pin_number(p);
-        }
-    }
-    release_all_pins_for_sleep();       // outputs go off, as the chip's do; preserve_dios keep theirs
+    release_all_pins_for_sleep();
 }
 
-// Awake: the preserved pins are ordinary pins again.
-static void _release_preserved(void) {
-    for (uint8_t p = 0; p < 64; p++) {
-        if ((_preserve_mask >> p) & 1) {
-            allow_reset_pin_number(p);
-            reset_pin_number(p);
-        }
+// The chip wakes from a real deep sleep (on battery): it resets, so the holds
+// go and those pins are reset too.  Over USB nothing resets: they stay held.
+void wasm_alarm_wake_reset(void) {
+    if (!_usb_power) {
+        pin_release_holds();
     }
-    _preserve_mask = 0;
 }
 
 MP_REGISTER_ROOT_POINTER(mp_obj_t wasm_light_sleep_alarms);
@@ -200,12 +197,24 @@ static mp_obj_t _alarm_object(const wasm_alarm_t *a) {
 
 void common_hal_alarm_set_deep_sleep_alarms(size_t n_alarms, const mp_obj_t *alarms,
     size_t n_dios, digitalio_digitalinout_obj_t **preserve_dios) {
-    // preserve_dios: these outputs keep their level through the sleep (the
-    // ESP32-S2 holds them); every other pin is reset as the chip sleeps
-    // (wasm_alarm_enter_deep_sleep).
-    _preserve_mask = 0;
+    // preserve_dios: as the ESP32-S2's CircuitPython does
+    // (digitalio_digitalinout_preserve_for_deep_sleep, preserve_pin_number),
+    // each DigitalInOut's pin is held: its state (an output's level, an
+    // input's pull) is latched through the sleep, and every other pin is reset
+    // as the chip sleeps (wasm_alarm_enter_deep_sleep).  A deinitialised one
+    // is skipped, and so is an input-only pin, which the chip can't hold.
+    // Over USB (pretend sleep) the holds last into the next run, until the
+    // pin is reset (a DigitalInOut on it deinitialised) or the chip is; after
+    // a real deep sleep the chip resets, and they go.
     for (size_t i = 0; i < n_dios; i++) {
-        _preserve_mask |= (uint64_t)1 << preserve_dios[i]->pin->number;
+        if (common_hal_digitalio_digitalinout_deinited(preserve_dios[i])) {
+            continue;
+        }
+        uint8_t p = preserve_dios[i]->pin->number;
+        if (p >= 64 || ((WASM_INPUT_ONLY_PINS >> p) & 1)) {
+            continue;
+        }
+        hold_pin_number(p);
     }
     size_t low = 0, high = 0, times = 0;
     for (size_t i = 0; i < n_alarms; i++) {
@@ -248,9 +257,6 @@ void wasm_alarm_boot(bool from_deep_sleep) {
     // what it was; either way alarm.wake_alarm says what woke it.
     _woke_this_boot = from_deep_sleep && !_usb_power;
     _wake_pending = from_deep_sleep;
-    if (from_deep_sleep) {
-        _release_preserved();
-    }
 }
 
 bool wasm_alarm_woke_this_boot(void) {

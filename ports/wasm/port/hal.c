@@ -18,6 +18,7 @@
 //   design/wasm-layer.md                    (wasm layer, peripheral simulation)
 //   design/behavior/01-hardware-init.md     (GPIO layout, 32 pins)
 
+#include "py/mpconfig.h"   // the board's WASM_RESET_* pins
 #include "port/hal.h"
 #include "port/port_memory.h"
 #include "port/constants.h"
@@ -65,20 +66,50 @@ bool hal_claim_pin(uint8_t pin, uint8_t role) {
     return true;
 }
 
+// What a reset pin becomes, as on the board's chip.  By default an input with
+// no pull, reading low.  The ESP32-S2 (CircuitPython's _reset_pin, and the
+// MagTag's board.c) leaves an input with its pull-up on, so it reads high,
+// except the pins in WASM_RESET_PULL_DOWN_PINS (the status LED, the double-tap
+// pin) and WASM_RESET_NO_PULL_PINS (the MagTag's speaker enable, pulled down
+// on the board).
+#ifndef WASM_RESET_PULL_UP_PINS
+#define WASM_RESET_PULL_UP_PINS   (0)
+#endif
+#ifndef WASM_RESET_PULL_DOWN_PINS
+#define WASM_RESET_PULL_DOWN_PINS (0)
+#endif
+#ifndef WASM_RESET_NO_PULL_PINS
+#define WASM_RESET_NO_PULL_PINS   (0)
+#endif
+#define RESET_PULL_NONE 0                    // digitalio_pull_t: PULL_NONE, PULL_UP, PULL_DOWN
+#define RESET_PULL_UP   1
+#define RESET_PULL_DOWN 2
+
 void hal_release_pin(uint8_t pin) {
     if (pin >= GPIO_MAX_PINS) return;
 
     uint8_t *slot = gpio_slot(pin);
     uint8_t category = slot[GPIO_CATEGORY];  // preserve category across reset
+    bool was_output = slot[GPIO_DIRECTION] != HAL_DIR_INPUT;
+    uint8_t old_value = slot[GPIO_VALUE];
+    uint64_t bit = (uint64_t)1 << pin;
+    uint8_t pull = (WASM_RESET_PULL_DOWN_PINS & bit) ? RESET_PULL_DOWN
+        : (WASM_RESET_NO_PULL_PINS & bit) ? RESET_PULL_NONE
+        : (WASM_RESET_PULL_UP_PINS & bit) ? RESET_PULL_UP : RESET_PULL_NONE;
 
     slot[GPIO_ROLE] = ROLE_UNCLAIMED;
     slot[GPIO_ENABLED] = HAL_ENABLED_NO;
     slot[GPIO_FLAGS] = GF_C_WROTE;
-    slot[GPIO_VALUE] = 0;
-    slot[GPIO_PULL] = 0;
+    slot[GPIO_VALUE] = pull == RESET_PULL_UP ? 1 : 0;   // the pull's level, until something drives the pin
+    slot[GPIO_PULL] = pull;
     slot[GPIO_DIRECTION] = HAL_DIR_INPUT;
-    slot[GPIO_LATCHED] = 0;
+    slot[GPIO_LATCHED] = slot[GPIO_VALUE];
     slot[GPIO_CATEGORY] = category;  // category survives reset
+    // An output that stops driving: the device models watching it (an LED, a
+    // chip select) learn its new level, as they would see on the board.
+    if (was_output && slot[GPIO_VALUE] != old_value) {
+        ffi_notify(NOTIFY_PIN_CHANGED, pin, slot[GPIO_VALUE], 0);
+    }
 }
 
 void hal_release_all(void) {
