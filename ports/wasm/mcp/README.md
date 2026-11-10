@@ -41,7 +41,13 @@ The server listens for pages on 127.0.0.1 only (`CPWASM_MCP_PAGE_PORT` picks the
 
 ## The drive, as on a board
 
+`launch` with `shared_drive: true` turns this off for that board (code and the computer both may write the drive at any time, and `remount` works anywhere): handy for programs that save files without a `boot.py`, but **not like a board**, where such a program fails with `OSError: [Errno 30]`. The page has the same switch in its Drive card.
+
 CIRCUITPY behaves as on a board with USB: at each boot the computer (MCP, the page) may write it and the board's code may not (writes raise `OSError: [Errno 30] Read-only filesystem`, `storage.getmount("/").readonly` is True). A `boot.py` that calls `storage.remount("/", readonly=False)` gives it to the code; then `write_file` and `remove_file` are refused until a power cycle whose `boot.py` leaves it to the computer (`power_cycle` with `hold` for a boot.py that checks a button). `remount` outside `boot.py` raises CircuitPython's "Cannot remount path when visible via USB." `exec` works either way (it stands in for typing at the REPL).
+
+## Inputs, then what the screen shows
+
+`button`, `touch`, `switch` and `encoder` wait `settle_ms` (default 100) after the action before they return, so the program has reacted and redrawn when a `display` or `pixels` call follows. `settle_ms: 0` returns at once.
 
 ## Typing into the serial console
 

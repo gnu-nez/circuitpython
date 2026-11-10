@@ -65,7 +65,10 @@ let sawRunning = false;
 const limit = runFor !== null ? runFor : TIMEOUT_MS;
 while (performance.now() - start < limit) {
     await frame();
-    out += drain();
+    const text = drain();
+    out += text;
+    // A device script can start its clock when the program prints something (START_AFTER).
+    if (text && devices && devices.onOutput) devices.onOutput(text, performance.now());
     const st = ex.cp_state();
     if (st !== IDLE) sawRunning = true;
     if (runFor === null && sawRunning && st === IDLE) break;

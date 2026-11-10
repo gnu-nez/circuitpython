@@ -125,6 +125,7 @@ export class Simulator {
             wasiOptions: { returnOnExit: true, stdin: devNull, stdout: 2, stderr: 2 },
             onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
         this._ex = ex;
+        if (this.driveShared) ex.cp_drive_set_shared?.(1);    // the choice outlives power cycles
         this._statePtr = regions.get('/port/state') || 0;
         this._serial = serialDrain(ex);
         this.bus = bus;
@@ -368,6 +369,13 @@ export class Simulator {
         await mkdir(path.dirname(p), { recursive: true });
         await writeFile(p, data);
         return p;
+    }
+
+    /** Share CIRCUITPY (true: code and the computer both may write it at any time, not like a
+     *  board) or not (false, the default: as on a board with USB). */
+    setDriveShared(on) {
+        this.driveShared = Boolean(on);
+        this._ex?.cp_drive_set_shared?.(this.driveShared ? 1 : 0);
     }
 
     /** A path on the drive, refusing anything outside it. */

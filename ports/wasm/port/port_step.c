@@ -46,6 +46,7 @@
 mp_obj_t wasm_circuitpy_vfs(void);   // common-hal/storage
 void wasm_drive_reset_owner(void);
 bool wasm_drive_code_owns(void);
+bool wasm_drive_shared(void);
 #include "port/hal.h"
 #include "port/constants.h"
 
@@ -215,7 +216,7 @@ static void core_init(void) {
         };
         mp_vfs_mount(2, args, (mp_map_t *)&mp_const_empty_map);
         MP_STATE_VM(vfs_cur) = MP_STATE_VM(vfs_mount_table);
-        mp_vfs_posix_set_readonly(args[0], !wasm_drive_code_owns());   // the USB host's unless boot.py gave it to code
+        mp_vfs_posix_set_readonly(args[0], !(wasm_drive_code_owns() || wasm_drive_shared()));   // the USB host's unless boot.py gave it to code (or shared)
     }
     #endif
 
@@ -525,7 +526,7 @@ static uint32_t step_code(void) {
             {
                 mp_obj_t root = wasm_circuitpy_vfs();
                 if (root != MP_OBJ_NULL) {
-                    mp_vfs_posix_set_readonly(root, true);
+                    mp_vfs_posix_set_readonly(root, !wasm_drive_shared());
                 }
             }
             boot_output_begin();

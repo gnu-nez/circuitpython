@@ -12,7 +12,7 @@ let dev = null;
 // orientation (upright, face_down...), temp:30, light:0.8
 const SCENARIOS = {
     t04_cp_modules: [[300, 'sound:0.8']],
-    t05_rotary_encoder: [[200, 'turn:3'], [500, 'turn:-5']],
+    t05_rotary_encoder: [[200, 'turn:3', 'sampling', 1], [500, 'turn:-5', 'sampling', 1]],
     t06_ir: [[300, 'ir:Vol+']],
     t08_ir_protocols: [[300, 'irsend:sony'], [700, 'irsend:samsung'], [1100, 'irsend:rc5']],
     t07_ir_repeat_mic: [[0, 'sound:0.5'], [200, 'irhold:Vol+'], [580, 'irrelease']],
@@ -21,10 +21,30 @@ const SCENARIOS = {
 };
 const testName = (p) => (path.basename(p) === 'code.py' ? path.basename(path.dirname(p)) : path.basename(p, '.py'));
 
+// An event is [ms, action] (ms after the test starts), or [ms, action, text, n]:
+// ms after the program prints text for the n-th time, so a slow start or a busy
+// machine doesn't move it relative to what the program does.
+let scenario = null;
+export function onOutput(text, now) { scenario?.output(text, now); }
+
 class Scenario {
-    constructor(events, start) { this.events = events.slice(); this.start = start; }
+    constructor(events, start) { this.events = events.slice(); this.start = start; this.seen = ''; this.when = new Map(); this.log = []; }
+    output(text, now) {
+        this.seen += text;
+        for (const e of this.events) {
+            const marker = e[2];
+            if (!marker) continue;
+            const n = this.seen.split(marker).length - 1;
+            for (let k = 1; k <= n; k++) if (!this.when.has(marker + '#' + k)) this.when.set(marker + '#' + k, now);
+        }
+    }
+    due(e, now) {
+        if (!e[2]) return now - this.start >= e[0];
+        const t = this.when.get(e[2] + '#' + (e[3] || 1));
+        return t !== undefined && now - t >= e[0];
+    }
     tick(now) {
-        while (this.events.length && now - this.start >= this.events[0][0]) {
+        while (this.events.length && this.due(this.events[0], now)) {
             const [verb, arg] = this.events.shift()[1].split(':');
             if (verb === 'press') dev.buttons[arg].press();
             else if (verb === 'release') dev.buttons[arg].release();
@@ -50,7 +70,7 @@ export function setup(bus, { program }) {
     sink = bus.attachAudio(new AudioSink());     // no speaker here: recorded, with a pitch estimate
     if (testName(program) === 't05_rotary_encoder') dev.encoder = attachPart(bus, 'rotary_encoder', ['A2', 'A3']);
     const s = SCENARIOS[testName(program)];
-    if (s) bus.addPinDevice(new Scenario(s, bus.now()));
+    if (s) { scenario = new Scenario(s, bus.now()); bus.addPinDevice(scenario); }
 }
 
 export function report(bus, { program }) {

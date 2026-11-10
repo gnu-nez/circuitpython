@@ -139,6 +139,35 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         'the drive as on a board: boot.py remounts it for code, so write_file and remove_file are refused; power_cycle holding A (boot.py looks at it) leaves it to the computer');
     await call('close', { name: 'px' });
 }
+// settle_ms: a button tap returns after the program has reacted, so pixels straight after it
+// sees the new screen (a program that lights one more LED on row 0 for each press of A).
+{
+    const code = 'import galactic_unicorn, keypad, board, time\ngu = galactic_unicorn.unicorn(brightness=1.0)\nkeys = keypad.Keys((board.SW_A,), value_when_pressed=False, pull=True)\nn = 0\nwhile True:\n    e = keys.events.get()\n    if e and e.pressed:\n        n += 1\n        for x in range(n):\n            gu.set_pixel(x, 0, 255, 255, 255)\n    time.sleep(0.01)\n';
+    await call('launch', { name: 'st', board: 'pimoroni_galactic_unicorn', code });
+    await new Promise((r) => setTimeout(r, 1200));
+    const lit = async () => (await call('pixels', { target: 'st', y: 0, h: 1 })).json.rows[0].filter((p) => p[3] > 100).length;
+    const counts = [];
+    for (let i = 0; i < 3; i++) { await call('button', { target: 'st', name: 'A' }); counts.push(await lit()); }
+    check(counts.join() === '1,2,3', `button's settle_ms: pixels straight after each tap of A sees it (${counts.join(', ')} LEDs lit)`);
+    await call('close', { name: 'st' });
+}
+// shared_drive: code and the computer both may write CIRCUITPY (not like a board): code writes
+// without a boot.py, remount from code.py is accepted, write_file still works after it, and a
+// power cycle keeps the choice.
+{
+    const code = 'import os, storage\nprint("readonly", storage.getmount("/").readonly)\nwith open("/s.txt", "w") as f:\n    f.write("shared")\nstorage.remount("/", readonly=False)\nprint("wrote", open("/s.txt").read(), "and remounted from code.py")\n';
+    const sh = await call('launch', { name: 'sh', board: 'generic', code, shared_drive: true });
+    const more = await call('console', { target: 'sh', wait_ms: 1500, pattern: 'remounted' });
+    const out = { text: sh.text + more.text };                // launch's result carries the console so far
+    const w = await call('write_file', { target: 'sh', path: 'x.txt', content: 'x' });
+    const pc = await call('power_cycle', { target: 'sh' });
+    const more2 = await call('console', { target: 'sh', wait_ms: 1500, pattern: 'remounted' });
+    const out2 = { text: pc.text + more2.text };
+    check(/on: code and this server/.test(sh.text) && /readonly False/.test(out.text) && /wrote shared and remounted from code\.py/.test(out.text) && !w.error
+        && /wrote shared/.test(out2.text),
+        'shared_drive: code writes without a boot.py, remount from code.py is accepted, write_file still works, and a power cycle keeps it');
+    await call('close', { name: 'sh' });
+}
 const il = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_button', panel: 'il0373' });
 await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
 const ils = await call('state');

@@ -16,28 +16,50 @@ let pixels = null, led = null, light = null, battery = null, buttonsAttached = n
 // What happens to the board during each test: [ms after start, orientation].
 // Actions: an orientation name, 'press:A', 'release:A', 'light:0.9' (0..1),
 // 'battery:3.7' (volts).
+const SLEEP = 'Pretending to deep sleep';    // what CircuitPython prints on USB power
 const SCENARIOS = {
     t11_keypad: [[300, 'press:A'], [400, 'release:A'], [600, 'press:D'], [700, 'press:B'], [800, 'release:D'], [900, 'release:B']],
     t13_light_battery: [[250, 'light:0.9'], [250, 'battery:3.7']],
     t14_layout_check: [[6000, 'press:B'], [6200, 'release:B']],
     t06_lis3dh_orientations: [[300, 'upside_down'], [600, 'rotated_cw']],
-    t07_int1_flip: [[500, 'upside_down']],
-    t08_guide_wake_on_flip: [[2500, 'upside_down'], [6000, 'upright']],
-    t09_guide_wake_on_button: [[2500, 'press:A'], [2700, 'release:A'], [6000, 'press:B'], [6200, 'release:B']],
+    t07_int1_flip: [[500, 'upside_down', 'INT1 before:', 1]],
+    t08_guide_wake_on_flip: [[500, 'upside_down', SLEEP, 1], [500, 'upright', SLEEP, 2]],
+    t09_guide_wake_on_button: [[500, 'press:A', SLEEP, 1], [700, 'release:A', SLEEP, 1], [500, 'press:B', SLEEP, 2], [700, 'release:B', SLEEP, 2]],
 };
 // Tests that keep running (deep sleep) are stopped after this long.
 // t14: B at 6 s refreshes again; the IL0373's refresh takes its tables' 2.04 s, so it ends after 8 s.
-const RUN_FOR = { t08_guide_wake_on_flip: 9000, t09_guide_wake_on_button: 9000, t14_layout_check: 9000 };
+// t08/t09: three boots with a refresh each (the IL0373's take 2.04 s), so on a busy machine more than 9 s.
+const RUN_FOR = { t08_guide_wake_on_flip: 11000, t09_guide_wake_on_button: 11000, t14_layout_check: 9000 };
 
 const testName = (program) => path.basename(program) === 'code.py'
     ? path.basename(path.dirname(program)) : path.basename(program, '.py');
 
 export function runFor({ program }) { return RUN_FOR[testName(program)]; }
 
+// An event is [ms, action] (ms after the test starts), or [ms, action, text, n]:
+// ms after the program prints text for the n-th time, so a slow start or a busy
+// machine doesn't move it relative to what the program does.
+let scenario = null;
+export function onOutput(text, now) { scenario?.output(text, now); }
+
 class Scenario {
-    constructor(events, start) { this.events = events.slice(); this.start = start; this.log = []; }
+    constructor(events, start) { this.events = events.slice(); this.start = start; this.seen = ''; this.when = new Map(); this.log = []; }
+    output(text, now) {
+        this.seen += text;
+        for (const e of this.events) {
+            const marker = e[2];
+            if (!marker) continue;
+            const n = this.seen.split(marker).length - 1;
+            for (let k = 1; k <= n; k++) if (!this.when.has(marker + '#' + k)) this.when.set(marker + '#' + k, now);
+        }
+    }
+    due(e, now) {
+        if (!e[2]) return now - this.start >= e[0];
+        const t = this.when.get(e[2] + '#' + (e[3] || 1));
+        return t !== undefined && now - t >= e[0];
+    }
     tick(now) {
-        while (this.events.length && now - this.start >= this.events[0][0]) {
+        while (this.events.length && this.due(this.events[0], now)) {
             const [, action] = this.events.shift();
             const [verb, arg] = action.split(':');
             if (verb === 'press') buttons[arg].press();
@@ -57,7 +79,7 @@ export function setup(bus, { program }) {
         panelUserId: process.env.SIM_MAGTAG_USERID ? parseInt(process.env.SIM_MAGTAG_USERID, 16) : 0x44 }));
     Object.assign(buttons, buttonsAttached);
     const name = testName(program);
-    if (SCENARIOS[name]) bus.addPinDevice(new Scenario(SCENARIOS[name], bus.now()));
+    if (SCENARIOS[name]) { scenario = new Scenario(SCENARIOS[name], bus.now()); bus.addPinDevice(scenario); }
 }
 
 // ── independent expectations ──

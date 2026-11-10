@@ -162,6 +162,7 @@ server.registerTool('launch', {
         code: z.string().optional().describe('source for code.py'),
         demo: z.string().optional().describe("one of the board's demos (boards lists them)"),
         libs: z.boolean().default(true).describe("put the board's libraries (e.g. lib/galactic_unicorn.py) on the drive where it has none"),
+        shared_drive: z.boolean().default(false).describe('false (default): CIRCUITPY as on a board, read-only to code unless boot.py remounts it, and then read-only to this server; true: code and this server both may write it at any time, NOT like a board (a program that saves files may then fail on a real one)'),
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
@@ -170,7 +171,7 @@ server.registerTool('launch', {
         speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ name, board, drive, code, demo, libs, run, wasm, panel, clock, power, speed, network }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -194,6 +195,7 @@ server.registerTool('launch', {
     sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
         network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null });
     await sim.start();
+    if (shared_drive) sim.setDriveShared(true);
     sims.set(name, sim);
     current = name;
     if (clock === 'host') sim.setClockFromHost();
@@ -209,7 +211,8 @@ server.registerTool('launch', {
     }
     await sim.waitFor({ timeoutMs: 300 });
     return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath,
-        demo_files: demo ? demoFiles : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined, running_code_py: started, console: sim.readConsole() });
+        demo_files: demo ? demoFiles : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined,
+        shared_drive: sim.driveShared ? 'on: code and this server both may write CIRCUITPY, NOT like a board' : undefined, running_code_py: started, console: sim.readConsole() });
 }));
 
 server.registerTool('running', {
@@ -453,13 +456,17 @@ server.registerTool('write_file', {
     return text({ written: p, state: s.state(), console: restart ? s.readConsole() : undefined });
 }));
 
+// After an input, give the program time to react (and redraw) before the tool returns,
+// so a display or pixels call that follows sees the new screen.
+const settle = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+
 server.registerTool('button', {
     title: 'Press a button',
     description: 'Use one of the board\'s buttons (MagTag: A, B, C, D). tap: a short press (ms, default 100). hold: press, '
         + 'keep it down for ms (e.g. 500 or 2000), then release; the call returns after the release. press / release: '
         + 'change it and return at once, for chords or holds around other calls.',
-    inputSchema: { name: z.string().describe('a button, or several together: "A+B"'), action: z.enum(['tap', 'hold', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(60000).optional() },
-}, async ({ name, action, ms }) => guarded(async () => {
+    inputSchema: { name: z.string().describe('a button, or several together: "A+B"'), action: z.enum(['tap', 'hold', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(60000).optional(), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') },
+}, async ({ name, action, ms, settle_ms }) => guarded(async () => {
     if (ms === undefined) ms = action === 'hold' ? 1000 : 100;
     const names = name.split('+').map((n) => n.trim().toUpperCase()).filter(Boolean);
     // devices.buttons by letter; a board with one button (the Feather's BOOT) has devices.button.
@@ -470,6 +477,7 @@ server.registerTool('button', {
         for (const b of buttons) b.press();
         if (action === 'tap' || action === 'hold') { await new Promise((r) => setTimeout(r, ms)); for (const b of buttons) b.release(); }
     }
+    await settle(settle_ms);
     return text(Object.fromEntries(names.map((n, i) => [n, buttons[i].pressed ? 'pressed' : 'released'])));
 }));
 
@@ -538,23 +546,25 @@ server.registerTool('sensor', {
 server.registerTool('touch', {
     title: 'Touch a pad',
     description: "Touch or let go of a capacitive touch pad (the CPX's and Bluefruit's A1-A6 and TX; the MagTag's D10, which also wakes it from alarm.touch.TouchAlarm). With ms, touch for that long, then let go.",
-    inputSchema: { pad: z.string(), on: z.boolean().default(true), ms: z.number().int().min(1).max(60000).optional() },
-}, async ({ pad, on, ms }) => guarded(async () => {
+    inputSchema: { pad: z.string(), on: z.boolean().default(true), ms: z.number().int().min(1).max(60000).optional(), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') },
+}, async ({ pad, on, ms, settle_ms }) => guarded(async () => {
     const p = need().devices.touch?.[pad.toUpperCase()];
     if (!p) throw new Error(`no touch pad ${pad} on this board`);
     p.touch(on);
     if (ms !== undefined) { await new Promise((r) => setTimeout(r, ms)); p.touch(!on); }
+    await settle(settle_ms);
     return text({ [pad.toUpperCase()]: p.touched ? 'touched' : 'not touched' });
 }));
 
 server.registerTool('switch', {
     title: 'Slide the switch',
     description: 'Set the slide switch (CPX: left reads True, right False).',
-    inputSchema: { position: z.enum(['left', 'right']) },
-}, async ({ position }) => guarded(async () => {
+    inputSchema: { position: z.enum(['left', 'right']), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') },
+}, async ({ position, settle_ms }) => guarded(async () => {
     const sw = need().devices.slideSwitch;
     if (!sw) throw new Error('no slide switch on this board');
     sw.set(position);
+    await settle(settle_ms);
     return text({ switch: sw.position });
 }));
 
@@ -601,13 +611,14 @@ server.registerTool('attach', {
 server.registerTool('encoder', {
     title: 'Turn a rotary encoder',
     description: 'Turn the attached rotary encoder by whole detents (positive: clockwise). The program sees each step as it reads the pins.',
-    inputSchema: { turn: z.number().int().min(-1000).max(1000).default(0), press: z.boolean().optional().describe('press (true) or release (false) its push switch, if wired'), index: z.number().int().min(0).default(0) },
-}, async ({ turn, press, index }) => guarded(async () => {
+    inputSchema: { turn: z.number().int().min(-1000).max(1000).default(0), press: z.boolean().optional().describe('press (true) or release (false) its push switch, if wired'), index: z.number().int().min(0).default(0), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') },
+}, async ({ turn, press, index, settle_ms }) => guarded(async () => {
     const enc = (need().parts || []).filter((p) => p.part === 'rotary_encoder')[index]?.dev;
     if (!enc) throw new Error('no rotary encoder attached: use attach first');
     if (press !== undefined) enc.press(press);
     if (turn) enc.turn(turn);
     await need().waitFor({ timeoutMs: 2000, until: () => enc.queue.length === 0 });
+    await settle(settle_ms);
     return text({ turned: enc.turned, pressed: enc.pressed, pending_steps: enc.queue.length });
 }));
 

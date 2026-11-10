@@ -805,6 +805,27 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         `the drive as on a board: boot.py's remount gave it to code (write, rename, mkdir, rmdir, remove on the page's file layer); Run again can't write code.py and says why`);
 }
 
+// 32. The Drive card's shared-drive box (off by default): ticked, the code writes CIRCUITPY
+// without a boot.py and a warning shows; unticked, it's read-only to the code again.
+{
+    await page.goto(`${base}/board.html?board=generic`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const off = await page.evaluate(() => ({ checked: document.getElementById('driveShared').checked, warn: !document.getElementById('driveSharedWarning').hidden }));
+    await page.click('#driveShared');
+    const warnOn = await page.evaluate(() => !document.getElementById('driveSharedWarning').hidden);
+    await page.evaluate(() => { document.getElementById('code').value = 'with open("/w.txt", "w") as f:\n    f.write("ok")\nprint("written", open("/w.txt").read())\n'; });
+    await page.click('#run');
+    await waitFor(() => /written ok|Errno 30/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const sharedRun = await page.evaluate(() => document.getElementById('console').textContent);
+    await page.click('#driveShared');
+    await page.click('#run');
+    await waitFor(() => /Errno 30/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const boardRun = await page.evaluate(() => document.getElementById('console').textContent);
+    await page.evaluate(() => { try { localStorage.removeItem('cpwasm-drive-shared'); } catch {} });
+    check(!off.checked && !off.warn && warnOn && /written ok/.test(sharedRun) && /Errno 30/.test(boardRun) && !/written ok/.test(boardRun),
+        "the Drive card's shared-drive box: off by default; ticked, a warning shows and the code writes without a boot.py; unticked, the code can't (Errno 30)");
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).

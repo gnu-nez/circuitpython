@@ -1,6 +1,8 @@
 # The dishwasher guide's accelerometer setup (wake_on_flip/code.py, ST DT0008
 # 4D orientation detection), with INT1 polled instead of deep sleep.
-# The board is turned over at 0.5 s.
+# The board is turned over 0.5 s after "INT1 before:" (the test's schedule waits
+# for it); INT1 must rise promptly after that, not at the 3 s limit (how promptly
+# depends on the frames, so a busy machine makes it a little later).
 import time, board, digitalio, adafruit_lis3dh
 i2c = board.I2C()
 lis = adafruit_lis3dh.LIS3DH_I2C(i2c, address=0x19)
@@ -20,6 +22,7 @@ print("INT1 before:", int1.value)
 t0 = time.monotonic()
 while not int1.value and time.monotonic() - t0 < 3:
     time.sleep(0.01)
-print("INT1 after the flip:", int1.value, "at", round(time.monotonic() - t0, 1), "s")
+dt = time.monotonic() - t0
+print("INT1 after the flip:", int1.value, "promptly:", 0.45 <= dt <= 1.0)
 print("INT1_SRC: 0x%02x" % lis._read_register_byte(0x31))
 print("INT1 after reading INT1_SRC:", int1.value)

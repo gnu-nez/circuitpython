@@ -138,6 +138,9 @@ mp_obj_t common_hal_storage_getmount(const char *mount_path) {
 // Who has CIRCUITPY, kept outside the VM (boot.py runs in a VM of its own, and
 // code.py's mounts the drive again): as on a board, the file system outlives it.
 static bool _code_owns_drive = false;
+// Shared (the host's choice, not like a board): code and the host may both write the
+// drive at any time, and remount is accepted anywhere.  Off by default.
+static bool _drive_shared = false;
 
 // The port: at each boot the USB host has the drive again (before boot.py).
 void wasm_drive_reset_owner(void) {
@@ -145,6 +148,9 @@ void wasm_drive_reset_owner(void) {
 }
 bool wasm_drive_code_owns(void) {
     return _code_owns_drive;
+}
+bool wasm_drive_shared(void) {
+    return _drive_shared;
 }
 
 // The root VfsPosix (CIRCUITPY), or MP_OBJ_NULL.
@@ -166,6 +172,11 @@ void common_hal_storage_remount(const char *mount_path, bool readonly,
         // Another mount (an SD card): not shared with USB, nothing to hand over.
         return;
     }
+    if (_drive_shared) {
+        // Not like a board: both may write anyway; remember the program's wish.
+        _code_owns_drive = !readonly;
+        return;
+    }
     // As on a board with USB connected: only boot.py, before the host has the
     // drive, may change who writes it.
     if (port_mem.state.sub_phase != SUB_BOOT_PY) {
@@ -175,10 +186,20 @@ void common_hal_storage_remount(const char *mount_path, bool readonly,
     mp_vfs_posix_set_readonly(root, readonly);
 }
 
+// The host: share the drive (1) or not (0, as on a board), from now on.
+__attribute__((export_name("cp_drive_set_shared")))
+void cp_drive_set_shared(int shared) {
+    _drive_shared = shared != 0;
+    mp_obj_t root = wasm_circuitpy_vfs();
+    if (root != MP_OBJ_NULL) {
+        mp_vfs_posix_set_readonly(root, !(_drive_shared || _code_owns_drive));
+    }
+}
+
 // For the host: may code write CIRCUITPY now (so the host may not)?
 __attribute__((export_name("cp_drive_code_writable")))
 int cp_drive_code_writable(void) {
-    return _code_owns_drive;
+    return _code_owns_drive && !_drive_shared;
 }
 
 // ──────────────────────────────────────────────────────────────────────

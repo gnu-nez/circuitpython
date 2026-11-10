@@ -350,6 +350,9 @@ export class CircuitPython {
      *  computer (this page) may not write it, as on a board? */
     codeHasDrive() { return this._exports?.cp_drive_code_writable?.() === 1; }
 
+    /** Share CIRCUITPY (code and the page both may write it at any time: not like a board) or not. */
+    setDriveShared(on) { this._driveShared = Boolean(on); this._exports?.cp_drive_set_shared?.(this._driveShared ? 1 : 0); }
+
     writeFile(path, data) {
         if (!this._wasi) return;
         // The page's own helper files ("/." and "/__") aren't the computer writing the drive.
@@ -796,6 +799,7 @@ export class CircuitPython {
         this._wasi.setInstance(instance);
         jsffi_init(instance);
         this._exports = instance.exports;
+        if (this._driveShared) this._exports.cp_drive_set_shared?.(1);   // a fresh chip keeps the page's choice
         this._hw.setExports(instance.exports);
         // (semihosting removed — hardware reads/writes use live views directly)
         this._initSerialRings();

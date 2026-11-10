@@ -425,8 +425,25 @@ function mountDriveCard() {
         <input type="file" id="driveAdd" multiple aria-label="Add files to the drive">
         <label class="muted">to <input id="driveDir" value="/" size="8" aria-label="Folder"></label>
         <button type="button" id="driveRefresh">Refresh</button></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"
+        title="A real board lets only one side write CIRCUITPY at a time: your computer, or the code (after its boot.py calls storage.remount(&quot;/&quot;, readonly=False)), because both writing at once would corrupt the drive. Ticked, this page and the code can both write it, without a boot.py. That isn't like a board: a program that saves files here may fail on a real one with OSError: [Errno 30] Read-only filesystem.">
+        <input type="checkbox" id="driveShared"> Shared drive: the code and this page can both write CIRCUITPY <span class="muted">(not like a board)</span></label>
+      <div id="driveSharedWarning" hidden style="margin-top:4px;padding:4px 8px;border-radius:6px;font-size:12px;background:#fff3cd;color:#6b4e00">
+        ⚠ Not like a board: here the code can write CIRCUITPY without a <code>boot.py</code>, and the page can write it while the code does. On a real board, a program that saves files needs a <code>boot.py</code> that calls <code>storage.remount("/", readonly=False)</code>, and then the computer can't write the drive.</div>
       <div id="driveList" class="drive-list"></div>`;
     $('lower').append(card);
+    // Shared drive: off by default (as on a board); ?drive=shared or the box turns it on, and it's remembered.
+    const sharedSaved = (() => { try { return localStorage.getItem('cpwasm-drive-shared') === '1'; } catch { return false; } })();
+    const applyShared = (on, announce) => {
+        $('driveShared').checked = on;
+        $('driveSharedWarning').hidden = !on;
+        board.setDriveShared?.(on);
+        try { localStorage.setItem('cpwasm-drive-shared', on ? '1' : '0'); } catch { /* private mode */ }
+        if (announce) writeConsole(on ? "\n[page] Shared drive on: the code and this page can both write CIRCUITPY (not like a board).\n"
+            : "\n[page] Shared drive off: CIRCUITPY is as on a board again (read-only to the code unless its boot.py remounts it; that takes effect at the next Reset if a boot.py gave it to the code).\n");
+    };
+    applyShared(params.get('drive') === 'shared' || (params.get('drive') !== 'board' && sharedSaved), false);
+    $('driveShared').onchange = () => applyShared($('driveShared').checked, true);
     const fmt = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
     const refresh = async () => {
         const files = await board.listFiles();
