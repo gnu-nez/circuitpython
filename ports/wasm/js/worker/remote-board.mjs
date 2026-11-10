@@ -118,6 +118,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         writeFile: (path, data) => { worker.postMessage({ t: 'board', method: 'writeFile', args: [path, data] }); },
         readFile: (path) => call({ t: 'board', method: 'readFile', args: [path] }),
         codeHasDrive: () => call({ t: 'board', method: 'codeHasDrive', args: [] }),
+        hardReset: () => call({ t: 'board', method: 'hardReset', args: [] }),
         setDriveShared: (on) => { worker.postMessage({ t: 'board', method: 'setDriveShared', args: [on] }); },
         listFiles: () => call({ t: 'board', method: 'listFiles', args: [] }),
         removeFile: (path) => call({ t: 'board', method: 'removeFile', args: [path] }),

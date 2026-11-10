@@ -161,6 +161,7 @@
   </div>
   <span class="sub" id="boardSummary"></span>
   <button type="button" id="resetLayout" title="Put this board's cards back where they started, unfolded" style="margin-left:auto">Reset layout</button>
+  <button type="button" id="startFresh" title="Reload the page as on a first visit: the drive's files go, and this board's saved code edits, card layout and Shared drive setting are forgotten">Start fresh</button>
 </header>
 <main>
   <section id="leftColumn">
@@ -185,9 +186,12 @@
         <select id="power" title="How the board is powered: over USB CircuitPython only pretends to deep sleep (with its messages); on battery it really sleeps (silent; reset_reason DEEP_SLEEP_ALARM after)" aria-label="Power" hidden>
           <option value="usb">USB power</option><option value="battery">battery</option></select>
         <button id="stop" title="Ctrl-C">Stop</button>
-        <button id="reset" title="Power cycle the board">Reset</button>
+        <button id="reset" title="Restart the board, as its RESET button does: the program stops, boot.py runs again, then the drive's code.py; the drive's files stay. Hold one of the board's buttons (its key, such as A) while you click, for a boot.py that looks at it.">Reset</button>
       </div>
+      <div id="fileBar" hidden style="font-size:12px;margin-bottom:4px">Editing <code id="fileBarName"></code> on the drive.
+        <button type="button" id="fileSave" style="font-size:12px">Save</button> <button type="button" id="fileClose" style="font-size:12px">Close</button></div>
       <textarea id="code" spellcheck="false" aria-label="code.py"></textarea>
+      <div class="muted" id="driveCodeNote" style="font-size:12px;margin-top:2px" hidden>This is <code>code.py</code> on the drive: Run saves your changes there, then runs it.</div>
       <div class="muted" id="codeSaved" style="font-size:12px;margin-top:2px" hidden>Your edits to this demo are kept in this browser. <button type="button" id="revert" style="font-size:12px">Back to the demo's code</button></div>
       <p class="muted" id="help" style="margin:8px 0"></p>
       <pre id="console" aria-label="Serial console"></pre>
@@ -333,6 +337,64 @@ function mountNetworkCard() {
 }
 
 // ── demos and running code ──
+// What the editor holds: a demo's code.py (its edits kept in this browser), the drive's own
+// code.py (DRIVE_CODE in the demo list: what Run saves and runs), or another drive file opened
+// with the Drive card's Edit (editingFile, saved with the bar's Save).
+const DRIVE_CODE = '__drive__';
+let editingFile = null;
+let driveRefresh = null;
+const codeKey = () => `cpwasm-code-${entry.id}-${$('demo').value}`;
+async function readDriveText(path) {
+    const d = await board.readFile(path);
+    return d ? new TextDecoder().decode(d) : null;
+}
+async function savedDemoCode() {
+    let saved = null;
+    try { saved = localStorage.getItem(codeKey()); } catch { /* no storage */ }
+    return { saved, code: saved ?? (await loadDemo($('demo').value))['code.py'] };
+}
+async function showDemoCode() {
+    editingFile = null;
+    $('fileBar').hidden = true;
+    const drive = $('demo').value === DRIVE_CODE;
+    $('driveCodeNote').hidden = !drive;
+    if (drive) {
+        $('code').value = (await readDriveText('/code.py')) ?? '';
+        $('codeSaved').hidden = true;
+        return;
+    }
+    const { saved, code } = await savedDemoCode();
+    $('code').value = code;
+    $('codeSaved').hidden = saved === null;
+}
+function ensureDriveOption() {
+    if (![...$('demo').options].some((o) => o.value === DRIVE_CODE)) $('demo').add(new Option('code.py on the drive', DRIVE_CODE), 0);
+}
+// The drive's code.py in the editor (and selected in the list), for Run.
+async function useDriveCode() {
+    ensureDriveOption();
+    $('demo').value = DRIVE_CODE;
+    await showDemoCode();
+}
+// Another of the drive's files in the editor, with Save and Close.
+async function openDriveFile(path) {
+    if (path === '/code.py') return useDriveCode();
+    editingFile = path;
+    $('code').value = (await readDriveText(path)) ?? '';
+    $('fileBarName').textContent = path;
+    $('fileBar').hidden = false;
+    $('codeSaved').hidden = true;
+    $('driveCodeNote').hidden = true;
+}
+async function saveDriveFile() {
+    if (!editingFile) return true;
+    if (await board.codeHasDrive?.()) { driveIsCodes(editingFile); return false; }
+    board.writeFile(editingFile, $('code').value);
+    writeConsole(`\n[page] Saved ${editingFile} on the drive.\n`);
+    driveRefresh?.();
+    return true;
+}
+
 async function loadDemo(name) {
     const d = entry.demos[name];
     if (d.source) return { 'code.py': d.source };
@@ -379,11 +441,31 @@ async function run() {
         for (let i = 0; i < 100 && board.state === 'executing'; i++) await new Promise((r) => setTimeout(r, 20));
     }
     await applySpeed();
-    // As on a board: if its boot.py gave CIRCUITPY to its code, the computer can't write it.
-    if (await board.codeHasDrive?.()) { driveIsCodes('code.py'); return; }
-    const files = await loadDemo($('demo').value);
-    files['code.py'] = $('code').value;
-    for (const [path, data] of Object.entries(files)) board.writeFile('/' + path, data);
+    // A drive file open in the editor is saved first, as saving it on a board restarts code.py.
+    if (editingFile && !(await saveDriveFile())) return;
+    const codeHasDrive = await board.codeHasDrive?.();
+    if ($('demo').value === DRIVE_CODE) {
+        // The drive's own code.py: saved first if the editor changed it; the board's libraries
+        // added where the drive has none.  Unchanged, it runs even while the code has the drive.
+        const onDrive = await readDriveText('/code.py');
+        const code = editingFile ? onDrive : $('code').value;
+        if (code === null) { writeConsole("\n[page] There's no code.py on the drive: add one in the Drive card, or pick a demo.\n"); return; }
+        if (code !== onDrive) {
+            if (codeHasDrive) { driveIsCodes('code.py'); return; }
+            board.writeFile('/code.py', code);
+        }
+        if (!codeHasDrive) {
+            for (const [dest, src] of Object.entries(entry.libs || {})) {
+                if (!(await board.readFile('/' + dest))) board.writeFile('/' + dest, await (await fetch(src)).text());
+            }
+        }
+    } else {
+        // As on a board: if its boot.py gave CIRCUITPY to its code, the computer can't write it.
+        if (codeHasDrive) { driveIsCodes('code.py'); return; }
+        const files = await loadDemo($('demo').value);
+        files['code.py'] = editingFile ? (await savedDemoCode()).code : $('code').value;
+        for (const [path, data] of Object.entries(files)) board.writeFile('/' + path, data);
+    }
     $('console').textContent = '';
     setStatus('Running code.py');
     board.execFile('/code.py');
@@ -422,9 +504,13 @@ function mountDriveCard() {
     card.className = 'card';
     card.innerHTML = `<h2>Drive (CIRCUITPY)</h2>
       <div class="row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px">
-        <input type="file" id="driveAdd" multiple aria-label="Add files to the drive">
-        <label class="muted">to <input id="driveDir" value="/" size="8" aria-label="Folder"></label>
-        <button type="button" id="driveRefresh">Refresh</button></div>
+        <label>Add files: <input type="file" id="driveAdd" multiple aria-label="Add files to the drive"></label>
+        <label class="muted">into the folder <input id="driveDir" value="/" size="8" aria-label="Folder on CIRCUITPY"></label>
+        <button type="button" id="driveRefresh">Refresh</button>
+        <button type="button" id="driveClear" title="Remove every file from the drive">Remove all</button></div>
+      <div class="muted" style="font-size:12px;margin-top:2px">The folder is on CIRCUITPY as your code sees it: <code>/</code> is the top, where
+        <code>code.py</code>, <code>boot.py</code> and settings files go; <code>/lib</code> holds libraries. A <code>code.py</code> added at the top
+        opens in the editor as "code.py on the drive", and Run runs it.</div>
       <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"
         title="A real board lets only one side write CIRCUITPY at a time: your computer, or the code (after its boot.py calls storage.remount(&quot;/&quot;, readonly=False)), because both writing at once would corrupt the drive. Ticked, this page and the code can both write it, without a boot.py. That isn't like a board: a program that saves files here may fail on a real one with OSError: [Errno 30] Read-only filesystem.">
         <input type="checkbox" id="driveShared"> Shared drive: the code and this page can both write CIRCUITPY <span class="muted">(not like a board)</span></label>
@@ -455,8 +541,14 @@ function mountDriveCard() {
             const tr = document.createElement('div');
             tr.className = 'drive-row';
             tr.innerHTML = `<span class="drive-name"></span><span class="muted drive-size">${fmt(f.size)}</span>
-              <span class="drive-actions"><button type="button" data-a="get">Download</button><button type="button" data-a="rm">Remove</button></span>`;
+              <span class="drive-actions"><button type="button" data-a="edit" hidden>Edit</button><button type="button" data-a="get">Download</button><button type="button" data-a="rm">Remove</button></span>`;
             tr.firstChild.textContent = f.path;
+            // Text files open in the editor (code.py as "code.py on the drive").
+            if (/\.(py|toml|txt|json|md|csv|cfg|ini|html|js)$/i.test(f.path)) {
+                const b = tr.querySelector('[data-a="edit"]');
+                b.hidden = false;
+                b.onclick = () => openDriveFile(f.path);
+            }
             tr.querySelector('[data-a="get"]').onclick = async () => {
                 const data = await board.readFile(f.path);
                 const a = document.createElement('a');
@@ -465,18 +557,37 @@ function mountDriveCard() {
                 a.click();
                 setTimeout(() => URL.revokeObjectURL(a.href), 1000);
             };
-            tr.querySelector('[data-a="rm"]').onclick = async () => { await board.removeFile(f.path); refresh(); };
+            tr.querySelector('[data-a="rm"]').onclick = async () => {
+                if (await board.codeHasDrive?.()) { driveIsCodes(`remove ${f.path}`); return; }
+                await board.removeFile(f.path); refresh();
+            };
             t.append(tr);
         }
-        if (!files.length) t.innerHTML = '<div class="muted">(empty: Run writes code.py here)</div>';
+        if (!files.length) t.innerHTML = '<div class="muted">(empty: add files above, or Run a demo, which writes its code.py here)</div>';
     };
+    driveRefresh = refresh;
     $('driveRefresh').onclick = refresh;
+    $('driveClear').onclick = async () => {
+        if (await board.codeHasDrive?.()) { driveIsCodes('remove the files'); return; }
+        const files = await board.listFiles();
+        if (!files.length || !confirm(`Remove all ${files.length} files from the drive?`)) return;
+        for (const f of files) await board.removeFile(f.path);
+        writeConsole(`\n[page] Removed all ${files.length} files from the drive.\n`);
+        if ($('demo').value === DRIVE_CODE) await showDemoCode();
+        refresh();
+    };
     $('driveAdd').onchange = async () => {
         const dir = ('/' + $('driveDir').value.replace(/^\/+|\/+$/g, '') + '/').replace('//', '/');
         if (await board.codeHasDrive?.()) { driveIsCodes('those files'); $('driveAdd').value = ''; return; }
+        const added = [...$('driveAdd').files].map((f) => dir + f.name);
         for (const f of $('driveAdd').files) board.writeFile(dir + f.name, new Uint8Array(await f.arrayBuffer()));
         $('driveAdd').value = '';
         setTimeout(refresh, 100);
+        // A code.py at the top: it's what the board runs, so the editor shows it and Run runs it.
+        if (added.includes('/code.py')) {
+            await useDriveCode();
+            writeConsole('\n[page] code.py added to the drive: it is in the editor as "code.py on the drive", and Run runs it.\n');
+        }
         // Auto-reload, as a board does when a file is saved to CIRCUITPY: a
         // running program starts again (with the new files).
         if (/Running/.test($('status').textContent)) { writeConsole('\nCode stopped by auto-reload. Reloading soon.\n'); run(); }
@@ -570,15 +681,14 @@ async function start() {
         if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName)) return;
         ui.key(e, false);
     });
-    // The edited code.py is kept per board and demo (localStorage), until "Back to the demo's code".
-    const codeKey = () => `cpwasm-code-${entry.id}-${$('demo').value}`;
-    const showDemoCode = async () => {
-        let saved = null;
-        try { saved = localStorage.getItem(codeKey()); } catch { /* no storage */ }
-        $('code').value = saved ?? (await loadDemo($('demo').value))['code.py'];
-        $('codeSaved').hidden = saved === null;
-    };
-    $('code').addEventListener('input', () => { try { localStorage.setItem(codeKey(), $('code').value); $('codeSaved').hidden = false; } catch { /* no storage */ } });
+    // The edited code.py is kept per board and demo (localStorage), until "Back to the demo's code";
+    // the drive's code.py and other drive files are saved on the drive (Run, Save) instead.
+    $('code').addEventListener('input', () => {
+        if (editingFile || $('demo').value === DRIVE_CODE) return;
+        try { localStorage.setItem(codeKey(), $('code').value); $('codeSaved').hidden = false; } catch { /* no storage */ }
+    });
+    $('fileSave').onclick = () => saveDriveFile();
+    $('fileClose').onclick = () => showDemoCode();
     $('revert').onclick = async () => { try { localStorage.removeItem(codeKey()); } catch { /* no storage */ } await showDemoCode(); };
     $('demo').onchange = showDemoCode;
     if (audio) {
@@ -617,7 +727,23 @@ async function start() {
     $('run').onclick = () => { startAudio(); run(); };
     if (audio) $('soundWrap').hidden = false;
     $('stop').onclick = () => { debugCard?.beforeRun(); board.ctrlC(); setStatus('Stopped'); };
-    $('reset').onclick = () => location.reload();
+    $('reset').onclick = async () => {
+        debugCard?.beforeRun();
+        if (!(await board.hardReset?.())) { location.reload(); return; }   // a build without cp_hard_reset
+        $('console').textContent = '';
+        writeConsole("[page] Reset: the board restarted, as with its RESET button: boot.py runs again, then the drive's code.py; the drive's files stay.\n");
+        setStatus('Reset');
+        setTimeout(() => driveRefresh?.(), 500);
+    };
+    $('startFresh').onclick = () => {
+        if (!confirm("Start fresh: the page reloads as on a first visit. The drive's files go, and this board's saved code edits, card layout and Shared drive setting are forgotten.")) return;
+        try {
+            for (const k of Object.keys(localStorage)) if (k.startsWith(`cpwasm-code-${entry.id}-`)) localStorage.removeItem(k);
+            localStorage.removeItem('cpwasm-drive-shared');
+        } catch { /* no storage */ }
+        cards.reset();
+        location.href = `${location.pathname}?board=${encodeURIComponent(entry.id)}`;
+    };
     if (params.get('demo') && entry.demos[params.get('demo')]) $('demo').value = params.get('demo');
     await showDemoCode();
     setStatus('Ready — press Run');

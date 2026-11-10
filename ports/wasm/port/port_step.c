@@ -270,6 +270,52 @@ static void vm_restart(void) {
     core_init();
 }
 
+// ── A reset: a board's RESET button (the host's cp_hard_reset), or microcontroller.reset() ──
+//
+// The chip restarts: what runs stops at once (a silent SystemExit, scheduled as Ctrl-C's
+// KeyboardInterrupt is, so it works inside a suspended sleep too), then at the next frame
+// the pins, a fresh heap, VM and board, sleep memory cleared; the drive stays.  boot.py runs
+// again before the next program, and the drive's code.py starts, as a board's does.
+void wasm_alarm_sleep_memory_clear(void);   // common-hal/alarm/SleepMemory.c
+static bool _reset_pending = false;
+
+static void schedule_reset(void) {
+    _reset_pending = true;
+    if (port_mem.state.phase == PHASE_CODE) {
+        mp_sched_exception(mp_obj_new_exception(&mp_type_SystemExit));
+    }
+}
+
+static void hard_reset(void) {
+    port_step_soft_reboot();            // the pins, a paused program's state; idle
+    vm_restart();                       // a fresh heap, VM and board
+    #if CIRCUITPY_ALARM
+    alarm_reset();
+    wasm_alarm_wake_reset();            // held pins go
+    wasm_alarm_sleep_memory_clear();
+    #endif
+    wasm_drive_reset_owner();           // boot.py decides again who has the drive
+    _boot_pending = true;
+    _waking = false;
+    port_step_go_idle();
+}
+
+// For cp_state(): a reset that's on its way counts as running, so a host doesn't take the
+// moment between the program's end and the restart for the program having finished.
+bool wasm_reset_pending(void) {
+    return _reset_pending;
+}
+
+// microcontroller.reset(): common-hal/microcontroller.
+void wasm_mcu_reset_request(void) {
+    schedule_reset();
+}
+
+__attribute__((export_name("cp_hard_reset")))
+void cp_hard_reset(void) {
+    schedule_reset();
+}
+
 // ── Frame dispatch ──
 
 static uint32_t step_init(void) {
@@ -759,6 +805,16 @@ static uint32_t step_repl(void) {
 // ── Main dispatch ──
 
 uint32_t port_step(void) {
+    // A reset waits for the program to have ended (its SystemExit), then happens here.
+    if (_reset_pending && port_mem.state.phase != PHASE_CODE) {
+        _reset_pending = false;
+        hard_reset();
+        if (mp_import_stat("/code.py") == MP_IMPORT_STAT_FILE) {
+            strcpy(port_input_buf(), "/code.py");
+            port_step_start_code();
+        }
+        return RC_YIELD;
+    }
     switch (port_mem.state.phase) {
     case PHASE_INIT:  return step_init();
     case PHASE_IDLE:  return step_idle();

@@ -22,12 +22,14 @@ void common_hal_mcu_on_next_reset(mcu_runmode_t runmode) {
     (void)runmode;
 }
 
+void wasm_mcu_reset_request(void);   // port/port_step.c
+
+// The chip restarts (port/port_step.c): the program ends now, silently, and at the next
+// frame the board starts again as after its RESET button: boot.py, then code.py.  (It used
+// to run background tasks forever: the board just hung.)
 void common_hal_mcu_reset(void) {
-    // Can't truly reset WASM — just run background tasks forever.
-    // The host (JS/worker) can reload the page instead.
-    while (true) {
-        RUN_BACKGROUND_TASKS;
-    }
+    wasm_mcu_reset_request();
+    mp_raise_type(&mp_type_SystemExit);
 }
 
 // ---- Processor singleton ----

@@ -353,6 +353,16 @@ export class CircuitPython {
      *  computer (this page) may not write it, as on a board? */
     codeHasDrive() { return this._exports?.cp_drive_code_writable?.() === 1; }
 
+    /** Restart the board as its RESET button does (port/port_step.c): the program stops, boot.py
+     *  runs again, then the drive's code.py; the drive's files stay.  False on an older build. */
+    hardReset() {
+        if (!this._exports?.cp_hard_reset) return false;
+        this._exports.cp_hard_reset();
+        this._ctx0IsCode = Boolean(this._wasi?.readFile('/code.py'));   // "Code done running." when it ends
+        this._kick();
+        return true;
+    }
+
     /** Share CIRCUITPY (code and the page both may write it at any time: not like a board) or not. */
     setDriveShared(on) { this._driveShared = Boolean(on); this._exports?.cp_drive_set_shared?.(this._driveShared ? 1 : 0); }
 
@@ -659,9 +669,13 @@ export class CircuitPython {
 
         // Seed CIRCUITPY drive
         // Pass codePy as-is — seedDrive uses DEFAULT_CODE_PY when undefined/null
-        seedDrive(this._wasi, {
-            codePy: options.codePy,
-        });
+        // (Only for the board's own lifecycle, which runs /CIRCUITPY/code.py: the page runs
+        // the drive's top level, where these would sit as a stray CIRCUITPY folder.)
+        if (options.autoLifecycle !== false) {
+            seedDrive(this._wasi, {
+                codePy: options.codePy,
+            });
+        }
 
         // Seed additional files
         if (options.files) {

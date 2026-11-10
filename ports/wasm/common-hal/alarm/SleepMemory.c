@@ -11,6 +11,11 @@
 
 static uint8_t _sleep_mem[WASM_ALARM_SLEEP_MEMORY_LENGTH];
 
+// A reset (the RESET button, microcontroller.reset()) clears it: it survives deep sleep only.
+void wasm_alarm_sleep_memory_clear(void) {
+    memset(_sleep_mem, 0, sizeof(_sleep_mem));
+}
+
 uint32_t common_hal_alarm_sleep_memory_get_length(alarm_sleep_memory_obj_t *self) {
     return sizeof(_sleep_mem);
 }

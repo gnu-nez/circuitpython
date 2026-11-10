@@ -1,0 +1,12 @@
+# The interval timer's defaults (CONFIG on the board writes this file).
+# Times are in seconds; volume and brightness are 0-100.
+amrap = 600
+fortime = 600
+emom_every = 60
+emom_rounds = 3
+tabata_rounds = 8
+tabata_work = 20
+tabata_rest = 10
+countdown = 10
+volume = 100
+brightness = 60

@@ -853,6 +853,56 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         `a sleep inside a generator on the page's own thread: right (${right}); ${hasJspi ? `with JSPI the page kept drawing (longest gap between frames ${r.gap} ms, ${r.rafs} frames)` : `no JSPI in this browser: as before (longest gap ${r.gap} ms)`}`);
 }
 
+// 34. The Drive card with a program of one's own (the interval timer for the Galactic Unicorn:
+// fixtures/drive): adding code.py selects "code.py on the drive" with it in the editor; Run runs
+// it (its boot.py: timer mode); Run again works while the code has the drive (the editor
+// unchanged); Reset restarts the board keeping the files, and holding A's key through it gives
+// boot.py's edit mode; Edit and Save change a file on the drive; Remove all empties it; Start
+// fresh reloads the page as new.  No stray /CIRCUITPY folder at the start.
+{
+    const fx = (f) => new URL(`./fixtures/drive/${f}`, import.meta.url).pathname;
+    const accept = (d) => d.accept();
+    page.on('dialog', accept);
+    await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const list = () => page.evaluate(async () => (await sim.board.listFiles()).map((f) => f.path).join(' '));
+    const conText = () => page.evaluate(() => document.getElementById('console').textContent);
+    const atStart = await list();
+    await page.setInputFiles('#driveAdd', [fx('boot.py'), fx('code.py'), fx('timer.toml')]);
+    await page.waitForTimeout(800);
+    const picked = await page.evaluate(() => ({ demo: document.getElementById('demo').value, code: document.getElementById('code').value.slice(0, 20) }));
+    await page.click('#run');
+    await waitFor(() => /interval timer/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const mode1 = (await conText()).match(/Timer mode|Edit mode/)?.[0];
+    await page.click('#run');
+    await page.waitForTimeout(1500);
+    const again = !/Can't write/.test(await conText());
+    await page.click('header h1');
+    await page.keyboard.down('a');
+    await page.click('#reset');
+    await waitFor(() => /interval timer/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    await page.waitForTimeout(300);
+    await page.keyboard.up('a');
+    const mode2 = (await conText()).match(/Edit mode \(A was held\)/)?.[0];
+    const kept = await list();
+    await page.evaluate(() => [...document.querySelectorAll('#driveList .drive-row')].find((r) => /timer\.toml/.test(r.textContent)).querySelector('[data-a="edit"]').click());
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { const c = document.getElementById('code'); c.value = c.value.replace(/amrap = \d+/, 'amrap = 300'); });
+    await page.click('#fileSave');
+    await page.waitForTimeout(300);
+    const saved = await page.evaluate(async () => /amrap = 300/.test(new TextDecoder().decode(await sim.board.readFile('/timer.toml'))));
+    await page.click('#driveClear');
+    await page.waitForTimeout(500);
+    const cleared = await list();
+    await page.click('#startFresh');
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const fresh = await page.evaluate(async () => ({ files: (await sim.board.listFiles()).length, opt: [...document.getElementById('demo').options].some((o) => o.value === '__drive__') }));
+    page.off('dialog', accept);
+    check(atStart === '' && picked.demo === '__drive__' && /^# Interval timer/.test(picked.code) && mode1 === 'Timer mode' && again && mode2
+        && /\/boot\.py .*\/code\.py .*\/timer\.toml/.test(kept) && saved && cleared === '' && fresh.files === 0 && !fresh.opt,
+        `the Drive card with one's own program: code.py added -> "code.py on the drive" in the editor; Run: ${mode1}; Run again: ${again ? 'ran' : 'refused'}; Reset holding A: ${mode2 || 'no edit mode'}, files kept; Edit + Save timer.toml (${saved}); Remove all; Start fresh`);
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).
