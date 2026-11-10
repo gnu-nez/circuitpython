@@ -92,6 +92,22 @@ check(!pc.error && pc.json.state.phase !== 'code', 'power_cycle');
 const d2 = await call('display', { scale: 1 });
 check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes === before, `the e-paper keeps its image through a power cycle (${before} refreshes)`);
 // The original MagTag's IL0373 panel.
+// Another board's demo, with its library put on the drive (the Galactic Unicorn's rainbow
+// needs lib/galactic_unicorn.py); a demo the board doesn't have says which ones it has.
+{
+    const gu = await call('launch', { name: 'gu', board: 'pimoroni_galactic_unicorn', demo: 'rainbow' });
+    await new Promise((r) => setTimeout(r, 1500));
+    const guState = await call('state', { target: 'gu' });
+    const guShot = await client.callTool({ name: 'display', arguments: { target: 'gu', scale: 1 } });
+    const lit = (() => { const img = guShot.content?.find((c) => c.type === 'image'); return img ? img.data.length : 0; })();
+    const noDemo = await call('launch', { name: 'gu2', board: 'pimoroni_galactic_unicorn', demo: 'wake_on_flip' });
+    const listed = await call('boards');
+    check(gu.json?.demo_files?.includes('code.py') && gu.json?.libraries_installed?.includes('lib/galactic_unicorn.py')
+        && guState.json?.running && lit > 0 && /no demo wake_on_flip for pimoroni_galactic_unicorn \(its demos: .*rainbow/.test(noDemo.text)
+        && listed.json?.boards?.find((b) => b.board === 'pimoroni_galactic_unicorn')?.demos?.includes('rainbow'),
+        `launch with another board's demo: the Galactic Unicorn's rainbow (${gu.json?.demo_files}), lib/galactic_unicorn.py installed, running; an unknown demo names the board's demos; boards lists them`);
+    await call('close', { name: 'gu' });
+}
 const il = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_button', panel: 'il0373' });
 await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
 const ils = await call('state');

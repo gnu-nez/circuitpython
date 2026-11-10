@@ -70,8 +70,8 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 
 | Tool | What it does |
 |---|---|
-| `boards` | The boards it can run, whether each is built, and the MagTag demos |
-| `launch` | `network`: `offline` (default) or `online` (only if you allowed it). Power on a board with a drive folder (or a new temporary one), optionally writing `code`, or copying a `demo`, then run `code.py`. MagTag: `panel` is `ssd1680` (2025 edition, default) or `il0373` (original). `clock` is `board` (starts at 2000-01-01, as on a board whose time isn't set) or `host` (this computer's local time). |
+| `boards` | The boards it can run, whether each is built, and each board's demos |
+| `launch` | `network`: `offline` (default) or `online` (only if you allowed it). Power on a board with a drive folder (or a new temporary one), optionally writing `code`, or copying one of the board's demos (`demo`), then run `code.py`. The libraries the board's programs need (the Unicorns' `galactic_unicorn`) go in `lib/` unless the drive has them (`libs: false` skips this). MagTag: `panel` is `ssd1680` (2025 edition, default) or `il0373` (original). `clock` is `board` (starts at 2000-01-01, as on a board whose time isn't set) or `host` (this computer's local time). |
 | `state` | Running, deep sleep (and what it waits for), REPL or idle; devices; pose |
 | `console` | Console output since the last read; can wait for more, or for a pattern |
 | `wait` | Wait for deep sleep, idle, N display refreshes, or a console pattern |

@@ -41,6 +41,11 @@ for (const entry of REGISTRY) {
         parts: mod?.PARTS || null,
         attachPart: mod?.attachPart || null,
         options: entry.options || {},
+        // The board's demos (name -> {title, files} under demoBase, or {source}) and the
+        // libraries its programs need on the drive (drive path -> file in this port).
+        demoBase: entry.demoBase || null,
+        demos: entry.demos || {},
+        libs: entry.libs || {},
     };
 }
 

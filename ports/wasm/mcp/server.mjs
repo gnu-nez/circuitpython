@@ -17,7 +17,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { readdir, readFile, stat, cp, mkdtemp } from 'node:fs/promises';
+import { readdir, readFile, writeFile, stat, cp, mkdtemp, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Simulator, BOARDS, PORT_DIR, findBuild } from './simulator.mjs';
@@ -117,22 +117,51 @@ server.registerTool('boards', {
     for (const [id, b] of Object.entries(BOARDS)) out.push({ board: id, title: b.title, build: await findBuild(id) });
     let demos = [];
     try { demos = await readdir(DEMOS_DIR); } catch { /* none */ }
+    for (const o of out) o.demos = Object.keys(BOARDS[o.board].demos || {});
     return text({ boards: out, magtag_demos: demos.filter((d) => !d.includes('.')) });
 }));
+
+// A board's demo onto the drive: its files (under the board's demoBase), or its source as code.py.
+async function installDemo(boardId, name, dir) {
+    const b = BOARDS[boardId];
+    const d = b.demos?.[name];
+    if (!d) throw new Error(`no demo ${name} for ${boardId} (its demos: ${Object.keys(b.demos || {}).join(', ') || 'none'})`);
+    if (d.source) { await writeFile(path.join(dir, 'code.py'), d.source); return ['code.py']; }
+    for (const f of d.files) {
+        await mkdir(path.dirname(path.join(dir, f)), { recursive: true });
+        await cp(path.join(PORT_DIR, b.demoBase, name, f), path.join(dir, f), { recursive: true });
+    }
+    return d.files;
+}
+// The libraries a board's programs need (its registry entry's libs), where the drive has none:
+// a copy the user put there stays.
+async function installLibs(boardId, dir) {
+    const done = [];
+    for (const [dest, src] of Object.entries(BOARDS[boardId].libs || {})) {
+        const to = path.join(dir, dest);
+        try { await stat(to); continue; } catch { /* not there: install it */ }
+        await mkdir(path.dirname(to), { recursive: true });
+        await cp(path.join(PORT_DIR, src), to);
+        done.push(dest);
+    }
+    return done;
+}
 
 server.registerTool('launch', {
     title: 'Start a simulated board',
     description: 'Power on a simulated board with a drive (CIRCUITPY) folder and run its code.py. Several can run at once: each has a name '
         + '(default "board"; launching a name again replaces that board), the last launched is selected, and every other tool takes target=<name>. '
         + 'Boards running here share the air: Bluetooth LE (_bleio) and LoRa/RFM69 radios hear each other; link_ir shares IR. '
-        + 'Give `code` to write code.py, or `demo` (MagTag: wake_on_flip, wake_on_button, layout_check) to copy a demo onto the drive. '
+        + 'Give `code` to write code.py, or `demo` (one of the board\'s demos: see boards) to copy a demo onto the drive. '
+        + 'The libraries the board\'s programs need (the Unicorns\' galactic_unicorn) are put in lib/ unless the drive has them (libs=false: never). '
         + 'Without `drive`, a new temporary folder is used.',
     inputSchema: {
         name: z.string().regex(/^[\w-]{1,32}$/).default('board').describe('a name for this running board (target=<name> in the other tools)'),
         board: z.enum(Object.keys(BOARDS)).default('adafruit_magtag_2.9_grayscale'),
         drive: z.string().optional().describe('folder on this computer to use as CIRCUITPY'),
         code: z.string().optional().describe('source for code.py'),
-        demo: z.string().optional(),
+        demo: z.string().optional().describe("one of the board's demos (boards lists them)"),
+        libs: z.boolean().default(true).describe("put the board's libraries (e.g. lib/galactic_unicorn.py) on the drive where it has none"),
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
@@ -141,7 +170,7 @@ server.registerTool('launch', {
         speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ name, board, drive, code, demo, run, wasm, panel, clock, power, speed, network }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, libs, run, wasm, panel, clock, power, speed, network }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -170,14 +199,17 @@ server.registerTool('launch', {
     if (clock === 'host') sim.setClockFromHost();
     sim.setPower(power);
     if (speed !== 'full') await sim.setSpeed(speed);
-    if (demo) await cp(path.join(DEMOS_DIR, demo), dir, { recursive: true });
+    if (demo && !BOARDS[board].demos?.[demo]) throw new Error(`no demo ${demo} for ${board} (its demos: ${Object.keys(BOARDS[board].demos || {}).join(', ') || 'none'})`);
+    const demoFiles = demo ? await installDemo(board, demo, dir) : [];
+    const libsInstalled = libs ? await installLibs(board, dir) : [];
     if (code !== undefined) await sim.writeDriveFile('code.py', code);
     let started = false;
     if (run) {
         try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
     }
     await sim.waitFor({ timeoutMs: 300 });
-    return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath, running_code_py: started, console: sim.readConsole() });
+    return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath,
+        demo_files: demo ? demoFiles : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined, running_code_py: started, console: sim.readConsole() });
 }));
 
 server.registerTool('running', {
