@@ -1035,8 +1035,23 @@ unwind_jump:;
                         mp_call_args_t out_args;
                         mp_call_prepare_args_n_kw_var(false, unum, sp, &out_args);
 
+                        #if MICROPY_ENABLE_PYSTACK
+                        // CIRCUITPY-CHANGE: the args are on the pystack, and the new code_state
+                        // would go above them; returning frees only the code_state, so they'd stay
+                        // allocated until this function returned (a loop of star-arg calls ran
+                        // out of pystack).  Copy them to the heap and free them first (they're the
+                        // newest pystack allocation, so that's LIFO); the code_state copies them.
+                        size_t n_args_copy = out_args.n_args + 2 * out_args.n_kw;
+                        mp_obj_t *args_copy = m_new(mp_obj_t, n_args_copy);
+                        memcpy(args_copy, out_args.args, n_args_copy * sizeof(mp_obj_t));
+                        mp_nonlocal_free(out_args.args, out_args.n_alloc * sizeof(mp_obj_t));
+                        out_args.args = args_copy;
+                        #endif
                         mp_code_state_t *new_state = mp_obj_fun_bc_prepare_codestate(out_args.fun,
                             out_args.n_args, out_args.n_kw, out_args.args);
+                        #if MICROPY_ENABLE_PYSTACK
+                        m_del(mp_obj_t, args_copy, n_args_copy);
+                        #endif
                         #if !MICROPY_ENABLE_PYSTACK
                         // Freeing args at this point does not follow a LIFO order so only do it if
                         // pystack is not enabled.  For pystack, they are freed when code_state is.
@@ -1123,8 +1138,23 @@ unwind_jump:;
                         mp_call_args_t out_args;
                         mp_call_prepare_args_n_kw_var(true, unum, sp, &out_args);
 
+                        #if MICROPY_ENABLE_PYSTACK
+                        // CIRCUITPY-CHANGE: the args are on the pystack, and the new code_state
+                        // would go above them; returning frees only the code_state, so they'd stay
+                        // allocated until this function returned (a loop of star-arg calls ran
+                        // out of pystack).  Copy them to the heap and free them first (they're the
+                        // newest pystack allocation, so that's LIFO); the code_state copies them.
+                        size_t n_args_copy = out_args.n_args + 2 * out_args.n_kw;
+                        mp_obj_t *args_copy = m_new(mp_obj_t, n_args_copy);
+                        memcpy(args_copy, out_args.args, n_args_copy * sizeof(mp_obj_t));
+                        mp_nonlocal_free(out_args.args, out_args.n_alloc * sizeof(mp_obj_t));
+                        out_args.args = args_copy;
+                        #endif
                         mp_code_state_t *new_state = mp_obj_fun_bc_prepare_codestate(out_args.fun,
                             out_args.n_args, out_args.n_kw, out_args.args);
+                        #if MICROPY_ENABLE_PYSTACK
+                        m_del(mp_obj_t, args_copy, n_args_copy);
+                        #endif
                         #if !MICROPY_ENABLE_PYSTACK
                         // Freeing args at this point does not follow a LIFO order so only do it if
                         // pystack is not enabled.  For pystack, they are freed when code_state is.

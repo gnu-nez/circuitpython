@@ -28,3 +28,6 @@ t26_ulab|array array([3.0, 5.0, 7.0, 9.0], dtype=float32) 10.0 2.5;std 1.118 max
 t27_floats_as_boards|0.3 0.3333333 3.141592;16777220.0 inf;ten 0.1s True;3 days + 1 ms 0.0
 t28_gc_safe_points|rounds 30 r29 435;flat True;sorted [49, 48, 47];map 3000 2999 50;dict 3000 [2999, '2999'] 4498500
 t29_struct_half_float|0.0 b'\x00\x00' 0.0 0.0;1.5 b'\x00>' 1.5 1.5;-2.25 b'\x80\xc0' -2.25 -2.25;65504.0 b'\xff{' 65504.0 65504.0;6.103516e-05 b'\x00\x04' 6.103516e-05 6.103516e-05;32767.9 b'\x00x' 32768.0 32768.0;2047.9 b'\x00h' 2048.0 2048.0;1.0004884 b'\x00<' 1.0 1.0;1.001465 b'\x02<' 1.0019532 1.0019532;5.960466e-08 b'\x01\x00' 5.960466e-08 5.960466e-08;3e-08 b'\x01\x00' 5.960466e-08 5.960466e-08;65519.0 b'\xff{' 65504.0 65504.0;70000.0 b'\x00|' inf inf;1000000000.0 b'\x00|' inf inf;-1000000000.0 b'\x00\xfc' -inf -inf;(inf,) (-inf,) True;bytearray(b'\x00<\x008\x00\xb4') (0.5, -0.25) 2 6
+t31_star_args|star-args calls: 1440000;nested star-args recursion: 0
+t32_drive_readonly|readonly: True;open w refused: True;mkdir refused: True;rename refused: True;remove refused: True;remount: Cannot remount path when visible via USB.;read: True
+t33_drive_boot_remount|boot.py output:;readonly: False;wrote and renamed: saved;removed: True
