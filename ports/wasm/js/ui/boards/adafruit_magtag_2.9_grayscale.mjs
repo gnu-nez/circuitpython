@@ -9,7 +9,7 @@
 
 import { LABELS as POSE_LABELS } from '../pose.mjs';
 import { createPoseWidget } from '../pose-widget.mjs';
-import { createMagTagBoardView, createMagTagWiringView } from '../magtag-board-view.mjs';
+import { createMagTagBoardView } from '../magtag-board-view.mjs';
 
 const ORIENTATIONS = ['upright', 'rotated_cw', 'upside_down', 'rotated_ccw'];
 const FLIP = { upright: 'upside_down', upside_down: 'upright', rotated_cw: 'rotated_ccw',
@@ -45,12 +45,10 @@ export function mount({ board, dev, pose, entry, boardArea, controls, lower, set
       <span class="muted">Battery</span>
       <div class="row"><input type="range" id="battery" min="300" max="420" value="400"><span id="batteryVal"></span></div>`));
     lower.append(html(`
-      <div class="card"><h2>Orientation and movement (accelerometer)</h2><div id="pose3d"></div></div>
-      <div class="card"><h2>Wiring: what each pin is connected to</h2><div id="wiring"></div></div>`));
+      <div class="card"><h2>Orientation and movement (accelerometer)</h2><div id="pose3d"></div></div>`));
     const $ = (id) => document.getElementById(id);
 
     const view = createMagTagBoardView($('boardView'), { artUrl: entry.art, devices: dev });
-    const wiring = createMagTagWiringView($('wiring'), { bus: board.bus, devices: dev });
     const poseWidget = createPoseWidget($('pose3d'), pose, { frontArtUrl: entry.art, accel: dev.accel });
     poseWidget.setEnabled(Boolean(dev.accel));     // greyed out without an accelerometer (D9)
     $('pins').onchange = () => view.setShowPins($('pins').checked);
@@ -110,7 +108,6 @@ export function mount({ board, dev, pose, entry, boardArea, controls, lower, set
         update() {
             drawPanel();
             view.update();
-            wiring.update();
             $('led').classList.toggle('on', dev.led.on);
             const s = status();
             if (dev.panel._busyUntil && !/Deep sleep|Error/.test(s)) setStatus('Running — panel refreshing');

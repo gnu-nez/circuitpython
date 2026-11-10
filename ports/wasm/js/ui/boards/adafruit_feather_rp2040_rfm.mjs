@@ -13,17 +13,19 @@ import * as sensors from '../../devices/sensors.mjs';
 import { attachWing, attachI2CPart, I2C_PARTS, WINGS } from '../../devices/sensors.mjs';
 import { GAMEPAD_BUTTONS } from '../../devices/featherwings.mjs';
 import { PINS } from '../../boards/adafruit_feather_rp2040_rfm.mjs';
+import { createFeatherBoardView } from '../feather-board-view.mjs';
 
 const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
 
-export function mount({ board, dev, boardArea, controls, lower, params }) {
-    boardArea.append(html(`<div id="boardWrap" style="display:inline-block;padding:16px 22px;background:#1b1b1f;border-radius:10px;color:#ddd;font-size:13px">
-        <b id="boardTitle">Feather RP2040 RFM</b>
-        <div style="display:flex;gap:18px;align-items:center;margin-top:10px">
-          <span><span class="led" id="neopixel" style="background:#222"></span> NeoPixel</span>
-          <span><span class="led" id="led"></span> LED (D13)</span>
-          <button type="button" id="boot" title="Hold: the BOOT button (board.BUTTON); or the B key">BOOT</button>
-          <span>📡 <span id="radioName"></span>: <span id="radioMode"></span></span></div></div>`));
+export function mount({ board, dev, boardArea, controls, lower, params, entry }) {
+    // The board seen from above (js/ui/feather-board-view.mjs): the NeoPixel, the
+    // LED, BOOT (click and hold, or the B key) and the radio, live.
+    boardArea.append(html(`<div id="boardWrap" style="flex-direction:column;align-items:center">
+        <div id="featherView" style="width:100%;max-width:640px"></div>
+        <div class="muted" style="font-size:12px">radio <b id="radioName"></b>: <span id="radioMode"></span> · hover a part or pin for its name</div></div>`));
+    const view = createFeatherBoardView(document.getElementById('featherView'), {
+        radio: entry?.attach?.radio === 'rfm69' ? 'rfm69' : 'rfm95',         // the registry says which version
+        onBoot: (down) => (down ? dev.button.press() : dev.button.release()) });
     controls.append(html(`<span class="muted">Signal</span>
       <div class="row"><input type="range" id="rssi" min="-130" max="-20" value="-60"><span id="rssiVal"></span></div>
       <span class="muted">Packet loss</span>
@@ -99,15 +101,10 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
     };
     let frames = 0;
 
-    $('boot').onpointerdown = () => dev.button.press();
-    $('boot').onpointerup = $('boot').onpointerleave = () => dev.button.release();
     return {
         update() {
-            const [r, g, b] = dev.pixels.shown()[0];
-            $('neopixel').style.background = r || g || b ? `rgb(${r},${g},${b})` : '#222';
-            $('led').classList.toggle('on', dev.led.on);
-            $('boot').classList.toggle('on', dev.button.pressed);
             const st = dev.radio.status();
+            view.update({ pixel: dev.pixels.shown()[0], led: dev.led.on, boot: dev.button.pressed, radio: st });
             $('radioMode').textContent = st.mode;
             $('radioName').textContent = st.bitrate ? 'RFM69' : 'RFM95';
             const how = st.bitrate ? `${st.bitrate} bps FSK${st.encrypted ? ' · AES' : ''}` : `SF${st.spreadingFactor} · ${st.bandwidthKHz} kHz · CR ${st.codingRate}`;

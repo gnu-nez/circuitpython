@@ -51,6 +51,14 @@
   #lower { display: grid; grid-template-columns: 300px 1fr; gap: 16px; margin-top: 16px; align-items: start; }
   @media (max-width: 1000px) { #lower { grid-template-columns: 1fr; } }
   .card h2 { font-size: 14px; margin: 0 0 8px; }
+  .drive-list { font-size: 12px; margin-top: 6px; }
+  .drive-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 3px 2px; border-top: 1px solid var(--border); }
+  .drive-row:first-child { border-top: none; }
+  .drive-name { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; }
+  .drive-size { white-space: nowrap; }
+  .drive-actions { display: flex; gap: 4px; margin-left: auto; }
+  .card { min-width: 0; overflow-wrap: anywhere; }
+  .card input[type=file] { max-width: 100%; }
   .pose3d { position: relative; }
   .pose-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .pose-spring { font-size: 12px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
@@ -70,6 +78,35 @@
   .pose3d.off .pose-stage, .pose3d.off .pose-tools, .pose3d.off .pose-readout { opacity: .35; pointer-events: none; }
   .pose-disabled { position: absolute; inset: 40px 10px auto; text-align: center; font-weight: 600; }
   .mt-wiring { width: 100%; height: auto; }
+  /* The Feather RP2040 RFM board view (js/ui/feather-board-view.mjs). */
+  .fw-board { width: 100%; max-width: 640px; height: auto; display: block; }
+  .fw-pcb { fill: #15161a; stroke: #2c2e35; stroke-width: 2; }
+  .fw-hole { fill: var(--bg, #f4f2ee); stroke: #b89a4a; stroke-width: 3; }
+  .fw-metal { fill: #b9bcc2; stroke: #8c8f96; stroke-width: 1.5; }
+  .fw-jst { fill: #ece8dc; stroke: #b9b3a2; stroke-width: 1.5; }
+  .fw-chip { fill: #26272c; stroke: #3d3f46; stroke-width: 1.5; }
+  .fw-chiptext { fill: #c7c8cd; font: 600 14px ui-monospace, monospace; }
+  .fw-can { fill: #c9ccd2; stroke: #8f939a; stroke-width: 2; }
+  .fw-cantext { fill: #2a2c31; font: 700 17px system-ui, sans-serif; }
+  .fw-cansub { fill: #45474d; font: 12px system-ui, sans-serif; }
+  .fw-glow { fill: none; stroke: transparent; stroke-width: 6; }
+  .fw-glow.tx { stroke: #ff9a2e; filter: drop-shadow(0 0 6px #ff9a2e); }
+  .fw-glow.rx { stroke: #3ccf6e; filter: drop-shadow(0 0 4px #3ccf6e); }
+  .fw-pad { fill: #c8a24c; stroke: #8e7330; stroke-width: 1; }
+  .fw-silk { fill: #e9e9ec; font: 600 10px system-ui, sans-serif; }
+  .fw-pin { fill: var(--fg); font: 600 11px ui-monospace, monospace; }
+  .fw-name { fill: #77797f; font: 600 11px system-ui, sans-serif; }
+  .fw-btn-body { fill: #d6d6d9; stroke: #9a9aa0; stroke-width: 1; }
+  .fw-btn-cap { fill: #303135; }
+  .fw-button.held .fw-btn-cap { fill: #6aa8ff; }
+  .fw-led { fill: #4a2626; }
+  .fw-led.on { fill: #ff3b30; filter: drop-shadow(0 0 6px #ff3b30); }
+  .fw-pixel { fill: #f2f2f2; stroke: #bbb; stroke-width: 1; }
+  .fw-pixel.lit { filter: drop-shadow(0 0 8px currentColor); }
+  .fw-chg { fill: #5a4422; }
+  /* The wiring view's legend. */
+  .wr-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; margin-top: 6px; color: var(--muted); }
+  .wr-legend svg { vertical-align: middle; margin-right: 5px; }
   .wr-chip { fill: #2b2d33; stroke: #45474e; }
   .wr-chipname { fill: #e8e8ea; font: 600 16px ui-monospace, monospace; }
   .wr-dim { fill: #a1a1a8; font: 11px system-ui, sans-serif; }
@@ -82,6 +119,7 @@
   .wr-line.wr-low { stroke: #5c5f68; }
   .wr-line.wr-analog { stroke: #3fa7d6; stroke-width: 2; }
   .wr-line.wr-active { stroke: #39c26b; stroke-width: 3; }
+  .wr-line.wr-pio { stroke: #9b6bd6; stroke-width: 2; stroke-dasharray: 5 3; }
   #controls { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; margin-top: 12px; }
   #controls .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   button { font: inherit; padding: 5px 12px; border-radius: 7px; border: 1px solid var(--border);
@@ -173,7 +211,7 @@ import { AudioSink } from './js/audio/sink.mjs';
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const entry = byId(params.get('board')) || BOARDS[0];
-let board, dev, ui;
+let board, dev, ui, wiring = null;
 let debugCard = null;
 const pose = new BoardPose();
 const log = [];
@@ -376,7 +414,7 @@ function mountDriveCard() {
         <input type="file" id="driveAdd" multiple aria-label="Add files to the drive">
         <label class="muted">to <input id="driveDir" value="/" size="8" aria-label="Folder"></label>
         <button type="button" id="driveRefresh">Refresh</button></div>
-      <table id="driveList" style="width:100%;font-size:12px;margin-top:6px;border-collapse:collapse"></table>`;
+      <div id="driveList" class="drive-list"></div>`;
     $('lower').append(card);
     const fmt = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
     const refresh = async () => {
@@ -384,9 +422,12 @@ function mountDriveCard() {
         const t = $('driveList');
         t.replaceChildren();
         for (const f of files) {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td style="padding:2px 4px"></td><td class="muted" style="text-align:right;white-space:nowrap">${fmt(f.size)}</td>
-              <td style="white-space:nowrap;text-align:right"><button type="button" data-a="get">Download</button> <button type="button" data-a="rm">Remove</button></td>`;
+            // A row that wraps: the name (broken anywhere if it must), its size, and the buttons,
+            // which go under the name when the card is narrow.
+            const tr = document.createElement('div');
+            tr.className = 'drive-row';
+            tr.innerHTML = `<span class="drive-name"></span><span class="muted drive-size">${fmt(f.size)}</span>
+              <span class="drive-actions"><button type="button" data-a="get">Download</button><button type="button" data-a="rm">Remove</button></span>`;
             tr.firstChild.textContent = f.path;
             tr.querySelector('[data-a="get"]').onclick = async () => {
                 const data = await board.readFile(f.path);
@@ -399,7 +440,7 @@ function mountDriveCard() {
             tr.querySelector('[data-a="rm"]').onclick = async () => { await board.removeFile(f.path); refresh(); };
             t.append(tr);
         }
-        if (!files.length) t.innerHTML = '<tr><td class="muted">(empty: Run writes code.py here)</td></tr>';
+        if (!files.length) t.innerHTML = '<div class="muted">(empty: Run writes code.py here)</div>';
     };
     $('driveRefresh').onclick = refresh;
     $('driveAdd').onchange = async () => {
@@ -464,6 +505,17 @@ async function start() {
     ui = uiModule.mount({ board, dev, pose, entry, canvas, params,
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
+    // Every board's wiring: what each pin is connected to, live (js/ui/wiring-view.mjs).
+    const { wiringFor, createWiringView } = await import('./js/ui/wiring-view.mjs');
+    const wiringDesc = wiringFor(entry.id, dev);
+    if (wiringDesc) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.style.gridColumn = '1 / -1';           // the whole width: it's a wide diagram
+        card.innerHTML = '<h2>Wiring: what each pin is connected to</h2><div id="wiring" style="max-width:960px"></div>';
+        $('lower').append(card);
+        wiring = createWiringView($('wiring'), { bus: board.bus, ...wiringDesc });
+    }
     if (network) mountNetworkCard();
     const bleCard = board.remote && board.ble ? bleUi.mountBleCard({ lower: $('lower'), params, backend: board.ble })
         : ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
@@ -540,7 +592,8 @@ async function start() {
     await showDemoCode();
     setStatus('Ready — press Run');
     const frame = () => {
-        if (board.remote) { board.sync(); board.reading(() => ui.update()); } else ui.update();
+        const updateAll = () => { ui.update(); wiring?.update(); };
+        if (board.remote) { board.sync(); board.reading(updateAll); } else updateAll();
         cards.sync();
         requestAnimationFrame(frame);
     };

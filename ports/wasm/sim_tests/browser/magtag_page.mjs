@@ -723,10 +723,10 @@ await page.click('[data-act="tap"]');
 await waitFor(() => /page tap/.test(document.getElementById('console').textContent), null, 10000);
 await page.click('#driveRefresh');
 await page.waitForTimeout(300);
-const driveBefore = await page.$$eval('#driveList td:first-child', (tds) => tds.map((t) => t.textContent));
-await page.click('#driveList tr:first-child [data-a="rm"]');
+const driveBefore = await page.$$eval('#driveList .drive-name', (tds) => tds.map((t) => t.textContent));
+await page.click('#driveList .drive-row:first-child [data-a="rm"]');
 await page.waitForTimeout(300);
-const driveAfter = await page.$$eval('#driveList td:first-child', (tds) => tds.map((t) => t.textContent));
+const driveAfter = await page.$$eval('#driveList .drive-name', (tds) => tds.map((t) => t.textContent));
 await page.reload();
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 const kept = await page.evaluate(() => ({ code: /page tap/.test(document.getElementById('code').value), note: !document.getElementById('codeSaved').hidden }));
@@ -786,6 +786,52 @@ await waitFor(() => /\n42\s*\n>>> $/.test(document.getElementById('console').tex
 const icon = await page.evaluate(() => document.getElementById('console').textContent);
 check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\); print\(6 \* 7\)\n42\n>>> $/.test(icon),
     'the page\'s serial input: code.py\'s input() gets the typed line; afterwards a line goes to the REPL, where time.sleep() pauses and the prompt comes back');
+
+// 30. Every board's wiring view (with its legend), the Drive card's rows
+// inside the card, the Titano's demo filling its 480x320 screen, and the
+// Feather's board view (the radio named for the fitted one, BOOT on it).
+{
+    const wiringBoards = [];
+    for (const id of ['adafruit_magtag_2.9_grayscale', 'circuitplayground_express', 'circuitplayground_bluefruit', 'adafruit_pyportal',
+        'adafruit_pyportal_titano', 'pimoroni_galactic_unicorn', 'pimoroni_cosmic_unicorn', 'pimoroni_stellar_unicorn',
+        'adafruit_feather_rp2040_rfm', 'adafruit_feather_rp2040_rfm69']) {
+        await page.goto(`${base}/board.html?board=${id}`);
+        await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+        const w = await page.evaluate(() => ({ wires: document.querySelectorAll('#wiring svg.mt-wiring .wr-line').length,
+            legend: document.querySelectorAll('#wiring .wr-legend span').length }));
+        if (w.wires >= 10 && w.legend >= 2) wiringBoards.push(id);
+    }
+    await page.goto(`${base}/board.html?board=generic`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const genericNone = await page.evaluate(() => !document.getElementById('wiring'));
+    // The Drive card: narrow it, and every row's buttons stay inside it.
+    await page.goto(`${base}/board.html?board=adafruit_feather_rp2040_rfm&demo=ping`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    await page.click('#run');
+    await page.waitForTimeout(1500);
+    await page.click('#driveRefresh');
+    await page.waitForTimeout(300);
+    const drive = await page.evaluate(() => {
+        const card = document.getElementById('driveList').closest('.card');
+        card.style.width = '260px';
+        const c = card.getBoundingClientRect();
+        const rows = [...document.querySelectorAll('#driveList .drive-row')];
+        return { rows: rows.length, inside: rows.every((r) => [...r.querySelectorAll('button')].every((b) => b.getBoundingClientRect().right <= c.right + 0.5)) };
+    });
+    const feather = await page.evaluate(() => ({ can: [...document.querySelectorAll('#featherView text')].some((t) => t.textContent === 'RFM95W'),
+        boot: document.getElementById('boot')?.closest('svg') !== null }));
+    await page.goto(`${base}/board.html?board=adafruit_feather_rp2040_rfm69`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const rfm69 = await page.evaluate(() => [...document.querySelectorAll('#featherView text')].some((t) => t.textContent === 'RFM69HCW'));
+    // The Titano: its demo's background reaches the far corner of the 480x320 screen.
+    await page.goto(`${base}/board.html?board=adafruit_pyportal_titano&demo=hello&autorun`);
+    await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent), null, 60000);
+    await page.waitForTimeout(4000);
+    const corner = await page.evaluate(() => window.sim.devices.display.rgb(470, 310));
+    check(wiringBoards.length === 10 && genericNone && drive.rows >= 2 && drive.inside && feather.can && feather.boot && rfm69
+        && [16, 32, 64].every((v, i) => Math.abs(corner[i] - v) <= 4),      // 0x102040 through the display's RGB565
+        `every board's wiring view with a legend (${wiringBoards.length}/10; none on the generic board); the Drive card's ${drive.rows} rows inside a 260 px card; the Feather's board view (RFM95W, BOOT on it; RFM69HCW on the other); the Titano's demo reaches (470, 310): ${corner}`);
+}
 
 // 29. MCP attached to the page (attach_page): an MCP client drives the
 // MagTag on this page through the server's bridge: the page shows it's

@@ -2,16 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// js/ui/magtag-board-view.mjs — the MagTag seen from above, and its wiring.
+// js/ui/magtag-board-view.mjs — the MagTag seen from above (its wiring is
+// js/ui/wiring-view.mjs, as every board's).
 //
 // Overhead view: Adafruit's own artwork of the board (Fritzing library,
 // CC BY-SA 3.0, boards/adafruit_magtag_2.9_grayscale/art/) with live parts on
 // top, in the artwork's coordinates: the e-paper image, the four NeoPixels
 // (#0 is on the right), buttons A-D (clickable), the light sensor, and labels
 // naming the pin behind each part and connector.
-//
-// Wiring view: the ESP32-S2 in the middle with a line to every part on the
-// board, each labelled with its GPIO and coloured by its live level.
 //
 // Positions were measured on the artwork (viewBox 0 0 230.9162 157.0953).
 
@@ -151,77 +149,4 @@ export function createMagTagBoardView(container, { artUrl, devices }) {
         },
     };
     return view;
-}
-
-/**
- * The wiring: ESP32-S2 in the middle, a line per connection, live levels.
- * @returns {{ update() }}
- */
-export function createMagTagWiringView(container, { bus, devices }) {
-    container.innerHTML = '';
-    const W = 720, H = 470;
-    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'mt-wiring', role: 'img', 'aria-label': 'MagTag wiring' }, container);
-    const chip = { x: 300, y: 36, w: 120, h: 400 };
-    el('rect', { x: chip.x, y: chip.y, width: chip.w, height: chip.h, rx: 10, class: 'wr-chip' }, svg);
-    el('text', { x: chip.x + chip.w / 2, y: chip.y + chip.h / 2 - 6, 'text-anchor': 'middle', class: 'wr-chipname' }, svg, 'ESP32-S2');
-    el('text', { x: chip.x + chip.w / 2, y: chip.y + chip.h / 2 + 16, 'text-anchor': 'middle', class: 'wr-dim' }, svg, 'CircuitPython');
-
-    // [side, part, [[signal, gpio, kind]...]]; kind: 'out' MCU output, 'in' input, 'an' analog, 'bus'
-    const P = PINS;
-    const groups = [
-        ['left', 'E-paper (SSD1680)', [['SCK', P.panel.sck, 'bus'], ['MOSI', P.panel.mosi, 'bus'], ['CS', P.panel.cs, 'out'],
-            ['D/C', P.panel.dc, 'out'], ['RESET', P.panel.reset, 'out'], ['BUSY', P.panel.busy, 'in']]],
-        ['left', 'Buttons', [['A · D15', P.buttons.A, 'in'], ['B · D14', P.buttons.B, 'in'], ['C · D12', P.buttons.C, 'in'], ['D · D11', P.buttons.D, 'in']]],
-        ['left', 'Sensors', [['LIGHT · A3', P.light, 'an'], ['VOLTAGE_MONITOR', P.battery, 'an']]],
-        ['right', 'LIS3DH (I2C 0x19)', [['SDA', 33, 'bus'], ['SCL', 34, 'bus'], ['INT1', P.accelInt1, 'in']]],
-        ['right', 'NeoPixels ×4', [['NEOPIXEL', P.neopixel, 'bus'], ['NEOPIXEL_POWER', P.neopixelPower, 'out']]],
-        ['right', 'Red LED', [['LED · D13', P.led, 'out']]],
-        ['right', 'Speaker', [['SPEAKER · A0', 17, 'out'], ['SPEAKER_ENABLE', 16, 'out']]],
-        ['right', 'STEMMA ports', [['D10', 10, 'out'], ['A1', 18, 'an'], ['QT: SDA/SCL', 33, 'bus']]],
-    ];
-    const rows = [];
-    const sideY = { left: 52, right: 52 };
-    for (const [side, part, signals] of groups) {
-        const x0 = side === 'left' ? 20 : W - 20;
-        let y = sideY[side];
-        el('text', { x: x0, y, 'text-anchor': side === 'left' ? 'start' : 'end', class: 'wr-part' }, svg, part);
-        y += 16;
-        for (const [signal, gpio, kind] of signals) {
-            const xa = side === 'left' ? 140 : W - 140, xb = side === 'left' ? chip.x : chip.x + chip.w;
-            const line = el('line', { x1: xa, y1: y - 4, x2: xb, y2: y - 4, class: 'wr-line' }, svg);
-            el('text', { x: x0 + (side === 'left' ? 12 : -12), y, 'text-anchor': side === 'left' ? 'start' : 'end', class: 'wr-signal' }, svg, signal);
-            const pinText = el('text', { x: xb + (side === 'left' ? -6 : 6), y: y - 7, 'text-anchor': side === 'left' ? 'end' : 'start', class: 'wr-gpio' }, svg, `GPIO${gpio}`);
-            const state = el('text', { x: xa + (side === 'left' ? 4 : -4), y: y - 7, 'text-anchor': side === 'left' ? 'start' : 'end', class: 'wr-state' }, svg, '');
-            rows.push({ gpio, kind, line, state, pinText, part });
-            y += 17;
-        }
-        sideY[side] = y + 8;
-    }
-    let lastActivity = { ...bus.activity };
-    return {
-        update() {
-            const a = bus.activity;
-            const i2c = a.i2c !== lastActivity.i2c, spi = a.spi !== lastActivity.spi, px = a.pixels !== lastActivity.pixels;
-            lastActivity = { ...a };
-            for (const r of rows) {
-                let text = '', cls = 'wr-line';
-                if (r.kind === 'an') {
-                    const v = r.gpio === P.battery ? devices.battery.volts : r.gpio === P.light ? devices.light.volts : null;
-                    text = v === null ? '' : `${v.toFixed(2)} V`;
-                    cls += ' wr-analog';
-                } else if (r.kind === 'bus') {
-                    const active = (r.part.startsWith('E-paper') && spi) || (r.part.startsWith('NeoPixels') && px)
-                        || ((r.part.startsWith('LIS3DH') || r.part.startsWith('STEMMA')) && i2c && r.gpio !== 10);
-                    text = active ? 'activity' : '';
-                    cls += active ? ' wr-active' : '';
-                } else {
-                    const level = bus.readPin(r.gpio);
-                    text = level ? 'high' : 'low';
-                    cls += level ? ' wr-high' : ' wr-low';
-                }
-                r.line.setAttribute('class', cls);
-                r.state.textContent = text;
-            }
-        },
-    };
 }
