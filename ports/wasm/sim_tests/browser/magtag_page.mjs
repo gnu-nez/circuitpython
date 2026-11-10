@@ -787,6 +787,24 @@ const icon = await page.evaluate(() => document.getElementById('console').textCo
 check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\); print\(6 \* 7\)\n42\n>>> $/.test(icon),
     'the page\'s serial input: code.py\'s input() gets the typed line; afterwards a line goes to the REPL, where time.sleep() pauses and the prompt comes back');
 
+// 31. The drive as on a board, on the page: a boot.py that remounts CIRCUITPY gives it
+// to code, which can then write, rename (the page's file layer now has rename and rmdir) and
+// remove; Run again can't write code.py and says why.
+{
+    await page.goto(`${base}/board.html?board=generic`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    await page.evaluate(() => window.sim.board.writeFile('/boot.py', 'import storage\nstorage.remount("/", readonly=False)\n'));
+    await page.evaluate(() => { document.getElementById('code').value = 'import os, storage\nprint("readonly", storage.getmount("/").readonly)\nwith open("/a.txt", "w") as f:\n    f.write("hi")\nos.rename("/a.txt", "/b.txt")\nprint("renamed", open("/b.txt").read())\nos.mkdir("/d")\nos.rmdir("/d")\nos.remove("/b.txt")\nprint("rmdir and remove", "d" not in os.listdir("/") and "b.txt" not in os.listdir("/"))\n'; });
+    await page.click('#run');
+    await waitFor(() => /rmdir and remove/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const first = await page.evaluate(() => document.getElementById('console').textContent);
+    await page.click('#run');
+    await page.waitForTimeout(800);
+    const second = await page.evaluate(() => document.getElementById('console').textContent);
+    check(/readonly False/.test(first) && /renamed hi/.test(first) && /rmdir and remove True/.test(first) && /Can't write code\.py: the board's boot\.py gave CIRCUITPY to its code/.test(second),
+        `the drive as on a board: boot.py's remount gave it to code (write, rename, mkdir, rmdir, remove on the page's file layer); Run again can't write code.py and says why`);
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).

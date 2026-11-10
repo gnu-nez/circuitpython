@@ -108,6 +108,37 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         `launch with another board's demo: the Galactic Unicorn's rainbow (${gu.json?.demo_files}), lib/galactic_unicorn.py installed, running; an unknown demo names the board's demos; boards lists them`);
     await call('close', { name: 'gu' });
 }
+// pixels (the matrix as [r, g, b, l]), volume (a tone's level, the speaker volume), and the drive
+// as on a board: boot.py's remount gives it to code (write_file and remove_file refused), and
+// power_cycle's hold keeps a button down while boot.py looks at it.
+{
+    const code = 'import galactic_unicorn, time\ngu = galactic_unicorn.unicorn(brightness=1.0)\nfor x in range(53):\n    gu.set_pixel(x, 5, 255, 0, 0)\ngu.set_pixel(0, 0, 255, 255, 255)\ngu.play_tone(440)\nwhile True:\n    time.sleep(0.1)\n';
+    const boot = 'import board, digitalio, storage\na = digitalio.DigitalInOut(board.SW_A)\na.switch_to_input(pull=digitalio.Pull.UP)\nif a.value:\n    storage.remount("/", readonly=False)\n';
+    await call('launch', { name: 'px', board: 'pimoroni_galactic_unicorn', code });
+    await new Promise((r) => setTimeout(r, 1500));
+    const px = await call('pixels', { target: 'px' });
+    const region = await call('pixels', { target: 'px', x: 10, y: 5, w: 3, h: 1 });
+    const bad = await call('pixels', { target: 'px', which: 'nope' });
+    const v1 = await call('volume', { target: 'px' });
+    const v2 = await call('volume', { target: 'px', set: 50 });
+    const rows = px.json?.rows;
+    const tone = v1.json?.playing?.[0];
+    check(rows?.length === 11 && rows[0].length === 53 && rows[0][0].every((v) => v >= 250) && rows[5][20][0] > 200 && rows[5][20][1] === 0
+        && rows[5][20][3] > 0 && rows[5][20][3] < 80 && region.json?.rows?.length === 1 && region.json.rows[0].length === 3 && /no screen named nope/.test(bad.text)
+        && tone?.frequency === 440 && Math.abs(tone.level_percent - 36.6) < 1 && v2.json?.speaker_volume === 50 && Math.abs(v2.json.playing[0].heard_percent - 18.3) < 1,
+        `pixels: 11 rows of 53 [r, g, b, l] (white ${rows?.[0]?.[0]}, red ${rows?.[5]?.[20]}), a region, an unknown screen; volume: a 440 Hz tone at ${tone?.level_percent}% of full scale, heard at ${v2.json?.playing?.[0]?.heard_percent}% with the speaker at 50`);
+    await call('write_file', { target: 'px', path: 'boot.py', content: boot });
+    const pc1 = await call('power_cycle', { target: 'px' });
+    const refused = await call('write_file', { target: 'px', path: 'x.txt', content: 'x' });
+    const refusedRm = await call('remove_file', { target: 'px', path: 'code.py' });
+    const pc2 = await call('power_cycle', { target: 'px', hold: ['A'] });
+    const allowed = await call('write_file', { target: 'px', path: 'x.txt', content: 'x' });
+    const removed = await call('remove_file', { target: 'px', path: 'x.txt' });
+    check(pc1.json?.code_has_drive === true && refused.error && /read-only to the computer/.test(refused.text) && refusedRm.error
+        && pc2.json?.code_has_drive === false && !allowed.error && removed.json?.removed === 'x.txt',
+        'the drive as on a board: boot.py remounts it for code, so write_file and remove_file are refused; power_cycle holding A (boot.py looks at it) leaves it to the computer');
+    await call('close', { name: 'px' });
+}
 const il = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_button', panel: 'il0373' });
 await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
 const ils = await call('state');

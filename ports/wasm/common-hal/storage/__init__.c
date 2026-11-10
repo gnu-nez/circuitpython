@@ -11,15 +11,20 @@
 // and its USB-writable / Python-writable state.  On WASM, the filesystem
 // is VfsPosix over WASI (backed by wasi-memfs.js + IndexedDB), so:
 //
-//   - Always writable by Python (no USB host to conflict with)
+//   - CIRCUITPY ("/") is shared with a USB host, as on a board: at each boot the
+//     host (the page, MCP) may write it and code may not; boot.py's
+//     storage.remount("/", readonly=False) gives it to code (and the host then
+//     can't write); remount anywhere else raises, as with USB connected
 //   - mount/umount work via the standard mp_vfs layer
-//   - remount is a no-op (no readonly <-> writable toggle needed)
 //   - erase_filesystem clears /CIRCUITPY and soft-reboots
 //   - USB drive enable/disable always return False
 
 #include <string.h>
 
 #include "extmod/vfs.h"
+#include "extmod/vfs_posix.h"
+#include "port/port_memory.h"
+#include "port/port_step.h"
 #include "py/mperrno.h"
 #include "py/obj.h"
 #include "py/runtime.h"
@@ -127,16 +132,53 @@ mp_obj_t common_hal_storage_getmount(const char *mount_path) {
 }
 
 // ──────────────────────────────────────────────────────────────────────
-// remount — no-op on WASM (always writable, no USB)
+// remount — who may write CIRCUITPY: code or the USB host (the page, MCP)
 // ──────────────────────────────────────────────────────────────────────
+
+// Who has CIRCUITPY, kept outside the VM (boot.py runs in a VM of its own, and
+// code.py's mounts the drive again): as on a board, the file system outlives it.
+static bool _code_owns_drive = false;
+
+// The port: at each boot the USB host has the drive again (before boot.py).
+void wasm_drive_reset_owner(void) {
+    _code_owns_drive = false;
+}
+bool wasm_drive_code_owns(void) {
+    return _code_owns_drive;
+}
+
+// The root VfsPosix (CIRCUITPY), or MP_OBJ_NULL.
+mp_obj_t wasm_circuitpy_vfs(void) {
+    for (mp_vfs_mount_t *vfs = MP_STATE_VM(vfs_mount_table); vfs != NULL; vfs = vfs->next) {
+        if (vfs->len == 1 && vfs->str[0] == '/' && mp_obj_is_type(vfs->obj, &mp_type_vfs_posix)) {
+            return vfs->obj;
+        }
+    }
+    return MP_OBJ_NULL;
+}
 
 void common_hal_storage_remount(const char *mount_path, bool readonly,
                                 bool disable_concurrent_write_protection) {
-    (void)mount_path;
-    (void)readonly;
     (void)disable_concurrent_write_protection;
-    // VfsPosix over WASI is always writable by Python.
-    // No USB host to share the drive with.
+    const char *abs = common_hal_os_path_abspath(mount_path);
+    mp_obj_t root = wasm_circuitpy_vfs();
+    if (strcmp(abs, "/") != 0 || root == MP_OBJ_NULL) {
+        // Another mount (an SD card): not shared with USB, nothing to hand over.
+        return;
+    }
+    // As on a board with USB connected: only boot.py, before the host has the
+    // drive, may change who writes it.
+    if (port_mem.state.sub_phase != SUB_BOOT_PY) {
+        mp_raise_RuntimeError(MP_ERROR_TEXT("Cannot remount path when visible via USB."));
+    }
+    _code_owns_drive = !readonly;
+    mp_vfs_posix_set_readonly(root, readonly);
+}
+
+// For the host: may code write CIRCUITPY now (so the host may not)?
+__attribute__((export_name("cp_drive_code_writable")))
+int cp_drive_code_writable(void) {
+    return _code_owns_drive;
 }
 
 // ──────────────────────────────────────────────────────────────────────

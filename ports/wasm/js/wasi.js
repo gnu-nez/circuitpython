@@ -32,7 +32,7 @@
  */
 
 const ERRNO = {
-    SUCCESS: 0, BADF: 8, INVAL: 28, NOENT: 44, NOSYS: 52, ISDIR: 31,
+    SUCCESS: 0, BADF: 8, INVAL: 28, NOENT: 44, NOSYS: 52, ISDIR: 31, NOTEMPTY: 55, EXIST: 20,
 };
 
 export class WasiMemfs {
@@ -474,8 +474,45 @@ export class WasiMemfs {
 
                 sched_yield() { return ERRNO.SUCCESS; },
                 poll_oneoff() { return ERRNO.SUCCESS; },
-                path_remove_directory() { return ERRNO.NOSYS; },
-                path_rename() { return ERRNO.NOSYS; },
+                // os.rmdir(): an empty directory only.
+                path_remove_directory(dirfd, path_ptr, path_len) {
+                    const dirEntry = self.fds.get(dirfd);
+                    if (!dirEntry) return ERRNO.BADF;
+                    const fullPath = self._full(dirEntry.path, self._readString(path_ptr, path_len));
+                    if (!self.dirs.has(fullPath) || fullPath === '/') return ERRNO.NOENT;
+                    const prefix = fullPath + '/';
+                    for (const p of [...self.files.keys(), ...self.dirs]) if (p.startsWith(prefix)) return ERRNO.NOTEMPTY;
+                    self.dirs.delete(fullPath);
+                    return ERRNO.SUCCESS;
+                },
+                // os.rename(): a file (replacing one already there, as POSIX does) or a
+                // directory with everything in it.
+                path_rename(oldfd, old_ptr, old_len, newfd, new_ptr, new_len) {
+                    const a = self.fds.get(oldfd), b = self.fds.get(newfd);
+                    if (!a || !b) return ERRNO.BADF;
+                    const from = self._full(a.path, self._readString(old_ptr, old_len));
+                    const to = self._full(b.path, self._readString(new_ptr, new_len));
+                    const persist = (p, data) => { if (self.idb && self.idb.shouldPersist(p)) self.idb.save(p, data); };
+                    const unpersist = (p) => { if (self.idb && self.idb.shouldPersist(p)) self.idb.remove(p); };
+                    if (self.files.has(from)) {
+                        if (self.dirs.has(to)) return ERRNO.ISDIR;
+                        const f = self.files.get(from);
+                        self.files.delete(from); unpersist(from);
+                        self.files.set(to, f); persist(to, f);
+                        return ERRNO.SUCCESS;
+                    }
+                    if (self.dirs.has(from) && from !== '/') {
+                        if (self.files.has(to) || self.dirs.has(to)) return ERRNO.EXIST;
+                        const fp = from + '/';
+                        for (const d of [...self.dirs]) if (d === from || d.startsWith(fp)) { self.dirs.delete(d); self.dirs.add(to + d.slice(from.length)); }
+                        for (const [p, f] of [...self.files]) if (p.startsWith(fp)) {
+                            self.files.delete(p); unpersist(p);
+                            const q = to + p.slice(from.length); self.files.set(q, f); persist(q, f);
+                        }
+                        return ERRNO.SUCCESS;
+                    }
+                    return ERRNO.NOENT;
+                },
                 path_unlink_file(dirfd, path_ptr, path_len) {
                     const path = self._readString(path_ptr, path_len);
                     const dirEntry = self.fds.get(dirfd);

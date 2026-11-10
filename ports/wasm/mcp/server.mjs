@@ -17,7 +17,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { readdir, readFile, writeFile, stat, cp, mkdtemp, mkdir } from 'node:fs/promises';
+import { readdir, readFile, writeFile, stat, cp, mkdtemp, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Simulator, BOARDS, PORT_DIR, findBuild } from './simulator.mjs';
@@ -378,14 +378,34 @@ server.registerTool('stop', {
 
 server.registerTool('power_cycle', {
     title: 'Power cycle',
-    description: 'Turn the board off and on (a fresh chip; sleep memory is lost; the e-paper keeps its image). Optionally run code.py.',
-    inputSchema: { run: z.boolean().default(true) },
-}, async ({ run }) => guarded(async () => {
+    description: 'Turn the board off and on (a fresh chip; sleep memory is lost; the e-paper keeps its image). Optionally run code.py. '
+        + 'hold: buttons held down while it starts (as you hold one for a boot.py to see), released once boot.py has run.',
+    inputSchema: { run: z.boolean().default(true), hold: z.array(z.string()).optional() },
+}, async ({ run, hold }) => guarded(async () => {
     const s = need();
+    const button = (n) => s.devices.buttons?.[n] ?? (n === 'BOOT' ? s.devices.button : null);
+    for (const n of hold || []) {
+        if (!button(n)) throw new Error(`no button ${n} (buttons: ${Object.keys(s.devices.buttons || {}).join(', ')})`);
+    }
     await s.powerCycle();
+    // The fresh chip's buttons, held before boot.py runs (it runs before the first program).
+    const held = (hold || []).map((n) => { const b = button(n); b.press(); return b; });
     if (run) { try { await stat(s.drivePath('code.py')); s.runFile('/code.py'); } catch { /* none */ } }
-    await s.waitFor({ timeoutMs: 300 });
-    return text({ state: s.state(), console: s.readConsole() });
+    await s.waitFor({ timeoutMs: held.length ? 800 : 300 });     // boot.py reads the buttons first
+    for (const b of held) b.release();
+    return text({ state: s.state(), code_has_drive: s.codeHasDrive(), console: s.readConsole() });
+}));
+
+server.registerTool('remove_file', {
+    title: 'Remove a file from the drive',
+    description: 'Delete a file on CIRCUITPY, as from the computer (so not while the board\'s boot.py has given the drive to its code).',
+    inputSchema: { path: z.string() },
+}, async ({ path: rel }) => guarded(async () => {
+    const s = need();
+    if (s.isPage) throw new Error('remove_file isn\'t available for a board on a page');
+    if (s.codeHasDrive()) throw new Error("CIRCUITPY is read-only to the computer now: the board's boot.py gave the drive to its code; restart the board so boot.py leaves it to the computer.");
+    await rm(s.drivePath(rel));
+    return text({ removed: rel });
 }));
 
 server.registerTool('list_files', {
@@ -669,6 +689,79 @@ server.registerTool('display', {
         { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
         { type: 'text', text: JSON.stringify({ width, height, refreshes: panel.refreshCount, busy: Boolean(panel._busyUntil) }) },
     ] };
+}));
+
+// Each pixel as [r, g, b, l]: r, g, b the colour as shown (0-255, sRGB: the PNG's values), l the
+// relative luminance of the light (Rec. 709 weights on the linear light, 0-255: 128 is half the light
+// of full white).  For an LED matrix that's what the LEDs give off.
+function rgbl([r, g, b]) {
+    const lin = (v) => Math.pow(v / 255, 2.2);
+    return [r, g, b, Math.round(255 * (0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)))];
+}
+
+server.registerTool('pixels', {
+    title: 'Read the screen (or the NeoPixels) as numbers',
+    description: 'The pixels of a screen as a 2-D array, rows from the top, each pixel [r, g, b, l]: r, g, b the colour as shown (0-255, '
+        + 'the same values as display\'s PNG) and l the relative luminance of the light (0-255, linear: 128 is half the light of full white). '
+        + 'which: a screen (matrix, display, framebuffer, a wing\'s; the first by default) or "neopixels" (a 1-D array, as lit). '
+        + 'x, y, w, h: a region (needed for screens over 20000 pixels). The MagTag\'s e-paper: its 4 grey levels as [v, v, v, l].',
+    inputSchema: { which: z.string().optional(), x: z.number().int().min(0).default(0), y: z.number().int().min(0).default(0),
+        w: z.number().int().min(1).optional(), h: z.number().int().min(1).optional() },
+}, async ({ which, x, y, w, h }) => guarded(async () => {
+    const s = need();
+    if (which === 'neopixels') {
+        const p = s.devices.pixels;
+        if (!p) throw new Error('this board has no NeoPixels');
+        return text({ neopixels: p.shown().map(rgbl), powered: p.powered, format: '[r, g, b, l] per pixel, as lit' });
+    }
+    let name, width, height, rgb;
+    const screens = [];
+    const add = (n, d) => { if (d && typeof d.rgb === 'function' && d.width && d.height) screens.push([n, d]); };
+    add('display', s.devices.display);
+    add('matrix', s.devices.matrix);
+    for (const [n, wing] of Object.entries(s.wings || {})) add(n, wing.display);
+    const panel = s.devices.panel;
+    if (panel && (!which || which === 'panel')) {
+        const g = panel.landscape(), grey = [0, 85, 170, 255];
+        name = 'panel'; width = g.width; height = g.height;
+        rgb = (px, py) => { const v = grey[g.levels[py * g.width + px]]; return [v, v, v]; };
+    } else {
+        let pick = which ? screens.find(([n]) => n === which) : screens[0];
+        if (!pick && !which && s.framebuffer()) pick = ['framebuffer', s.framebuffer()];
+        if (!pick) throw new Error(which ? `no screen named ${which} (screens: ${screens.map(([n]) => n).join(', ') || 'none'})` : 'this board has no display');
+        const d = pick[1];
+        name = pick[0]; width = d.width; height = d.height; rgb = (px, py) => d.rgb(px, py);
+    }
+    const rw = Math.min(w ?? width - x, width - x), rh = Math.min(h ?? height - y, height - y);
+    if (rw <= 0 || rh <= 0) throw new Error(`the region is outside the ${width}x${height} screen`);
+    if (rw * rh > 20000) throw new Error(`${rw}x${rh} is ${rw * rh} pixels: give a region (x, y, w, h) of 20000 at most`);
+    const rows = [];
+    for (let py = y; py < y + rh; py++) {
+        const row = [];
+        for (let px = x; px < x + rw; px++) row.push(rgbl(rgb(px, py)));
+        rows.push(row);
+    }
+    return text({ screen: name, width, height, region: { x, y, w: rw, h: rh }, format: 'rows[y][x] = [r, g, b, l]', rows });
+}));
+
+server.registerTool('volume', {
+    title: 'The speaker: how loud, and its volume',
+    description: 'What the speaker plays and how loud: each sound\'s level (peak and RMS, % of full scale: the program\'s own volume) '
+        + 'and what comes out at the speaker volume (heard_percent). set (0-100): the speaker\'s volume, as the page\'s volume control '
+        + '(on the page, what you hear; default 80). The program\'s own volume (its samples\' amplitude) is unchanged by set.',
+    inputSchema: { set: z.number().min(0).max(100).optional() },
+}, async ({ set }) => guarded(async () => {
+    const s = need();
+    if (!s.audio) throw new Error('this board has no speaker here');
+    if (set !== undefined) s.audio.setVolume(set / 100);
+    const st = s.audio.status(), vol = st.speaker_volume;
+    const level = (e) => (e && e.peak !== undefined ? {
+        level_percent: Math.round(e.peak * 1000) / 10, rms_percent: Math.round(e.rms * 1000) / 10,
+        level_dbfs: e.peak > 0 ? Math.round(20 * Math.log10(e.peak) * 10) / 10 : null,
+        heard_percent: Math.round(e.peak * vol * 1000) / 10 } : {});
+    return text({ speaker_volume: Math.round(vol * 100),
+        playing: st.playing.map((p) => ({ frequency: p.frequency, loop: p.loop, ...level(p) })),
+        last: st.last ? { frequency: st.last.frequency, tone: st.last.tone, seconds: st.last.seconds, ...level(st.last) } : null });
 }));
 
 server.registerTool('pins', {

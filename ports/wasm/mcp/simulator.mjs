@@ -308,7 +308,7 @@ export class Simulator {
      *  program, then removed. */
     async execString(code) {
         if (this.state().phase === 'code') throw new Error('busy: stop the running program first');
-        await this.writeDriveFile(EXEC_FILE, code);
+        await this.writeDriveFile(EXEC_FILE, code, { internal: true });   // the REPL's stand-in, not a USB write
         return this.runFile('/' + EXEC_FILE, { announceEnd: false });
     }
 
@@ -358,7 +358,12 @@ export class Simulator {
         };
     }
 
-    async writeDriveFile(rel, data) {
+    /** Has the board's code the CIRCUITPY drive (boot.py remounted it writable), so the
+     *  computer (MCP) may not write it, as on a board?  */
+    codeHasDrive() { return this._ex?.cp_drive_code_writable?.() === 1; }
+
+    async writeDriveFile(rel, data, { internal = false } = {}) {
+        if (!internal && this.codeHasDrive()) throw new Error("CIRCUITPY is read-only to the computer now: the board's boot.py gave the drive to its code (storage.remount(\"/\", readonly=False)), as on a real board. Restart the board so its boot.py leaves the drive to the computer (for example by holding the button its boot.py checks), then write.");
         const p = this.drivePath(rel);
         await mkdir(path.dirname(p), { recursive: true });
         await writeFile(p, data);

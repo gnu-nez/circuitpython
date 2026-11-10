@@ -346,8 +346,14 @@ export class CircuitPython {
     /** Write a file to the CIRCUITPY filesystem (MEMFS).
      *  @param {string} path — e.g. '/CIRCUITPY/code.py'
      *  @param {Uint8Array|string} data — contents (strings are UTF-8 encoded) */
+    /** Has the board's code the CIRCUITPY drive (boot.py remounted it writable), so the
+     *  computer (this page) may not write it, as on a board? */
+    codeHasDrive() { return this._exports?.cp_drive_code_writable?.() === 1; }
+
     writeFile(path, data) {
         if (!this._wasi) return;
+        // The page's own helper files ("/." and "/__") aren't the computer writing the drive.
+        if (this.codeHasDrive() && !path.startsWith('/.') && !path.startsWith('/__')) throw new Error("CIRCUITPY is read-only to the computer now: the board's boot.py gave the drive to its code (storage.remount(\"/\", readonly=False)), as on a real board. Restart the board so its boot.py leaves the drive to the computer (for example by holding the button its boot.py checks), then write.");
         if (typeof data === 'string') data = new TextEncoder().encode(data);
         this._wasi.writeFile(path, data);
     }

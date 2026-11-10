@@ -35,9 +35,13 @@ export class AudioSink {
         for (let i = 1; i < frames; i++) if ((mono[i - 1] < 0) !== (mono[i] < 0)) crossings++;
         if (loop && frames > 1 && (mono[frames - 1] < 0) !== (mono[0] < 0)) crossings++;   // where a looping sample wraps around
         const frequency = frames ? Math.round((crossings / 2) * (rate / frames)) : 0;
-        const entry = { id, rate, channels, bits, loop: Boolean(loop), frames, frequency, startedAt: Date.now(), node: null };
+        // How loud the sample is: its peak and RMS, as fractions of full scale (a program's own volume).
+        let peak = 0, sumSq = 0;
+        for (let i = 0; i < frames; i++) { const a = Math.abs(mono[i]); if (a > peak) peak = a; sumSq += mono[i] * mono[i]; }
+        const rms = frames ? Math.sqrt(sumSq / frames) : 0;
+        const entry = { id, rate, channels, bits, loop: Boolean(loop), frames, frequency, peak, rms, startedAt: Date.now(), node: null };
         this.playing.set(id, entry);
-        this.history.push({ rate, frames, loop: entry.loop, frequency, seconds: +(frames / rate).toFixed(3) });
+        this.history.push({ rate, frames, loop: entry.loop, frequency, peak: +peak.toFixed(4), rms: +rms.toFixed(4), seconds: +(frames / rate).toFixed(3) });
         if (this.history.length > 50) this.history.shift();
         if (this.onLog) this.onLog(`[audio] play ${frames} samples at ${rate} Hz${loop ? ', looping' : ''}${frequency ? ` (~${frequency} Hz tone)` : ''}`);
         if (this.context && this.enabled()) {
@@ -147,8 +151,9 @@ export class AudioSink {
 
     /** What's playing now (for MCP state and tests). */
     status() {
-        return { playing: [...this.playing.values()].map(({ rate, frames, loop, frequency }) => ({ rate, frames, loop, frequency })),
-            last: this.history[this.history.length - 1] || null };
+        return { playing: [...this.playing.values()].map(({ rate, frames, loop, frequency, peak, rms }) =>
+            ({ rate, frames, loop, frequency, peak: peak === undefined ? undefined : +peak.toFixed(4), rms: rms === undefined ? undefined : +rms.toFixed(4) })),
+            last: this.history[this.history.length - 1] || null, speaker_volume: this.volume ?? 0.8 };
     }
 
     imports(bus) {

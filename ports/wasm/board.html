@@ -379,12 +379,23 @@ async function run() {
         for (let i = 0; i < 100 && board.state === 'executing'; i++) await new Promise((r) => setTimeout(r, 20));
     }
     await applySpeed();
+    // As on a board: if its boot.py gave CIRCUITPY to its code, the computer can't write it.
+    if (await board.codeHasDrive?.()) { driveIsCodes('code.py'); return; }
     const files = await loadDemo($('demo').value);
     files['code.py'] = $('code').value;
     for (const [path, data] of Object.entries(files)) board.writeFile('/' + path, data);
     $('console').textContent = '';
     setStatus('Running code.py');
     board.execFile('/code.py');
+}
+
+// CIRCUITPY is the board's code's (its boot.py called storage.remount("/", readonly=False)):
+// say so, as a computer's "read-only" would, and how to get it back.
+function driveIsCodes(what) {
+    writeConsole(`\n[page] Can't write ${what}: the board's boot.py gave CIRCUITPY to its code `
+        + '(storage.remount("/", readonly=False)), so it is read-only to the computer, as on a real board. '
+        + 'Press Reset in a way that its boot.py leaves the drive to the computer (for example holding the button it checks), then try again.\n');
+    setStatus("CIRCUITPY is the board's code's (its boot.py): Reset to write files");
 }
 
 function boardOptions() {
@@ -445,6 +456,7 @@ function mountDriveCard() {
     $('driveRefresh').onclick = refresh;
     $('driveAdd').onchange = async () => {
         const dir = ('/' + $('driveDir').value.replace(/^\/+|\/+$/g, '') + '/').replace('//', '/');
+        if (await board.codeHasDrive?.()) { driveIsCodes('those files'); $('driveAdd').value = ''; return; }
         for (const f of $('driveAdd').files) board.writeFile(dir + f.name, new Uint8Array(await f.arrayBuffer()));
         $('driveAdd').value = '';
         setTimeout(refresh, 100);

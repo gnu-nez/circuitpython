@@ -25,6 +25,8 @@
  */
 
 #include "py/runtime.h"
+// CIRCUITPY-CHANGE: the readonly property
+#include "py/objproperty.h"
 #include "py/mperrno.h"
 #include "py/mphal.h"
 #include "py/mpthread.h"
@@ -164,6 +166,19 @@ static mp_obj_t vfs_posix_mount(mp_obj_t self_in, mp_obj_t readonly, mp_obj_t mk
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_3(vfs_posix_mount_obj, vfs_posix_mount);
+
+// CIRCUITPY-CHANGE: readonly, as on VfsFat (storage.getmount("/").readonly), and the port's setter.
+void mp_vfs_posix_set_readonly(mp_obj_t self_in, bool readonly) {
+    ((mp_obj_vfs_posix_t *)MP_OBJ_TO_PTR(self_in))->readonly = readonly;
+}
+bool mp_vfs_posix_get_readonly(mp_obj_t self_in) {
+    return !MICROPY_VFS_POSIX_WRITABLE || ((mp_obj_vfs_posix_t *)MP_OBJ_TO_PTR(self_in))->readonly;
+}
+static mp_obj_t vfs_posix_readonly_get(mp_obj_t self_in) {
+    return mp_obj_new_bool(mp_vfs_posix_get_readonly(self_in));
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(vfs_posix_readonly_get_obj, vfs_posix_readonly_get);
+static MP_PROPERTY_GETTER(vfs_posix_readonly_obj, (mp_obj_t)&vfs_posix_readonly_get_obj);
 
 static mp_obj_t vfs_posix_umount(mp_obj_t self_in) {
     (void)self_in;
@@ -438,6 +453,8 @@ static MP_DEFINE_CONST_FUN_OBJ_2(vfs_posix_statvfs_obj, vfs_posix_statvfs);
 static const mp_rom_map_elem_t vfs_posix_locals_dict_table[] = {
     { MP_ROM_QSTR(MP_QSTR_mount), MP_ROM_PTR(&vfs_posix_mount_obj) },
     { MP_ROM_QSTR(MP_QSTR_umount), MP_ROM_PTR(&vfs_posix_umount_obj) },
+    // CIRCUITPY-CHANGE
+    { MP_ROM_QSTR(MP_QSTR_readonly), MP_ROM_PTR(&vfs_posix_readonly_obj) },
     { MP_ROM_QSTR(MP_QSTR_open), MP_ROM_PTR(&vfs_posix_open_obj) },
 
     { MP_ROM_QSTR(MP_QSTR_chdir), MP_ROM_PTR(&vfs_posix_chdir_obj) },
@@ -461,7 +478,8 @@ static const mp_vfs_proto_t vfs_posix_proto = {
 MP_DEFINE_CONST_OBJ_TYPE(
     mp_type_vfs_posix,
     MP_QSTR_VfsPosix,
-    MP_TYPE_FLAG_NONE,
+    // CIRCUITPY-CHANGE: a property (readonly) needs this on a native type
+    MP_TYPE_FLAG_HAS_SPECIAL_ACCESSORS,
     make_new, vfs_posix_make_new,
     protocol, &vfs_posix_proto,
     locals_dict, &vfs_posix_locals_dict

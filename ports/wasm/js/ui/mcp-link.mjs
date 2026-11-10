@@ -63,8 +63,9 @@ export function connectMcp({ port, token, board, sim, entry, run, getCode, setCo
 
     const ops = {
         state: () => ({ board: entry.id, status: status(), ...phase(), buttons: buttons() }),
-        writeFile: ({ path, text, base64 }) => {
+        writeFile: async ({ path, text, base64 }) => {
             const bytes = base64 != null ? Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0)) : new TextEncoder().encode(text);
+            if (await board.codeHasDrive?.()) throw new Error("CIRCUITPY is read-only to the computer: the board's boot.py gave it to its code (storage.remount(\"/\", readonly=False)), as on a real board; restart the board so boot.py leaves it to the computer.");
             board.writeFile(path, bytes);
             if (path === '/code.py' && text != null) setCode(text);     // the editor shows what will run
             return { written: bytes.length };

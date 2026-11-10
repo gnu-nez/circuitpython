@@ -42,6 +42,10 @@
 
 #include "port/port_step.h"
 #include "port/port_memory.h"
+#include "extmod/vfs_posix.h"
+mp_obj_t wasm_circuitpy_vfs(void);   // common-hal/storage
+void wasm_drive_reset_owner(void);
+bool wasm_drive_code_owns(void);
 #include "port/hal.h"
 #include "port/constants.h"
 
@@ -211,6 +215,7 @@ static void core_init(void) {
         };
         mp_vfs_mount(2, args, (mp_map_t *)&mp_const_empty_map);
         MP_STATE_VM(vfs_cur) = MP_STATE_VM(vfs_mount_table);
+        mp_vfs_posix_set_readonly(args[0], !wasm_drive_code_owns());   // the USB host's unless boot.py gave it to code
     }
     #endif
 
@@ -513,6 +518,16 @@ static uint32_t step_code(void) {
         // or "/__": MCP's exec, the board speed's measuring.)
         if (_boot_pending && strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0) {
             _boot_pending = false;
+            // Each boot starts with CIRCUITPY the USB host's, as on a board: code can
+            // read it, and only boot.py's storage.remount("/", readonly=False) lets
+            // code write it (common-hal/storage).
+            wasm_drive_reset_owner();
+            {
+                mp_obj_t root = wasm_circuitpy_vfs();
+                if (root != MP_OBJ_NULL) {
+                    mp_vfs_posix_set_readonly(root, true);
+                }
+            }
             boot_output_begin();
             if (mp_import_stat("/boot.py") == MP_IMPORT_STAT_FILE) {
                 mp_printf(&mp_plat_print, "boot.py output:\n");   // cooked, as CircuitPython prints it

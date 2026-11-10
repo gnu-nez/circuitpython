@@ -39,6 +39,10 @@ To check it end to end (the dishwasher guide's wake-on-flip driven only through 
 
 The server listens for pages on 127.0.0.1 only (`CPWASM_MCP_PAGE_PORT` picks the port; any free one otherwise), and each address carries a random token, so only a page opened with it can connect. `base_url` is where `board.html` is served (default `http://127.0.0.1:8125/board.html`).
 
+## The drive, as on a board
+
+CIRCUITPY behaves as on a board with USB: at each boot the computer (MCP, the page) may write it and the board's code may not (writes raise `OSError: [Errno 30] Read-only filesystem`, `storage.getmount("/").readonly` is True). A `boot.py` that calls `storage.remount("/", readonly=False)` gives it to the code; then `write_file` and `remove_file` are refused until a power cycle whose `boot.py` leaves it to the computer (`power_cycle` with `hold` for a boot.py that checks a button). `remount` outside `boot.py` raises CircuitPython's "Cannot remount path when visible via USB." `exec` works either way (it stands in for typing at the REPL).
+
 ## Typing into the serial console
 
 `send_line line=...` types a line and Enter: a running program's `input()` waits for it (as on a board), and with nothing running it goes to the REPL. At the REPL, statements run as `code.py` does: `time.sleep()` pauses, `input()` waits, and `stop` (Ctrl-C) interrupts a long one.
@@ -79,14 +83,16 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 | `exec` | Run a Python snippet and return its output (the board must be stopped first) |
 | `repl` | Type a line at the REPL and return its output |
 | `stop` | Ctrl-C: interrupt the program, or cancel a deep sleep |
-| `power_cycle` | Off and on: a fresh chip, sleep memory lost, the e-paper keeps its image |
-| `list_files`, `read_file`, `write_file` | The drive's files (text or base64). `write_file` with `restart` reruns `code.py`, as saving does on a board. Paths outside the drive are refused. |
+| `power_cycle` | Off and on: a fresh chip, sleep memory lost, the e-paper keeps its image. `hold` (e.g. `["A"]`): buttons held while it starts, for a `boot.py` that looks at one. Says whether the board's code has the drive (`code_has_drive`). |
+| `list_files`, `read_file`, `write_file`, `remove_file` | The drive's files (text or base64), from the computer's side. `write_file` with `restart` reruns `code.py`, as saving does on a board. Paths outside the drive are refused. As on a board, `write_file` and `remove_file` are refused while the board's code has the drive (its `boot.py` called `storage.remount("/", readonly=False)`). |
 | `button` | `tap` (a short press, default 100 ms), `hold` (down for `ms`, default 1000, then up; returns after the release), or `press` / `release` (return at once, for chords or holds around other calls). MagTag: A–D. |
 | `pose` | Set a named orientation, rotate about the world axes (pitch x, yaw y, roll z), `move_to` a position (it stays there), `shake`, or `reset`. Returns the angles and the accelerometer reading. |
 | `sensor` | `light` (0–1; MagTag, CPX), `battery` (volts; MagTag), `temperature` (°C; CPX), `sound` (0–1, the microphone's loudness; CPX) |
 | `touch` | Touch or let go of a capacitive pad (CPX: A1–A7), optionally for `ms`. A pad calibrates when the program first uses it, as on a board, so touch it after that. |
 | `switch` | Set the slide switch (CPX: `left` reads True) |
 | `display` | The display as a PNG (MagTag e-paper, exact grays or the e-paper look) |
+| `pixels` | A screen as numbers: `rows[y][x] = [r, g, b, l]`, r, g, b the colour as shown (the PNG's values), l the relative luminance of the light (0-255, linear: 128 is half the light of full white; for an LED matrix, what the LEDs give off). A region (`x`, `y`, `w`, `h`) for big screens; `which: "neopixels"` for the NeoPixels as lit. |
+| `volume` | What the speaker plays and how loud: each sound's level (peak and RMS, % of full scale, and dBFS: the program's own volume) and what's heard at the speaker volume. `set` (0-100) sets the speaker volume, as the page's volume control. |
 | `pins` | Every pin with its GPIO, the part it connects to, and its live level or voltage; bus activity |
 | `attach` | Wire a part to the board's pads, as a guide does (CPX: `rotary_encoder` on two pads) |
 | `encoder` | Turn an attached rotary encoder by whole detents |
