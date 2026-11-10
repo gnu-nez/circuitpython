@@ -191,7 +191,9 @@
       <div id="fileBar" hidden style="font-size:12px;margin-bottom:4px">Editing <code id="fileBarName"></code> on the drive.
         <button type="button" id="fileSave" style="font-size:12px">Save</button> <button type="button" id="fileClose" style="font-size:12px">Close</button></div>
       <textarea id="code" spellcheck="false" aria-label="code.py"></textarea>
-      <div class="muted" id="driveCodeNote" style="font-size:12px;margin-top:2px" hidden>This is <code>code.py</code> on the drive: Run saves your changes there, then runs it.</div>
+      <div class="muted" id="driveCodeNote" style="font-size:12px;margin-top:2px" hidden>This is <code>code.py</code> on the drive: Save + Run saves your changes there, then runs it, as saving it on a board does.</div>
+      <div id="historyRow" hidden style="font-size:12px;margin-top:2px"><label class="muted">History:
+        <select id="history" aria-label="Earlier versions of this file" title="Every version of this file the page has seen: as you added it, and each one Save or Save + Run wrote over it. Picking one puts it in the editor; nothing changes on the drive until you save or run again."></select></label></div>
       <div class="muted" id="codeSaved" style="font-size:12px;margin-top:2px" hidden>Your edits to this demo are kept in this browser. <button type="button" id="revert" style="font-size:12px">Back to the demo's code</button></div>
       <p class="muted" id="help" style="margin:8px 0"></p>
       <pre id="console" aria-label="Serial console"></pre>
@@ -343,6 +345,35 @@ function mountNetworkCard() {
 const DRIVE_CODE = '__drive__';
 let editingFile = null;
 let driveRefresh = null;
+// Every version of a drive file the page has seen (in this page's memory, as the drive is):
+// as added, and each one a save wrote over it, so a change that didn't work can be undone.
+const versions = new Map();          // path -> [{ label, text }], oldest first
+const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function recordVersion(path, text, label) {
+    if (text == null) return;
+    const list = versions.get(path) || [];
+    if (list.length && list[list.length - 1].text === text) return;
+    list.push({ label, text });
+    if (list.length > 50) list.shift();
+    versions.set(path, list);
+}
+// The editor's drive file (code.py on the drive, or one opened with Edit), or null.
+const editorPath = () => editingFile || ($('demo').value === DRIVE_CODE ? '/code.py' : null);
+function showHistory() {
+    const path = editorPath();
+    const list = (path && versions.get(path)) || [];
+    $('historyRow').hidden = list.length < 2;
+    const sel = $('history');
+    sel.replaceChildren(new Option(`${list.length} versions of ${path || ''}`, ''));
+    list.map((v, i) => [v, i]).reverse().forEach(([v, i]) => sel.add(new Option(v.label, String(i))));
+}
+// Before writing a drive file: keep what was there (if new to the page), then what's written.
+async function saveVersioned(path, text) {
+    if (!versions.get(path)?.length) recordVersion(path, await readDriveText(path), 'on the drive before');
+    board.writeFile(path, text);
+    recordVersion(path, text, `saved ${clock()}`);
+    showHistory();
+}
 const codeKey = () => `cpwasm-code-${entry.id}-${$('demo').value}`;
 async function readDriveText(path) {
     const d = await board.readFile(path);
@@ -358,6 +389,9 @@ async function showDemoCode() {
     $('fileBar').hidden = true;
     const drive = $('demo').value === DRIVE_CODE;
     $('driveCodeNote').hidden = !drive;
+    // As Adafruit's web editor says it: with the drive's code.py, running it means saving it.
+    $('run').textContent = drive ? 'Save + Run' : 'Run code.py';
+    showHistory();
     if (drive) {
         $('code').value = (await readDriveText('/code.py')) ?? '';
         $('codeSaved').hidden = true;
@@ -385,12 +419,13 @@ async function openDriveFile(path) {
     $('fileBar').hidden = false;
     $('codeSaved').hidden = true;
     $('driveCodeNote').hidden = true;
+    showHistory();
 }
 async function saveDriveFile() {
     if (!editingFile) return true;
     if (await board.codeHasDrive?.()) { driveIsCodes(editingFile); return false; }
-    board.writeFile(editingFile, $('code').value);
-    writeConsole(`\n[page] Saved ${editingFile} on the drive.\n`);
+    await saveVersioned(editingFile, $('code').value);
+    writeConsole(`\n[page] Saved ${editingFile} on the drive (History has the earlier versions).\n`);
     driveRefresh?.();
     return true;
 }
@@ -452,7 +487,7 @@ async function run() {
         if (code === null) { writeConsole("\n[page] There's no code.py on the drive: add one in the Drive card, or pick a demo.\n"); return; }
         if (code !== onDrive) {
             if (codeHasDrive) { driveIsCodes('code.py'); return; }
-            board.writeFile('/code.py', code);
+            await saveVersioned('/code.py', code);
         }
         if (!codeHasDrive) {
             for (const [dest, src] of Object.entries(entry.libs || {})) {
@@ -580,7 +615,13 @@ function mountDriveCard() {
         const dir = ('/' + $('driveDir').value.replace(/^\/+|\/+$/g, '') + '/').replace('//', '/');
         if (await board.codeHasDrive?.()) { driveIsCodes('those files'); $('driveAdd').value = ''; return; }
         const added = [...$('driveAdd').files].map((f) => dir + f.name);
-        for (const f of $('driveAdd').files) board.writeFile(dir + f.name, new Uint8Array(await f.arrayBuffer()));
+        for (const f of $('driveAdd').files) {
+            const bytes = new Uint8Array(await f.arrayBuffer());
+            board.writeFile(dir + f.name, bytes);
+            if (/\.(py|toml|txt|json|md|csv|cfg|ini|html|js)$/i.test(f.name) && bytes.length < 1 << 20) {
+                recordVersion(dir + f.name, new TextDecoder().decode(bytes), `added ${clock()}`);
+            }
+        }
         $('driveAdd').value = '';
         setTimeout(refresh, 100);
         // A code.py at the top: it's what the board runs, so the editor shows it and Run runs it.
@@ -688,6 +729,13 @@ async function start() {
         try { localStorage.setItem(codeKey(), $('code').value); $('codeSaved').hidden = false; } catch { /* no storage */ }
     });
     $('fileSave').onclick = () => saveDriveFile();
+    $('history').onchange = () => {
+        const path = editorPath(), v = versions.get(path)?.[Number($('history').value)];
+        if (!v || $('history').value === '') return;
+        $('code').value = v.text;
+        writeConsole(`\n[page] The version of ${path} "${v.label}" is in the editor; ${path === '/code.py' && !editingFile ? 'Save + Run' : 'Save'} puts it on the drive.\n`);
+        $('history').value = '';
+    };
     $('fileClose').onclick = () => showDemoCode();
     $('revert').onclick = async () => { try { localStorage.removeItem(codeKey()); } catch { /* no storage */ } await showDemoCode(); };
     $('demo').onchange = showDemoCode;

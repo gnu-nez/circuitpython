@@ -903,6 +903,35 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         `the Drive card with one's own program: code.py added -> "code.py on the drive" in the editor; Run: ${mode1}; Run again: ${again ? 'ran' : 'refused'}; Reset holding A: ${mode2 || 'no edit mode'}, files kept; Edit + Save timer.toml (${saved}); Remove all; Start fresh`);
 }
 
+// 35. History: a change to the drive's code.py that didn't work can be undone.  The button
+// says Save + Run with the drive's code.py; a broken edit, saved and run, fails; picking the
+// version "added ..." in History puts the original back in the editor (the drive unchanged
+// until it's run again); Save + Run then runs it, and the drive has the original again.
+{
+    const fx = (f) => new URL(`./fixtures/drive/${f}`, import.meta.url).pathname;
+    await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    await page.setInputFiles('#driveAdd', [fx('code.py'), fx('timer.toml')]);
+    await page.waitForTimeout(800);
+    const label = await page.evaluate(() => document.getElementById('run').textContent);
+    const original = await page.evaluate(() => document.getElementById('code').value);
+    await page.evaluate(() => { const c = document.getElementById('code'); c.value = c.value.replace('import time', 'import time\nthis is not python'); });
+    await page.click('#run');
+    await waitFor(() => /Traceback/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+    const broke = await page.evaluate(() => /Traceback/.test(document.getElementById('console').textContent));
+    const opts = await page.evaluate(() => [...document.getElementById('history').options].map((o) => o.text));
+    await page.evaluate(() => { const h = document.getElementById('history'); h.value = [...h.options].find((o) => /^added/.test(o.text)).value; h.dispatchEvent(new Event('change')); });
+    const restored = await page.evaluate(() => document.getElementById('code').value);
+    const driveStill = await page.evaluate(async () => /this is not python/.test(new TextDecoder().decode(await sim.board.readFile('/code.py'))));
+    await page.click('#run');
+    await waitFor(() => /interval timer/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const ran = await page.evaluate(() => /interval timer/.test(document.getElementById('console').textContent));
+    const driveNow = await page.evaluate(async () => new TextDecoder().decode(await sim.board.readFile('/code.py')));
+    check(label === 'Save + Run' && broke && opts.length >= 3 && /^saved/.test(opts[1]) && /^added/.test(opts[opts.length - 1])
+        && restored === original && driveStill && ran && driveNow === original,
+        `History: "${label}"; a broken edit saved and run fails (${broke}); History lists ${opts.length - 1} versions (${opts.slice(1).join(', ')}); picking "added" puts the original in the editor (the drive unchanged until run: ${driveStill}); Save + Run runs it (${ran}), the drive has the original again`);
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).
