@@ -31,7 +31,7 @@
 // soft reset) the panel's own: the level is (bw << 1) | red, 0 black ... 3
 // white.
 
-import { LUT_BYTES, decodeLut, waveformTable } from './ssd1680-waveform.mjs';
+import { LUT_BYTES, decodeLut, waveformTable, sourceVolts } from './ssd1680-waveform.mjs';
 
 const RAM_BYTES_PER_ROW = 32;    // 250 sources rounded up to whole bytes
 const RAM_ROWS = 296;            // gates
@@ -183,6 +183,7 @@ export class SSD1680 {
                 this._resetState();
                 this.lut = null;
                 this.waveform = null;
+                this.sourceVoltage = null;
                 this._setBusy(10);
                 break;
             case 0x32: this._lutBytes = []; break;   // the waveform table follows
@@ -220,9 +221,7 @@ export class SSD1680 {
             if (this._lutBytes.length < LUT_BYTES) this._lutBytes.push(byte);
             if (this._lutBytes.length === LUT_BYTES) {
                 this.lut = Uint8Array.from(this._lutBytes);
-                const decoded = decodeLut(this.lut);
-                const { table, steps } = waveformTable(decoded);
-                this.waveform = { table, steps, ms: decoded.ms, frames: decoded.frames };
+                this._decodeWaveform();
             }
             return;
         }
@@ -242,7 +241,17 @@ export class SSD1680 {
             case 0x4E: this._x = a[0] & 0x3F; break;
             case 0x4F: if (a.length === 2) this._y = (a[0] | (a[1] << 8)) & 0x1FF; break;
             case 0x10: if ((a[0] & 0x03) !== 0) this._asleep = true; break;
+            case 0x04:                     // source voltages: the waveform's strength
+                if (a.length === 3) { this.sourceVoltage = a.slice(); if (this.lut) this._decodeWaveform(); }
+                break;
         }
+    }
+
+    _decodeWaveform() {
+        const decoded = decodeLut(this.lut);
+        const volts = sourceVolts(this.sourceVoltage);
+        const { table, steps } = waveformTable(decoded, volts);
+        this.waveform = { table, steps, ms: decoded.ms, frames: decoded.frames, volts };
     }
 
     _finishCommand() {

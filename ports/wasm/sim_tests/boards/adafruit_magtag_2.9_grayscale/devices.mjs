@@ -26,7 +26,8 @@ const SCENARIOS = {
     t09_guide_wake_on_button: [[2500, 'press:A'], [2700, 'release:A'], [6000, 'press:B'], [6200, 'release:B']],
 };
 // Tests that keep running (deep sleep) are stopped after this long.
-const RUN_FOR = { t08_guide_wake_on_flip: 9000, t09_guide_wake_on_button: 9000, t14_layout_check: 8000 };
+// t14: B at 6 s refreshes again; the IL0373's refresh takes its tables' 2.04 s, so it ends after 8 s.
+const RUN_FOR = { t08_guide_wake_on_flip: 9000, t09_guide_wake_on_button: 9000, t14_layout_check: 9000 };
 
 const testName = (program) => path.basename(program) === 'code.py'
     ? path.basename(path.dirname(program)) : path.basename(program, '.py');

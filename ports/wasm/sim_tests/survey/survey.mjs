@@ -107,8 +107,11 @@ function classify(consoleText, state, libsMissing) {
         if (state.running) return { outcome: 'runs', detail: 'still running' };
         return { outcome: 'runs', detail: 'finished' };
     }
-    const lines = consoleText.slice(tb).split('\n').map((l) => l.trim()).filter(Boolean);
-    const last = lines.find((l, i) => i > 0 && /^[A-Za-z_.]+(Error|Exception|Exit|Interrupt|Request)\b/.test(l)) || lines[lines.length - 1];
+    // (Not the lines CircuitPython prints after the program ends: "Code done
+    // running." and the REPL prompt.)
+    const lines = consoleText.slice(tb).split('\n').map((l) => l.trim()).filter(Boolean)
+        .filter((l) => !/^Code done running\.|^Press any key to enter the REPL/.test(l));
+    const last = lines.find((l, i) => i > 0 && /^[A-Za-z_.]*(Error|Exception|Exit|Interrupt|Request)\b/.test(l)) || lines[lines.length - 1];
     const where = [...lines].reverse().find((l) => l.startsWith('File ')) || '';
     const mod = last.match(/^ImportError: no module named '([\w.]+)'/);
     if (mod) {
