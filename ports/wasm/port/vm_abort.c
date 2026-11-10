@@ -57,6 +57,20 @@
 // When no top_cs is set (REPL, boot.py via pyexec) the previous behaviour
 // is kept unchanged; making those paths resumable is follow-up work.
 
+// ── Suspending where the abort can't pause (JSPI) ──
+//
+// Off the main chain the abort can't pause, so there the port used to keep
+// running: a time.sleep() busy-waited, holding the whole board (the page, the
+// device models) until it ended, and a long computation never let a frame
+// end.  A host with JSPI (WebAssembly.Suspending and .promising) can suspend
+// the whole WebAssembly stack, C frames and all, inside this import: it lets
+// its own loop run (the device models, the page, the console) for up to ms
+// (a frame at most, so Ctrl-C is seen) and returns 1.  A host without it, or
+// a call it can't suspend (outside its frame loop), returns 0 at once, and
+// the port does as before.
+__attribute__((import_module("hw"), import_name("suspend")))
+extern int32_t wasm_host_suspend(uint32_t ms);
+
 wasm_call_site_t wasm_call_site;
 
 static mp_code_state_t *top_cs;      // top-level frame of the running code.py
@@ -195,7 +209,13 @@ void wasm_vm_hook_loop(void *p) {
         return;
     }
     if (!on_main_chain(cs)) {
-        return;     // Python called from C: not safe, keep running
+        // Python called from C: the abort can't resume it, but a host that can
+        // suspend the whole stack lets a frame go by here (and the budget
+        // starts again after it).
+        if (budget && wasm_host_suspend(0)) {
+            budget_frame_start();
+        }
+        return;
     }
     resume_cs = cs;
     resume_value = MP_OBJ_NULL;
@@ -371,8 +391,14 @@ void mp_hal_delay_ms(mp_uint_t ms) {
     if (try_pause_for_sleep(ms)) {
         return;
     }
+    // Can't pause here (Python called from C, or a delay in C): suspend the whole
+    // stack, a frame at a time, if the host can (JSPI); otherwise busy-wait.
     mp_uint_t start = mp_hal_ticks_ms();
     while ((mp_uint_t)(mp_hal_ticks_ms() - start) < ms) {
+        mp_uint_t left = ms - (mp_uint_t)(mp_hal_ticks_ms() - start);
+        if (wasm_host_suspend(left)) {
+            budget_frame_start();
+        }
         RUN_BACKGROUND_TASKS;
         mp_handle_pending(true);    // lets Ctrl-C raise KeyboardInterrupt
     }

@@ -23,7 +23,7 @@ import { apply, collectClasses, wrap } from './mirror.mjs';
 const DEVICE_MODULES = ['ble', 'button', 'crickit', 'encoder', 'esp32spi', 'featherwings', 'galactic_unicorn', 'il0373', 'ili9341', 'ir', 'led',
     'lis3dh', 'microphone', 'neopixel', 'rfm69', 'sensors', 'ssd1680', 'switch', 'sx1276', 'touchpad', 'touchscreen', 'adt7410', 'analog'];
 
-export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null, network = false, debug = false }) {
+export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null, network = false, debug = false, jspi = true }) {
     const worker = new Worker(new URL('./vm-worker.mjs', import.meta.url), { type: 'module' });
     const boardModule = entry.module ? await import(new URL('../../' + entry.module, import.meta.url).href) : null;
     // The twins: the same models, on a bus that never runs.
@@ -96,7 +96,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
     const shown = await new Promise((resolve, reject) => {
         const id = ctx.nextId++;
         pending.set(id, { resolve, reject });
-        worker.postMessage({ t: 'init', id, wasmUrl: new URL(wasmUrl, location.href).href,
+        worker.postMessage({ t: 'init', id, jspi, wasmUrl: new URL(wasmUrl, location.href).href,
             moduleUrl: boardModule ? new URL('../../' + entry.module, import.meta.url).href : null,
             entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, audio: Boolean(audio), ble: Boolean(entry.ble), network: Boolean(network), debug: Boolean(debug), canvas: offscreen },
         offscreen ? [offscreen] : []);

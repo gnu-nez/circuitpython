@@ -26,6 +26,7 @@ import { Fwip } from './fwip.js';
 import { Display } from './display.mjs';
 import { HardwareState, I2CDevice } from './hardware.mjs';
 import { HardwareBus } from './bus.mjs';
+import { suspender } from './jspi.mjs';
 import { HardwareTarget, WebUSBTarget, WebSerialTarget, TeeTarget } from './targets.mjs';
 
 // ── Frame result unpacking ──
@@ -151,6 +152,7 @@ export class CircuitPython {
      */
     static async create(options = {}) {
         const board = new CircuitPython();
+        board._jspiOption = options.jspi;          // false: never suspend the whole stack (js/jspi.mjs)
         await board._init(options);
         return board;
     }
@@ -231,6 +233,7 @@ export class CircuitPython {
     /** Run a short frame so C sees dirty flags immediately.
      *  Then schedule a full frame for VM + display. */
     kick() {
+        if (this._frameInFlight) return;      // a frame is suspended (JSPI): it schedules the next itself
         this._exports.chassis_frame((performance.now() * 1000) | 0, 2000);
         this._kick();
     }
@@ -296,7 +299,7 @@ export class CircuitPython {
     /** Run a single frame synchronously (port → supervisor → VM).
      *  Useful when you need to flush state before the next rAF. */
     stepFrame() {
-        if (!this._exports) return;
+        if (!this._exports || this._frameInFlight) return;
         this._exports.chassis_frame((performance.now() * 1000) | 0, 1000);
         this._flushSerial();
     }
@@ -780,6 +783,12 @@ export class CircuitPython {
 
         // ── hw import module (port/hw_imports.h): I2C/SPI transactions ──
         imports.hw = this._bus.imports();
+        // JSPI (js/jspi.mjs): where the VM can't pause (Python called from C), the whole stack
+        // suspends a frame at a time while the device models, the console and the page go on.
+        // ?jspi=0 (options.jspi false) keeps the old behaviour.
+        this._jspi = suspender({ enabled: this._jspiOption !== false,
+            onTick: () => { this._bus.tick(performance.now()); this._flushSerial(); } });
+        imports.hw.suspend = this._jspi.suspend;
 
         // ── memfs import module (port/memfs_imports.h) ──
         // C calls memfs.register(path_ptr, path_len, data_ptr, data_size)
@@ -799,6 +808,7 @@ export class CircuitPython {
         this._wasi.setInstance(instance);
         jsffi_init(instance);
         this._exports = instance.exports;
+        this._frameAsync = this._jspi.active ? this._jspi.wrapFrame(instance.exports.chassis_frame) : null;
         if (this._driveShared) this._exports.cp_drive_set_shared?.(1);   // a fresh chip keeps the page's choice
         this._hw.setExports(instance.exports);
         // (semihosting removed — hardware reads/writes use live views directly)
@@ -1128,11 +1138,23 @@ export class CircuitPython {
     // hal change_count).  JS reads these and decides what to update.
 
     _loop() {
+        // A frame suspended inside (JSPI) finishes by itself, and C asks for the next then.
+        if (this._frameInFlight) { this._raf = null; return; }
         const nowUs = (performance.now() * 1000) | 0;
         this._bus.tick(performance.now());   // device models catch up first
 
         // Step 1: C does all port + supervisor + VM work
-        const r = this._exports.chassis_frame(nowUs, this.budgetUs || 0);   // 0: the default; less: the board speed setting
+        if (this._frameAsync) {
+            this._frameInFlight = true;
+            this._frameAsync(nowUs, this.budgetUs || 0).then((r) => { this._frameInFlight = false; this._afterFrame(r); },
+                (e) => { this._frameInFlight = false; console.error('[board] frame failed:', e); });
+            return;
+        }
+        this._afterFrame(this._exports.chassis_frame(nowUs, this.budgetUs || 0));   // 0: the default; less: the board speed setting
+    }
+
+    // Step 2 on: what C changed in the frame.
+    _afterFrame(r) {
         const { port, sup, vm } = unpackFrameResult(r);
 
         // Step 2: Apply outbound packet — update JS from what C changed

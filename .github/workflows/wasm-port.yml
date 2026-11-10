@@ -79,6 +79,15 @@ jobs:
   test:
     needs: build
     runs-on: ubuntu-24.04
+    # Twice: without JSPI (Node 22, Electron 33: the port busy-waits where the VM can't pause,
+    # as browsers without JSPI do) and with it (Node 26, Electron 45: it suspends there).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { node: "22", electron: "33" }
+          - { node: "26", electron: "45" }
+    name: test (Node ${{ matrix.node }}, Electron ${{ matrix.electron }})
     defaults:
       run:
         working-directory: ports/wasm
@@ -86,7 +95,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node }}
       - uses: actions/download-artifact@v4
         with:
           path: /tmp/wasm
@@ -124,6 +133,8 @@ jobs:
           for b in adafruit_pyportal adafruit_pyportal_titano pimoroni_galactic_unicorn pimoroni_cosmic_unicorn pimoroni_stellar_unicorn; do
             sim_tests/run_all.sh build-$b-browser sim_tests/boards/$b
           done
+      - name: JSPI (suspending where the VM can't pause; checks the old behaviour without it)
+        run: node sim_tests/jspi/test_nested_pause.mjs
       - name: Node tests
         run: |
           export CPWASM_BUNDLE_LIB=$(echo ~/bundle/adafruit-circuitpython-bundle-py-$BUNDLE_DATE/lib)
@@ -148,11 +159,11 @@ jobs:
       - name: Browser test (Chromium via Electron)
         run: |
           sudo apt-get install -y xvfb > /dev/null
-          mkdir -p ~/electron && (cd ~/electron && npm install --no-audit --no-fund electron@33 playwright-core > /dev/null)
+          mkdir -p ~/electron && (cd ~/electron && npm install --no-audit --no-fund electron@${{ matrix.electron }} playwright-core > /dev/null)
           export CPWASM_BUNDLE_LIB=$(echo ~/bundle/adafruit-circuitpython-bundle-py-$BUNDLE_DATE/lib)
           ELECTRON_DIR=~/electron xvfb-run -a node sim_tests/browser/magtag_page.mjs /tmp/page-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: page-screenshots
+          name: page-screenshots-node${{ matrix.node }}-electron${{ matrix.electron }}
           path: /tmp/page-shots

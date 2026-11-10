@@ -145,6 +145,7 @@ await page.waitForTimeout(300);
 await shot('4-board-view-pins.png');
 // Turn the 3D model upside down by dragging (Shift-drag rolls): the guide wakes and shows dirty.
 await page.locator('.pose-stage').scrollIntoViewIfNeeded();
+await page.locator('.pose-stage').scrollIntoViewIfNeeded();
 const stage = await page.locator('.pose-stage').boundingBox();
 const cx = stage.x + stage.width / 2, cy = stage.y + stage.height / 2;
 const x0 = stage.x + 20;               // start inside the model; the drag is captured beyond it
@@ -242,6 +243,7 @@ await page.evaluate(() => localStorage.clear());
 await page.click('#run');
 await waitFor(() => /position 0/.test(document.getElementById('console').textContent));
 await page.locator('.dial').scrollIntoViewIfNeeded();
+await page.locator('.dial').scrollIntoViewIfNeeded();
 const dial = await page.locator('.dial').boundingBox();
 const dcx = dial.x + dial.width / 2, dcy = dial.y + dial.height / 2, r = dial.width * 0.35;
 await page.mouse.move(dcx, dcy - r);
@@ -276,6 +278,7 @@ await page.evaluate(() => { document.getElementById('code').value = 'import time
 await page.click('#run');
 await page.waitForTimeout(500);
 await page.locator('.remote-button[data-ir="Vol-"]').scrollIntoViewIfNeeded();
+await page.locator('.remote-button[data-ir="Vol-"]').scrollIntoViewIfNeeded();
 const remote = await page.locator('.remote-button[data-ir="Vol-"]').boundingBox();
 await page.mouse.move(remote.x + 5, remote.y + 5);
 await page.mouse.down();
@@ -294,6 +297,7 @@ await page.goto(`${base}/board.html?board=adafruit_pyportal&demo=hello&autorun`)
 await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
 await page.waitForTimeout(1500);
 const bg = await page.evaluate(() => sim.pixel(300, 120));
+await page.locator('#tft').scrollIntoViewIfNeeded();
 const tft = await page.locator('#tft').boundingBox();
 await page.mouse.move(tft.x + tft.width * 0.75, tft.y + tft.height * 0.25);
 await page.mouse.down();
@@ -626,6 +630,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     await page.evaluate(({ files, code }) => { for (const [p, t] of Object.entries(files)) sim.board.writeFile(p, t); document.getElementById('code').value = code; }, { files: libs, code });
     await page.click('#run');
     await waitFor(() => sim.state().tftPixel?.join() === '0,255,0', null, 20000);
+    await page.locator('#wingViews canvas').scrollIntoViewIfNeeded();   // pressed where it is on screen, whatever the layout
     const box = await page.locator('#wingViews canvas').boundingBox();
     await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.2); await page.mouse.down(); await page.waitForTimeout(400); await page.mouse.up();
     await waitFor(() => /touch at/.test(document.getElementById('console').textContent), null, 10000);
@@ -824,6 +829,28 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     await page.evaluate(() => { try { localStorage.removeItem('cpwasm-drive-shared'); } catch {} });
     check(!off.checked && !off.warn && warnOn && /written ok/.test(sharedRun) && /Errno 30/.test(boardRun) && !/written ok/.test(boardRun),
         "the Drive card's shared-drive box: off by default; ticked, a warning shows and the code writes without a boot.py; unticked, the code can't (Errno 30)");
+}
+
+// 33. Pausing where the VM can't (Python called from C), with JSPI: on the page's own
+// thread (?worker=0), a time.sleep() inside a generator a for loop drives used to freeze the
+// page for the whole sleep; with JSPI (Chrome/Edge 137+, or Chromium with its flag) the page
+// keeps drawing.  Without JSPI the program still runs right, as before.
+{
+    await page.goto(`${base}/board.html?board=generic&worker=0`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const hasJspi = await page.evaluate(() => typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function');
+    await page.evaluate(() => {
+        document.getElementById('code').value = 'import time\ndef slow():\n    for i in range(3):\n        time.sleep(0.6)\n        yield i\nt0 = time.monotonic()\nfor i in slow():\n    print("gen", i, round(time.monotonic() - t0, 1))\nprint("nested done")\n';
+        window.__rafs = 0; window.__rafGap = 0; let last = performance.now();
+        const tick = (t) => { window.__rafs++; window.__rafGap = Math.max(window.__rafGap, t - last); last = t; if (!window.__stopRaf) requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+    });
+    await page.click('#run');
+    await waitFor(() => /nested done/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const r = await page.evaluate(() => { window.__stopRaf = true; return { text: document.getElementById('console').textContent, rafs: window.__rafs, gap: Math.round(window.__rafGap) }; });
+    const right = /gen 0 0\.6/.test(r.text) && /gen 2 1\.8/.test(r.text) && /nested done/.test(r.text);
+    check(right && (!hasJspi || r.gap < 200),
+        `a sleep inside a generator on the page's own thread: right (${right}); ${hasJspi ? `with JSPI the page kept drawing (longest gap between frames ${r.gap} ms, ${r.rafs} frames)` : `no JSPI in this browser: as before (longest gap ${r.gap} ms)`}`);
 }
 
 // 30. Every board's wiring view (with its legend), the Drive card's rows

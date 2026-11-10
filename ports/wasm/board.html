@@ -516,7 +516,7 @@ async function start() {
     const useWorker = params.get('worker') !== '0' && typeof Worker === 'function';
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
-        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas,
+        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas, jspi: params.get('jspi') !== '0',
             onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl) });
         audioBus = board.bus;
         if (board.network) network = board.network;     // the Network card configures the worker's bridge
@@ -525,6 +525,7 @@ async function start() {
         canvas,
         persist: false,
         autoLifecycle: false,
+        jspi: params.get('jspi') !== '0',      // ?jspi=0: never suspend the whole stack (as before JSPI)
         onStdout: writeConsole,
         onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },
         setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (bleUi) ble = bleUi.makePageRadio(bus); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return boardModule ? boardModule.attachBoard(bus, { ...(entry.attach || {}), ...options }) : {}; },

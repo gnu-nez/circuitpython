@@ -13,6 +13,7 @@
 //   startFile()   a program file into the input buffer and cp_exec
 
 import { WASI } from 'node:wasi';
+import { suspender } from './jspi.mjs';
 
 export const CP_EXEC_FILE = 1;
 const TX_DATA = 4096 - 8;
@@ -26,7 +27,7 @@ const TX_DATA = 4096 - 8;
  *   onMissing     (path) => void: a path the program tried to open that doesn't exist
  * @returns {{ ex, instance, regions: Map<string, number> }}
  */
-export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing = null }) {
+export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing = null, jspi = true, onSuspendTick = null }) {
     const regions = [];
     const wasi = new WASI({ version: 'preview1', preopens: { '/': root }, ...wasiOptions });
     const wasiImports = wasi.getImportObject();
@@ -40,10 +41,15 @@ export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing
             return r;
         };
     }
+    // JSPI (js/jspi.mjs): where the VM can't pause, the whole stack suspends a frame at a
+    // time while the device models go on; ex.chassis_frame then returns a promise.
+    const susp = suspender({ enabled: jspi, onTick: () => { bus.tick(performance.now()); onSuspendTick?.(); } });
+    const hw = bus.imports();
+    hw.suspend = susp.suspend;
     const imports = {
         ...wasiImports,
         ffi: { request_frame: () => {}, notify: (t, pin, arg, data) => bus.notify(t, pin, arg, data) },
-        hw: bus.imports(),
+        hw,
         port: {
             getCpuTemperature: () => 25000, getCpuVoltage: () => 3300,
             getMonotonicMs: () => Math.floor(performance.now()),
@@ -53,7 +59,7 @@ export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing
         jsffi: new Proxy({}, { get: () => () => 0 }),     // stubs; only the browser variant imports these
     };
     const instance = await WebAssembly.instantiate(module, imports);
-    ex = instance.exports;
+    ex = susp.active ? { ...instance.exports, chassis_frame: susp.wrapFrame(instance.exports.chassis_frame) } : instance.exports;
     try { wasi.initialize(instance); } catch { /* a reactor without _initialize */ }
     ex.chassis_init();
     bus.setMemory(ex.memory);
@@ -63,7 +69,7 @@ export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing
         bus.attachRegion(name, r.dataPtr, r.dataSize);
         byName.set(name, r.dataPtr);
     }
-    return { ex, instance, regions: byName };
+    return { ex, instance, regions: byName, jspi: susp };
 }
 
 /** A function returning what the program printed since its last call (UTF-8, possibly split). */

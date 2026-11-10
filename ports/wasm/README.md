@@ -78,6 +78,16 @@ memory (MEMFS) with dirty flags and an event ring.
 
 See `design/wasm-layer.md` and `design/js-coprocessor.md` for details.
 
+## Pausing where the VM can't (JSPI)
+
+The page and the hosts run the VM a frame at a time, pausing it between frames. Inside Python
+that C called (a generator a `for` loop drives, `__init__`, a property, `sorted(key=)`) the VM
+can't pause, so a `time.sleep()` there used to hold the whole board until it ended. Where the
+JavaScript engine has JSPI (Chrome and Edge 137+, Node 25+), the port now suspends the whole
+WebAssembly stack there instead (`hw.suspend`, `js/jspi.mjs`), a frame at a time, while the
+device models, the console and the page go on. Elsewhere (Safari, Node 22) it busy-waits as
+before. `?jspi=0` on the page turns it off.
+
 ## Key files
 
 | File | Purpose |

@@ -39,7 +39,7 @@ const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 let frames = 0;
 async function frame() {
     bus.tick(performance.now());
-    ex.chassis_frame(Math.floor(performance.now() * 1000), BUDGET_US);
+    await ex.chassis_frame(Math.floor(performance.now() * 1000), BUDGET_US);   // a promise with JSPI
     frames++;
     await sleep(1);
 }

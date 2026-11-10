@@ -121,10 +121,13 @@ export class Simulator {
         // that don't exist (missingFiles), so a harness can tell which asset
         // was missing.  The boot itself is js/node-host.mjs's (the test runner's too).
         const devNull = openSync(process.platform === 'win32' ? 'NUL' : '/dev/null', 'r');
-        const { ex, regions } = await bootBuild(this._module, { root: this.drive, bus,
+        this._jspi?.cancel();             // a frame of the old instance suspended in a sleep mustn't resume
+        this._inFrame = null;
+        const { ex, regions, jspi } = await bootBuild(this._module, { root: this.drive, bus, onSuspendTick: () => this._drain(),
             wasiOptions: { returnOnExit: true, stdin: devNull, stdout: 2, stderr: 2 },
             onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
         this._ex = ex;
+        this._jspi = jspi;
         if (this.driveShared) ex.cp_drive_set_shared?.(1);    // the choice outlives power cycles
         this._statePtr = regions.get('/port/state') || 0;
         this._serial = serialDrain(ex);
@@ -143,7 +146,7 @@ export class Simulator {
         }
         this.started = performance.now();
         this._applyPose();
-        this._frame();
+        await this._frame();
         if (this._clockFromHost) this.setClockFromHost();   // a power cycle loses the time; set it again
     }
 
@@ -219,20 +222,34 @@ export class Simulator {
     }
 
     close() {
+        this._closed = true;              // the loop stops (also after a frame in flight ends)
         clearTimeout(this._timer);
         this._timer = null;
     }
 
     _loop() {
-        this._frame();
-        this._timer = setTimeout(() => this._loop(), 1);
+        const next = () => { if (!this._closed) this._timer = setTimeout(() => this._loop(), 1); };
+        const r = this._frame();
+        if (r) r.then(next, next); else next();
     }
 
+    // A frame; with JSPI (js/jspi.mjs) it can suspend inside, so it's a promise the loop
+    // waits for, and no other frame starts meanwhile.
     _frame() {
+        if (this._inFrame) return this._inFrame;
         const now = performance.now();
         this.pose.tick(now);
         this.bus.tick(now);
-        this._ex.chassis_frame(Math.floor(now * 1000), this.budgetUs || 8000);   // less than 8000: the board speed setting
+        const r = this._ex.chassis_frame(Math.floor(now * 1000), this.budgetUs || 8000);   // less than 8000: the board speed setting
+        if (r && typeof r.then === 'function') {
+            this._inFrame = r.then(() => { this._inFrame = null; this._afterFrame(); }, (e) => { this._inFrame = null; throw e; });
+            return this._inFrame;
+        }
+        this._afterFrame();
+        return null;
+    }
+
+    _afterFrame() {
         this._drain();
         // A program run as a board runs code.py has ended: what CircuitPython
         // prints then (not after a deep sleep starts, nor for exec's snippets).

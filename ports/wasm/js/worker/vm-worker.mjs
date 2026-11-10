@@ -60,6 +60,7 @@ async function init(m) {
     const boardModule = m.moduleUrl ? await import(m.moduleUrl) : null;
     const sink = m.audio ? new RelaySink() : null;
     board = await CircuitPython.create({
+        jspi: m.jspi !== false,               // the page's ?jspi=0: never suspend the whole stack
         wasmUrl: m.wasmUrl,
         canvas: m.canvas || null,
         persist: false,

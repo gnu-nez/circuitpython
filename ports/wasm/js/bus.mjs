@@ -240,6 +240,9 @@ export class HardwareBus {
 
     imports() {
         return {
+            // The port asks to suspend the whole stack where it can't pause (port/vm_abort.c):
+            // 0 here, so it busy-waits; a host with JSPI replaces this (js/jspi.mjs).
+            suspend: () => 0,
             i2c_transfer: (bus, address, outPtr, outLen, inPtr, inLen) =>
                 this._i2c(bus, address, outPtr, outLen, inPtr, inLen),
             spi_transfer: (bus, outPtr, inPtr, len, fill) =>

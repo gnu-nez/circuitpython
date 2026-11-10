@@ -149,7 +149,18 @@ export function setupCards({ boardId, containers, defaultTitles = new Map() }) {
     }
 
     // The node in `from` at the same place as `node` in `root`.
-    const pathOf = (root, node) => { const p = []; while (node && node !== root) { p.unshift([...node.parentNode.childNodes].indexOf(node)); node = node.parentNode; } return node === root ? p : null; };
+    // (An event can target a node outside the clone, even the document itself, which has no
+    // parent: Chromium 156 sends some there; then there's no counterpart.)
+    const pathOf = (root, node) => {
+        const p = [];
+        while (node && node !== root) {
+            const parent = node.parentNode;
+            if (!parent) return null;
+            p.unshift([...parent.childNodes].indexOf(node));
+            node = parent;
+        }
+        return node === root ? p : null;
+    };
     const nodeAt = (root, path) => { let n = root; for (const i of path) { n = n?.childNodes[i]; } return n || null; };
     const counterpart = (entry, node) => {
         const p = pathOf(entry.clone, node);
