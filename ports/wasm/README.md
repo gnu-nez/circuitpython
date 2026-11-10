@@ -7,35 +7,59 @@ maintained.**
 
 CircuitPython running in the browser and Node.js via WebAssembly.
 
-## Quick Start
+## Quick start
+
+Ten simulated boards and a generic one run on one page, in Node.js tests,
+and through an MCP server: the Adafruit MagTag, Circuit Playground Express
+and Bluefruit, PyPortal and PyPortal Titano, Feather RP2040 RFM95/RFM69,
+and Pimoroni's Galactic, Cosmic and Stellar Unicorns.
+
+From the repository root, with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases)
+34 and [binaryen](https://github.com/WebAssembly/binaryen/releases) 133 (`wasm-opt`):
 
 ```bash
-# Build standard variant (CLI, no display)
-make VARIANT=standard
-
-# Build browser variant (display + board UI)
-make VARIANT=browser
-
-# Run tests
-make test
+make -C mpy-cross
+cd ports/wasm
+make VARIANT=browser submodules
+make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale submodules
+make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=/path/to/wasi-sdk-34.0 WASM_OPT=/path/to/wasm-opt
+python3 -m http.server 8000        # then open http://localhost:8000/board.html
 ```
 
-Requires [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (v32+).
-See source repo [README](https://github.com/WebAssembly/wasi-sdk/blob/main/README.md#install) for fuller installation and configuration details
+The archive this port comes with has a full walkthrough (`WALKTHROUGH.md`)
+and a script that builds and tests every target (`scripts/build_from_scratch.sh`).
 
-## Build steps
+## Build targets
 
-From the repository root:
+Each target builds into the folder `board.html` and the MCP server look for:
 
-    $ make -C mpy-cross
-    $ cd ports/wasm
-    $ make submodules
-    $ make                     # standard variant (WASI CLI)
-    $ make VARIANT=browser     # browser variant
+| Target | `make` arguments | Build folder |
+|--------|------------------|--------------|
+| Generic board (Node CLI) | `VARIANT=standard BUILD=build-standard-sdk34` | `build-standard-sdk34` |
+| Generic board (display) | `VARIANT=browser BUILD=build-browser-sdk34` | `build-browser-sdk34` |
+| A board | `VARIANT=browser BOARD=<board>` (the CPX: `VARIANT=standard`) | `build-<board>-<variant>` |
+| A debug build (breakpoints) | add `DEBUGGER=1 BUILD=build-<board>-debug` | `build-<board>-debug` |
 
-Outputs:
-- `build-standard/circuitpython.wasm` — WASI binary for Node.js
-- `build-browser/circuitpython.wasm` — browser board binary
+Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
+`circuitplayground_bluefruit`, `adafruit_pyportal`, `adafruit_pyportal_titano`,
+`pimoroni_galactic_unicorn`, `pimoroni_cosmic_unicorn`, `pimoroni_stellar_unicorn`,
+`adafruit_feather_rp2040_rfm` (also the RFM69 Feather on the page).  Run
+`make ... submodules` with a board's arguments before its first build.
+Changing a module setting rebuilds what depends on it by itself.
+
+## Tests
+
+```bash
+sim_tests/run_all.sh build-standard-sdk34                       # the generic board
+sim_tests/boards/adafruit_magtag_2.9_grayscale/run_all_panels.sh
+sim_tests/run_all.sh build-<board>-browser sim_tests/boards/<board>
+node sim_tests/repl/test_repl_input.mjs                         # and the other sim_tests/**/test_*.mjs
+(cd mcp && npm install && node test_mcp.mjs)                    # the MCP server
+```
+
+Some Node tests use Adafruit's library bundle: set `CPWASM_BUNDLE_LIB` to
+its `lib/` folder.  `sim_tests/browser/magtag_page.mjs` drives the page in
+Chromium (Electron and Playwright).
 
 ## Architecture
 
@@ -58,28 +82,38 @@ See `design/wasm-layer.md` and `design/js-coprocessor.md` for details.
 
 | File | Purpose |
 |------|---------|
-| `mpconfigboard.h` | CIRCUITPY_* feature flags |
+| `board.html` | The page: a board picker, each board's view and controls, the editor and console |
+| `js/board.mjs` | The JS host: loads a build, runs frames, the drive, the serial console |
+| `js/worker/` | The page's default mode: the VM and the device models in a worker |
+| `js/bus.mjs` | The hardware bus: pins, I2C, SPI, UART, PWM between C and the device models |
+| `js/boards/` | Each board's devices and wiring (`index.mjs` lists the boards) |
+| `js/devices/` | The device models: e-paper, displays, sensors, radios, NeoPixels, ... |
+| `js/ui/` | The page's board views and cards |
+| `js/wasi.js` | The in-memory WASI file system (optionally kept in IndexedDB) |
+| `mcp/` | The MCP server: AI assistants drive simulated boards, or a page |
+| `sim_tests/` | The tests and the Learning Guide survey |
 | `port/main.c` | port_init / port_frame / hal_init / hal_frame |
-| `port/port_memory.h` | port_memory_t — single struct owns all port state |
-| `js/circuitpython.mjs` | JS API: CircuitPython.create(), lifecycle, contexts |
-| `js/wasi.js` | in-memory WASI runtime + IndexedDB persistence |
-| `boards/wasm_browser/definition.json` | default board pin layout |
+| `port/port_memory.h` | port_memory_t: one struct owns all port state |
+| `mpconfigboard.h`, `boards/<board>/` | CIRCUITPY_* feature flags, each board's settings, pins and `board.c` |
 
 ## Variants
 
 Both variants share the same hardware modules (digitalio, analogio,
-busio, etc.).  The only difference is the display pipeline.
+busio, etc.).  The only difference is the display pipeline.  Boards build
+on one of them.
 
-| Variant | Size | Display | Use case |
-|---------|------|---------|----------|
-| standard | ~1.1M | No | Node.js CLI testing |
-| browser | ~1.5M | framebufferio + terminalio + Blinka | Browser with board UI |
+| Variant | Size (generic) | Display | Use case |
+|---------|----------------|---------|----------|
+| standard | ~0.9 MB | No | Node.js CLI and tests |
+| browser | ~1.0 MB | framebufferio + terminalio | The page, boards with displays |
 
 ## Hardware simulation
 
-Virtual hardware state lives in WASM linear memory as flat arrays
-(GPIO direction/value, analog values, PWM duty cycles, NeoPixel
-buffers). JS reads/writes these via MEMFS.
+The C side is the chip: each board's own `board.c` and `pins.c` and
+CircuitPython's real drivers.  Everything else on the board is a JS device
+model attached to the hardware bus (`js/bus.mjs`); pin changes and bus
+transactions cross synchronously (`port/hw_imports.h`).  Pin state lives in
+WASM linear memory as flat slots the host reads and writes.
 
 ## Filesystem
 
