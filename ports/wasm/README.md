@@ -47,6 +47,17 @@ Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 `make ... submodules` with a board's arguments before its first build.
 Changing a module setting rebuilds what depends on it by itself.
 
+## Release and debug-info builds
+
+Every build makes two files in its build folder, from the same link:
+
+| File | What it is | Size (the Galactic Unicorn's) |
+| --- | --- | --- |
+| `circuitpython.wasm` | **The release build**: optimized, the C debug information (DWARF) and the function names stripped. What the page, MCP and every test load. | ~690 KB |
+| `circuitpython.debuginfo.wasm` | **The same with the C debug information** (and function names) kept, for debugging the port's C code. | ~1,160 KB |
+
+The linker's own output stays beside them as `circuitpython.linked.wasm`, the source of both. To debug the port's C code in a browser, open the page on the debug-info build, `board.html?board=<id>&wasm=<build folder>/circuitpython.debuginfo.wasm`; in Chrome or Edge, the "C/C++ DevTools Support (DWARF)" extension then shows the C sources, breakpoints and variables in the developer tools, and a crash's stack trace names the C functions. Debugging Python (`?debug`, VS Code) doesn't need it: that works in the VM, on the release build of a `DEBUGGER=1` board. `WASM_OPT=none` skips optimizing: `circuitpython.wasm` is then the linker's output, debug information and all.
+
 ## Tests
 
 ```bash

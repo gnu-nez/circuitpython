@@ -932,6 +932,24 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         `History: "${label}"; a broken edit saved and run fails (${broke}); History lists ${opts.length - 1} versions (${opts.slice(1).join(', ')}); picking "added" puts the original in the editor (the drive unchanged until run: ${driveStill}); Save + Run runs it (${ran}), the drive has the original again`);
 }
 
+// 36. The build with the C debug information (circuitpython.debuginfo.wasm, beside each build's
+// release circuitpython.wasm) runs on the page through ?wasm=, for debugging the port's C code
+// in the developer tools; the release build (the default) has none of it.
+{
+    await page.goto(`${base}/board.html?board=generic&wasm=build-browser-sdk34/circuitpython.debuginfo.wasm`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    await page.evaluate(() => { document.getElementById('code').value = 'print("debug info build", 6 * 7)\n'; });
+    await page.click('#run');
+    await waitFor(() => /debug info build 42/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+    const ran = await page.evaluate(() => /debug info build 42/.test(document.getElementById('console').textContent));
+    const sections = await page.evaluate(async () => {
+        const has = async (u) => { const m = await WebAssembly.compile(await (await fetch(u)).arrayBuffer()); return WebAssembly.Module.customSections(m, '.debug_info').length > 0; };
+        return { release: await has('build-browser-sdk34/circuitpython.wasm'), debuginfo: await has('build-browser-sdk34/circuitpython.debuginfo.wasm') };
+    });
+    check(ran && !sections.release && sections.debuginfo,
+        `the build with C debug information runs through ?wasm= (${ran}); debug information: release ${sections.release ? 'has it' : 'none'}, debuginfo build ${sections.debuginfo ? 'has it' : 'none'}`);
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).

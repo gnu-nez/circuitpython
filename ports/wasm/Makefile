@@ -433,23 +433,35 @@ NODE ?= $(shell which node)
 WASM_OPT ?= $(shell command -v wasm-opt 2>/dev/null)
 WASM_OPT_FLAGS ?= -O2
 
-all: $(BUILD)/.gc-safe
+# Two builds from each link, in the build folder:
+#   circuitpython.wasm            the release build: optimized, the C debug information
+#                                 (DWARF) stripped: what the page, MCP and the tests load
+#   circuitpython.debuginfo.wasm  the same, with the C debug information kept (wasm-opt -g),
+#                                 to debug the port's C code in a browser's developer tools
+#                                 (board.html?wasm=<build>/circuitpython.debuginfo.wasm)
+# The linker's own output is kept as circuitpython.linked.wasm, the source of both.
+all: $(BUILD)/.release
 
-$(BUILD)/.gc-safe: $(BUILD)/$(PROG)
+$(BUILD)/.release: $(BUILD)/$(PROG)
 ifeq ($(WASM_OPT),none)
-	$(ECHO) "WASM_OPT=none: $(PROG) left as the linker made it"
+	$(ECHO) "WASM_OPT=none: $(PROG) left as the linker made it (with its debug information)"
 else
 	@if [ -z "$(WASM_OPT)" ]; then echo "wasm-opt (binaryen) not found: set WASM_OPT=/path/to/wasm-opt (or WASM_OPT=none to skip optimizing)"; exit 1; fi
-	$(ECHO) "WASM-OPT $(WASM_OPT_FLAGS) $<"
-	$(Q)$(WASM_OPT) $(WASM_OPT_FLAGS) $< -o $<
+	@# A fresh link has its debug information: keep it as the source (an already stripped
+	@# release build, after the stamp went missing, isn't one).
+	$(Q)if grep -q '.debug_info' $<; then cp $< $(BUILD)/circuitpython.linked.wasm; fi
+	$(ECHO) "WASM-OPT $(WASM_OPT_FLAGS) -g -> circuitpython.debuginfo.wasm"
+	$(Q)$(WASM_OPT) $(WASM_OPT_FLAGS) -g $(BUILD)/circuitpython.linked.wasm -o $(BUILD)/circuitpython.debuginfo.wasm
+	$(ECHO) "WASM-OPT $(WASM_OPT_FLAGS) --strip-debug -> $(PROG) (release)"
+	$(Q)$(WASM_OPT) $(WASM_OPT_FLAGS) --strip-debug --strip-producers $(BUILD)/circuitpython.linked.wasm -o $<
 endif
 	$(Q)touch $@
 
-test: $(BUILD)/.gc-safe
+test: $(BUILD)/.release
 	$(NODE) tests/test_standard.mjs
 	$(NODE) tests/test_hardware.mjs
 
-test-all: build-standard/.gc-safe build-browser/.gc-safe
+test-all: build-standard/.release build-browser/.release
 	$(NODE) tests/test_standard.mjs
 	$(NODE) tests/test_hardware.mjs
 

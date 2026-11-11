@@ -73,7 +73,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: wasm-${{ matrix.target }}
-          path: ports/wasm/${{ matrix.dir }}/circuitpython.wasm
+          path: |
+            ports/wasm/${{ matrix.dir }}/circuitpython.wasm
+            ports/wasm/${{ matrix.dir }}/circuitpython.debuginfo.wasm
           if-no-files-found: error
 
   test:
@@ -101,7 +103,7 @@ jobs:
           path: /tmp/wasm
       - name: The builds, in the folders the page and MCP use
         run: |
-          put() { mkdir -p "$2" && cp "/tmp/wasm/wasm-$1/circuitpython.wasm" "$2/"; }
+          put() { mkdir -p "$2" && cp "/tmp/wasm/wasm-$1/"circuitpython*.wasm "$2/"; }      # the release build, and the one with debug info
           put standard build-standard-sdk34; put browser build-browser-sdk34
           put magtag build-adafruit_magtag_2.9_grayscale-browser; put cpx build-circuitplayground_express-standard
           put pyportal build-adafruit_pyportal-browser; put titano build-adafruit_pyportal_titano-browser
