@@ -950,6 +950,42 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         `the build with C debug information runs through ?wasm= (${ran}); debug information: release ${sections.release ? 'has it' : 'none'}, debuginfo build ${sections.debuginfo ? 'has it' : 'none'}`);
 }
 
+// 37. Syntax colouring (js/ui/highlight.mjs): a layer behind the editor shows the same text
+// coloured, the editor's own text transparent; set by a script or typed, it repaints; it scrolls
+// with the editor; a drive file opened with Edit gets its own language (TOML).
+{
+    await page.goto(`${base}/board.html?board=generic`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const code = '@property\ndef blink(self, n=3):\n    """Blink."""  # a comment\n    for i in range(n):\n        print(f"on {i}", 0.5)\n';
+    await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
+    await page.waitForTimeout(150);
+    const a = await page.evaluate(() => {
+        const ta = document.getElementById('code'), layer = document.querySelector('.hl-layer');
+        const cls = (c) => [...layer.querySelectorAll('.hl-' + c)].map((e) => e.textContent);
+        return { same: layer.textContent === ta.value + '\n', transparent: getComputedStyle(ta).color, kw: cls('kw'), fn: cls('fn'), str: cls('str'), com: cls('com'), num: cls('num'), dec: cls('dec'), bi: cls('bi') };
+    });
+    await page.click('#code');
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('while True:\n    pass\n');
+    await page.waitForTimeout(150);
+    const typed = await page.evaluate(() => { const l = document.querySelector('.hl-layer'); return l.textContent === document.getElementById('code').value + '\n' && [...l.querySelectorAll('.hl-kw')].some((e) => e.textContent === 'while'); });
+    await shot('37-syntax-colouring.png');
+    await page.evaluate(() => { const ta = document.getElementById('code'); ta.value = Array.from({ length: 300 }, (_, i) => `x${i} = ${i}  # line ${i}`).join('\n'); });
+    await page.waitForTimeout(150);
+    const scrolled = await page.evaluate(async () => { const ta = document.getElementById('code'); ta.scrollTop = 600; ta.dispatchEvent(new Event('scroll')); await new Promise((r) => setTimeout(r, 50)); return [ta.scrollTop, document.querySelector('.hl-layer').scrollTop]; });
+    check(a.same && a.transparent === 'rgba(0, 0, 0, 0)' && a.kw.includes('def') && a.kw.includes('for') && a.fn.includes('blink') && a.str.length === 2 && a.com.length === 1
+        && a.num.includes('0.5') && a.dec.includes('@property') && a.bi.includes('range') && typed && scrolled[0] > 0 && scrolled[0] === scrolled[1],
+        `syntax colouring: the layer's text = the editor's; keywords ${a.kw.join(' ')}, a function name, ${a.str.length} strings, a comment, numbers, a decorator, built-ins; typing repaints (${typed}); it scrolls with the editor (${scrolled.join(' = ')})`);
+    // A drive file opened with Edit: TOML.
+    const fx = new URL('./fixtures/drive/timer.toml', import.meta.url).pathname;
+    await page.setInputFiles('#driveAdd', [fx]);
+    await page.waitForTimeout(600);
+    await page.evaluate(() => [...document.querySelectorAll('#driveList .drive-row')].find((r) => /timer\.toml/.test(r.textContent)).querySelector('[data-a="edit"]').click());
+    await page.waitForTimeout(300);
+    const toml = await page.evaluate(() => ({ keys: document.querySelectorAll('.hl-layer .hl-key').length, nums: document.querySelectorAll('.hl-layer .hl-num').length, py: document.querySelectorAll('.hl-layer .hl-kw').length }));
+    check(toml.keys >= 5 && toml.nums >= 5, `a TOML file opened with Edit is coloured as TOML: ${toml.keys} keys, ${toml.nums} numbers`);
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).

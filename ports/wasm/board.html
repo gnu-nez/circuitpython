@@ -207,6 +207,7 @@
 </main>
 <script type="module">
 import { CircuitPython } from './js/board.mjs';
+import { attachHighlight, languageOf, HIGHLIGHT_CSS } from './js/ui/highlight.mjs';
 import { BOARDS, byId, filterBoards } from './js/boards/index.mjs';
 import { BoardPose } from './js/ui/pose.mjs';
 import { NetworkBridge, offlineBackend } from './js/net/bridge.mjs';
@@ -745,6 +746,10 @@ async function start() {
         $('volume').oninput = () => { audio.setVolume($('volume').value / 100); try { localStorage.setItem('cpwasm-volume', $('volume').value); } catch { /* no storage */ } };
     }
     mountDriveCard();
+    // Syntax colouring behind the editor (js/ui/highlight.mjs): Python for code.py and demos,
+    // the file's own language for a drive file opened with Edit.
+    document.head.append(Object.assign(document.createElement('style'), { textContent: HIGHLIGHT_CSS }));
+    attachHighlight($('code'), { language: () => (editingFile ? languageOf(editingFile) : 'python') });
     // ?mcp=PORT&mcptoken=TOKEN: an MCP server (attach_page) drives this page's board.
     if (params.has('mcp') && params.has('mcptoken')) {
         const { connectMcp } = await import('./js/ui/mcp-link.mjs');
