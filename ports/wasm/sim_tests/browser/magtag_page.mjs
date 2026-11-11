@@ -79,7 +79,11 @@ let probes404 = 0;
 page.on('response', (r) => {
     if (r.status() === 404 && r.request().method() === 'HEAD' && r.url().endsWith('/circuitpython.wasm')) probes404++;
 });
-const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/^Failed to load resource.*404/.test(e) && skip-- > 0)); };
+// (When the test stops its MCP server, the attached page's event stream can be cut off in the
+// middle of a message: the browser logs ERR_INCOMPLETE_CHUNKED_ENCODING for /page/events.  That's
+// the test's server going away, not the page.)
+const mcpStreamCut = (e) => /ERR_INCOMPLETE_CHUNKED_ENCODING/.test(e) && /\/page\/events/.test(e);
+const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/^Failed to load resource.*404/.test(e) && skip-- > 0) && !mcpStreamCut(e)); };
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const waitFor = (fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
