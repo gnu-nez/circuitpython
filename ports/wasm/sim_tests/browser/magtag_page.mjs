@@ -1035,8 +1035,24 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     await sda.scrollIntoViewIfNeeded();
     await sda.click();
     await page.click('#run');
-    await page.waitForTimeout(2500);
+    // Until the recorder has the demo's I2C (a slow, just-started machine takes longer).  One
+    // question at a time, four a second: page.waitForFunction would start an async check every
+    // 100 ms whether or not the last had finished, and the worker's queue of views would hold up
+    // the page's own Run.
+    for (let i = 0; i < 80; i++) {
+        const have = await page.evaluate(async () => {
+            const st = await sim.board.analyzer('status');
+            return (await sim.board.analyzer('view', [33], st.t0, st.now, 200))[0].decode.length > 0;
+        });
+        if (have) break;
+        await page.waitForTimeout(250);
+    }
     const st = await page.evaluate(() => sim.analyzer.state());
+    // What ran (for a failure: the editor's first line, the console's end).
+    const ran = await page.evaluate(async () => ({ code: document.getElementById('code').value.split('\n').find((l) => l.trim() && !l.startsWith('#')) || '', con: document.getElementById('console').textContent.slice(-120).replace(/\s+/g, ' '),
+        status: document.getElementById('status').textContent, speed: document.getElementById('speed')?.value, state: sim.board.state, runDisabled: document.getElementById('run').disabled, url: location.search,
+        worker: await Promise.race([sim.board.codeHasDrive().then(() => 'answers'), new Promise((r) => setTimeout(() => r('no answer in 2 s'), 2000))]),
+        budget: await Promise.race([sim.board.setBudget ? Promise.resolve(sim.board.setBudget(8000)).then(() => 'answers') : 'n/a', new Promise((r) => setTimeout(() => r('no answer in 2 s'), 2000))]) }));
     const marked = await page.evaluate(() => [...document.querySelectorAll('#wiring .wr-probe')].filter((c) => c.getAttribute('visibility') === 'visible').length);
     // The first I2C transaction, shown at about 1.5 ms wide.
     const first = await page.evaluate(async () => {
@@ -1060,14 +1076,14 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     check(st.running && st.probes[0] === 33 && marked === 1 && first && first.role.kind === 'i2c' && first.clock === 34
         && first.texts[0] === 'S' && /^0x19 [WR]$/.test(first.texts[1]) && rows.includes('decode:') && rows.some((r) => /SCL .*\(clock\)/.test(r))
         && /Drawn from the I2C transactions at 100 kHz/.test(notes) && trig !== null,
-        `the logic analyzer: SDA from the Wiring card (CH1, marked there), recording; the demo's I2C decodes ${first ? first.texts.slice(0, 6).join(' ') : '-'}...; rows ${rows.join(', ')}; the note; a trigger on 0x19 fired (${trig !== null})`);
+        `the logic analyzer: SDA from the Wiring card (CH1, marked there), recording; the demo's I2C decodes ${first ? first.texts.slice(0, 6).join(' ') : `- (ran: ${JSON.stringify(ran)})`}...; rows ${rows.join(', ')}; the note; a trigger on 0x19 fired (${trig !== null})`);
     // On the page's own thread: the red LED (GPIO13) from the picker.
     await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&worker=0`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     await page.selectOption('.la-pin[data-i="1"]', '13');
     await page.evaluate(() => { document.getElementById('code').value = 'import board, digitalio, time\nled = digitalio.DigitalInOut(board.LED)\nled.switch_to_output()\nfor v in (1, 0, 1, 0):\n    led.value = v\n    time.sleep(0.05)\n'; });
     await page.click('#run');
-    await page.waitForTimeout(1500);
+    await waitFor(() => /digital/.test(document.querySelector('.la-role[data-i="1"]')?.textContent || '') && /Real changes/.test(document.querySelector('.la-notes')?.textContent || ''), null, 15000).catch(() => {});
     const ledView = await page.evaluate(async () => {
         const { LogicRecorder } = await import('./js/analyzer/recorder.mjs');
         void LogicRecorder;

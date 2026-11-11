@@ -753,7 +753,9 @@ async function start() {
         card.innerHTML = '<h2>Wiring: what each pin is connected to</h2><div id="wiring" style="max-width:960px"></div>';
         $('lower').append(card);
         wiring = createWiringView($('wiring'), { bus: board.bus, ...wiringDesc,
-            onProbe: (pin) => { const la = analyzerUi?.addProbe(pin); if (la !== undefined) document.querySelector('.la-canvas')?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
+            // A click clips a probe on; the page stays where it is (several can be clipped on in a
+            // row), and the line's coloured marker shows which channel it went to.
+            onProbe: (pin) => { analyzerUi?.addProbe(pin); } });
     }
     await mountAnalyzerCard(wiringDesc);
     if (network) mountNetworkCard();

@@ -20,6 +20,9 @@ import { CircuitPython } from '../board.mjs';
 import { makeDebugger } from '../debugger.mjs';
 import { AudioSink } from '../audio/sink.mjs';
 import { snapshot, resolve } from './mirror.mjs';
+// Loaded with the worker, not on first use: a probe's recording must start at once, before a
+// program run straight after it makes its first transactions.
+import { LogicRecorder } from '../analyzer/recorder.mjs';
 import { BleAir, BleRadio } from '../devices/ble.mjs';
 import { NetworkBridge, offlineBackend } from '../net/bridge.mjs';
 import { relayBackend } from '../net/relay-client.mjs';
@@ -30,7 +33,7 @@ let ble = null;                     // { air, radio, phone }: the board's Blueto
 let dbg = null;                     // the debugger, in a debug build (?debug)
 let network = null;                 // the network bridge (Wi-Fi boards): off until the page's Network card turns it on
 const results = new Map();          // call id -> its result (a part the page attached)
-let analyzer = null, analyzerReady = null;   // the logic analyzer's recorder (js/analyzer), made when first used
+let analyzer = null;               // the logic analyzer's recorder (js/analyzer), made when first used
 const attached = new Set();         // the ids of parts attached with 'attach': in every snapshot
 const links = new Map();            // link id -> its unlink (a BroadcastChannel between tabs, run here where the models are)
 const post = (m, transfer = []) => self.postMessage(m, transfer);
@@ -124,9 +127,7 @@ self.onmessage = async (e) => {
             break;
         }
         case 'analyzer': {                // the logic analyzer's recorder, on the real bus
-            // Made once: requests can arrive together while the module loads.
-            analyzerReady ||= import('../analyzer/recorder.mjs').then(({ LogicRecorder }) => { analyzer = new LogicRecorder(board.bus); });
-            await analyzerReady;
+            analyzer ||= new LogicRecorder(board.bus);   // synchronous: no request can overtake another
             const a = m.args || [];
             const r = m.op === 'start' ? analyzer.start() : m.op === 'stop' ? analyzer.stop() : m.op === 'clear' ? analyzer.clear()
                 : m.op === 'status' ? { running: analyzer.running, t0: analyzer.t0, now: analyzer.now(), dropped: analyzer.dropped }
