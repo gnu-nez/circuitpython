@@ -25,6 +25,47 @@
 #include "py/mphal.h"
 
 #include "supervisor/compile.h"
+#include "py/reader.h"
+#include "port/hw_imports.h"
+
+#include <string.h>
+
+// The logic analyzer's directives (js/analyzer/directives.mjs): __logic__("line|command|argument"),
+// defined in a program's globals when its source had directives.
+static mp_obj_t wasm_logic(mp_obj_t text) {
+    size_t len;
+    const char *s = mp_obj_str_get_data(text, &len);
+    hw_logic(s, len);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(wasm_logic_obj, wasm_logic);
+
+// A program's lexer: its whole source, as JavaScript's directive filter leaves it (*filtered:
+// whether it changed anything).  Line numbers stay as in the file.
+static mp_lexer_t *lexer_for_file(const char *path, bool *filtered) {
+    qstr name = qstr_from_str(path);
+    mp_reader_t reader;
+    mp_reader_new_file(&reader, name);
+    vstr_t src;
+    vstr_init(&src, 1024);
+    for (;;) {
+        mp_uint_t c = reader.readbyte(reader.data);
+        if (c == MP_READER_EOF) {
+            break;
+        }
+        vstr_add_byte(&src, (byte)c);
+    }
+    reader.close(reader.data);
+    int32_t n = hw_source_filter(path, strlen(path), src.buf, src.len);
+    *filtered = n >= 0;
+    if (n < 0) {
+        return mp_lexer_new_from_str_len(name, src.buf, src.len, src.alloc);
+    }
+    vstr_clear(&src);
+    char *out = m_new(char, n + 1);
+    hw_source_filter_copy(out);
+    return mp_lexer_new_from_str_len(name, out, n, n + 1);
+}
 
 mp_code_state_t *cp_compile_str(const char *src, size_t len,
                                  mp_parse_input_kind_t mode) {
@@ -59,8 +100,12 @@ mp_code_state_t *cp_compile_file(const char *path) {
 
     nlr_buf_t nlr;
     if (nlr_push(&nlr) == 0) {
-        mp_lexer_t *lex = mp_lexer_new_from_file(qstr_from_str(path));
+        bool directives = false;
+        mp_lexer_t *lex = lexer_for_file(path, &directives);
         qstr source_name = lex->source_name;
+        if (directives) {
+            mp_store_global(MP_QSTR___logic__, MP_OBJ_FROM_PTR(&wasm_logic_obj));
+        }
         // __file__, as CircuitPython's pyexec sets it for code.py: the name
         // relative to the drive ("code.py"), which guides build paths from
         // (cwd = ("/" + __file__).rsplit("/", 1)[0]).

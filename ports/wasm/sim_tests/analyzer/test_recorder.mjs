@@ -96,6 +96,12 @@ while not spi.try_lock():
     pass
 spi.configure(baudrate=500000, polarity=1, phase=0)
 spi.write(bytes([0xA5, 0x0F]))
+import digitalio
+cs = digitalio.DigitalInOut(mc.pin.GPIO13)
+cs.switch_to_output(True)
+cs.value = False
+spi.write(bytes([0x11, 0x22, 0x33, 0x44]))
+cs.value = True
 spi.unlock()
 pwm = pwmio.PWMOut(mc.pin.GPIO20, frequency=1000, duty_cycle=16384)
 time.sleep(0.05)
@@ -112,6 +118,16 @@ print("done")
     const mosi = se ? rec.decode(11, se.t, se.t1).map((d) => d.text) : [];
     check(se && rec.role(10).polarity === 1 && sck.level === 1 && sck.edges.length >= 32 && mosi.join(' ') === '0xA5 0x0F' && Math.abs((se.t1 - se.t) * 1000 - 32) < 0.5,
         `SPI in mode 2 at 500 kHz: SCK idles ${sck?.level}, ${sck?.edges.length} edges; MOSI decoded ${mosi.join(' ')}; ${se ? ((se.t1 - se.t) * 1000).toFixed(1) : '-'} us`);
+    // One timeline: CS raised in code right after an SPI write comes after the write's drawn end
+    // (the program can't run on before the call returns), not in the middle of it.
+    const big = rec.events.find((e) => e.kind === 'spi' && e.write[0] === 0x11);
+    // In program order: the last CS low recorded before the write, the first CS high after it.
+    const at = rec.events.indexOf(big);
+    const csAt = (e) => e.kind === 'out' && e.pin === 13;
+    const fallE = rec.events.slice(0, at).filter((e) => csAt(e) && e.level === 0).pop(), riseE = rec.events.slice(at + 1).find((e) => csAt(e) && e.level === 1);
+    const fall = fallE ? [fallE.t, 0] : null, rise = riseE ? [riseE.t, 1] : null;
+    check(big && fall && rise && fall[0] <= big.t && rise[0] >= big.t1,
+        `CS around an SPI write: low ${big && fall ? ((big.t - fall[0]) * 1000).toFixed(1) : '-'} us before it, high ${big && rise ? ((rise[0] - big.t1) * 1000).toFixed(1) : '-'} us after its drawn end (${big ? ((big.t1 - big.t) * 1000).toFixed(0) : '-'} us)`);
     const pw = rec.events.find((e) => e.kind === 'pwm' && e.pin === 20);
     const w = pw ? rec.edges(20, pw.t + 10, pw.t + 15) : null;
     const rises = w ? w.edges.filter(([, v]) => v === 1).map(([t]) => t) : [];

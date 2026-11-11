@@ -59,6 +59,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         const m = e.data;
         if (m.t === 'out') onStdout?.(m.text);
         else if (m.t === 'netlog') board.network?.onLog?.(m.line);
+        else if (m.t === 'logic') board.onLogic?.(m.d);   // a program's logic-analyzer directive (the page's part)
         else if (m.t === 'reply' || m.t === 'ready') {
             const p = pending.get(m.id);
             if (p) { pending.delete(m.id); if (m.error) p.reject(new Error(m.error)); else p.resolve(m.value); }

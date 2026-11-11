@@ -579,12 +579,17 @@ async function mountAnalyzerCard(wiringDesc) {
     if (board.remote) {
         const a = (op, ...args) => board.analyzer(op, ...args);
         client = { start: () => a('start'), stop: () => a('stop'), clear: () => a('clear'), status: () => a('status'),
-            view: (p, ta, tb, w) => a('view', p, ta, tb, w), findTrigger: (c, s) => a('findTrigger', c, s) };
+            view: (p, ta, tb, w, o) => a('view', p, ta, tb, w, o), findTrigger: (c, s) => a('findTrigger', c, s),
+            devices: () => a('devices'), matching: (f) => a('matching', f), nextMatch: (f, t, d) => a('nextMatch', f, t, d), transactions: (f, n) => a('transactions', f, n) };
+        board.onLogic = (d) => analyzerUi?.directive(d);       // the worker did the recorder's part
     } else {
         const { LogicRecorder } = await import('./js/analyzer/recorder.mjs');
-        client = localClient(new LogicRecorder(board.bus));
+        const { applyToRecorder } = await import('./js/analyzer/directives.mjs');
+        const recorder = new LogicRecorder(board.bus);
+        client = localClient(recorder);
+        board.bus.onLogic = (d) => { recorder.rebind(board.bus); applyToRecorder(d, recorder); analyzerUi?.directive(d); };
     }
-    analyzerUi = mountAnalyzer($('analyzer'), { client, pins });
+    analyzerUi = mountAnalyzer($('analyzer'), { client, pins, print: (line) => writeConsole(line + '\n') });
     // The wiring view marks the probed pins.
     const colours = ['#e5484d', '#f5a623', '#30a46c', '#3e63dd'];
     setInterval(() => wiring?.setProbes?.(new Map(analyzerUi.probes().map((p, i) => [p, colours[i]]).filter(([p]) => p !== null))), 300);

@@ -25,6 +25,7 @@ import { NAMED, LABELS } from '../js/ui/pose.mjs';
 import { linkIr } from '../js/devices/ir.mjs';
 import { encodePng, PANEL_PALETTES } from './png.mjs';
 import { LogicRecorder } from '../js/analyzer/recorder.mjs';
+import { applyToRecorder, parseFilter } from '../js/analyzer/directives.mjs';
 import { wiringFor } from '../js/ui/wiring-view.mjs';
 
 const VERSION = '0.1.0';
@@ -196,6 +197,8 @@ server.registerTool('launch', {
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
     sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
         network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null });
+    const s0 = sim;
+    s0.onLogic = (d) => logicDirective(s0, d);   // the program's # logic: directives
     await sim.start();
     if (shared_drive) sim.setDriveShared(true);
     sims.set(name, sim);
@@ -810,6 +813,23 @@ function recorderOf(s) {
     return s._analyzer;
 }
 
+// A program's logic-analyzer directive (# logic: ..., js/analyzer/directives.mjs): the recorder's
+// part, and the probes and filter it sets (trace uses them when not given others).
+function logicDirective(s, d) {
+    const say = (line) => { s.log += `[logic] ${line}\n`; };
+    if (d.cmd === 'warnings') { for (const w of d.warnings) say(w); return; }
+    applyToRecorder(d, recorderOf(s));
+    if (d.cmd === 'ch') {
+        s._logicProbes ||= [null, null, null, null];
+        if (/^(off|none|-)$/i.test(d.arg)) s._logicProbes[d.ch - 1] = null;
+        else { try { s._logicProbes[d.ch - 1] = resolvePin(s, d.arg); } catch { say(`code.py:${d.line}: no pin named ${d.arg} on this board`); } }
+    } else if (d.cmd === 'filter') {
+        const f = parseFilter(d.arg, (x) => { try { return resolvePin(s, x); } catch { return null; } });
+        if (f === undefined) say(`code.py:${d.line}: a filter is an I2C address (0x19, i2c 0x19 read reg 0x28), spi cs <pin>, uart <pin>, or none`);
+        else s._logicFilter = f;
+    }
+}
+
 server.registerTool('analyzer', {
     title: 'The logic analyzer: record what happens on the pins and buses',
     description: 'start records every pin change, I2C/SPI transaction, NeoPixel write, PWM setting, UART byte and analog level (the last 10 s are kept); '
@@ -822,6 +842,9 @@ server.registerTool('analyzer', {
     if (action === 'start') r.start(); else if (action === 'stop') r.stop(); else if (action === 'clear') r.clear();
     const b = s.bus;
     return text({ running: r.running, recorded_ms: +(r.now() - r.t0).toFixed(3), events: r.events.length, dropped: r.dropped,
+        devices: r.devices().map((d) => ({ device: d.label, transactions: d.count })),
+        probes: (s._logicProbes || []).map((p, i) => (p === null ? null : `CH${i + 1} ${r.names(p)}`)).filter(Boolean),
+        marks: r.marks(r.t0, r.now()).map((m) => ({ at_ms: +(m.t - r.t0).toFixed(3), label: m.label, line: m.line })),
         i2c_buses: [...(b.i2cBuses || [])].map(([scl, v]) => ({ scl: r.names(scl), sda: r.names(v.sda), frequency: v.frequency })),
         spi_buses: [...(b.spiBuses || [])].map(([clock, v]) => ({ sck: r.names(clock), mosi: v.mosi == null ? null : r.names(v.mosi), miso: v.miso == null ? null : r.names(v.miso), baudrate: v.baudrate, mode: (v.polarity ? 2 : 0) + (v.phase ? 1 : 0) })),
         uarts: [...(b.uarts?.values() || [])].map((u) => ({ tx: r.names(u.tx), rx: r.names(u.rx), baud: u.baud })) });
@@ -834,18 +857,22 @@ server.registerTool('trace', {
         + 'transfers ...), decode (the decoded spans on each pin\'s line: S, 0x19 W, A, 0x0F, Sr, 0x19 R, 0x33, N, P), or edges (each pin\'s level changes). '
         + 'from_ms / to_ms: from the start of the recording (default: all of it). Bus lines are drawn from each operation (exact bytes, nominal timing inside one).',
     inputSchema: { pins: z.array(z.union([z.string(), z.number()])).default([]), format: z.enum(['summary', 'decode', 'edges']).default('summary'),
-        from_ms: z.number().optional(), to_ms: z.number().optional(), max: z.number().int().min(1).max(5000).default(300) },
-}, async ({ pins, format, from_ms, to_ms, max }) => guarded(async () => {
+        from_ms: z.number().optional(), to_ms: z.number().optional(), max: z.number().int().min(1).max(5000).default(300),
+        filter: z.string().optional().describe('one device: an I2C address ("0x19", "i2c 0x19 read reg 0x28"), "spi cs <pin>", "uart <pin>", or "none"; default: the program\'s # logic: filter') },
+}, async ({ pins, format, from_ms, to_ms, max, filter }) => guarded(async () => {
     const s = need();
     if (s.isPage) throw new Error('the analyzer through MCP is for boards MCP runs');
     const r = recorderOf(s);
     if (!r.events.length && !r.running) throw new Error('nothing recorded: start the analyzer first (analyzer with action start)');
     const ta = r.t0 + (from_ms ?? 0), tb = to_ms === undefined ? r.now() : r.t0 + to_ms;
-    const list = pins.map((p) => resolvePin(s, p));
+    // Pins: the ones asked for, else the program's probes (# logic: ch1 = ...).
+    const list = pins.length ? pins.map((p) => resolvePin(s, p)) : (s._logicProbes || []).filter((p) => p !== null);
+    const f = filter === undefined ? s._logicFilter || null : parseFilter(filter, (x) => { try { return resolvePin(s, x); } catch { return null; } });
+    if (f === undefined) throw new Error('a filter is an I2C address ("0x19", "i2c 0x19 read reg 0x28"), "spi cs <pin>", "uart <pin>", or "none"');
     const ms = (t) => +(t - r.t0).toFixed(4);
     const about = list.map((p) => ({ pin: r.names(p), role: r.role(p), clock: r.clockFor(p) === null ? null : r.names(r.clockFor(p)), notes: r.notes(p) }));
     if (format === 'summary') {
-        const lines = r.summary(ta, tb, { pins: list.length ? list : null });
+        const lines = r.summary(ta, tb, { pins: list.length ? list : null, filter: f });
         return text({ pins: about, lines: lines.slice(0, max), more: Math.max(0, lines.length - max) });
     }
     if (!list.length) throw new Error('decode and edges need pins');

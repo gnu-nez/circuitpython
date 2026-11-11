@@ -54,7 +54,22 @@ Changing a module setting rebuilds what depends on it by itself.
 
 Every board's page has a **Logic analyzer** card: up to four probes on the board's pins, their traces over time, and the bytes on its buses decoded. Clip a probe on by clicking a signal in the **Wiring** card (or pick a pin in the analyzer); recording starts with the first probe and keeps the last 10 seconds. Probing an I2C SDA, or an SPI MOSI or MISO, shows its clock (SCL, SCK) under it. **Zoom** with the buttons or the mouse wheel, **drag** to pan, **Fit** for the whole recording, **Live** to follow the newest; a **trigger** (a rising or falling edge on a channel, or an I2C address) stops the view at the event. Decoding: I2C (S, the address and R/W, A/N, data, Sr, P), SPI bytes, UART characters, NeoPixel colours.
 
-Through MCP: `analyzer` (start, stop, clear, status: which buses the program set up), and `trace` (for pins by name, such as `SDA` or `LED`, or GPIO number: each one's role and notes, then a one-line-per-operation summary, the decoded spans, or the edges).
+**Filter:** pick a device the recording has seen (an I2C address, named from the bus's models such as `0x19 (LIS3DH)`, narrowed to reads or writes and a register; an SPI device by its chip select; a UART pin): its transactions stay bright, with a band behind them, and the rest of that bus dims. **<** and **>** go to the previous and next match ("3 of 17"); **List** shows the transactions (the filter's, or all) with their device, R/W, register and bytes, and a click on one shows it.
+
+**Directives in comments:** `code.py` (and `boot.py`) can drive the analyzer from comments, so the same file runs unchanged on a board:
+
+```python
+# logic: ch1 = SDA            # a probe (a board name, GPIOn, or off)
+# logic: filter = 0x77 read   # (or i2c 0x77 write reg 0xF4, spi cs D5, uart TX, none)
+# logic: span = 5 ms
+# logic: start
+temperature = bme280.temperature   # logic: mark read the BME280
+# logic: stop
+```
+
+Also `clear` and `trigger = i2c 0x77` (or `rise ch1`, `fall ch2`, `none`), and the same as `#LOGIC_START`, `#LOGIC_CH1_ADD=GPIO4`, `#LOGIC_CH1_REMOVE`, `#LOGIC_MARK=...`. A directive on its own line acts at that point in the program; at the end of a line, after that line's statement. Before the program is compiled, the port hands its source to the page (`supervisor/compile.c`, `hw.source_filter`), which turns each directive into a call on the same line (`js/analyzer/directives.mjs`): line numbers and tracebacks stay right, and the file on the drive isn't changed. One that can't run where it's written (after a block's `:`, inside brackets) stays a comment, and the console says where and why. A start begins a new recording (unless one is running); a mark is a labelled line on the trace, with its line number. Directives work in `code.py` and `boot.py`, not in modules they import.
+
+Through MCP: `analyzer` (start, stop, clear, status: which buses the program set up, the devices seen, the program's probes and marks), and `trace` (for pins by name, such as `SDA` or `LED`, or GPIO number, by default the program's probes: each one's role and notes, then a one-line-per-operation summary with the marks, the decoded spans, or the edges; `filter` as in the directive, by default the program's).
 
 **What a trace can be trusted for** (each shown as a note under the trace when it applies):
 
@@ -62,6 +77,7 @@ Through MCP: `analyzer` (start, stop, clear, status: which buses the program set
 - **A plain pin's changes are real, timed as the simulator makes them.** Sleeps are real time, but code between two changes runs at the simulator's speed, not the chip's; in a browser the clock is coarsened (about 0.1 ms unless the page is cross-origin isolated).
 - **Not captured yet:** pins driven by an rp2pio state machine, the 8-bit parallel display bus, and the IR carrier inside each mark (the marks and spaces are exact). These say "not captured" rather than show a flat line.
 - **A hatched band** means more edges than the view can draw: zoom in to see each one (the recording has them all).
+- **One timeline:** the program is single-threaded, so nothing it does after a bus call (a pin change, a mark, the next transaction) is placed before that call's drawn end: a chip select raised after an SPI write rises after the write, as on a board.
 
 ## Release and debug-info builds
 

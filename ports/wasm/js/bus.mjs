@@ -26,6 +26,8 @@
 // Older register-file devices (js/hardware.mjs I2CDevice: registers,
 // onWrite, onRead) are adapted automatically.
 
+import { transformDirectives, decodeCall } from './analyzer/directives.mjs';
+
 const GPIO_SLOT_SIZE = 12;
 const GPIO_VALUE = 2;
 const GPIO_FLAGS = 5;
@@ -69,6 +71,16 @@ export class HardwareBus {
         // as { kind, ... }: pin levels (out: the MCU's; in: a device's), I2C and SPI
         // transactions, NeoPixel data, PWM settings, UART bytes, analog levels.
         this.tap = null;
+        // The logic analyzer's directives in comments (js/analyzer/directives.mjs): code.py's
+        // source passes through sourceFilter before it's compiled; each directive reached, and the
+        // warnings about ones that couldn't be placed, go to onLogic (set by whoever has the
+        // analyzer: the page, the worker, MCP), as { line, cmd, ch?, arg } or { cmd: 'warnings', ... }.
+        this.sourceFilter = (path, src) => {
+            const r = transformDirectives(src, path);
+            if (r.warnings.length) this.onLogic?.({ cmd: 'warnings', path, warnings: r.warnings });
+            return r.changed ? r.source : null;
+        };
+        this.onLogic = null;
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -259,6 +271,21 @@ export class HardwareBus {
             // The port asks to suspend the whole stack where it can't pause (port/vm_abort.c):
             // 0 here, so it busy-waits; a host with JSPI replaces this (js/jspi.mjs).
             suspend: () => 0,
+            source_filter: (pathPtr, pathLen, srcPtr, srcLen) => {
+                const td = new TextDecoder();
+                const out = this.sourceFilter?.(td.decode(this._bytes(pathPtr, pathLen)), td.decode(this._bytes(srcPtr, srcLen)));
+                if (out === null || out === undefined) return -1;
+                this._filtered = new TextEncoder().encode(out);
+                return this._filtered.length;
+            },
+            source_filter_copy: (dst) => {
+                new Uint8Array(this._memory.buffer, dst, this._filtered.length).set(this._filtered);
+                this._filtered = null;
+            },
+            logic: (ptr, len) => {
+                const d = decodeCall(new TextDecoder().decode(this._bytes(ptr, len)));
+                this.onLogic?.(d);
+            },
             i2c_bus: (scl, sda, frequency) => { this.i2cBuses.set(scl, { sda, frequency }); },
             spi_bus: (clock, mosi, miso, baudrate, polarity, phase, bits) => {
                 this.spiBuses.set(clock, { mosi: mosi < 0 ? null : mosi, miso: miso < 0 ? null : miso, baudrate, polarity, phase, bits });

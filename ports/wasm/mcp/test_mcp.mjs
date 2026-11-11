@@ -191,6 +191,30 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         `the analyzer through MCP: the I2C bus at ${st.json?.i2c_buses?.[0]?.frequency} Hz; the summary has the read; SDA decoded "${texts.slice(0, 40)}"; the LED's edges ${ledLevels}; a wrong pin name says so`);
     await call('close', { name: 'la' });
 }
+// Directives in code.py's comments (# logic: ...) through MCP: a probe and a filter set by the
+// program, the recording started and stopped around the I2C, a mark; trace uses the program's probe
+// and filter (0x42's NACK left out), filter "none" shows it; a misplaced directive warns.
+{
+    const code = ['# logic: ch1 = SDA', '# logic: filter = 0x19 read', 'import board', 'i2c = board.I2C()', 'while not i2c.try_lock():', '    pass', 'b = bytearray(1)',
+        '# logic: start', 'i2c.writeto_then_readfrom(0x19, bytes([0x0F]), b)  # logic: mark who am i', 'try:', '    i2c.writeto(0x42, b"\\x00")', 'except OSError:', '    pass',
+        'i2c.unlock()', '# logic: stop', 'while True:  # logic: mark nope', '    break', 'print("done", hex(b[0]))', ''].join('\n');
+    await call('launch', { name: 'ld', board: 'adafruit_magtag_2.9_grayscale', run: false });
+    await call('write_file', { target: 'ld', path: 'code.py', content: code });
+    await call('run_file', { target: 'ld', path: '/code.py' });
+    await call('wait', { target: 'ld', until: 'console', pattern: 'done', timeout_ms: 10000 });
+    const st = await call('analyzer', { target: 'ld', action: 'status' });
+    const tr = await call('trace', { target: 'ld' });
+    const all = await call('trace', { target: 'ld', filter: 'none' });
+    const con = await call('console', { target: 'ld', all: true });
+    const lines = tr.json?.lines || [];
+    check(st.json && !st.json.running && st.json.devices.some((d) => /0x19/.test(d.device)) && st.json.devices.some((d) => /0x42/.test(d.device))
+        && st.json.probes[0] === 'CH1 SDA (GPIO33)' && st.json.marks[0]?.label === 'who am i' && st.json.marks[0]?.line === 9
+        && tr.json.pins[0].role.kind === 'i2c' && lines.some((l) => /0x19 write \[0x0F\] read \[0x33\]/.test(l)) && lines.some((l) => /mark: who am i \(code\.py:9\)/.test(l))
+        && !lines.some((l) => /0x42/.test(l)) && (all.json?.lines || []).some((l) => /0x42 NACK/.test(l))
+        && /\[logic\] code\.py:16: a directive after a block's ':'/.test(con.text || ''),
+        `directives through MCP: stopped by the program; devices ${st.json?.devices?.map((d) => d.device).join(', ')}; probes ${st.json?.probes}; mark "${st.json?.marks?.[0]?.label}" at line ${st.json?.marks?.[0]?.line}; trace with the program's probe and filter (${lines.length} lines, no 0x42), filter none shows it; the misplaced one warns`);
+    await call('close', { name: 'ld' });
+}
 const il = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_button', panel: 'il0373' });
 await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
 const ils = await call('state');

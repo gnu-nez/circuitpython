@@ -9,6 +9,8 @@
 // card talks to it through a client: { start(), stop(), clear(), status(), view(pins, ta, tb,
 // width), findTrigger(cond, since) }, all returning promises.
 
+import { resolvePinName, parseFilter, parseSpan } from '../analyzer/directives.mjs';
+
 const COLOURS = ['#e5484d', '#f5a623', '#30a46c', '#3e63dd'];
 const ROW = 30, DECODE = 18, CLOCK = 22, RULER = 22, LABEL = 150;
 
@@ -30,9 +32,10 @@ const roleText = (r) => {
  * @param {object} o
  *   client   the recorder's client (above)
  *   pins     [{ pin, name }] the board's pins, for the pickers
- * @returns {{ addProbe(pin): number, setProbe(i, pin), probes(): number[], refresh() }}
+ *   print    a line for the serial console (directives' warnings)
+ * @returns {{ addProbe(pin): number, setProbe(i, pin), probes(): number[], refresh(), directive(d) }}
  */
-export function mountAnalyzer(card, { client, pins }) {
+export function mountAnalyzer(card, { client, pins, print = () => {} }) {
     const name = (p) => pins.find((x) => x.pin === p)?.name || `GPIO${p}`;
     card.innerHTML = `
       <div class="la-controls" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px">
@@ -47,11 +50,23 @@ export function mountAnalyzer(card, { client, pins }) {
         <input class="la-addr" size="5" placeholder="0x19" aria-label="I2C address to trigger on" hidden>
         <span class="la-status muted" style="margin-left:auto"></span>
       </div>
+      <div class="la-filter" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;margin-top:6px">
+        <label title="Show one device's transactions: they stay bright, the rest dims">Filter <select class="la-dev" aria-label="Filter: a device"><option value="">none</option></select></label>
+        <select class="la-rw" aria-label="Filter: reads or writes" title="Reads, writes, or both (I2C)"><option value="">read and write</option><option value="r">reads</option><option value="w">writes</option></select>
+        <input class="la-reg" size="5" placeholder="register" aria-label="Filter: register (the first byte written)" title="Only transactions whose first byte written is this register (I2C)">
+        <button type="button" class="la-prev" title="The previous match" aria-label="Previous match">&lt;</button>
+        <button type="button" class="la-next" title="The next match" aria-label="Next match">&gt;</button>
+        <span class="la-count muted"></span>
+        <label title="A list of the transactions (the filter's, or all); click one to show it"><input type="checkbox" class="la-showlist"> List</label>
+      </div>
       <div class="la-probes" style="display:grid;grid-template-columns:auto auto minmax(0,240px) 1fr;gap:4px 8px;align-items:center;margin:6px 0;font-size:13px"></div>
       <div class="la-wrap" style="position:relative;overflow:hidden;border:1px solid var(--border);border-radius:8px;background:var(--code-bg)">
         <canvas class="la-canvas" style="display:block;width:100%;cursor:grab" aria-label="Logic analyzer traces"></canvas>
         <div class="la-cursor muted" style="position:absolute;top:2px;right:8px;font:11px ui-monospace,monospace;pointer-events:none"></div>
       </div>
+      <div class="la-list" hidden style="max-height:180px;overflow:auto;margin-top:6px;border:1px solid var(--border);border-radius:8px">
+        <table style="width:100%;border-collapse:collapse;font:12px ui-monospace,Menlo,Consolas,monospace">
+          <thead><tr style="text-align:left"><th style="padding:2px 6px">time</th><th>device</th><th>R/W</th><th>register</th><th>bytes</th></tr></thead><tbody></tbody></table></div>
       <ul class="la-notes muted" style="font-size:12px;margin:6px 0 0;padding-left:18px"></ul>
       <div class="muted" style="font-size:12px;margin-top:2px">Probes can also be clipped on in the Wiring card: click a signal there. Probing an I2C SDA or an SPI MOSI/MISO shows its clock under it.</div>`;
     const $ = (c) => card.querySelector(c);
@@ -65,6 +80,7 @@ export function mountAnalyzer(card, { client, pins }) {
           <span class="la-role muted" data-i="${i}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>`);
     }
     let running = false, live = true, span = 20, tb = 0, t0 = 0, now = 0, views = [], trigger = null, triggered = null;
+    let filter = null, filterIndex = null, devices = [];
     const tbSet = (t) => { tb = t; };
     const setTrigOptions = () => {
         const sel = $('.la-trig'), was = sel.value;
@@ -74,11 +90,13 @@ export function mountAnalyzer(card, { client, pins }) {
         $('.la-addr').hidden = sel.value !== 'i2c';
     };
     setTrigOptions();
-    const setProbe = (i, pin) => {
+    // (A probe chosen by hand starts the recording; one a directive sets doesn't: the program's
+    // `# logic: start` does.)
+    const setProbe = (i, pin, { start = true } = {}) => {
         probes[i] = pin === null || pin === '' || pin === undefined ? null : Number(pin);
         card.querySelector(`.la-pin[data-i="${i}"]`).value = probes[i] === null ? '' : String(probes[i]);
         setTrigOptions();
-        if (probes[i] !== null && !running) record(true);
+        if (start && probes[i] !== null && !running) record(true);
         refresh();
     };
     card.querySelectorAll('.la-pin').forEach((s) => { s.onchange = () => setProbe(Number(s.dataset.i), s.value); });
@@ -113,6 +131,62 @@ export function mountAnalyzer(card, { client, pins }) {
     }
     $('.la-trig').onchange = () => { armTrigger(); triggered = null; };
     $('.la-addr').onchange = () => { armTrigger(); triggered = null; };
+
+    // The filter: a device (from the ones seen), reads or writes, a register.
+    const filterFromControls = () => {
+        const d = devices.find((x) => x.key === $('.la-dev').value);
+        if (!d) return null;
+        const f = { ...d.filter };
+        if (f.kind === 'i2c') {
+            f.rw = $('.la-rw').value || null;
+            const r = $('.la-reg').value.trim();
+            f.register = r ? Number(r.startsWith('0x') ? parseInt(r, 16) : r) : null;
+        }
+        return f;
+    };
+    const keyOf = (f) => (f ? (f.kind === 'i2c' ? `i2c:${f.address}` : f.kind === 'spi' ? `spi:${f.cs}` : `uart:${f.pin}`) : '');
+    const setFilter = (f) => {
+        filter = f || null; filterIndex = null;
+        if (filter && !devices.some((d) => d.key === keyOf(filter))) {
+            devices.push({ key: keyOf(filter), filter: { ...filter }, label: filter.kind === 'i2c' ? `I2C 0x${filter.address.toString(16).padStart(2, '0')}` : keyOf(filter) });
+            fillDevices();
+        }
+        $('.la-dev').value = keyOf(filter);
+        if (filter?.kind === 'i2c') { $('.la-rw').value = filter.rw || ''; $('.la-reg').value = filter.register === null || filter.register === undefined ? '' : `0x${filter.register.toString(16)}`; }
+        refresh();
+    };
+    const fillDevices = () => {
+        const sel = $('.la-dev'), was = sel.value;
+        sel.innerHTML = '<option value="">none</option>' + devices.map((d) => `<option value="${d.key}">${d.label.replace(/</g, '&lt;')}${d.count ? ` · ${d.count}` : ''}</option>`).join('');
+        sel.value = devices.some((d) => d.key === was) ? was : '';
+    };
+    $('.la-dev').onchange = $('.la-rw').onchange = $('.la-reg').onchange = () => { filter = filterFromControls(); filterIndex = null; refresh(); };
+    // > and <: from the match shown, or (none chosen yet) from the view's start (>) or end (<);
+    // past the last or the first, round to the other end.
+    const jump = async (dir) => {
+        if (!filter) return;
+        const from = filterIndex ? filterIndex.t0 : dir > 0 ? tb - span - 1e-6 : tb + 1e-6;
+        let m = await client.nextMatch(filter, from, dir);
+        if (!m) m = await client.nextMatch(filter, dir > 0 ? -Infinity : Infinity, dir);
+        if (!m) return;
+        filterIndex = m;
+        live = $('.la-live').checked = false;
+        // The match in the middle (its start a little in, when it's longer than the view).
+        const len = m.t1 - m.t0;
+        tb = len < span * 0.8 ? m.t0 + len / 2 + span / 2 : m.t0 + span * 0.9;
+        refresh();
+    };
+    $('.la-prev').onclick = () => jump(-1);
+    $('.la-next').onclick = () => jump(1);
+    $('.la-showlist').onchange = () => { $('.la-list').hidden = !$('.la-showlist').checked; refresh(); };
+    $('.la-list').addEventListener('click', (e) => {
+        const tr = e.target.closest('tr[data-t0]');
+        if (!tr) return;
+        const a = Number(tr.dataset.t0), b = Number(tr.dataset.t1);
+        live = $('.la-live').checked = false;
+        tb = (b - a) < span * 0.8 ? a + (b - a) / 2 + span / 2 : a + span * 0.9;
+        refresh();
+    });
 
     // Dragging pans (and stops following); the wheel zooms about the mouse.
     let drag = null;
@@ -181,14 +255,39 @@ export function mountAnalyzer(card, { client, pins }) {
         }
         if (!rows.length) { ctx.fillStyle = muted; ctx.fillText('Choose a pin for a probe above (or click a signal in the Wiring card).', LABEL, RULER + 30); }
         let y = RULER;
+        const bg = css.getPropertyValue('--code-bg').trim() || '#fff', accent = css.getPropertyValue('--accent').trim() || '#2f6fd6';
         for (const r of rows) {
+            const bands = r.v?.bands;
+            if (bands) {                     // the filter's matches: a band behind
+                ctx.fillStyle = accent; ctx.globalAlpha = 0.14;
+                for (const [a, b] of bands.match) { const xa = Math.max(LABEL, X(a)), xb = Math.min(W, X(b)); if (xb > xa) ctx.fillRect(xa, y + 1, Math.max(1, xb - xa), r.h - 2); }
+                ctx.globalAlpha = 1;
+            }
             ctx.fillStyle = r.faint ? muted : fg;
             if (r.kind === 'wave') {
                 ctx.fillText(r.label.length > 21 ? r.label.slice(0, 20) + '…' : r.label, 6, y + r.h / 2 + 4);
                 drawWave(r, y, X, ta);
             } else drawDecode(r.v, y, X, ta, fg, muted);
+            if (bands) {                     // the rest: dimmed
+                ctx.fillStyle = bg; ctx.globalAlpha = 0.72;
+                for (const [a, b] of bands.dim) { const xa = Math.max(LABEL, X(a)), xb = Math.min(W, X(b)); if (xb > xa) ctx.fillRect(xa, y, Math.max(1, xb - xa), r.h); }
+                ctx.globalAlpha = 1;
+            }
             y += r.h;
         }
+        // The program's marks (# logic: mark ...): a dashed line and its label.
+        const marks = views.find((v) => v)?.marks || [];
+        ctx.font = '11px system-ui, sans-serif';
+        for (const m of marks) {
+            const x = Math.round(X(m.t)) + 0.5;
+            if (x < LABEL || x > W) continue;
+            ctx.strokeStyle = '#8a2bb3'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, RULER - 4); ctx.lineTo(x, H); ctx.stroke(); ctx.setLineDash([]);
+            const text = `${m.label || 'mark'}${m.line ? ` (line ${m.line})` : ''}`;
+            const tw = ctx.measureText(text).width;
+            ctx.fillStyle = bg; ctx.globalAlpha = 0.85; ctx.fillRect(Math.min(x + 2, W - tw - 6), RULER - 2, tw + 4, 13); ctx.globalAlpha = 1;
+            ctx.fillStyle = '#8a2bb3'; ctx.fillText(text, Math.min(x + 4, W - tw - 4), RULER + 8);
+        }
+        ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
         if (triggered !== null && triggered >= ta && triggered <= tb) {
             ctx.strokeStyle = '#d97706'; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(triggered) + 0.5, RULER); ctx.lineTo(X(triggered) + 0.5, H); ctx.stroke(); ctx.setLineDash([]);
         }
@@ -268,11 +367,28 @@ export function mountAnalyzer(card, { client, pins }) {
             const W = Math.max(200, (canvas.clientWidth || 800) - LABEL);
             const want = [];
             list.forEach((p) => { if (p !== null) want.push(p); });
-            const got = want.length ? await client.view(want, tb - span, tb, W) : [];
+            const got = want.length ? await client.view(want, tb - span, tb, W, { filter }) : [];
+            // The devices seen (for the filter), the matches' count, the list.
+            const devs = await client.devices();
+            const fresh = devs.map((d) => ({ ...d, key: keyOf(d.filter) }));
+            if (JSON.stringify(fresh.map((d) => [d.key, d.count])) !== JSON.stringify(devices.map((d) => [d.key, d.count]))) {
+                for (const d of devices) if (!fresh.some((x) => x.key === d.key)) fresh.push(d);   // a filter set before its device was seen
+                devices = fresh; fillDevices();
+            }
+            if (filter) {
+                const all = await client.matching(filter);
+                $('.la-count').textContent = all.length ? `${filterIndex ? `${filterIndex.index} of ` : ''}${all.length} match${all.length === 1 ? '' : 'es'}` : 'no matches yet';
+            } else $('.la-count').textContent = '';
+            if (!$('.la-list').hidden) {
+                const rows = await client.transactions(filter, 300);
+                const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                $('.la-list tbody').innerHTML = rows.map((r) => `<tr data-t0="${r.t0}" data-t1="${r.t1}" style="cursor:pointer;border-top:1px solid var(--border)"><td style="padding:2px 6px">${esc(fmtT(r.t0 - st.t0))}</td><td>${esc(r.device)}</td><td>${esc(r.rw)}</td><td>${esc(r.register)}</td><td>${esc(r.bytes)}</td></tr>`).join('')
+                    || '<tr><td colspan="5" style="padding:4px 6px" class="muted">no transactions yet</td></tr>';
+            }
             const byPin = new Map(got.map((v) => [v.pin, v]));
             // Each probe's reference clock (SDA -> SCL, MOSI/MISO -> SCK).
             const clocks = got.filter((v) => v.clock !== undefined && v.clock !== null).map((v) => v.clock);
-            const clockViews = clocks.length ? await client.view([...new Set(clocks)], tb - span, tb, W) : [];
+            const clockViews = clocks.length ? await client.view([...new Set(clocks)], tb - span, tb, W, { filter }) : [];
             views = list.map((p) => {
                 if (p === null) return null;
                 const v = byPin.get(p);
@@ -299,11 +415,53 @@ export function mountAnalyzer(card, { client, pins }) {
             return i;
         },
         setProbe, probes: () => probes.slice(), refresh, record,
+        /** A directive from the program (# logic: ...), after the recorder has done its part. */
+        async directive(d) {
+            const where = `[logic] code.py:${d.line}`;
+            if (d.cmd === 'warnings') { for (const w of d.warnings) print(`[logic] ${w}`); return; }
+            if (d.cmd === 'ch') {
+                if (/^(off|none|-)$/i.test(d.arg)) { setProbe(d.ch - 1, null, { start: false }); return; }
+                const pin = resolvePinName(d.arg, pins);
+                if (pin === null) print(`${where}: no pin named ${d.arg} on this board`);
+                else setProbe(d.ch - 1, pin, { start: false });
+                return;
+            }
+            if (d.cmd === 'filter') {
+                const f = parseFilter(d.arg, (s) => resolvePinName(s, pins));
+                if (f === undefined) print(`${where}: a filter is an I2C address (0x19, i2c 0x19 read reg 0x28), spi cs <pin>, uart <pin>, or none`);
+                else setFilter(f);
+                return;
+            }
+            if (d.cmd === 'span') {
+                const ms = parseSpan(d.arg);
+                if (ms === null) print(`${where}: a span is a time, such as 5 ms or 200 us`);
+                else { span = Math.max(0.005, ms); refresh(); }
+                return;
+            }
+            if (d.cmd === 'trigger') {
+                const t = d.arg.trim().toLowerCase(), m = /^(rise|rising|fall|falling)\s+ch([1-4])$/.exec(t), a = /^i2c\s+(0x[0-9a-f]+|\d+)$/.exec(t);
+                if (!t || t === 'none' || t === 'off') this.setTrigger('');
+                else if (m) this.setTrigger(`${m[1].startsWith('r') ? 'rise' : 'fall'}:${m[2] - 1}`);
+                else if (a) this.setTrigger('i2c', Number(a[1]).toString(16));
+                else print(`${where}: a trigger is rise ch1, fall ch2, i2c 0x19, or none`);
+                return;
+            }
+            if (d.cmd === 'start') { live = $('.la-live').checked = true; triggered = null; }
+            if (d.cmd === 'stop') {          // the capture, whole
+                const st = await client.status();
+                live = $('.la-live').checked = false; span = Math.max(0.05, st.now - st.t0); tb = st.now;
+            }
+            refresh();
+        },
+        /** Set the filter (null: none). */
+        setFilter,
         /** Show [ta, tb] (times as the recorder keeps them), not following. */
         show(ta, tb) { live = $('.la-live').checked = false; span = Math.max(0.005, tb - ta); tbSet(tb); return refresh(); },
         /** Arm a trigger: 'rise:0' | 'fall:2' | 'i2c' (with an address). */
         setTrigger(value, address = '') { $('.la-addr').value = address; $('.la-trig').value = value; armTrigger(); triggered = null; },
-        state: () => ({ running, live, span, probes: probes.slice(), triggered, rows: layout().map((r) => ({ kind: r.kind, label: r.label })) }),
+        state: () => ({ running, live, span, probes: probes.slice(), triggered, trigger: trigger ? { ...trigger } : null, pending, filter, matchIndex: filterIndex ? filterIndex.index : null, count: $('.la-count').textContent,
+            marks: (views.find((v) => v)?.marks || []).map((m) => m.label), rows: layout().map((r) => ({ kind: r.kind, label: r.label })) }),
+        jump,
     };
 }
 
@@ -314,7 +472,11 @@ export function localClient(recorder) {
         stop: async () => recorder.stop(),
         clear: async () => recorder.clear(),
         status: async () => ({ running: recorder.running, t0: recorder.t0, now: recorder.now(), dropped: recorder.dropped }),
-        view: async (pins, ta, tb, width) => recorder.view(pins, ta, tb, width).map((v) => ({ ...v, clock: recorder.clockFor(v.pin) })),
+        view: async (pins, ta, tb, width, o = {}) => recorder.view(pins, ta, tb, width, o).map((v) => ({ ...v, clock: recorder.clockFor(v.pin) })),
         findTrigger: async (cond, since) => recorder.findTrigger(cond, since),
+        devices: async () => recorder.devices(),
+        matching: async (f) => recorder.matching(f),
+        nextMatch: async (f, t, dir) => recorder.nextMatch(f, t, dir),
+        transactions: async (f, limit) => recorder.transactions(f, { limit }),
     };
 }

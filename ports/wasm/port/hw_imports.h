@@ -40,6 +40,19 @@ __attribute__((import_module("hw"), import_name("spi_transfer")))
 void hw_spi_transfer(uint32_t bus, const uint8_t *out, uint8_t *in,
     uint32_t len, uint32_t fill);
 
+// The logic analyzer's directives in comments (js/analyzer/directives.mjs): code.py's source goes
+// to JavaScript before it's compiled (supervisor/compile.c); the length of the rewritten source
+// comes back (-1: unchanged), then the source itself; __logic__("line|command|argument") calls
+// hw.logic where a directive was.
+__attribute__((import_module("hw"), import_name("source_filter")))
+int32_t hw_source_filter(const char *path, size_t path_len, const char *src, size_t src_len);
+
+__attribute__((import_module("hw"), import_name("source_filter_copy")))
+void hw_source_filter_copy(char *dst);
+
+__attribute__((import_module("hw"), import_name("logic")))
+void hw_logic(const char *text, size_t len);
+
 // For the logic analyzer (js/analyzer): a bus's pins and speed, when it's set up (and,
 // for SPI, reconfigured), so a probe on a bus line can be drawn and decoded.  -1: no pin.
 __attribute__((import_module("hw"), import_name("i2c_bus")))

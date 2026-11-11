@@ -105,6 +105,7 @@ export class Simulator {
 
     async _boot(keep = null) {
         const bus = new HardwareBus();
+        bus.onLogic = (d) => this.onLogic?.(d);   // the program's logic-analyzer directives (the MCP server's)
         // The network bridge (D14): off unless this run was launched with it on.
         const n = this.networkOptions;
         this.network = bus.attachNetwork(new NetworkBridge({

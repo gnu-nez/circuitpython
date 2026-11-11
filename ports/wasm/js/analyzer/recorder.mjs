@@ -50,7 +50,10 @@ export class LogicRecorder {
         this.running = false;
         this.t0 = this.t1 = 0;
         this.initial = new Map();        // pin -> level when recording started
-        this._busy = new Map();          // a bus -> when its last operation ends
+        // When the latest drawn operation ends (any bus).  The program is single-threaded: nothing
+        // it does after a bus call (a pin change, a mark, the next transaction) can come before the
+        // call's drawn end, so every event is placed no earlier than this.
+        this._end = 0;
         this._roles = new Map();         // pin -> role seen while recording (UART, pixels, PWM, analog)
     }
 
@@ -58,7 +61,7 @@ export class LogicRecorder {
 
     start() {
         this.events = [];
-        this._busy.clear();
+        this._end = 0;
         this._roles.clear();
         this._uncaptured.clear();
         this.dropped = 0;
@@ -76,8 +79,11 @@ export class LogicRecorder {
     stop() {
         if (this.running && this.bus.tap) this.bus.tap = null;
         this.running = false;
-        this.t1 = NOW();
+        this.t1 = this._at();
     }
+
+    // Now, but not before the latest drawn operation ends (see _end).
+    _at() { return Math.max(NOW(), this._end); }
 
     /** A new bus (a power cycle makes a fresh chip): the recording goes on from it. */
     rebind(bus) {
@@ -90,19 +96,19 @@ export class LogicRecorder {
     clear() { const was = this.running; this.stop(); if (was) this.start(); else { this.events = []; this.t0 = this.t1 = NOW(); } }
 
     /** The latest time recorded (now while running). */
-    now() { return this.running ? NOW() : this.t1; }
+    now() { return this.running ? this._at() : this.t1; }
 
     _push(e) {
-        const t = NOW();
+        const t = this._at();
         if (e.write && e.write.length > MAX_PAYLOAD) { e.length = e.write.length; e.write = e.write.subarray(0, MAX_PAYLOAD); }
         if (e.read && e.read.length > MAX_PAYLOAD) e.read = e.read.subarray(0, MAX_PAYLOAD);
         if (e.bytes && e.bytes.length > MAX_PAYLOAD) { e.length = e.bytes.length; e.bytes = e.bytes.subarray(0, MAX_PAYLOAD); }
         const span = this._span(e);
         if (span) {
-            // An operation on a bus starts when the last one on it ended, at the earliest.
-            const key = span.key, start = Math.max(t, this._busy.get(key) || 0);
-            Object.assign(e, { t: start, t1: start + span.ms, bitMs: span.bitMs });
-            this._busy.set(key, e.t1 + span.bitMs);
+            // An operation starts when the last one (on any bus) ended, at the earliest; the next
+            // event comes after its idle bit time.
+            Object.assign(e, { t, t1: t + span.ms, bitMs: span.bitMs });
+            this._end = e.t1 + span.bitMs;
         } else e.t = t;
         if (e.kind === 'uart') this._roles.set(e.pin, { kind: 'uart', baud: e.baud });
         if (e.kind === 'pixels') this._roles.set(e.pin, { kind: 'pixels' });
@@ -325,10 +331,104 @@ export class LogicRecorder {
      * The time, or null.
      */
     findTrigger(cond, since = this.t0) {
-        if (cond.kind === 'i2c') return this.events.find((e) => e.kind === 'i2c' && e.address === cond.address && e.t > since)?.t ?? null;
+        // At or after `since`: events placed at the latest drawn operation's end can share a time,
+        // the very time a caller last asked about (a strictly-after test would skip them forever).
+        if (cond.kind === 'i2c') return this.events.find((e) => e.kind === 'i2c' && e.address === cond.address && e.t >= since)?.t ?? null;
         const want = cond.kind === 'rise' ? 1 : 0;
-        const sig = this.edges(cond.pin, since, this.now(), { maxEdges: 1e6 });
+        const sig = this.edges(cond.pin, since - 1e-9, this.now(), { maxEdges: 1e6 });
         return sig.edges.find(([, v]) => v === want)?.[0] ?? null;
+    }
+
+    // ── marks (directives: # logic: mark ...) ──
+
+    /** A labelled marker at this moment (with the program line it came from). */
+    mark(label, line = null, path = null) {
+        this.events.push({ kind: 'mark', t: this._at(), label: label || '', line, path });
+    }
+
+    marks(ta, tb) {
+        return this.events.filter((e) => e.kind === 'mark' && e.t >= ta && e.t <= tb).map((e) => ({ t: e.t, label: e.label, line: e.line }));
+    }
+
+    // ── filters: one device's transactions ──
+
+    /** A device's name from the bus's models (the class name, or its own name), or null. */
+    deviceName(e) {
+        let d = null;
+        if (e.kind === 'i2c') d = this.bus.i2cDevices?.get(`${e.scl}:${e.address}`) || this.bus.i2cDevices?.get(e.address);
+        else if (e.kind === 'spi') d = this.bus.spiDevices?.find((x) => x.csPin === e.cs);
+        if (!d) return null;
+        const n = d.name || d.constructor?.name;
+        return n && n !== 'Object' ? n : null;
+    }
+
+    /** Does a transaction match a filter: { kind: 'i2c', address, rw?: 'r' | 'w', register? } | { kind: 'spi', cs } | { kind: 'uart', pin }. */
+    matches(e, f) {
+        if (!f || e.kind !== f.kind) return false;
+        if (f.kind === 'i2c') {
+            if (e.address !== f.address) return false;
+            if (f.rw === 'w' && !e.write.length) return false;
+            if (f.rw === 'r' && !e.readLen) return false;
+            if (f.register !== null && f.register !== undefined && e.write[0] !== f.register) return false;
+            return true;
+        }
+        if (f.kind === 'spi') return e.cs === f.cs;
+        if (f.kind === 'uart') return e.pin === f.pin;
+        return false;
+    }
+
+    /** The devices seen in the recording: [{ filter, label, count }], for a filter's choices. */
+    devices() {
+        const seen = new Map();
+        for (const e of this.events) {
+            let key, filter, label;
+            if (e.kind === 'i2c') {
+                key = `i2c:${e.address}`; filter = { kind: 'i2c', address: e.address, rw: null, register: null };
+                const n = this.deviceName(e); label = `I2C 0x${e.address.toString(16).padStart(2, '0')}${n ? ` (${n})` : ''}`;
+            } else if (e.kind === 'spi' && e.cs !== null && e.cs !== undefined) {
+                key = `spi:${e.cs}`; filter = { kind: 'spi', cs: e.cs };
+                const n = this.deviceName(e); label = `SPI, CS ${this.names(e.cs)}${n ? ` (${n})` : ''}`;
+            } else if (e.kind === 'uart') {
+                key = `uart:${e.pin}`; filter = { kind: 'uart', pin: e.pin }; label = `UART ${this.names(e.pin)}`;
+            } else continue;
+            const s = seen.get(key) || { filter, label, count: 0 };
+            s.count++;
+            seen.set(key, s);
+        }
+        return [...seen.values()];
+    }
+
+    /** The transactions matching a filter, in time order: [{ t0, t1 }]. */
+    matching(f) {
+        return f ? this.events.filter((e) => e.t1 !== undefined && this.matches(e, f)).map((e) => ({ t0: e.t, t1: e.t1 })).sort((a, b) => a.t0 - b.t0) : [];
+    }
+
+    /** The next (dir 1) or previous (dir -1) match from time t: { t0, t1, index, count } or null. */
+    nextMatch(f, t, dir = 1) {
+        const all = this.matching(f);
+        if (!all.length) return null;
+        let i = dir > 0 ? all.findIndex((m) => m.t0 > t + 1e-9) : (() => { for (let k = all.length - 1; k >= 0; k--) if (all[k].t0 < t - 1e-9) return k; return -1; })();
+        if (i < 0) return null;
+        return { ...all[i], index: i + 1, count: all.length };
+    }
+
+    /** One row per transaction (those matching a filter, or all on the buses), newest last: for a list. */
+    transactions(f = null, { limit = 500 } = {}) {
+        const rows = [];
+        for (const e of this.events) {
+            if (!['i2c', 'spi', 'uart'].includes(e.kind) || (f && !this.matches(e, f))) continue;
+            const hex = (b) => b.toString(16).padStart(2, '0').toUpperCase();
+            const row = { t0: e.t, t1: e.t1, kind: e.kind, device: '', rw: '', register: '', bytes: '' };
+            if (e.kind === 'i2c') {
+                const n = this.deviceName(e);
+                Object.assign(row, { device: `0x${hex(e.address)}${n ? ` ${n}` : ''}`, rw: !e.ack ? 'NACK' : e.readLen ? (e.write.length ? 'W+R' : 'R') : 'W',
+                    register: e.write.length ? `0x${hex(e.write[0])}` : '', bytes: [...e.write.subarray(1), ...(e.read || [])].slice(0, 12).map(hex).join(' ') });
+            } else if (e.kind === 'spi') {
+                Object.assign(row, { device: e.cs !== null && e.cs !== undefined ? `CS ${this.names(e.cs)}` : 'SPI', rw: 'out', bytes: [...e.write.subarray(0, 12)].map(hex).join(' ') + ((e.length || e.write.length) > 12 ? ' …' : '') });
+            } else Object.assign(row, { device: `UART ${this.names(e.pin)}`, rw: 'tx', bytes: JSON.stringify(new TextDecoder().decode(e.bytes)).slice(0, 40) });
+            rows.push(row);
+        }
+        return rows.slice(-limit);
     }
 
     // ── what the analyzer window draws ──
@@ -338,14 +438,28 @@ export class LogicRecorder {
      * (or, where they're too many for the width, dense spans: "zoom in"), its decoded spans, and
      * for an analog pin its levels.
      */
-    view(pins, ta, tb, width = 1000) {
+    view(pins, ta, tb, width = 1000, { filter = null } = {}) {
+        const marks = this.marks(ta, tb);
         return pins.map((pin) => {
             const role = this.role(pin), notes = this.notes(pin);
             const sig = this.edges(pin, ta, tb, { maxEdges: Math.max(200, width * 4) });
             if (sig.dense.length) notes.unshift('Too many edges to draw at this zoom: zoom in to see each one (the recording has them all).');
             const decode = this.decode(pin, ta, tb).slice(0, width * 2);
             const analog = role.kind === 'analog' ? this.events.filter((e) => e.kind === 'analog' && e.pin === pin && e.t <= tb).map((e) => [e.t, e.value]) : null;
-            return { pin, role, notes, level: sig.level, edges: sig.edges, dense: sig.dense, decode, analog };
+            // A filter: on the lines of its bus, its device's transactions (match) and the others (dim).
+            let bands = null;
+            if (filter) {
+                const onBus = (e) => (e.kind === 'i2c' && role.kind === 'i2c' && e.scl === role.scl) || (e.kind === 'spi' && role.kind === 'spi' && e.clock === role.clock)
+                    || (e.kind === 'uart' && e.pin === pin);
+                if (['i2c', 'spi', 'uart'].includes(role.kind)) {
+                    bands = { match: [], dim: [] };
+                    for (const e of this.events) {
+                        if (e.t1 === undefined || e.t1 < ta || e.t > tb || !onBus(e)) continue;
+                        (this.matches(e, filter) ? bands.match : bands.dim).push([e.t, e.t1]);
+                    }
+                }
+            }
+            return { pin, role, notes, level: sig.level, edges: sig.edges, dense: sig.dense, decode, analog, marks, bands };
         });
     }
 
@@ -394,12 +508,14 @@ export class LogicRecorder {
     }
 
     /** One line per operation over [ta, tb] (ms from the start of the recording), for MCP and logs. */
-    summary(ta = this.t0, tb = this.now(), { pins = null } = {}) {
+    summary(ta = this.t0, tb = this.now(), { pins = null, filter = null } = {}) {
         const lines = [];
         const ms = (t) => ((t - this.t0)).toFixed(3).padStart(10) + ' ms';
         const n = this.names;
         for (const e of this.events) {
             if (e.t < ta || e.t > tb) continue;
+            if (e.kind === 'mark') { lines.push(`${ms(e.t)}  — mark${e.label ? `: ${e.label}` : ''}${e.line ? ` (${(e.path || 'code.py').replace(/^\/+/, '')}:${e.line})` : ''}`); continue; }
+            if (filter && !this.matches(e, filter)) continue;
             if (pins && !pins.some((p) => this._touches(e, p))) continue;
             if (e.kind === 'out' || e.kind === 'in') lines.push(`${ms(e.t)}  ${n(e.pin)} ${e.level ? 'high' : 'low'}${e.kind === 'in' ? ' (driven by a device)' : ''}`);
             else if (e.kind === 'i2c') {

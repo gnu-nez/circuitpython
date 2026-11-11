@@ -1073,10 +1073,13 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     await page.click('#reset');
     await waitFor(() => sim.analyzer.state().triggered !== null, null, 15000).catch(() => {});
     const trig = await page.evaluate(() => sim.analyzer.state().triggered);
+    // (When it didn't fire: the trigger as armed, and what the recorder holds.)
+    const trigWhy = trig !== null ? '' : await page.evaluate(async () => { const s = sim.analyzer.state(); const st = await sim.board.analyzer('status'); const l = await sim.board.analyzer('summary');
+        return JSON.stringify({ trigger: s.trigger, pending: s.pending, running: s.running, st, n: l.length, first19: l.find((x) => /0x19/.test(x)) }); });
     check(st.running && st.probes[0] === 33 && marked === 1 && first && first.role.kind === 'i2c' && first.clock === 34
         && first.texts[0] === 'S' && /^0x19 [WR]$/.test(first.texts[1]) && rows.includes('decode:') && rows.some((r) => /SCL .*\(clock\)/.test(r))
         && /Drawn from the I2C transactions at 100 kHz/.test(notes) && trig !== null,
-        `the logic analyzer: SDA from the Wiring card (CH1, marked there), recording; the demo's I2C decodes ${first ? first.texts.slice(0, 6).join(' ') : `- (ran: ${JSON.stringify(ran)})`}...; rows ${rows.join(', ')}; the note; a trigger on 0x19 fired (${trig !== null})`);
+        `the logic analyzer: SDA from the Wiring card (CH1, marked there), recording; the demo's I2C decodes ${first ? first.texts.slice(0, 6).join(' ') : `- (ran: ${JSON.stringify(ran)})`}...; rows ${rows.join(', ')}; the note; a trigger on 0x19 fired (${trig !== null}) ${trigWhy}`);
     // On the page's own thread: the red LED (GPIO13) from the picker.
     await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&worker=0`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
@@ -1114,6 +1117,40 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     const con = await page.evaluate(() => document.getElementById('console').textContent);
     check(seen.has('0') && seen.has('0.75') && /battery\s+VSYS 4\.10 V/.test(con),
         `the Pico 2 W: the LED on the CYW43439 lights in the board view as the program blinks it (${[...seen].join('/')}); on a 4.10 V battery the program reads "${(con.match(/battery[^\n]*/) || ['-'])[0]}"`);
+}
+
+// 41. The logic analyzer's directives and filter: a program's comments set CH1 to SDA (without
+// starting), a filter (reads from 0x19) and a span, start before an I2C read, mark after it, write
+// to 0x42 (no device) and stop; a misplaced directive warns in the console.  > goes to the match
+// ("1 of 1"); the list shows it, and with no filter 0x42's NACK too.
+{
+    await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const code = ['# logic: ch1 = SDA', '# logic: filter = 0x19 read', '# logic: span = 2 ms', 'import board, time', 'i2c = board.I2C()',
+        'while not i2c.try_lock():', '    pass', 'b = bytearray(1)', 'time.sleep(0.2)', '# logic: start',
+        'i2c.writeto_then_readfrom(0x19, bytes([0x0F]), b)  # logic: mark who am i', 'try:', '    i2c.writeto(0x42, b"\\x00")', 'except OSError:', '    pass',
+        'i2c.unlock()', '# logic: stop', 'while True:  # logic: mark nope', '    break', 'print("done", hex(b[0]))', ''].join('\n');
+    await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
+    await page.click('#run');
+    await waitFor(() => /done 0x33/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    let st = null;
+    for (let i = 0; i < 40; i++) { st = await page.evaluate(() => sim.analyzer.state()); if (!st.running && st.marks.length) break; await page.waitForTimeout(150); }
+    const con = await page.evaluate(() => document.getElementById('console').textContent);
+    await page.click('.la-next');
+    await page.waitForTimeout(400);
+    const afterJump = await page.evaluate(() => sim.analyzer.state());
+    await page.check('.la-showlist');
+    await page.waitForTimeout(500);
+    const listed = await page.evaluate(() => [...document.querySelectorAll('.la-list tbody tr')].map((tr) => tr.textContent.replace(/\s+/g, ' ').trim()));
+    await page.locator('.card:has(.la-canvas)').scrollIntoViewIfNeeded();
+    await page.locator('.card:has(.la-canvas)').screenshot({ path: `${shots}/41-logic-analyzer-filter.png` });
+    await page.selectOption('.la-dev', '');
+    await page.waitForTimeout(500);
+    const all = await page.evaluate(() => [...document.querySelectorAll('.la-list tbody tr')].map((tr) => tr.textContent.replace(/\s+/g, ' ').trim()));
+    check(st && !st.running && st.probes[0] === 33 && st.filter?.address === 0x19 && st.filter?.rw === 'r' && st.marks.includes('who am i')
+        && /\[logic\] code\.py:18: a directive after a block's ':'/.test(con) && /1 of 1 match/.test(afterJump.count)
+        && listed.length === 1 && /0x19/.test(listed[0]) && /0x0F/.test(listed[0]) && all.some((r) => /0x42/.test(r) && /NACK/.test(r)),
+        `directives and the filter: CH1 ${st?.probes?.[0]}, filter 0x${st?.filter?.address?.toString(16)} ${st?.filter?.rw}, mark "${st?.marks?.[0]}", stopped by the program; the warning in the console; > gives "${afterJump.count}"; the list ${listed.length} row (${listed[0]?.slice(0, 40)}), unfiltered ${all.length} (0x42's NACK)`);
 }
 
 // 30. Every board's wiring view (with its legend), the Drive card's rows

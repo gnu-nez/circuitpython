@@ -23,6 +23,7 @@ import { snapshot, resolve } from './mirror.mjs';
 // Loaded with the worker, not on first use: a probe's recording must start at once, before a
 // program run straight after it makes its first transactions.
 import { LogicRecorder } from '../analyzer/recorder.mjs';
+import { applyToRecorder } from '../analyzer/directives.mjs';
 import { BleAir, BleRadio } from '../devices/ble.mjs';
 import { NetworkBridge, offlineBackend } from '../net/bridge.mjs';
 import { relayBackend } from '../net/relay-client.mjs';
@@ -73,6 +74,14 @@ async function init(m) {
         onStderr: (text) => { if (!text.startsWith('[sup]')) post({ t: 'out', text }); },
         setupDevices: (bus) => {
             bus.onAnnounce = (text) => post({ t: 'out', text: text + '\n' });
+            // The program's logic-analyzer directives: the recorder's part here, at once (in step
+            // with the program), then the page's (probes, filter, ...).
+            bus.onLogic = (d) => {
+                analyzer ||= new LogicRecorder(bus);
+                analyzer.rebind(bus);
+                applyToRecorder(d, analyzer);
+                post({ t: 'logic', d });
+            };
             if (sink) { sink.bus = bus; bus.attachAudio(sink); }
             if (m.network) {              // the bridge, here with the bus; the page's Network card sets it ('net')
                 network = bus.attachNetwork(new NetworkBridge({ enabled: false, backend: offlineBackend(), log: (line) => post({ t: 'netlog', line }) }));
@@ -128,10 +137,15 @@ self.onmessage = async (e) => {
         }
         case 'analyzer': {                // the logic analyzer's recorder, on the real bus
             analyzer ||= new LogicRecorder(board.bus);   // synchronous: no request can overtake another
+            analyzer.rebind(board.bus);
             const a = m.args || [];
             const r = m.op === 'start' ? analyzer.start() : m.op === 'stop' ? analyzer.stop() : m.op === 'clear' ? analyzer.clear()
                 : m.op === 'status' ? { running: analyzer.running, t0: analyzer.t0, now: analyzer.now(), dropped: analyzer.dropped }
-                : m.op === 'view' ? analyzer.view(a[0], a[1], a[2], a[3]).map((v) => ({ ...v, clock: analyzer.clockFor(v.pin) }))
+                : m.op === 'view' ? analyzer.view(a[0], a[1], a[2], a[3], a[4] || {}).map((v) => ({ ...v, clock: analyzer.clockFor(v.pin) }))
+                : m.op === 'devices' ? analyzer.devices()
+                : m.op === 'matching' ? analyzer.matching(a[0])
+                : m.op === 'nextMatch' ? analyzer.nextMatch(a[0], a[1], a[2])
+                : m.op === 'transactions' ? analyzer.transactions(a[0], { limit: a[1] })
                 : m.op === 'findTrigger' ? analyzer.findTrigger(a[0], a[1])
                 : m.op === 'summary' ? analyzer.summary(a[0], a[1], a[2]) : null;
             reply(m.id, r === undefined ? null : r);
