@@ -20,8 +20,12 @@
 #define DEFAULT_I2C_BUS_SDA (&pin_GPIO33)
 
 // board.DISPLAY is an EPaperDisplay on a FourWire bus (board.c).
+#ifndef CIRCUITPY_FOURWIRE   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_FOURWIRE          (1)
+#endif
+#ifndef CIRCUITPY_EPAPERDISPLAY   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_EPAPERDISPLAY     (1)
+#endif
 
 // Single-precision floats, as on the real board (py/circuitpy_mpconfig.h);
 // the port's generic board uses double precision.

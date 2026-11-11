@@ -127,7 +127,6 @@ extern displayio_group_t circuitpython_splash;
 
 #if CIRCUITPY_TERMINALIO
 static uint8_t *tilegrid_tiles = NULL;
-static size_t tilegrid_tiles_size = 0;
 #endif
 
 #if CIRCUITPY_LVFONTIO && CIRCUITPY_TERMINALIO
@@ -320,7 +319,6 @@ void supervisor_stop_terminal(void) {
     if (tilegrid_tiles != NULL) {
         port_free(tilegrid_tiles);
         tilegrid_tiles = NULL;
-        tilegrid_tiles_size = 0;
         supervisor_terminal_scroll_area_text_grid.tiles = NULL;
         supervisor_terminal_status_bar_text_grid.tiles = NULL;
         supervisor_terminal.scroll_area = NULL;

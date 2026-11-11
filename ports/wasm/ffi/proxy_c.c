@@ -41,6 +41,11 @@ void external_call_depth_dec(void) {
     --external_call_depth;
 }
 
+// How deep in calls out to JavaScript the VM is now (for debugging the bridge).
+int external_call_depth_get(void) {
+    return external_call_depth;
+}
+
 /* ------------------------------------------------------------------ */
 /* mp_const_undefined — represents JS undefined                        */
 /* ------------------------------------------------------------------ */
@@ -135,7 +140,7 @@ void proxy_c_free_obj(uint32_t c_ref) {
         mp_map_elem_t *elem = mp_map_lookup(
             mp_obj_dict_get_map(MP_STATE_PORT(proxy_c_dict)),
             obj_key, MP_MAP_LOOKUP);
-        if (elem != NULL && mp_obj_int_get_truncated(elem->value) == c_ref) {
+        if (elem != NULL && (uint32_t)mp_obj_int_get_truncated(elem->value) == c_ref) {
             mp_map_lookup(mp_obj_dict_get_map(MP_STATE_PORT(proxy_c_dict)),
                           obj_key, MP_MAP_LOOKUP_REMOVE_IF_FOUND);
         }

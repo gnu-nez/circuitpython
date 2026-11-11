@@ -56,16 +56,30 @@
 // Always enabled — both standard and browser variants have the same
 // common-hal backed by MEMFS endpoints (/hal/*).  The only difference
 // between variants is whether the display pipeline is included.
+#ifndef CIRCUITPY_MICROCONTROLLER   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_MICROCONTROLLER   (1)
+#endif
 #define CIRCUITPY_PROCESSOR_COUNT   (1)
+#ifndef CIRCUITPY_DIGITALIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_DIGITALIO         (1)
+#endif
+#ifndef CIRCUITPY_ANALOGIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_ANALOGIO          (1)
+#endif
+#ifndef CIRCUITPY_PWMIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_PWMIO             (1)
+#endif
+#ifndef CIRCUITPY_NEOPIXEL_WRITE   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_NEOPIXEL_WRITE    (1)
+#endif
+#ifndef CIRCUITPY_BOARD   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_BOARD             (1)
+#endif
 
 // ---- Bus I/O ----
+#ifndef CIRCUITPY_BUSIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_BUSIO             (1)
+#endif
 #define CIRCUITPY_NVM               (0)
 #define CIRCUITPY_WATCHDOG          (0)
 #define CIRCUITPY_AUDIOBUSIO        (0)
@@ -130,10 +144,14 @@
 #endif
 
 // Optional displayio sub-features disabled everywhere
+#ifndef CIRCUITPY_VECTORIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_VECTORIO          (0)
+#endif
 #define CIRCUITPY_GIFIO             (0)
 #define CIRCUITPY_BITMAPFILTER      (0)
+#ifndef CIRCUITPY_BITMAPTOOLS   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_BITMAPTOOLS       (0)
+#endif
 #define CIRCUITPY_LVFONTIO          (0)
 #define CIRCUITPY_TILEPALETTEMAPPER (0)
 #ifndef CIRCUITPY_ONDISKBITMAP
@@ -141,7 +159,9 @@
 #endif
 
 // ---- Status bar (displayed on terminal) ----
+#ifndef CIRCUITPY_STATUS_BAR   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_STATUS_BAR        (0)
+#endif
 
 // ---- Pure software features — enable ----
 // CIRCUITPY_FULL_BUILD controls many FULL_BUILD-gated features.
@@ -167,14 +187,26 @@
 // Pure-software modules from FULL_BUILD defaults.
 // These need no common-hal — only shared-bindings + shared-module.
 #define CIRCUITPY_ATEXIT            (0) // needs pyexec_exit_handler include fix
+#ifndef CIRCUITPY_WARNINGS   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_WARNINGS          (1)
+#endif
+#ifndef CIRCUITPY_GETPASS   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_GETPASS           (1)
+#endif
+#ifndef CIRCUITPY_MSGPACK   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_MSGPACK           (1)
+#endif
+#ifndef CIRCUITPY_AESIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_AESIO             (1)
+#endif
+#ifndef CIRCUITPY_LOCALE   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_LOCALE            (1)
+#endif
 
 // pixelbuf — enables adafruit_neopixel and adafruit_dotstar libraries
+#ifndef CIRCUITPY_PIXELBUF   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_PIXELBUF          (1)
+#endif
 
 // Display utilities — pure shared-module, no common-hal needed
 #ifndef CIRCUITPY_VECTORIO
@@ -185,7 +217,9 @@
 #endif
 
 // storage — CIRCUITPY drive access (mount/getmount/remount)
+#ifndef CIRCUITPY_STORAGE   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_STORAGE            (1)
+#endif
 
 // zlib requires uzlib library sources — enable later
 #define CIRCUITPY_ZLIB              (0)
@@ -202,5 +236,4 @@
 // ---- WASI critical section (no hardware interrupts) ----
 extern void wasi_critical_begin(void);
 extern void wasi_critical_end(void);
-#define CALLBACK_CRITICAL_BEGIN     (wasi_critical_begin())
-#define CALLBACK_CRITICAL_END       (wasi_critical_end())
+// (CALLBACK_CRITICAL_BEGIN/END: supervisor/background_callback.c, their only user, defines them.)

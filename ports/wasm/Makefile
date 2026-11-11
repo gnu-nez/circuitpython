@@ -179,7 +179,7 @@ SIZE = true
 # _initialize is called automatically by WASI runtimes on instantiation.
 LDFLAGS += --target=wasm32-wasip1 --sysroot=$(WASI_SYSROOT)
 LDFLAGS += -mexec-model=reactor
-LDFLAGS += -mllvm -wasm-enable-sjlj -fwasm-exceptions
+LDFLAGS += -fwasm-exceptions       # (-mllvm -wasm-enable-sjlj is for compiling: CFLAGS)
 LDFLAGS += -lsetjmp -lwasi-emulated-process-clocks
 LDFLAGS += -Wl,--initial-memory=4194304
 LDFLAGS += -Wl,-z,stack-size=524288

@@ -68,13 +68,6 @@ bool supervisor_background_ticks_ok(void) {
 
 // ── Timing — derive from port_get_raw_ticks ──
 
-static uint64_t _get_raw_subticks(void) {
-    uint64_t ticks;
-    uint8_t subticks;
-    ticks = port_get_raw_ticks(&subticks);
-    return (ticks << 5) | subticks;
-}
-
 uint64_t supervisor_ticks_ms64(void) {
     uint64_t result = port_get_raw_ticks(NULL);
     result = result * 1000 / 1024;

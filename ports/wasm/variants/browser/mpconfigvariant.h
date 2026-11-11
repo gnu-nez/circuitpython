@@ -13,6 +13,14 @@
  */
 
 // Start from standard variant (pystack, stackless, yield, hardware)
+// The display switches, before the standard variant (which reads the port's mpconfigboard.h):
+// its defaults (#ifndef) then step aside, so each switch is defined once.
+#define CIRCUITPY_DISPLAYIO         (1)
+#define CIRCUITPY_FRAMEBUFFERIO     (1)
+#define CIRCUITPY_TERMINALIO        (1)
+#define CIRCUITPY_FONTIO            (1)
+#define CIRCUITPY_REPL_LOGO         (1)
+#define CIRCUITPY_STATUS_BAR        (1)
 #include "../standard/mpconfigvariant.h"
 
 // Board config
@@ -23,11 +31,6 @@
 #define WASM_DISPLAY_WIDTH  480
 #define WASM_DISPLAY_HEIGHT 360
 
-#define CIRCUITPY_DISPLAYIO         (1)
-#define CIRCUITPY_FRAMEBUFFERIO     (1)
-#define CIRCUITPY_TERMINALIO        (1)
-#define CIRCUITPY_FONTIO            (1)
-#define CIRCUITPY_REPL_LOGO         (1)
 
 // ── Default bus pin assignments (match definition.json) ──
 
@@ -67,7 +70,6 @@
 #define MICROPY_REPL_EVENT_DRIVEN   (1)
 
 // ── Status bar (rendered in terminal top row) ──
-#define CIRCUITPY_STATUS_BAR        (1)
 
 // ── Display utilities (pure shared-module, no common-hal) ──
 #undef CIRCUITPY_VECTORIO

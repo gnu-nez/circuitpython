@@ -216,18 +216,23 @@ void common_hal_alarm_set_deep_sleep_alarms(size_t n_alarms, const mp_obj_t *ala
         }
         hold_pin_number(p);
     }
-    size_t low = 0, high = 0, times = 0;
+    size_t times = 0;
+    #if WASM_ALARM_ESP32S2_PIN_RULES
+    size_t low = 0, high = 0;           // for the ESP32-S2's rule below (the MagTag)
+    #endif
     for (size_t i = 0; i < n_alarms; i++) {
         if (mp_obj_is_type(alarms[i], &alarm_pin_pinalarm_type)) {
             alarm_pin_pinalarm_obj_t *p = MP_OBJ_TO_PTR(alarms[i]);
             if (!((WASM_ALARM_DEEP_SLEEP_PINS >> p->pin->number) & 1)) {
                 mp_raise_ValueError(MP_ERROR_TEXT("Can only alarm on RTC IO from deep sleep."));
             }
+            #if WASM_ALARM_ESP32S2_PIN_RULES
             if (p->value) {
                 high++;
             } else {
                 low++;
             }
+            #endif
         } else if (mp_obj_is_type(alarms[i], &alarm_time_timealarm_type)) {
             if (++times > 1) {
                 mp_raise_ValueError(MP_ERROR_TEXT("Only one alarm.time alarm can be set."));
