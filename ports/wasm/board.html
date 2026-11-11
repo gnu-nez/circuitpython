@@ -4,12 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CircuitPython board simulator</title>
+<script>
+  // The theme: "light" or "dark" chosen in the header (or ?theme=), else the system's setting.
+  try {
+    const t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('cpwasm-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  } catch { /* no storage */ }
+</script>
 <style>
   :root {
     color-scheme: light;
     --bg: #f3f2ee; --fg: #1d1d1f; --muted: #5c5c63; --panel: #ffffff;
     --board: #1e1f23; --board-edge: #3a3c43; --accent: #2f6fd6; --code-bg: #fbfbf9;
     --border: #d8d6cf;
+    --warn-bg: #fff3cd; --warn-fg: #6b4e00;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -17,8 +25,18 @@
       --bg: #17181b; --fg: #e8e8ea; --muted: #a1a1a8; --panel: #212226;
       --board: #0e0f11; --board-edge: #45474e; --accent: #6f9ff0; --code-bg: #1b1c1f;
       --border: #34363c;
+      --warn-bg: #3d3115; --warn-fg: #f3d58a;
     }
   }
+  /* The theme: as the system's setting (above), or chosen in the header (data-theme). */
+  :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #17181b; --fg: #e8e8ea; --muted: #a1a1a8; --panel: #212226;
+      --board: #0e0f11; --board-edge: #45474e; --accent: #6f9ff0; --code-bg: #1b1c1f;
+      --border: #34363c;
+      --warn-bg: #3d3115; --warn-fg: #f3d58a;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
          background: var(--bg); color: var(--fg); }
@@ -161,6 +179,8 @@
   </div>
   <span class="sub" id="boardSummary"></span>
   <button type="button" id="resetLayout" title="Put this board's cards back where they started, unfolded" style="margin-left:auto">Reset layout</button>
+  <select id="theme" aria-label="Theme" title="Colours: as your system's light or dark setting, or always light or dark (remembered)">
+    <option value="">Theme: system</option><option value="light">Theme: light</option><option value="dark">Theme: dark</option></select>
   <button type="button" id="startFresh" title="Reload the page as on a first visit: the drive's files go, and this board's saved code edits, card layout and Shared drive setting are forgotten">Start fresh</button>
 </header>
 <main>
@@ -550,7 +570,7 @@ function mountDriveCard() {
       <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"
         title="A real board lets only one side write CIRCUITPY at a time: your computer, or the code (after its boot.py calls storage.remount(&quot;/&quot;, readonly=False)), because both writing at once would corrupt the drive. Ticked, this page and the code can both write it, without a boot.py. That isn't like a board: a program that saves files here may fail on a real one with OSError: [Errno 30] Read-only filesystem.">
         <input type="checkbox" id="driveShared"> Shared drive: the code and this page can both write CIRCUITPY <span class="muted">(not like a board)</span></label>
-      <div id="driveSharedWarning" hidden style="margin-top:4px;padding:4px 8px;border-radius:6px;font-size:12px;background:#fff3cd;color:#6b4e00">
+      <div id="driveSharedWarning" hidden style="margin-top:4px;padding:4px 8px;border-radius:6px;font-size:12px;background:var(--warn-bg);color:var(--warn-fg)">
         ⚠ Not like a board: here the code can write CIRCUITPY without a <code>boot.py</code>, and the page can write it while the code does. On a real board, a program that saves files needs a <code>boot.py</code> that calls <code>storage.remount("/", readonly=False)</code>, and then the computer can't write the drive.</div>
       <div id="driveList" class="drive-list"></div>`;
     $('lower').append(card);
@@ -708,6 +728,12 @@ async function start() {
     const cards = setupCards({ boardId: entry.id, containers: { left: $('leftColumn'), lower: $('lower'), right: $('rightColumn') },
         defaultTitles: new Map([[$('boardCard'), entry.name], [$('codeCard'), 'code.py and the serial console']]) });
     $('resetLayout').onclick = () => cards.reset();
+    $('theme').value = document.documentElement.dataset.theme || '';
+    $('theme').onchange = () => {
+        const t = $('theme').value;
+        if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+        try { if (t) localStorage.setItem('cpwasm-theme', t); else localStorage.removeItem('cpwasm-theme'); } catch { /* no storage */ }
+    };
     window.sim = window.magtag = {       // for automated tests and the console
         board, devices: dev, log, pose, entry, network, audio, worker: Boolean(board.remote), cards,
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
@@ -793,6 +819,7 @@ async function start() {
         try {
             for (const k of Object.keys(localStorage)) if (k.startsWith(`cpwasm-code-${entry.id}-`)) localStorage.removeItem(k);
             localStorage.removeItem('cpwasm-drive-shared');
+            localStorage.removeItem('cpwasm-theme');
         } catch { /* no storage */ }
         cards.reset();
         location.href = `${location.pathname}?board=${encodeURIComponent(entry.id)}`;

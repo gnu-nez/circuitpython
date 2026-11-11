@@ -137,6 +137,15 @@ export function setupCards({ boardId, containers, defaultTitles = new Map() }) {
         doc.close();
         for (const s of document.querySelectorAll('style, link[rel=stylesheet]')) doc.head.append(s.cloneNode(true));
         doc.documentElement.className = document.documentElement.className;
+        // The page's theme (data-theme: the header's choice), now and when it changes.
+        const syncTheme = () => {
+            const t = document.documentElement.dataset.theme;
+            if (t) doc.documentElement.dataset.theme = t; else delete doc.documentElement.dataset.theme;
+        };
+        syncTheme();
+        const themeWatch = new MutationObserver(syncTheme);
+        themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+        win.addEventListener('beforeunload', () => themeWatch.disconnect());
         const clone = card.cloneNode(true);
         clone.classList.remove('collapsed');
         clone.querySelector('.card-bar')?.remove();

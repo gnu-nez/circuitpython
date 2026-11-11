@@ -986,6 +986,40 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     check(toml.keys >= 5 && toml.nums >= 5, `a TOML file opened with Edit is coloured as TOML: ${toml.keys} keys, ${toml.nums} numbers`);
 }
 
+// 38. The theme: the header's switch (System, Light, Dark), remembered, also as ?theme=; the
+// system's setting otherwise.  The page and the editor's colours follow it.
+{
+    const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const kw = () => page.evaluate(() => { const e = document.querySelector('.hl-layer .hl-kw'); return e ? getComputedStyle(e).color : null; });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const light = { bg: await bg(), kw: await kw() };
+    await page.selectOption('#theme', 'dark');
+    await page.waitForTimeout(100);
+    const dark = { bg: await bg(), kw: await kw() };
+    await shot('38-theme-dark.png');
+    await page.reload();
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const kept = { bg: await bg(), sel: await page.evaluate(() => document.getElementById('theme').value) };
+    await page.selectOption('#theme', '');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const sysDark = await bg();
+    await page.selectOption('#theme', 'light');
+    const chosenLight = await bg();
+    await shot('38-theme-light.png');
+    await page.selectOption('#theme', '');
+    await page.emulateMedia({ colorScheme: 'light' });
+    const back = await bg();
+    await page.goto(`${base}/board.html?board=generic&theme=dark`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const param = await bg();
+    await page.emulateMedia({ colorScheme: null });
+    const L = 'rgb(243, 242, 238)', D = 'rgb(23, 24, 27)';
+    check(light.bg === L && dark.bg === D && light.kw !== dark.kw && kept.bg === D && kept.sel === 'dark' && sysDark === D && chosenLight === L && back === L && param === D,
+        `the theme: Dark chosen on a light system (${dark.bg}; the editor's keyword colour ${light.kw} -> ${dark.kw}), kept after a reload; Light chosen on a dark system; System follows it; ?theme=dark`);
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).
