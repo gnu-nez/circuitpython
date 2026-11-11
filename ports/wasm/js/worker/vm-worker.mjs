@@ -30,6 +30,7 @@ let ble = null;                     // { air, radio, phone }: the board's Blueto
 let dbg = null;                     // the debugger, in a debug build (?debug)
 let network = null;                 // the network bridge (Wi-Fi boards): off until the page's Network card turns it on
 const results = new Map();          // call id -> its result (a part the page attached)
+let analyzer = null, analyzerReady = null;   // the logic analyzer's recorder (js/analyzer), made when first used
 const attached = new Set();         // the ids of parts attached with 'attach': in every snapshot
 const links = new Map();            // link id -> its unlink (a BroadcastChannel between tabs, run here where the models are)
 const post = (m, transfer = []) => self.postMessage(m, transfer);
@@ -119,6 +120,19 @@ self.onmessage = async (e) => {
         }
         case 'board': {
             const r = await board[m.method](...(m.args || []));
+            reply(m.id, r === undefined ? null : r);
+            break;
+        }
+        case 'analyzer': {                // the logic analyzer's recorder, on the real bus
+            // Made once: requests can arrive together while the module loads.
+            analyzerReady ||= import('../analyzer/recorder.mjs').then(({ LogicRecorder }) => { analyzer = new LogicRecorder(board.bus); });
+            await analyzerReady;
+            const a = m.args || [];
+            const r = m.op === 'start' ? analyzer.start() : m.op === 'stop' ? analyzer.stop() : m.op === 'clear' ? analyzer.clear()
+                : m.op === 'status' ? { running: analyzer.running, t0: analyzer.t0, now: analyzer.now(), dropped: analyzer.dropped }
+                : m.op === 'view' ? analyzer.view(a[0], a[1], a[2], a[3]).map((v) => ({ ...v, clock: analyzer.clockFor(v.pin) }))
+                : m.op === 'findTrigger' ? analyzer.findTrigger(a[0], a[1])
+                : m.op === 'summary' ? analyzer.summary(a[0], a[1], a[2]) : null;
             reply(m.id, r === undefined ? null : r);
             break;
         }

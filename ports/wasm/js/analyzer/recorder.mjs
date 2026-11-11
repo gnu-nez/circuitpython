@@ -1,0 +1,463 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/analyzer/recorder.mjs — the logic analyzer's recorder.
+//
+// The simulator never makes the edges of a bus's wires: C hands the bus (js/bus.mjs) whole
+// operations (an I2C transaction with its address and bytes, an SPI transfer, NeoPixel data,
+// a PWM setting, UART bytes), and pins change as the program sets them.  So the recorder keeps
+// those events (through bus.tap, while it runs), and draws a pin's edges from them:
+//
+//   a plain pin     its real changes, at the times they happened (performance.now(), as C
+//                   made them or a device model drove them)
+//   I2C SCL/SDA     START, the address and R/W bit, ACK or NACK, the data bytes, a repeated
+//                   START for a read after a write, STOP, at the bus's frequency (hw.i2c_bus)
+//   SPI SCK/MOSI/MISO  each bit in the bus's mode (CPOL, CPHA) at its baud rate (hw.spi_bus)
+//   UART TX/RX      start bit, 8 data bits LSB first, stop bit, at the baud rate
+//   NeoPixel data   0.4 or 0.8 us high in each 1.25 us bit, then the reset (low)
+//   PWM             a square wave at the frequency and duty cycle set, until the next setting
+//
+// What's exact: the content (every byte, address, ACK), the order, and when each operation
+// started.  What's nominal: the timing inside an operation (the bit rate it was set up with),
+// and each bus's operations are laid end to end, so one never overlaps the next.
+//
+// Only the time span asked for is computed, so a long display transfer is cheap to look at;
+// toggling faster than asked to draw (maxEdges) comes back as a "dense" span.
+
+const NOW = () => performance.now();
+const I2C_DEFAULT_HZ = 100000, SPI_DEFAULT_HZ = 1000000;
+const PIXEL_BIT_MS = 1.25e-3, PIXEL_RESET_MS = 0.05;
+const MAX_PAYLOAD = 65536;              // bytes kept of one transfer (a display frame is more)
+
+const hex2 = (b) => '0x' + b.toString(16).padStart(2, '0').toUpperCase();
+
+export class LogicRecorder {
+    /**
+     * @param {import('../bus.mjs').HardwareBus} bus
+     * @param {{ seconds?: number, names?: (pin: number) => string }} [o]
+     *   seconds  how much to keep (older events are dropped)
+     *   names    a pin's name for the text summary (board.D13, GPIO33 ...)
+     */
+    constructor(bus, { seconds = 10, names = (p) => `GPIO${p}`, maxEvents = 2_000_000 } = {}) {
+        this.bus = bus;
+        this.seconds = seconds;
+        this.maxEvents = maxEvents;      // a tight loop toggling a pin can make many: the oldest go
+        this.dropped = 0;
+        this._uncaptured = new Map();    // pin -> why it isn't captured (parallel bus, rp2pio)
+        this.names = names;
+        this.events = [];
+        this.running = false;
+        this.t0 = this.t1 = 0;
+        this.initial = new Map();        // pin -> level when recording started
+        this._busy = new Map();          // a bus -> when its last operation ends
+        this._roles = new Map();         // pin -> role seen while recording (UART, pixels, PWM, analog)
+    }
+
+    // ── recording ──
+
+    start() {
+        this.events = [];
+        this._busy.clear();
+        this._roles.clear();
+        this._uncaptured.clear();
+        this.dropped = 0;
+        this.initial.clear();
+        for (let p = 0; p < 64; p++) {
+            const s = this.bus._slot?.(p);
+            if (s) this.initial.set(p, s[2] ? 1 : 0);
+        }
+        this.t0 = NOW();
+        this.t1 = this.t0;
+        this.bus.tap = (e) => this._push(e);
+        this.running = true;
+    }
+
+    stop() {
+        if (this.running && this.bus.tap) this.bus.tap = null;
+        this.running = false;
+        this.t1 = NOW();
+    }
+
+    /** A new bus (a power cycle makes a fresh chip): the recording goes on from it. */
+    rebind(bus) {
+        if (bus === this.bus) return;
+        if (this.running && this.bus.tap) this.bus.tap = null;
+        this.bus = bus;
+        if (this.running) this.bus.tap = (e) => this._push(e);
+    }
+
+    clear() { const was = this.running; this.stop(); if (was) this.start(); else { this.events = []; this.t0 = this.t1 = NOW(); } }
+
+    /** The latest time recorded (now while running). */
+    now() { return this.running ? NOW() : this.t1; }
+
+    _push(e) {
+        const t = NOW();
+        if (e.write && e.write.length > MAX_PAYLOAD) { e.length = e.write.length; e.write = e.write.subarray(0, MAX_PAYLOAD); }
+        if (e.read && e.read.length > MAX_PAYLOAD) e.read = e.read.subarray(0, MAX_PAYLOAD);
+        if (e.bytes && e.bytes.length > MAX_PAYLOAD) { e.length = e.bytes.length; e.bytes = e.bytes.subarray(0, MAX_PAYLOAD); }
+        const span = this._span(e);
+        if (span) {
+            // An operation on a bus starts when the last one on it ended, at the earliest.
+            const key = span.key, start = Math.max(t, this._busy.get(key) || 0);
+            Object.assign(e, { t: start, t1: start + span.ms, bitMs: span.bitMs });
+            this._busy.set(key, e.t1 + span.bitMs);
+        } else e.t = t;
+        if (e.kind === 'uart') this._roles.set(e.pin, { kind: 'uart', baud: e.baud });
+        if (e.kind === 'pixels') this._roles.set(e.pin, { kind: 'pixels' });
+        if (e.kind === 'pwm') this._roles.set(e.pin, { kind: 'pwm' });
+        if (e.kind === 'analog') this._roles.set(e.pin, { kind: 'analog' });
+        if (e.kind === 'pulses') this._roles.set(e.pin, { kind: 'pulses' });
+        if (e.kind === 'parallel') for (let k = 0; k < 8; k++) this._uncaptured.set(e.data0 + k, { kind: 'parallel', line: `D${k}` });
+        if (e.kind === 'pio') this._pioPins(e.cfg);
+        this.events.push(e);
+        if (this.events.length > this.maxEvents) {
+            const n = this.events.length - Math.floor(this.maxEvents * 0.9);
+            this.events.splice(0, n);
+            this.dropped += n;
+        }
+        // Older than the window: dropped (in chunks, so a busy bus isn't slowed down).
+        const cut = t - this.seconds * 1000;
+        if (this.events.length > 4096 && this.events[1024].t < cut) {
+            let i = 0;
+            while (i < this.events.length && this.events[i].t < cut) i++;
+            this.events.splice(0, i);
+        }
+    }
+
+    // The pins an rp2pio state machine drives (its configuration's first_*_pin and *_pin_count).
+    _pioPins(cfg) {
+        for (const [k, v] of Object.entries(cfg || {})) {
+            const m = /^first_(\w+)_pin$/.exec(k);
+            if (!m || !Number.isInteger(v)) continue;
+            const n = Number.isInteger(cfg[`${m[1]}_pin_count`]) ? cfg[`${m[1]}_pin_count`] : 1;
+            for (let p = v; p < v + Math.max(1, n); p++) this._uncaptured.set(p, { kind: 'pio' });
+        }
+    }
+
+    // How long an operation takes on its wires (ms), and its bit time.
+    _span(e) {
+        if (e.kind === 'pulses') return { key: 'ir' + e.pin, bitMs: 0.001, ms: e.pulses.reduce((a, b) => a + b, 0) / 1000 };
+        if (e.kind === 'i2c') {
+            const hz = this.bus.i2cBuses?.get(e.scl)?.frequency || I2C_DEFAULT_HZ, bitMs = 1000 / hz;
+            return { key: 'i2c' + e.scl, bitMs, ms: i2cCells(e).length * bitMs };
+        }
+        if (e.kind === 'spi') {
+            const hz = this.bus.spiBuses?.get(e.clock)?.baudrate || SPI_DEFAULT_HZ, bitMs = 1000 / hz;
+            return { key: 'spi' + e.clock, bitMs, ms: (e.length || e.write.length) * 8 * bitMs };
+        }
+        if (e.kind === 'uart') { const bitMs = 1000 / (e.baud || 9600); return { key: 'uart' + e.pin, bitMs, ms: (e.length || e.bytes.length) * 10 * bitMs }; }
+        if (e.kind === 'pixels') return { key: 'px' + e.pin, bitMs: PIXEL_BIT_MS, ms: (e.length || e.bytes.length) * 8 * PIXEL_BIT_MS + PIXEL_RESET_MS };
+        return null;
+    }
+
+    // ── what a pin is ──
+
+    /**
+     * A pin's role: { kind: 'i2c', line: 'SDA' | 'SCL', scl, sda, frequency } | { kind: 'spi', line:
+     * 'SCK' | 'MOSI' | 'MISO', clock, mosi, miso, baudrate, polarity, phase } | { kind: 'uart', baud }
+     * | { kind: 'pixels' } | { kind: 'pwm' } | { kind: 'analog' } | { kind: 'digital' }.
+     */
+    role(pin) {
+        for (const [scl, b] of this.bus.i2cBuses || []) {
+            if (pin === scl || pin === b.sda) return { kind: 'i2c', line: pin === scl ? 'SCL' : 'SDA', scl, sda: b.sda, frequency: b.frequency };
+        }
+        for (const [clock, b] of this.bus.spiBuses || []) {
+            const line = pin === clock ? 'SCK' : pin === b.mosi ? 'MOSI' : pin === b.miso ? 'MISO' : null;
+            if (line) return { kind: 'spi', line, clock, ...b };
+        }
+        for (const u of this.bus.uarts?.values() || []) {
+            if (pin === u.tx || pin === u.rx) return { kind: 'uart', line: pin === u.tx ? 'TX' : 'RX', baud: u.baud };
+        }
+        const u = this._uncaptured.get(pin);
+        if (u) return { ...u, captured: false };
+        return this._roles.get(pin) || { kind: 'digital' };
+    }
+
+    /**
+     * What the trace of a pin can and can't be trusted for: short notes for the analyzer's window
+     * (and MCP), so a drawn waveform isn't taken for more than it is.
+     */
+    notes(pin) {
+        const r = this.role(pin), out = [];
+        const khz = (hz) => (hz >= 1e6 ? `${hz / 1e6} MHz` : `${hz / 1000} kHz`);
+        if (r.kind === 'i2c') out.push(`Drawn from the I2C transactions at ${khz(r.frequency || I2C_DEFAULT_HZ)}: every address, byte and ACK is exact, and when each transaction started; the timing inside one is the nominal bit rate (clock stretching, glitches and rise times aren't modelled).`);
+        else if (r.kind === 'spi') out.push(`Drawn from the SPI transfers at ${khz(r.baudrate || SPI_DEFAULT_HZ)} (mode ${(r.polarity ? 2 : 0) + (r.phase ? 1 : 0)}): every byte is exact, and when each transfer started; the timing inside one is the nominal bit rate.`);
+        else if (r.kind === 'uart') out.push(`Drawn from the UART bytes at ${r.baud} baud: every byte is exact; the timing inside a write is the nominal baud rate.`);
+        else if (r.kind === 'pixels') out.push('Drawn from the NeoPixel data at 800 kHz: every byte is exact; the pulse widths are the nominal ones.');
+        else if (r.kind === 'pwm') out.push('Drawn from the PWM settings: exact while a setting holds (a real PWM finishes its period before a change).');
+        else if (r.kind === 'pulses') out.push('IR pulses: the envelope (each mark and space) is exact; the carrier (about 38 kHz) inside a mark isn\'t drawn.');
+        else if (r.kind === 'parallel') out.push(`Not captured: this pin is ${r.line} of the 8-bit parallel display bus, whose bytes go straight to the display.`);
+        else if (r.kind === 'pio') out.push('Not captured: an rp2pio state machine drives this pin; its data goes to the device model as words, not as pin changes.');
+        else if (r.kind === 'analog') out.push('An analog input: the level as the device model sets it.');
+        else out.push('Real changes, timed as the simulator makes them: sleeps are real time, but code between two changes runs at the simulator\'s speed, not the chip\'s.');
+        if (this.dropped) out.push(`The recording was full: its ${this.dropped} oldest events were dropped.`);
+        return out;
+    }
+
+    /** The reference clock to show beside a data line (I2C SDA -> SCL, SPI MOSI/MISO -> SCK), or null. */
+    clockFor(pin) {
+        const r = this.role(pin);
+        if (r.kind === 'i2c' && r.line === 'SDA') return r.scl;
+        if (r.kind === 'spi' && r.line !== 'SCK') return r.clock;
+        return null;
+    }
+
+    // ── a pin's edges ──
+
+    /**
+     * The pin's level over [ta, tb]: { level (at ta), edges: [[t, level], ...] in (ta, tb],
+     * dense: [[t0, t1], ...] (toggling too fast for maxEdges) }.
+     */
+    edges(pin, ta, tb, { maxEdges = 20000 } = {}) {
+        const role = this.role(pin);
+        // Every candidate change (a bus's operations can be laid after later pin changes, so the
+        // events aren't in time order), then sorted.
+        const raw = [], dense = [];
+        const put = (t, v) => { if (t <= tb) raw.push([t, v]); };
+        for (const e of this.events) {
+            if ((e.kind === 'out' || e.kind === 'in') && e.pin === pin) put(e.t, e.level);
+            else if (e.t1 !== undefined && e.t1 >= ta && e.t <= tb) {
+                if (e.kind === 'i2c' && role.kind === 'i2c' && e.scl === role.scl) this._i2cEdges(e, role.line, ta, tb, put);
+                else if (e.kind === 'spi' && role.kind === 'spi' && e.clock === role.clock) this._spiEdges(e, role, ta, tb, put);
+                else if (e.kind === 'uart' && e.pin === pin) this._uartEdges(e, ta, tb, put);
+                else if (e.kind === 'pixels' && e.pin === pin) this._pixelEdges(e, ta, tb, put);
+                else if (e.kind === 'pulses' && e.pin === pin) { let t = e.t; e.pulses.forEach((us, k) => { put(t, k % 2 ? 0 : 1); t += us / 1000; }); put(t, 0); }
+            }
+        }
+        // PWM: a square wave from each setting to the next.
+        const pwm = this.events.filter((e) => e.kind === 'pwm' && e.pin === pin);
+        pwm.forEach((e, i) => this._pwmEdges(e, pwm[i + 1] ? pwm[i + 1].t : this.now(), ta, tb, put, maxEdges, dense));
+        raw.sort((x, y) => x[0] - y[0]);
+        let level = this._idle(pin, role);
+        const edges = [];
+        for (const [t, v] of raw) {
+            if (t <= ta) { level = v; continue; }
+            const last = edges.length ? edges[edges.length - 1][1] : level;
+            if (v === last) continue;
+            if (edges.length >= maxEdges) {
+                const d = dense[dense.length - 1];
+                if (d && d[1] >= t - 1e-9) d[1] = t; else dense.push([t, t]);
+                continue;
+            }
+            edges.push([t, v]);
+        }
+        return { level, edges, dense };
+    }
+
+    _idle(pin, role) {
+        if (role.kind === 'i2c' || role.kind === 'uart') return 1;
+        if (role.kind === 'spi' && role.line === 'SCK') return role.polarity ? 1 : 0;
+        if (role.kind === 'pixels') return 0;
+        return this.initial.get(pin) ?? 0;
+    }
+
+    _cellsIn(e, ta, tb) {
+        const first = Math.max(0, Math.floor((ta - e.t) / e.bitMs));
+        const last = Math.floor((Math.min(tb, e.t1) - e.t) / e.bitMs);
+        return [first, last];
+    }
+
+    _i2cEdges(e, line, ta, tb, put) {
+        const cells = i2cCells(e), T = e.bitMs, [a, b] = this._cellsIn(e, ta, tb);
+        for (let i = Math.max(0, a - 1); i <= Math.min(b, cells.length - 1); i++) {
+            const t = e.t + i * T, c = cells[i];
+            // Each cell: SCL low then high (a bit: SDA set while SCL is low); START, Sr and STOP
+            // move SDA while SCL is high.
+            if (c.type === 'start') {
+                if (line === 'SCL') put(t, 1); else { put(t, 1); put(t + T / 2, 0); }
+            } else if (c.type === 'sr' || c.type === 'stop') {
+                const first = c.type === 'sr' ? 1 : 0, then = c.type === 'sr' ? 0 : 1;
+                if (line === 'SCL') { put(t, 0); put(t + T / 4, 1); } else { put(t, first); put(t + 3 * T / 4, then); }
+            } else if (line === 'SCL') { put(t, 0); put(t + T / 2, 1); } else put(t, c.v);
+        }
+        if (line === 'SCL' && b >= cells.length - 1) put(e.t1, 1);
+    }
+
+    _spiEdges(e, role, ta, tb, put) {
+        const T = e.bitMs, n = (e.length || e.write.length) * 8, [a, b] = this._cellsIn(e, ta, tb);
+        const idle = role.polarity ? 1 : 0;
+        const data = role.line === 'MISO' ? e.read : e.write;
+        for (let i = Math.max(0, a); i <= Math.min(b, n - 1); i++) {
+            const t = e.t + i * T;
+            if (role.line === 'SCK') {
+                // CPHA 0: the first (leading) edge in the middle of the bit; CPHA 1: at its start.
+                if (role.phase) { put(t, 1 - idle); put(t + T / 2, idle); } else { put(t, idle); put(t + T / 2, 1 - idle); }
+            } else {
+                const byte = data ? data[i >> 3] : undefined;
+                put(t, byte === undefined ? 1 : (byte >> (7 - (i & 7))) & 1);
+            }
+        }
+        if (b >= n - 1) put(e.t1, role.line === 'SCK' ? idle : 1);
+    }
+
+    _uartEdges(e, ta, tb, put) {
+        const T = e.bitMs, n = e.bytes.length * 10, [a, b] = this._cellsIn(e, ta, tb);
+        for (let i = Math.max(0, a); i <= Math.min(b, n - 1); i++) {
+            const k = i % 10, byte = e.bytes[(i / 10) | 0];
+            put(e.t + i * T, k === 0 ? 0 : k === 9 ? 1 : (byte >> (k - 1)) & 1);
+        }
+        if (b >= n - 1) put(e.t1, 1);
+    }
+
+    _pixelEdges(e, ta, tb, put) {
+        const T = e.bitMs, n = e.bytes.length * 8, [a, b] = this._cellsIn(e, ta, tb);
+        for (let i = Math.max(0, a); i <= Math.min(b, n - 1); i++) {
+            const t = e.t + i * T, bit = (e.bytes[i >> 3] >> (7 - (i & 7))) & 1;
+            put(t, 1); put(t + (bit ? 0.8e-3 : 0.4e-3), 0);
+        }
+    }
+
+    _pwmEdges(e, until, ta, tb, put, maxEdges, dense) {
+        const from = Math.max(e.t, ta), to = Math.min(until, tb);
+        if (to <= from) { if (e.t <= ta) put(e.t, e.duty > 32767 ? 1 : 0); return; }
+        if (!e.frequency || e.duty <= 0 || e.duty >= 65535) { put(e.t, e.duty >= 65535 ? 1 : 0); return; }
+        const P = 1000 / e.frequency, hi = P * e.duty / 65535;
+        if ((to - from) / P * 2 > maxEdges) { put(from, 1); dense.push([from, to]); return; }
+        let k = Math.floor((from - e.t) / P);
+        for (let t = e.t + k * P; t <= to; t += P) { put(t, 1); put(t + hi, 0); }
+    }
+
+    /**
+     * When a trigger condition first holds after `since`: { kind: 'rise' | 'fall', pin } (an edge,
+     * on any kind of pin, drawn ones included) or { kind: 'i2c', address } (a transaction with it).
+     * The time, or null.
+     */
+    findTrigger(cond, since = this.t0) {
+        if (cond.kind === 'i2c') return this.events.find((e) => e.kind === 'i2c' && e.address === cond.address && e.t > since)?.t ?? null;
+        const want = cond.kind === 'rise' ? 1 : 0;
+        const sig = this.edges(cond.pin, since, this.now(), { maxEdges: 1e6 });
+        return sig.edges.find(([, v]) => v === want)?.[0] ?? null;
+    }
+
+    // ── what the analyzer window draws ──
+
+    /**
+     * For each pin, over [ta, tb] drawn `width` pixels wide: its role and notes, its level and edges
+     * (or, where they're too many for the width, dense spans: "zoom in"), its decoded spans, and
+     * for an analog pin its levels.
+     */
+    view(pins, ta, tb, width = 1000) {
+        return pins.map((pin) => {
+            const role = this.role(pin), notes = this.notes(pin);
+            const sig = this.edges(pin, ta, tb, { maxEdges: Math.max(200, width * 4) });
+            if (sig.dense.length) notes.unshift('Too many edges to draw at this zoom: zoom in to see each one (the recording has them all).');
+            const decode = this.decode(pin, ta, tb).slice(0, width * 2);
+            const analog = role.kind === 'analog' ? this.events.filter((e) => e.kind === 'analog' && e.pin === pin && e.t <= tb).map((e) => [e.t, e.value]) : null;
+            return { pin, role, notes, level: sig.level, edges: sig.edges, dense: sig.dense, decode, analog };
+        });
+    }
+
+    // ── decoding ──
+
+    /** Labelled spans on the pin's line: [{ t0, t1, text, kind }] (kind: start, address, data, ack, nack, stop, char, pixel). */
+    decode(pin, ta, tb) {
+        const role = this.role(pin), out = [];
+        for (const e of this.events) {
+            if (e.t > tb) break;
+            if (e.t1 === undefined || e.t1 < ta) continue;
+            if (e.kind === 'i2c' && role.kind === 'i2c' && e.scl === role.scl) {
+                const cells = i2cCells(e);
+                let i = 0;
+                while (i < cells.length) {
+                    const c = cells[i], t = e.t + i * e.bitMs;
+                    if (c.type === 'start' || c.type === 'sr' || c.type === 'stop') {
+                        out.push({ t0: t, t1: t + e.bitMs, text: c.type === 'start' ? 'S' : c.type === 'sr' ? 'Sr' : 'P', kind: c.type === 'stop' ? 'stop' : 'start' });
+                        i++;
+                    } else {
+                        const label = c.label, t1 = t + 8 * e.bitMs;
+                        out.push({ t0: t, t1, text: label, kind: c.addr ? 'address' : 'data' });
+                        const ack = cells[i + 8];
+                        if (ack) out.push({ t0: t1, t1: t1 + e.bitMs, text: ack.v ? 'N' : 'A', kind: ack.v ? 'nack' : 'ack' });
+                        i += 9;
+                    }
+                }
+            } else if (e.kind === 'spi' && role.kind === 'spi' && e.clock === role.clock && role.line !== 'SCK') {
+                const data = role.line === 'MISO' ? e.read : e.write;
+                if (!data) continue;
+                const B = 8 * e.bitMs, a = Math.max(0, Math.floor((ta - e.t) / B)), b = Math.min(data.length - 1, Math.floor((tb - e.t) / B));
+                for (let k = a; k <= b; k++) out.push({ t0: e.t + k * B, t1: e.t + (k + 1) * B, text: hex2(data[k]), kind: 'data' });
+            } else if (e.kind === 'uart' && e.pin === pin) {
+                const B = 10 * e.bitMs;
+                e.bytes.forEach((c, k) => out.push({ t0: e.t + k * B, t1: e.t + (k + 1) * B, kind: 'char',
+                    text: c >= 32 && c < 127 ? `'${String.fromCharCode(c)}'` : c === 10 ? '\\n' : c === 13 ? '\\r' : hex2(c) }));
+            } else if (e.kind === 'pixels' && e.pin === pin) {
+                const B = 24 * e.bitMs;
+                for (let k = 0; k + 2 < e.bytes.length; k += 3) {
+                    const [g, r, b] = [e.bytes[k], e.bytes[k + 1], e.bytes[k + 2]];
+                    out.push({ t0: e.t + (k / 3) * B, t1: e.t + (k / 3 + 1) * B, kind: 'pixel', text: '#' + [r, g, b].map((x) => x.toString(16).padStart(2, '0')).join('') });
+                }
+            }
+        }
+        return out.filter((d) => d.t1 >= ta && d.t0 <= tb);
+    }
+
+    /** One line per operation over [ta, tb] (ms from the start of the recording), for MCP and logs. */
+    summary(ta = this.t0, tb = this.now(), { pins = null } = {}) {
+        const lines = [];
+        const ms = (t) => ((t - this.t0)).toFixed(3).padStart(10) + ' ms';
+        const n = this.names;
+        for (const e of this.events) {
+            if (e.t < ta || e.t > tb) continue;
+            if (pins && !pins.some((p) => this._touches(e, p))) continue;
+            if (e.kind === 'out' || e.kind === 'in') lines.push(`${ms(e.t)}  ${n(e.pin)} ${e.level ? 'high' : 'low'}${e.kind === 'in' ? ' (driven by a device)' : ''}`);
+            else if (e.kind === 'i2c') {
+                const parts = [`I2C ${n(e.scl)}: ${hex2(e.address)}`];
+                if (!e.ack) parts.push('NACK (no device)');
+                else {
+                    if (e.write.length) parts.push(`write [${[...e.write].map(hex2).join(' ')}]`);
+                    if (e.readLen) parts.push(`read [${[...(e.read || [])].map(hex2).join(' ')}]`);
+                    if (!e.write.length && !e.readLen) parts.push('ACK (probe)');
+                }
+                lines.push(`${ms(e.t)}  ${parts.join(' ')}`);
+            } else if (e.kind === 'spi') {
+                const w = [...e.write.subarray(0, 16)].map(hex2).join(' ') + ((e.length || e.write.length) > 16 ? ` ... (${e.length || e.write.length} bytes)` : '');
+                lines.push(`${ms(e.t)}  SPI ${n(e.clock)}${e.cs != null ? `, CS ${n(e.cs)}` : ''}: out [${w}]${e.read ? ` in [${[...e.read.subarray(0, 16)].map(hex2).join(' ')}${e.read.length > 16 ? ' ...' : ''}]` : ''}`);
+            } else if (e.kind === 'uart') lines.push(`${ms(e.t)}  UART ${n(e.pin)} at ${e.baud}: ${JSON.stringify(new TextDecoder().decode(e.bytes))}`);
+            else if (e.kind === 'pixels') lines.push(`${ms(e.t)}  NeoPixels ${n(e.pin)}: ${(e.length || e.bytes.length) / 3} pixels`);
+            else if (e.kind === 'pwm') lines.push(`${ms(e.t)}  PWM ${n(e.pin)}: ${e.frequency} Hz, duty ${(e.duty / 655.35).toFixed(1)}%`);
+            else if (e.kind === 'analog') lines.push(`${ms(e.t)}  analog ${n(e.pin)}: ${(e.value * 3.3 / 65535).toFixed(3)} V`);
+        }
+        return lines;
+    }
+
+    _touches(e, pin) {
+        if (e.pin === pin) return true;
+        const r = this.role(pin);
+        return (e.kind === 'i2c' && r.kind === 'i2c' && e.scl === r.scl) || (e.kind === 'spi' && r.kind === 'spi' && e.clock === r.clock);
+    }
+}
+
+// The cells of an I2C transaction, one bit time each: start, the address byte (7 bits and R/W),
+// ACK/NACK, data bytes with their ACKs, a repeated start and the address again for a read after a
+// write, the read bytes (the last one NACKed by the master), stop.
+function i2cCells(e) {
+    if (e._cells) return e._cells;
+    const cells = [{ type: 'start' }];
+    const byte = (v, label, addr = false) => { for (let k = 7; k >= 0; k--) cells.push({ type: 'bit', v: (v >> k) & 1, label: k === 7 ? label : undefined, addr }); };
+    const ack = (v) => cells.push({ type: 'bit', v });
+    const write = e.write || new Uint8Array(0);
+    const readBytes = () => {
+        const read = e.read || new Uint8Array(e.readLen).fill(0xFF);
+        read.forEach((b, k) => { byte(b, hex2(b)); ack(k === read.length - 1 ? 1 : 0); });   // the master NACKs the last
+    };
+    if (write.length || !e.readLen) {
+        byte(e.address << 1, `${hex2(e.address)} W`, true);
+        ack(e.ack ? 0 : 1);
+        if (e.ack) for (const b of write) { byte(b, hex2(b)); ack(0); }
+        if (e.ack && e.readLen) {            // a read after the write: a repeated start
+            cells.push({ type: 'sr' });
+            byte((e.address << 1) | 1, `${hex2(e.address)} R`, true);
+            ack(0);
+            readBytes();
+        }
+    } else {                                 // a read on its own
+        byte((e.address << 1) | 1, `${hex2(e.address)} R`, true);
+        ack(e.ack ? 0 : 1);
+        if (e.ack) readBytes();
+    }
+    cells.push({ type: 'stop' });
+    e._cells = cells;
+    return cells;
+}

@@ -47,6 +47,19 @@ Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 `make ... submodules` with a board's arguments before its first build.
 Changing a module setting rebuilds what depends on it by itself.
 
+## Logic analyzer
+
+Every board's page has a **Logic analyzer** card: up to four probes on the board's pins, their traces over time, and the bytes on its buses decoded. Clip a probe on by clicking a signal in the **Wiring** card (or pick a pin in the analyzer); recording starts with the first probe and keeps the last 10 seconds. Probing an I2C SDA, or an SPI MOSI or MISO, shows its clock (SCL, SCK) under it. **Zoom** with the buttons or the mouse wheel, **drag** to pan, **Fit** for the whole recording, **Live** to follow the newest; a **trigger** (a rising or falling edge on a channel, or an I2C address) stops the view at the event. Decoding: I2C (S, the address and R/W, A/N, data, Sr, P), SPI bytes, UART characters, NeoPixel colours.
+
+Through MCP: `analyzer` (start, stop, clear, status: which buses the program set up), and `trace` (for pins by name, such as `SDA` or `LED`, or GPIO number: each one's role and notes, then a one-line-per-operation summary, the decoded spans, or the edges).
+
+**What a trace can be trusted for** (each shown as a note under the trace when it applies):
+
+- **Bus lines are drawn from each operation, not captured.** The simulator hands its device models whole operations (an I2C transaction, an SPI transfer, NeoPixel data, UART bytes), not wire edges; the analyzer records those and draws the lines at the bus's bit rate (`hw.i2c_bus`, `hw.spi_bus` say what the program set up). Every address, byte and ACK is exact, and when each operation started; the timing inside one is nominal, and clock stretching, glitches and rise times aren't modelled.
+- **A plain pin's changes are real, timed as the simulator makes them.** Sleeps are real time, but code between two changes runs at the simulator's speed, not the chip's; in a browser the clock is coarsened (about 0.1 ms unless the page is cross-origin isolated).
+- **Not captured yet:** pins driven by an rp2pio state machine, the 8-bit parallel display bus, and the IR carrier inside each mark (the marks and spaces are exact). These say "not captured" rather than show a flat line.
+- **A hatched band** means more edges than the view can draw: zoom in to see each one (the recording has them all).
+
 ## Release and debug-info builds
 
 Every build makes two files in its build folder, from the same link:

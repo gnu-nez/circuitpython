@@ -40,6 +40,15 @@ __attribute__((import_module("hw"), import_name("spi_transfer")))
 void hw_spi_transfer(uint32_t bus, const uint8_t *out, uint8_t *in,
     uint32_t len, uint32_t fill);
 
+// For the logic analyzer (js/analyzer): a bus's pins and speed, when it's set up (and,
+// for SPI, reconfigured), so a probe on a bus line can be drawn and decoded.  -1: no pin.
+__attribute__((import_module("hw"), import_name("i2c_bus")))
+void hw_i2c_bus(uint32_t scl, uint32_t sda, uint32_t frequency);
+
+__attribute__((import_module("hw"), import_name("spi_bus")))
+void hw_spi_bus(uint32_t clock, int32_t mosi, int32_t miso, uint32_t baudrate,
+    uint32_t polarity, uint32_t phase, uint32_t bits);
+
 __attribute__((import_module("hw"), import_name("pin_update")))
 void hw_pin_update(uint32_t pin);
 

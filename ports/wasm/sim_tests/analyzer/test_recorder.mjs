@@ -1,0 +1,124 @@
+// The logic analyzer's recorder (js/analyzer/recorder.mjs) on simulated boards:
+//   the MagTag: I2C (the LIS3DH's WHO_AM_I read, an address no device answers), the red LED
+//   toggled every 20 ms, the NeoPixels;
+//   the generic board: UART text at 9600 baud, SPI at 500 kHz in mode 2, PWM at 1 kHz, 25%.
+// Checks the decoding (bytes, addresses, ACK/NACK, characters, colours), the timing (the bit
+// rates the buses were set up with) and the waveforms' shape (a START: SDA falls while SCL is
+// high; SCK idles high in mode 2; the PWM's period and duty).
+//   node sim_tests/analyzer/test_recorder.mjs
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Simulator } from '../../mcp/simulator.mjs';
+import { LogicRecorder } from '../../js/analyzer/recorder.mjs';
+
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+
+async function runOn(board, code, wasmPath) {
+    const drive = mkdtempSync(path.join(os.tmpdir(), 'la-'));
+    writeFileSync(path.join(drive, 'code.py'), code);
+    const sim = new Simulator({ board, drive, wasmPath });
+    await sim.start();
+    const rec = new LogicRecorder(sim.bus);
+    rec.start();
+    sim.runFile('/code.py');
+    const t0 = performance.now();
+    while (!/done/.test(sim.log) && performance.now() - t0 < 15000) await new Promise((r) => setTimeout(r, 50));
+    rec.stop();
+    sim.close();
+    return { rec, log: sim.log };
+}
+
+// ── the MagTag ──
+{
+    const { rec, log } = await runOn('adafruit_magtag_2.9_grayscale', `import board, time, digitalio, neopixel_write
+i2c = board.I2C()
+while not i2c.try_lock():
+    pass
+buf = bytearray(1)
+i2c.writeto_then_readfrom(0x19, bytes([0x0F]), buf)
+print("whoami", hex(buf[0]))
+try:
+    i2c.writeto(0x42, b"\\x00")
+except OSError:
+    print("0x42 nack")
+i2c.unlock()
+led = digitalio.DigitalInOut(board.LED)
+led.switch_to_output()
+for v in (1, 0, 1, 0):
+    led.value = v
+    time.sleep(0.02)
+power = digitalio.DigitalInOut(board.NEOPIXEL_POWER)
+power.switch_to_output(False)
+px = digitalio.DigitalInOut(board.NEOPIXEL)
+px.switch_to_output()
+neopixel_write.neopixel_write(px, bytes([0x10, 0x20, 0x30, 0xFF, 0x00, 0x80]))
+print("done")
+`, 'build-adafruit_magtag_2.9_grayscale-browser/circuitpython.wasm');
+    check(/whoami 0x33/.test(log) && /0x42 nack/.test(log), `the program ran (WHO_AM_I 0x33, 0x42 not answered)`);
+    const SCL = 34, SDA = 33;
+    const sdaRole = rec.role(SDA);
+    check(sdaRole.kind === 'i2c' && sdaRole.line === 'SDA' && sdaRole.scl === SCL && rec.clockFor(SDA) === SCL,
+        `SDA's role from hw.i2c_bus: ${JSON.stringify(sdaRole)}; its reference clock SCL (GPIO${rec.clockFor(SDA)})`);
+    const who = rec.events.find((e) => e.kind === 'i2c' && e.address === 0x19 && e.write.length === 1 && e.write[0] === 0x0F);
+    const nack = rec.events.find((e) => e.kind === 'i2c' && e.address === 0x42);
+    const dec = who ? rec.decode(SDA, who.t, who.t1).map((d) => d.text) : [];
+    check(dec.join(' ') === 'S 0x19 W A 0x0F A Sr 0x19 R A 0x33 N P' && nack && !nack.ack && rec.decode(SDA, nack.t, nack.t1).map((d) => d.text).join(' ') === 'S 0x42 W N P',
+        `I2C decoded: "${dec.join(' ')}"; the unanswered address: "${nack ? rec.decode(SDA, nack.t, nack.t1).map((d) => d.text).join(' ') : '-'}"`);
+    const us = who ? (who.t1 - who.t) * 1000 : 0;
+    check(Math.abs(us - 39 * (1e6 / (sdaRole.frequency || 100000))) < 1, `the read takes 39 bit times at ${sdaRole.frequency} Hz: ${us.toFixed(1)} us`);
+    // A START: SDA falls while SCL is high.
+    const sda = rec.edges(SDA, who.t - 0.001, who.t1 + 0.001), scl = rec.edges(SCL, who.t - 0.001, who.t1 + 0.001);
+    const levelAt = (sig, t) => { let v = sig.level; for (const [et, ev] of sig.edges) { if (et > t) break; v = ev; } return v; };
+    const fall = sda.edges.find(([, v]) => v === 0);
+    check(sda.level === 1 && fall && levelAt(scl, fall[0]) === 1 && scl.edges.length >= 70,
+        `the drawn waveform: SDA idles high and first falls with SCL high (a START), SCL ${scl.edges.length} edges, SDA ${sda.edges.length}`);
+    // switch_to_output() drives it low first, then the four settings 20 ms apart.
+    const led = rec.events.filter((e) => e.kind === 'out' && e.pin === 13);
+    const sets = led.slice(1), gaps = sets.slice(1).map((e, i) => e.t - sets[i].t);
+    check(led.map((e) => e.level).join('') === '01010' && gaps.length === 3 && gaps.every((g) => g > 15 && g < 60),
+        `the LED's real edges: ${led.map((e) => e.level).join('')} (low from switch_to_output, then the settings ${gaps.map((g) => g.toFixed(0)).join(', ')} ms apart)`);
+    const pe = rec.events.find((e) => e.kind === 'pixels');
+    const pdec = pe ? rec.decode(pe.pin, pe.t, pe.t1).map((d) => d.text) : [];
+    check(pdec.join(' ') === '#201030 #00ff80', `NeoPixel data decoded (GRB bytes as #rrggbb): ${pdec.join(' ')}`);
+    const summary = rec.summary().join('\n');
+    check(/I2C GPIO34: 0x19 write \[0x0F\] read \[0x33\]/.test(summary) && /0x42 NACK/.test(summary), 'the text summary has both transactions');
+}
+
+// ── the generic board ──
+{
+    const { rec, log } = await runOn('generic', `import busio, pwmio, time, microcontroller as mc
+uart = busio.UART(mc.pin.GPIO4, mc.pin.GPIO5, baudrate=9600)
+uart.write(b"Hi")
+spi = busio.SPI(mc.pin.GPIO10, MOSI=mc.pin.GPIO11, MISO=mc.pin.GPIO12)
+while not spi.try_lock():
+    pass
+spi.configure(baudrate=500000, polarity=1, phase=0)
+spi.write(bytes([0xA5, 0x0F]))
+spi.unlock()
+pwm = pwmio.PWMOut(mc.pin.GPIO20, frequency=1000, duty_cycle=16384)
+time.sleep(0.05)
+print("done")
+`, 'build-standard-sdk34/circuitpython.wasm');
+    check(/done/.test(log), 'the generic program ran');
+    const ue = rec.events.find((e) => e.kind === 'uart');
+    const udec = ue ? rec.decode(4, ue.t, ue.t1).map((d) => d.text) : [];
+    check(udec.join(' ') === "'H' 'i'" && Math.abs((ue.t1 - ue.t) - 20 / 9.6) < 0.01, `UART decoded: ${udec.join(' ')}, ${ue ? (ue.t1 - ue.t).toFixed(3) : '-'} ms for 20 bits at 9600`);
+    const tx = rec.edges(4, ue.t - 0.01, ue.t1 + 0.01);
+    check(tx.level === 1 && tx.edges[0][1] === 0, 'UART TX idles high and starts with a start bit (low)');
+    const se = rec.events.find((e) => e.kind === 'spi' && e.write[0] === 0xA5);
+    const sck = se ? rec.edges(10, se.t - 0.001, se.t1 + 0.001) : null;
+    const mosi = se ? rec.decode(11, se.t, se.t1).map((d) => d.text) : [];
+    check(se && rec.role(10).polarity === 1 && sck.level === 1 && sck.edges.length >= 32 && mosi.join(' ') === '0xA5 0x0F' && Math.abs((se.t1 - se.t) * 1000 - 32) < 0.5,
+        `SPI in mode 2 at 500 kHz: SCK idles ${sck?.level}, ${sck?.edges.length} edges; MOSI decoded ${mosi.join(' ')}; ${se ? ((se.t1 - se.t) * 1000).toFixed(1) : '-'} us`);
+    const pw = rec.events.find((e) => e.kind === 'pwm' && e.pin === 20);
+    const w = pw ? rec.edges(20, pw.t + 10, pw.t + 15) : null;
+    const rises = w ? w.edges.filter(([, v]) => v === 1).map(([t]) => t) : [];
+    const period = rises.length > 1 ? (rises[rises.length - 1] - rises[0]) / (rises.length - 1) : 0;
+    const highs = w ? w.edges.map((e, i) => (e[1] === 1 && w.edges[i + 1] ? w.edges[i + 1][0] - e[0] : null)).filter((x) => x !== null) : [];
+    check(Math.abs(period - 1) < 1e-6 && highs.length && Math.abs(highs[0] - 0.25) < 1e-3, `PWM: ${period.toFixed(3)} ms period, ${highs[0]?.toFixed(3)} ms high (25%)`);
+}
+
+console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
+process.exit(failed ? 1 : 0);

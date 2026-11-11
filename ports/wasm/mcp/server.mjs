@@ -24,6 +24,8 @@ import { Simulator, BOARDS, PORT_DIR, findBuild } from './simulator.mjs';
 import { NAMED, LABELS } from '../js/ui/pose.mjs';
 import { linkIr } from '../js/devices/ir.mjs';
 import { encodePng, PANEL_PALETTES } from './png.mjs';
+import { LogicRecorder } from '../js/analyzer/recorder.mjs';
+import { wiringFor } from '../js/ui/wiring-view.mjs';
 
 const VERSION = '0.1.0';
 
@@ -773,6 +775,90 @@ server.registerTool('volume', {
     return text({ speaker_volume: Math.round(vol * 100),
         playing: st.playing.map((p) => ({ frequency: p.frequency, loop: p.loop, ...level(p) })),
         last: st.last ? { frequency: st.last.frequency, tone: st.last.tone, seconds: st.last.seconds, ...level(st.last) } : null });
+}));
+
+// ── the logic analyzer (js/analyzer/recorder.mjs) ──
+
+// A board's pins by name: its wiring's signals (SDA, BUTTON_A, EPD_CS ...), GPIO numbers, "GPIOn".
+function pinNamesOf(s) {
+    const names = new Map();
+    const desc = wiringFor(s.board, s.devices);
+    for (const g of desc?.groups || []) {
+        for (const [signal, pin] of g.signals) {
+            if (typeof pin !== 'number') continue;
+            const n = signal.split(/\s*·\s*/);           // "BUTTON_A · D15": both names
+            for (const k of n) if (!names.has(k.toUpperCase())) names.set(k.toUpperCase(), pin);
+        }
+    }
+    return names;
+}
+function resolvePin(s, p) {
+    if (typeof p === 'number') return p;
+    const m = /^(?:GPIO)?(\d+)$/i.exec(String(p).trim());
+    if (m) return Number(m[1]);
+    const pin = pinNamesOf(s).get(String(p).trim().toUpperCase().replace(/^BOARD\./, ''));
+    if (pin === undefined) throw new Error(`no pin named ${p} on this board (use its signal name, such as SDA, or GPIOn)`);
+    return pin;
+}
+function recorderOf(s) {
+    if (!s._analyzer) {
+        const names = pinNamesOf(s), byPin = new Map();
+        for (const [k, v] of names) if (!byPin.has(v)) byPin.set(v, k);
+        s._analyzer = new LogicRecorder(s.bus, { names: (p) => (byPin.has(p) ? `${byPin.get(p)} (GPIO${p})` : `GPIO${p}`) });
+    }
+    s._analyzer.rebind(s.bus);         // a power cycle makes a new bus: the recording goes on from it
+    return s._analyzer;
+}
+
+server.registerTool('analyzer', {
+    title: 'The logic analyzer: record what happens on the pins and buses',
+    description: 'start records every pin change, I2C/SPI transaction, NeoPixel write, PWM setting, UART byte and analog level (the last 10 s are kept); '
+        + 'stop, clear; status says what is recorded and which buses the program set up. Read it with trace.',
+    inputSchema: { action: z.enum(['start', 'stop', 'clear', 'status']).default('status') },
+}, async ({ action }) => guarded(async () => {
+    const s = need();
+    if (s.isPage) throw new Error('the analyzer through MCP is for boards MCP runs (on a page, use its Logic analyzer card)');
+    const r = recorderOf(s);
+    if (action === 'start') r.start(); else if (action === 'stop') r.stop(); else if (action === 'clear') r.clear();
+    const b = s.bus;
+    return text({ running: r.running, recorded_ms: +(r.now() - r.t0).toFixed(3), events: r.events.length, dropped: r.dropped,
+        i2c_buses: [...(b.i2cBuses || [])].map(([scl, v]) => ({ scl: r.names(scl), sda: r.names(v.sda), frequency: v.frequency })),
+        spi_buses: [...(b.spiBuses || [])].map(([clock, v]) => ({ sck: r.names(clock), mosi: v.mosi == null ? null : r.names(v.mosi), miso: v.miso == null ? null : r.names(v.miso), baudrate: v.baudrate, mode: (v.polarity ? 2 : 0) + (v.phase ? 1 : 0) })),
+        uarts: [...(b.uarts?.values() || [])].map((u) => ({ tx: r.names(u.tx), rx: r.names(u.rx), baud: u.baud })) });
+}));
+
+server.registerTool('trace', {
+    title: 'What the logic analyzer recorded',
+    description: 'For pins (signal names such as SDA or BUTTON_A, or GPIO numbers): each one\'s role (I2C SDA at 100 kHz, SPI MOSI, UART TX, PWM, digital ...) '
+        + 'and what its trace can be trusted for (notes), then: summary (one line per operation: pin changes, I2C transactions with their bytes, SPI '
+        + 'transfers ...), decode (the decoded spans on each pin\'s line: S, 0x19 W, A, 0x0F, Sr, 0x19 R, 0x33, N, P), or edges (each pin\'s level changes). '
+        + 'from_ms / to_ms: from the start of the recording (default: all of it). Bus lines are drawn from each operation (exact bytes, nominal timing inside one).',
+    inputSchema: { pins: z.array(z.union([z.string(), z.number()])).default([]), format: z.enum(['summary', 'decode', 'edges']).default('summary'),
+        from_ms: z.number().optional(), to_ms: z.number().optional(), max: z.number().int().min(1).max(5000).default(300) },
+}, async ({ pins, format, from_ms, to_ms, max }) => guarded(async () => {
+    const s = need();
+    if (s.isPage) throw new Error('the analyzer through MCP is for boards MCP runs');
+    const r = recorderOf(s);
+    if (!r.events.length && !r.running) throw new Error('nothing recorded: start the analyzer first (analyzer with action start)');
+    const ta = r.t0 + (from_ms ?? 0), tb = to_ms === undefined ? r.now() : r.t0 + to_ms;
+    const list = pins.map((p) => resolvePin(s, p));
+    const ms = (t) => +(t - r.t0).toFixed(4);
+    const about = list.map((p) => ({ pin: r.names(p), role: r.role(p), clock: r.clockFor(p) === null ? null : r.names(r.clockFor(p)), notes: r.notes(p) }));
+    if (format === 'summary') {
+        const lines = r.summary(ta, tb, { pins: list.length ? list : null });
+        return text({ pins: about, lines: lines.slice(0, max), more: Math.max(0, lines.length - max) });
+    }
+    if (!list.length) throw new Error('decode and edges need pins');
+    const per = list.map((p, i) => {
+        if (format === 'decode') {
+            const d = r.decode(p, ta, tb);
+            return { ...about[i], spans: d.slice(0, max).map((x) => ({ from_ms: ms(x.t0), to_ms: ms(x.t1), text: x.text, kind: x.kind })), more: Math.max(0, d.length - max) };
+        }
+        const e = r.edges(p, ta, tb, { maxEdges: max });
+        return { ...about[i], level_at_start: e.level, edges: e.edges.map(([t, v]) => [ms(t), v]), dense: e.dense.map(([a, b]) => [ms(a), ms(b)]),
+            ...(e.dense.length ? { note: `more than ${max} edges: the dense spans have more (ask for a narrower from_ms/to_ms, or a larger max)` } : {}) };
+    });
+    return text({ pins: per });
 }));
 
 server.registerTool('pins', {

@@ -1024,6 +1024,59 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         `the theme: Dark chosen on a light system (${dark.bg}; the editor's keyword colour ${light.kw} -> ${dark.kw}), kept after a reload; Light chosen on a dark system; System follows it; ?theme=dark`);
 }
 
+// 39. The logic analyzer: on the MagTag, SDA clicked in the Wiring card gets a probe (and the
+// recording starts); the dishwasher demo's I2C decodes, with SCL as the clock row, and the note
+// says the line is drawn from the transactions; a trigger on an I2C address fires.  On the page's
+// own thread (?worker=0), a probe on the red LED from the picker records its real changes.
+{
+    await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&demo=wake_on_flip`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const sda = page.locator('#wiring .wr-signal', { hasText: /^SDA$/ }).first();
+    await sda.scrollIntoViewIfNeeded();
+    await sda.click();
+    await page.click('#run');
+    await page.waitForTimeout(2500);
+    const st = await page.evaluate(() => sim.analyzer.state());
+    const marked = await page.evaluate(() => [...document.querySelectorAll('#wiring .wr-probe')].filter((c) => c.getAttribute('visibility') === 'visible').length);
+    // The first I2C transaction, shown at about 1.5 ms wide.
+    const first = await page.evaluate(async () => {
+        const st = await sim.board.analyzer('status');
+        const v = await sim.board.analyzer('view', [33], st.t0, st.now, 2000);
+        const d = v[0].decode;
+        return d.length ? { t0: d[0].t0, texts: d.slice(0, 12).map((x) => x.text), role: v[0].role, clock: v[0].clock, notes: v[0].notes } : null;
+    });
+    if (first) await page.evaluate((t) => sim.analyzer.show(t - 0.05, t + 1.5), first.t0);
+    await page.waitForTimeout(400);
+    await page.locator('.card:has(.la-canvas)').scrollIntoViewIfNeeded();
+    await page.locator('.card:has(.la-canvas)').screenshot({ path: `${shots}/39-logic-analyzer-i2c.png` });
+    const rows = await page.evaluate(() => sim.analyzer.state().rows.map((r) => r.kind + ':' + (r.label || '')));
+    const notes = await page.evaluate(() => document.querySelector('.la-notes').textContent);
+    // A trigger on the LIS3DH's address, armed, then the board reset: it fires on the first transaction.
+    await page.evaluate(() => { sim.analyzer.setTrigger('i2c', '19'); });
+    await page.evaluate(() => sim.analyzer.record(true));
+    await page.click('#reset');
+    await waitFor(() => sim.analyzer.state().triggered !== null, null, 15000).catch(() => {});
+    const trig = await page.evaluate(() => sim.analyzer.state().triggered);
+    check(st.running && st.probes[0] === 33 && marked === 1 && first && first.role.kind === 'i2c' && first.clock === 34
+        && first.texts[0] === 'S' && /^0x19 [WR]$/.test(first.texts[1]) && rows.includes('decode:') && rows.some((r) => /SCL .*\(clock\)/.test(r))
+        && /Drawn from the I2C transactions at 100 kHz/.test(notes) && trig !== null,
+        `the logic analyzer: SDA from the Wiring card (CH1, marked there), recording; the demo's I2C decodes ${first ? first.texts.slice(0, 6).join(' ') : '-'}...; rows ${rows.join(', ')}; the note; a trigger on 0x19 fired (${trig !== null})`);
+    // On the page's own thread: the red LED (GPIO13) from the picker.
+    await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&worker=0`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    await page.selectOption('.la-pin[data-i="1"]', '13');
+    await page.evaluate(() => { document.getElementById('code').value = 'import board, digitalio, time\nled = digitalio.DigitalInOut(board.LED)\nled.switch_to_output()\nfor v in (1, 0, 1, 0):\n    led.value = v\n    time.sleep(0.05)\n'; });
+    await page.click('#run');
+    await page.waitForTimeout(1500);
+    const ledView = await page.evaluate(async () => {
+        const { LogicRecorder } = await import('./js/analyzer/recorder.mjs');
+        void LogicRecorder;
+        return { probes: sim.analyzer.state().probes, role: document.querySelector('.la-role[data-i="1"]').textContent, notes: document.querySelector('.la-notes').textContent };
+    });
+    check(ledView.probes[1] === 13 && /digital/.test(ledView.role) && /Real changes, timed as the simulator makes them/.test(ledView.notes),
+        `on the page's own thread: CH2 on the red LED from the picker (${ledView.role}); its note says how it's timed`);
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).

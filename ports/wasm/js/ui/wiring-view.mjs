@@ -138,7 +138,7 @@ export function wiringFor(id, devices = {}) {
  * side, a line per signal.  update() shows each line's state now.
  * @returns {{ update() }}
  */
-export function createWiringView(container, { bus, chip, note = 'CircuitPython', pinName = gpio, groups, analog = {} }) {
+export function createWiringView(container, { bus, chip, note = 'CircuitPython', pinName = gpio, groups, analog = {}, onProbe = null }) {
     container.innerHTML = '';
     const ROW = 17, GAP = 8, TOP = 52, TITLE = 20;
     const height = (side) => groups.filter((g) => g.side === side).reduce((h, g) => h + ROW * g.signals.length + TITLE + GAP, 0);
@@ -160,11 +160,20 @@ export function createWiringView(container, { bus, chip, note = 'CircuitPython',
         y += TITLE;
         for (const [signal, pin, kind] of g.signals) {
             const xa = left ? wireStart('left') : W - wireStart('right'), xb = left ? box.x : box.x + box.w;
-            const line = el('line', { x1: xa, y1: y - 4, x2: xb, y2: y - 4, class: 'wr-line' }, svg);
-            el('text', { x: x0 + (left ? 12 : -12), y, 'text-anchor': left ? 'start' : 'end', class: 'wr-signal' }, svg, signal);
+            // The signal's line and label in a group: a click there clips a logic analyzer probe
+            // on (the Logic analyzer card); its tooltip says so (outside the label's own text).
+            const g = el('g', { class: 'wr-signal-row' }, svg);
+            const line = el('line', { x1: xa, y1: y - 4, x2: xb, y2: y - 4, class: 'wr-line' }, g);
+            el('text', { x: x0 + (left ? 12 : -12), y, 'text-anchor': left ? 'start' : 'end', class: 'wr-signal' }, g, signal);
+            const probe = el('circle', { cx: xa + (left ? -4 : 4), cy: y - 4, r: 4.5, class: 'wr-probe', visibility: 'hidden' }, svg);
+            if (onProbe) {
+                g.style.cursor = 'pointer';
+                g.addEventListener('click', () => onProbe(pin, signal));
+                el('title', {}, g, `Click to put a logic analyzer probe on ${signal} (${pinName(pin)})`);
+            }
             el('text', { x: xb + (left ? -6 : 6), y: y - 7, 'text-anchor': left ? 'end' : 'start', class: 'wr-gpio' }, svg, pinName(pin));
             const state = el('text', { x: xa + (left ? 4 : -4), y: y - 7, 'text-anchor': left ? 'start' : 'end', class: 'wr-state' }, svg, '');
-            rows.push({ pin, kind, line, state, bus: g.bus });
+            rows.push({ pin, kind, line, state, bus: g.bus, probe });
             y += ROW;
         }
         sideY[g.side] = y + GAP;
@@ -187,6 +196,14 @@ export function createWiringView(container, { bus, chip, note = 'CircuitPython',
 
     let last = { ...(bus.activity || {}) };
     return {
+        /** Mark the probed pins: pin -> colour (others unmarked). */
+        setProbes(colours) {
+            for (const r of rows) {
+                const c = colours.get(r.pin);
+                r.probe.setAttribute('visibility', c ? 'visible' : 'hidden');
+                if (c) r.probe.setAttribute('fill', c);
+            }
+        },
         update() {
             const a = bus.activity || {};
             const active = { i2c: a.i2c !== last.i2c, spi: a.spi !== last.spi, pixels: a.pixels !== last.pixels };

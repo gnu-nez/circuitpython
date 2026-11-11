@@ -137,6 +137,8 @@ jobs:
           done
       - name: JSPI (suspending where the VM can't pause; checks the old behaviour without it)
         run: node sim_tests/jspi/test_nested_pause.mjs
+      - name: Logic analyzer (recording and decoding)
+        run: node sim_tests/analyzer/test_recorder.mjs
       - name: Node tests
         run: |
           export CPWASM_BUNDLE_LIB=$(echo ~/bundle/adafruit-circuitpython-bundle-py-$BUNDLE_DATE/lib)

@@ -99,6 +99,8 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 | `display` | The display as a PNG (MagTag e-paper, exact grays or the e-paper look) |
 | `pixels` | A screen as numbers: `rows[y][x] = [r, g, b, l]`, r, g, b the colour as shown (the PNG's values), l the relative luminance of the light (0-255, linear: 128 is half the light of full white; for an LED matrix, what the LEDs give off). A region (`x`, `y`, `w`, `h`) for big screens; `which: "neopixels"` for the NeoPixels as lit. |
 | `volume` | What the speaker plays and how loud: each sound's level (peak and RMS, % of full scale, and dBFS: the program's own volume) and what's heard at the speaker volume. `set` (0-100) sets the speaker volume, as the page's volume control. |
+| `analyzer` | The logic analyzer: `start` records every pin change, I2C/SPI transaction, NeoPixel write, PWM setting, UART byte and analog level (the last 10 s); `stop`, `clear`; `status` lists the buses the program set up, with their pins and speeds. |
+| `trace` | What it recorded, for pins by name (`SDA`, `LED`, `BUTTON_A`) or GPIO number: each one's role and what its trace can be trusted for, then `summary` (one line per operation), `decode` (the decoded spans: I2C S, address, A/N, data, Sr, P; SPI bytes; UART characters; NeoPixel colours) or `edges` (level changes). Bus lines are drawn from each operation: exact bytes, nominal timing inside one. |
 | `pins` | Every pin with its GPIO, the part it connects to, and its live level or voltage; bus activity |
 | `attach` | Wire a part to the board's pads, as a guide does (CPX: `rotary_encoder` on two pads) |
 | `encoder` | Turn an attached rotary encoder by whole detents |

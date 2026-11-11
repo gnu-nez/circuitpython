@@ -24,6 +24,12 @@
 
 #include "port/hw_imports.h"
 
+// For the logic analyzer (js/analyzer): the bus's pins and settings.
+static void spi_announce(busio_spi_obj_t *self) {
+    hw_spi_bus(self->clock->number, self->mosi ? (int32_t)self->mosi->number : -1,
+        self->miso ? (int32_t)self->miso->number : -1, self->baudrate, self->polarity, self->phase, self->bits);
+}
+
 void common_hal_busio_spi_construct(busio_spi_obj_t *self,
     const mcu_pin_obj_t *clock, const mcu_pin_obj_t *mosi,
     const mcu_pin_obj_t *miso, bool half_duplex) {
@@ -40,6 +46,7 @@ void common_hal_busio_spi_construct(busio_spi_obj_t *self,
     claim_pin(clock);
     if (mosi) claim_pin(mosi);
     if (miso) claim_pin(miso);
+    spi_announce(self);
 }
 
 void common_hal_busio_spi_deinit(busio_spi_obj_t *self) {
@@ -67,6 +74,7 @@ bool common_hal_busio_spi_configure(busio_spi_obj_t *self,
     self->polarity = polarity;
     self->phase = phase;
     self->bits = bits;
+    spi_announce(self);
     return true;
 }
 

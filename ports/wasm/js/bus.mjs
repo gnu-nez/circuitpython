@@ -63,6 +63,12 @@ export class HardwareBus {
         this.uarts = new Map();          // UART port -> { tx, rx, baud, rxq }
         this.uartDevices = [];           // devices on UARTs (onUartWrite / onUartOpen)
         this.pwmDevices = [];            // devices listening to PWM outputs (onPwm)
+        this.i2cBuses = new Map();       // SCL pin -> { sda, frequency } (hw.i2c_bus)
+        this.spiBuses = new Map();       // clock pin -> { mosi, miso, baudrate, polarity, phase, bits } (hw.spi_bus)
+        // The logic analyzer's tap (js/analyzer/recorder.mjs): when set, every event goes to it
+        // as { kind, ... }: pin levels (out: the MCU's; in: a device's), I2C and SPI
+        // transactions, NeoPixel data, PWM settings, UART bytes, analog levels.
+        this.tap = null;
         this.network = null;             // a NetworkBridge (attachNetwork), or none
         this._analogPtr = 0;
         this._analogSize = 0;
@@ -100,6 +106,10 @@ export class HardwareBus {
         const s = new Uint8Array(this._memory.buffer, this._analogPtr + off, 4);
         s[2] = v & 0xFF;
         s[3] = v >> 8;
+        if (this.tap && this._analogLast?.[pin] !== v) {
+            (this._analogLast ||= {})[pin] = v;
+            this.tap({ kind: 'analog', pin, value: v });
+        }
     }
 
     /** An I2C device at `address`; with {bus: sclPin} only on the bus with that SCL pin
@@ -164,7 +174,11 @@ export class HardwareBus {
 
     /** A device sends bytes on a pin: every UART whose RX is that pin receives them. */
     uartFeed(pin, bytes) {
-        for (const u of this.uarts.values()) if (u.rx === pin) u.rxq.push(...bytes);
+        for (const u of this.uarts.values()) {
+            if (u.rx !== pin) continue;
+            u.rxq.push(...bytes);
+            if (this.tap) this.tap({ kind: 'uart', pin, bytes: Uint8Array.from(bytes), baud: u.baud });
+        }
     }
 
     addPinDevice(device) {
@@ -224,9 +238,11 @@ export class HardwareBus {
         s[GPIO_VALUE] = v;
         s[GPIO_LATCHED] = v;   // visible to C immediately, not just next frame
         s[GPIO_FLAGS] |= GF_JS_WROTE;
+        if (this.tap) this.tap({ kind: 'in', pin, level: v });
     }
 
     onPinChanged(pin, value) {
+        if (this.tap) this.tap({ kind: 'out', pin, level: value ? 1 : 0 });
         for (const d of this.pinDevices) d.onPinChanged(pin, value, this);
     }
 
@@ -243,6 +259,10 @@ export class HardwareBus {
             // The port asks to suspend the whole stack where it can't pause (port/vm_abort.c):
             // 0 here, so it busy-waits; a host with JSPI replaces this (js/jspi.mjs).
             suspend: () => 0,
+            i2c_bus: (scl, sda, frequency) => { this.i2cBuses.set(scl, { sda, frequency }); },
+            spi_bus: (clock, mosi, miso, baudrate, polarity, phase, bits) => {
+                this.spiBuses.set(clock, { mosi: mosi < 0 ? null : mosi, miso: miso < 0 ? null : miso, baudrate, polarity, phase, bits });
+            },
             i2c_transfer: (bus, address, outPtr, outLen, inPtr, inLen) =>
                 this._i2c(bus, address, outPtr, outLen, inPtr, inLen),
             spi_transfer: (bus, outPtr, inPtr, len, fill) =>
@@ -250,6 +270,7 @@ export class HardwareBus {
             pixels: (pin, ptr, len) => {
                 const bytes = this._bytes(ptr, len).slice();
                 this.activity.pixels++;
+                if (this.tap) this.tap({ kind: 'pixels', pin, bytes });
                 for (const d of this.pixelDevices) if (d.dataPin === pin) d.pixelData(bytes, this);
             },
             // The network bridge (js/net/bridge.mjs); without one, no network.
@@ -258,7 +279,11 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             touch_state: (pin) => (this.pinDevices || []).some((d) => d.pin === pin && d.touched) ? 1 : 0,
             // PWM outputs (common-hal/pwmio/PWMOut.c): to devices with onPwm(pin, duty, frequency, bus).
-            pwm_set: (pin, duty, frequency) => { for (const d of this.pwmDevices) d.onPwm(pin, duty, frequency, this); return 0; },
+            pwm_set: (pin, duty, frequency) => {
+                if (this.tap) this.tap({ kind: 'pwm', pin, duty, frequency });
+                for (const d of this.pwmDevices) d.onPwm(pin, duty, frequency, this);
+                return 0;
+            },
             // UARTs (common-hal/busio/UART.c): to devices with onUartWrite(txPin, bytes, bus)
             // or onUartOpen(port, tx, rx, baud, bus); devices send with bus.uartFeed(rxPin, bytes).
             uart_open: (port, tx, rx, baud) => {
@@ -268,7 +293,11 @@ export class HardwareBus {
             },
             uart_write: (port, ptr, len) => {
                 const u = this.uarts.get(port);
-                if (u) { const b = this._bytes(ptr, len).slice(); for (const d of this.uartDevices) d.onUartWrite?.(u.tx, b, this); }
+                if (u) {
+                    const b = this._bytes(ptr, len).slice();
+                    if (this.tap) this.tap({ kind: 'uart', pin: u.tx, bytes: b, baud: u.baud });
+                    for (const d of this.uartDevices) d.onUartWrite?.(u.tx, b, this);
+                }
                 return len;
             },
             uart_read: (port, ptr, len) => {
@@ -306,12 +335,14 @@ export class HardwareBus {
             pio: (op, sm, ptr, len, cfgPtr, cfgLen) => {
                 const cfg = cfgLen ? JSON.parse(new TextDecoder().decode(this._bytes(cfgPtr, cfgLen))) : null;
                 const data = len && op !== 2 ? this._bytes(ptr, len).slice() : null;
+                if (this.tap && cfg) this.tap({ kind: 'pio', op, sm, cfg });
                 for (const d of this.pioDevices) d.onPio(op, sm, { ptr, len, data, cfg }, this);
                 return 0;
             },
             // An 8-bit parallel display bus: devices with onParallel(data0, isCommand, bytes).
             parallel_send: (data0, isCommand, ptr, len) => {
                 const bytes = this._bytes(ptr, len);
+                if (this.tap) this.tap({ kind: 'parallel', data0, command: Boolean(isCommand), length: len });
                 for (const d of this.parallelDevices) if (d.data0 === data0) d.onParallel(Boolean(isCommand), bytes);
                 return 0;
             },
@@ -326,6 +357,7 @@ export class HardwareBus {
             },
             pulse_send: (gpio, ptr, count) => {
                 const pulses = Array.from(new Uint16Array(this._memory.buffer, ptr, count));
+                if (this.tap) this.tap({ kind: 'pulses', pin: gpio, pulses });
                 for (const d of this.pulseDevices) d.onPulses?.(gpio, pulses);
                 return 0;
             },
@@ -347,20 +379,23 @@ export class HardwareBus {
         const scan = probe && this._lastProbe === `${bus}:${address - 1}`;
         this._lastProbe = probe ? `${bus}:${address}` : null;
         if (!device && this.i2cFallback) device = this.i2cFallback(address, bus, { scan });
-        if (!device) return -MP_ENODEV;
         const out = outLen ? this._bytes(outPtr, outLen).slice() : new Uint8Array(0);
+        const tap = (ack, read) => { if (this.tap) this.tap({ kind: 'i2c', scl: bus, address, write: out, readLen: inLen, read, ack }); };
+        if (!device) { tap(false, null); return -MP_ENODEV; }
         const result = device.i2cTransfer
             ? device.i2cTransfer(out, inLen, this)
             : registerFileTransfer(device, out, inLen);
         if (result === null || result === undefined) {
-            if (inLen === 0 && result !== null) return 0;
+            if (inLen === 0 && result !== null) { tap(true, new Uint8Array(0)); return 0; }
+            tap(false, null);
             return -MP_ENODEV;
         }
         if (inLen) {
             const dst = this._bytes(inPtr, inLen);
             dst.fill(0xFF);
             dst.set(result.subarray(0, inLen));
-        }
+            tap(true, dst.slice());
+        } else tap(true, new Uint8Array(0));
         if (this.log) this.log(`i2c 0x${address.toString(16)} w[${[...out]}] r${inLen}`);
         return 0;
     }
@@ -378,11 +413,15 @@ export class HardwareBus {
             (d.clockPin === undefined || d.clockPin === bus) && selected(d.csPin));
         let result = null;
         if (device) result = device.spiTransfer(out, len, fill, this);
+        let read = null;
         if (inPtr) {
             const dst = this._bytes(inPtr, len);
             dst.fill(0xFF);              // nothing driving MISO reads as high
             if (result) dst.set(result.subarray(0, len));
+            read = dst.slice();
         }
+        // (A write-only transfer sends out; a read sends the fill byte.)
+        if (this.tap) this.tap({ kind: 'spi', clock: bus, write: out || new Uint8Array(len).fill(fill & 0xFF), read, cs: device ? device.csPin : null });
     }
 }
 

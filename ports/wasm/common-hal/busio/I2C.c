@@ -41,6 +41,7 @@ void common_hal_busio_i2c_construct(busio_i2c_obj_t *self,
 
     claim_pin(scl);
     claim_pin(sda);
+    hw_i2c_bus(scl->number, sda->number, frequency);   // for the logic analyzer
 }
 
 void common_hal_busio_i2c_deinit(busio_i2c_obj_t *self) {

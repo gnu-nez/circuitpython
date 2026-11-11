@@ -130,6 +130,7 @@
   .wr-dim { fill: #a1a1a8; font: 11px system-ui, sans-serif; }
   .wr-part { fill: var(--fg); font: 600 14px system-ui, sans-serif; }
   .wr-signal { fill: var(--fg); font: 13px ui-monospace, monospace; }
+  .wr-probe { stroke: var(--panel); stroke-width: 1.5; }
   .wr-gpio { fill: var(--muted); font: 12px ui-monospace, monospace; }
   .wr-state { fill: var(--muted); font: 12px system-ui, sans-serif; }
   .wr-line { stroke: #8a8d96; stroke-width: 1.5; }
@@ -555,6 +556,40 @@ async function firstAvailable(urls) {
 }
 
 // The drive (CIRCUITPY): its files, to look at, add, download or remove.
+// ── the logic analyzer (js/analyzer, js/ui/analyzer-card.mjs) ──
+let analyzerUi = null;
+async function mountAnalyzerCard(wiringDesc) {
+    const { mountAnalyzer, localClient } = await import('./js/ui/analyzer-card.mjs');
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.gridColumn = '1 / -1';
+    card.innerHTML = '<h2>Logic analyzer</h2><div id="analyzer"></div>';
+    $('lower').append(card);
+    // The probes' pins: the board's named ones (from its wiring), then every GPIO.
+    const pins = [], seen = new Set(), gpio = (p) => `GPIO${p}`;
+    for (const g of wiringDesc?.groups || []) {
+        for (const [signal, pin] of g.signals) {
+            if (typeof pin !== 'number' || seen.has(pin)) continue;
+            seen.add(pin);
+            pins.push({ pin, name: `${signal} · ${(wiringDesc.pinName || gpio)(pin)}` });
+        }
+    }
+    for (let p = 0; p < 48; p++) if (!seen.has(p)) pins.push({ pin: p, name: gpio(p) });
+    let client;
+    if (board.remote) {
+        const a = (op, ...args) => board.analyzer(op, ...args);
+        client = { start: () => a('start'), stop: () => a('stop'), clear: () => a('clear'), status: () => a('status'),
+            view: (p, ta, tb, w) => a('view', p, ta, tb, w), findTrigger: (c, s) => a('findTrigger', c, s) };
+    } else {
+        const { LogicRecorder } = await import('./js/analyzer/recorder.mjs');
+        client = localClient(new LogicRecorder(board.bus));
+    }
+    analyzerUi = mountAnalyzer($('analyzer'), { client, pins });
+    // The wiring view marks the probed pins.
+    const colours = ['#e5484d', '#f5a623', '#30a46c', '#3e63dd'];
+    setInterval(() => wiring?.setProbes?.(new Map(analyzerUi.probes().map((p, i) => [p, colours[i]]).filter(([p]) => p !== null))), 300);
+}
+
 function mountDriveCard() {
     const card = document.createElement('div');
     card.className = 'card';
@@ -717,8 +752,10 @@ async function start() {
         card.style.gridColumn = '1 / -1';           // the whole width: it's a wide diagram
         card.innerHTML = '<h2>Wiring: what each pin is connected to</h2><div id="wiring" style="max-width:960px"></div>';
         $('lower').append(card);
-        wiring = createWiringView($('wiring'), { bus: board.bus, ...wiringDesc });
+        wiring = createWiringView($('wiring'), { bus: board.bus, ...wiringDesc,
+            onProbe: (pin) => { const la = analyzerUi?.addProbe(pin); if (la !== undefined) document.querySelector('.la-canvas')?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
     }
+    await mountAnalyzerCard(wiringDesc);
     if (network) mountNetworkCard();
     const bleCard = board.remote && board.ble ? bleUi.mountBleCard({ lower: $('lower'), params, backend: board.ble })
         : ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
@@ -736,6 +773,7 @@ async function start() {
     };
     window.sim = window.magtag = {       // for automated tests and the console
         board, devices: dev, log, pose, entry, network, audio, worker: Boolean(board.remote), cards,
+        get analyzer() { return analyzerUi; },
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
         debug: debugCard?.api || null,

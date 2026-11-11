@@ -168,6 +168,29 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         'shared_drive: code writes without a boot.py, remount from code.py is accepted, write_file still works, and a power cycle keeps it');
     await call('close', { name: 'sh' });
 }
+// The logic analyzer through MCP: start it, run a program (an I2C register read, the LED
+// toggled), then trace: the summary, the decoded I2C on SDA (by its name), the LED's edges (and
+// the low when the program ends: CircuitPython resets its pins).
+{
+    const code = 'import board, time, digitalio\ni2c = board.I2C()\nwhile not i2c.try_lock():\n    pass\nb = bytearray(1)\ni2c.writeto_then_readfrom(0x19, bytes([0x0F]), b)\ni2c.unlock()\nled = digitalio.DigitalInOut(board.LED)\nled.switch_to_output()\nfor v in (1, 0, 1):\n    led.value = v\n    time.sleep(0.02)\nprint("done", hex(b[0]))\n';
+    await call('launch', { name: 'la', board: 'adafruit_magtag_2.9_grayscale', run: false });
+    await call('analyzer', { target: 'la', action: 'start' });
+    await call('write_file', { target: 'la', path: 'code.py', content: code });
+    await call('run_file', { target: 'la', path: '/code.py' });
+    await call('wait', { target: 'la', until: 'console', pattern: 'done', timeout_ms: 10000 });
+    const st = await call('analyzer', { target: 'la', action: 'status' });
+    const sum = await call('trace', { target: 'la', pins: ['SDA'] });
+    const dec = await call('trace', { target: 'la', pins: ['SDA'], format: 'decode' });
+    const led = await call('trace', { target: 'la', pins: ['LED'], format: 'edges' });
+    const bad = await call('trace', { target: 'la', pins: ['NOPE'] });
+    const texts = dec.json?.pins?.[0]?.spans?.map((x) => x.text).join(' ') || '';
+    const ledLevels = led.json?.pins?.[0]?.edges?.map((e) => e[1]).join('') || '';
+    check(st.json?.i2c_buses?.[0]?.frequency === 100000 && /SDA/.test(st.json.i2c_buses[0].sda)
+        && sum.json?.lines?.some((l) => /0x19 write \[0x0F\] read \[0x33\]/.test(l)) && sum.json.pins[0].role.kind === 'i2c' && /SCL/.test(sum.json.pins[0].clock)
+        && /Drawn from the I2C transactions/.test(sum.json.pins[0].notes[0]) && texts.startsWith('S 0x19 W A 0x0F A Sr 0x19 R A 0x33 N P') && /^0?1010?$/.test(ledLevels) && bad.error && /no pin named NOPE/.test(bad.text),
+        `the analyzer through MCP: the I2C bus at ${st.json?.i2c_buses?.[0]?.frequency} Hz; the summary has the read; SDA decoded "${texts.slice(0, 40)}"; the LED's edges ${ledLevels}; a wrong pin name says so`);
+    await call('close', { name: 'la' });
+}
 const il = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_button', panel: 'il0373' });
 await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
 const ils = await call('state');
