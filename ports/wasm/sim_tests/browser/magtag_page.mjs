@@ -1093,6 +1093,29 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         `on the page's own thread: CH2 on the red LED from the picker (${ledView.role}); its note says how it's timed`);
 }
 
+// 40. The Raspberry Pi Pico 2 W: the blink demo lights the board view's LED (board.LED, on the
+// CYW43439) in step with the program; with the power switched to a 4.10 V battery, the
+// pins-and-power demo reads VBUS_SENSE low and VSYS 4.10 V.
+{
+    await page.goto(`${base}/board.html?board=raspberry_pi_pico2_w&demo=blink`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    await page.click('#run');
+    await waitFor(() => /LED on\nLED off\nLED on/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+    const seen = new Set();
+    for (let i = 0; i < 10; i++) { seen.add(await page.evaluate(() => document.getElementById('picoLedGlow').getAttribute('opacity'))); await page.waitForTimeout(150); }
+    await shot('40-pico2w.png');
+    await page.check('input[name="picoPower"][value="battery"]');
+    await page.fill('#picoBattery', '410');
+    await page.dispatchEvent('#picoBattery', 'input');
+    await page.selectOption('#demo', 'pins_and_power');
+    await page.waitForTimeout(300);
+    await page.click('#run');
+    await waitFor(() => /battery\s+VSYS 4\.10 V/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+    const con = await page.evaluate(() => document.getElementById('console').textContent);
+    check(seen.has('0') && seen.has('0.75') && /battery\s+VSYS 4\.10 V/.test(con),
+        `the Pico 2 W: the LED on the CYW43439 lights in the board view as the program blinks it (${[...seen].join('/')}); on a 4.10 V battery the program reads "${(con.match(/battery[^\n]*/) || ['-'])[0]}"`);
+}
+
 // 30. Every board's wiring view (with its legend), the Drive card's rows
 // inside the card, the Titano's demo filling its 480x320 screen, and the
 // Feather's board view (the radio named for the fitted one, BOOT on it).

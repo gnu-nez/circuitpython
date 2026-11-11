@@ -30,6 +30,7 @@ jobs:
           - { target: galactic,       args: "VARIANT=browser BOARD=pimoroni_galactic_unicorn",                                dir: build-pimoroni_galactic_unicorn-browser }
           - { target: cosmic,         args: "VARIANT=browser BOARD=pimoroni_cosmic_unicorn",                                  dir: build-pimoroni_cosmic_unicorn-browser }
           - { target: stellar,        args: "VARIANT=browser BOARD=pimoroni_stellar_unicorn",                                 dir: build-pimoroni_stellar_unicorn-browser }
+          - { target: pico2w,         args: "VARIANT=browser BOARD=raspberry_pi_pico2_w",                                     dir: build-raspberry_pi_pico2_w-browser }
           - { target: feather,        args: "VARIANT=browser BOARD=adafruit_feather_rp2040_rfm",                              dir: build-adafruit_feather_rp2040_rfm-browser }
           - { target: cpb,            args: "VARIANT=browser BOARD=circuitplayground_bluefruit",                              dir: build-circuitplayground_bluefruit-browser }
           - { target: standard-debug, args: "VARIANT=standard DEBUGGER=1 BUILD=build-standard-debug",                         dir: build-standard-debug }
@@ -109,7 +110,7 @@ jobs:
           put pyportal build-adafruit_pyportal-browser; put titano build-adafruit_pyportal_titano-browser
           put galactic build-pimoroni_galactic_unicorn-browser; put cosmic build-pimoroni_cosmic_unicorn-browser
           put stellar build-pimoroni_stellar_unicorn-browser; put feather build-adafruit_feather_rp2040_rfm-browser
-          put cpb build-circuitplayground_bluefruit-browser; put standard-debug build-standard-debug
+          put cpb build-circuitplayground_bluefruit-browser; put pico2w build-raspberry_pi_pico2_w-browser; put standard-debug build-standard-debug
           put pyportal-debug build-adafruit_pyportal-debug
           ln -s build-standard-sdk34 build-standard     # the port's own tests expect this name
       - name: Cache the Adafruit bundle
@@ -132,7 +133,7 @@ jobs:
           sim_tests/run_all.sh build-browser-sdk34
           sim_tests/boards/adafruit_magtag_2.9_grayscale/run_all_panels.sh
           sim_tests/run_all.sh build-circuitplayground_express-standard sim_tests/boards/circuitplayground_express
-          for b in adafruit_pyportal adafruit_pyportal_titano pimoroni_galactic_unicorn pimoroni_cosmic_unicorn pimoroni_stellar_unicorn; do
+          for b in adafruit_pyportal adafruit_pyportal_titano pimoroni_galactic_unicorn pimoroni_cosmic_unicorn pimoroni_stellar_unicorn raspberry_pi_pico2_w; do
             sim_tests/run_all.sh build-$b-browser sim_tests/boards/$b
           done
       - name: JSPI (suspending where the VM can't pause; checks the old behaviour without it)

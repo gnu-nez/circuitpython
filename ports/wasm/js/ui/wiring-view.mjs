@@ -16,6 +16,7 @@ import { PINS as CPB } from '../boards/circuitplayground_bluefruit.mjs';
 import { PINS as PYPORTAL } from '../boards/adafruit_pyportal.mjs';
 import { PINS as UNICORN } from '../boards/pimoroni_galactic_unicorn.mjs';
 import { PINS as FEATHER } from '../boards/adafruit_feather_rp2040_rfm.mjs';
+import { PINS as PICO2W, HEADER as PICO2W_HEADER } from '../boards/raspberry_pi_pico2_w.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
 function el(tag, attrs, parent, text) {
@@ -105,6 +106,16 @@ const BOARDS = {
             { side: 'right', part: 'STEMMA QT (I2C)', bus: 'i2c', signals: [['SDA', UNICORN.sda, 'bus'], ['SCL', UNICORN.scl, 'bus']] },
         ],
         analog: { [UNICORN.light]: volts(dev.light) },
+    }),
+    raspberry_pi_pico2_w: (dev) => ({
+        chip: 'RP2350A', note: 'Pico 2 W', pinName: (p) => (p >= 30 && p <= 32 ? `CYW${p - 30}` : gpio(p)),
+        groups: [
+            { side: 'left', part: 'CYW43439 (Wi-Fi): its GPIOs', signals: [['LED', PICO2W.led, 'out'], ['SMPS_MODE', PICO2W.smpsMode, 'out'], ['VBUS_SENSE', PICO2W.vbusSense, 'in']] },
+            { side: 'left', part: 'Power', signals: [['VOLTAGE_MONITOR · A3', PICO2W.vsys, 'an']] },
+            { side: 'left', part: 'board.I2C (STEMMA_I2C)', bus: 'i2c', signals: [['SDA · GP4', PICO2W.sda, 'bus'], ['SCL · GP5', PICO2W.scl, 'bus']] },
+            { side: 'right', part: 'Header (for parts of your own)', signals: PICO2W_HEADER.filter(([, p]) => p !== 4 && p !== 5).map(([n, p]) => [n, p, 'out']) },
+        ],
+        analog: { [PICO2W.vsys]: volts(dev.vsys) },
     }),
     adafruit_feather_rp2040_rfm: (dev, rfm69) => ({
         chip: 'RP2040', pinName: gpio,
