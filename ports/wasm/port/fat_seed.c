@@ -188,8 +188,22 @@ int32_t cp_fat_read(const char *path) {
 
 // Write a whole file (made, or replaced), its directories made too: 0, or a FatFs error (7: the
 // drive is full or the like).  As the USB host writes it: whatever code may think of it.
+// The host writes as CircuitPython's other non-USB-MSC writers (BLE file transfer, the web workflow)
+// do: holding filesystem_lock, which lets FatFs past the write protection the USB host's ownership
+// sets (supervisor/shared/filesystem.c).
+static int32_t locked_write(const char *path, const uint8_t *data, uint32_t len);
 __attribute__((export_name("cp_fat_write")))
 int32_t cp_fat_write(const char *path, const uint8_t *data, uint32_t len) {
+    fs_user_mount_t *vfs = filesystem_circuitpy();
+    if (!vfs || !filesystem_lock(vfs)) {
+        return -1;
+    }
+    int32_t r = locked_write(path, data, len);
+    filesystem_unlock(vfs);
+    supervisor_flash_flush();
+    return r;
+}
+static int32_t locked_write(const char *path, const uint8_t *data, uint32_t len) {
     FATFS *fs = fat_fs();
     if (!fs) {
         return -1;
@@ -212,18 +226,18 @@ int32_t cp_fat_write(const char *path, const uint8_t *data, uint32_t len) {
     UINT wrote = 0;
     r = f_write(&fp, data, len, &wrote);
     f_close(&fp);
-    supervisor_flash_flush();
     return r != FR_OK ? (int32_t)r : wrote < len ? (int32_t)FR_DENIED : 0;
 }
 
 // Remove a file or an empty directory: 0, or a FatFs error.
 __attribute__((export_name("cp_fat_remove")))
 int32_t cp_fat_remove(const char *path) {
-    FATFS *fs = fat_fs();
-    if (!fs) {
+    fs_user_mount_t *vfs = filesystem_circuitpy();
+    if (!vfs || !filesystem_lock(vfs)) {
         return -1;
     }
-    FRESULT r = f_unlink(fs, path);
+    FRESULT r = f_unlink(&vfs->fatfs, path);
+    filesystem_unlock(vfs);
     supervisor_flash_flush();
     return (int32_t)r;
 }

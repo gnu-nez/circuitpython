@@ -46,7 +46,8 @@ check(/boot\.py starts\nboot\.py done\n/.test(first) && Date.now() - t0 >= 300, 
 check(waiting === 'code' && /Name\? Ada\nHello Ada\nNumber\? 21\ndouble 42/.test(first),
     `input() in code.py waits in code.py until a line is typed (backspace edits it), then returns it, echoed: ${JSON.stringify(first.match(/Name[\s\S]*?double \d+/)?.[0])}`);
 sim.readConsole();
-await writeFile(path.join(drive, 'code.py'), 'print("code.py, boot_value seen:", "boot_value" in globals())\n');
+// As the computer writes it over USB (the drive folder, and the drive itself in a FAT build).
+await sim.writeDriveFile('code.py', 'print("code.py, boot_value seen:", "boot_value" in globals())\n');
 sim.runFile('/code.py');
 await sim.waitFor({ timeoutMs: 5000, until: () => (sim.log.match(/Code done/g) || []).length >= 2 });
 const second = sim.readConsole();
