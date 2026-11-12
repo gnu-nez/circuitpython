@@ -56,7 +56,7 @@ void cp_drive_set_shared(int shared) {
 // A program's VM starts (before boot.py, and again before code.py): note who has the drive.
 void wasm_fat_program_starts(void) {
     fs_user_mount_t *v = filesystem_circuitpy();
-    _usb_writable_at_start = v && filesystem_is_writable_by_usb(v);
+    _usb_writable_at_start = v && (v->blockdev.flags & MP_BLOCKDEV_FLAG_USB_WRITABLE);
     _watch_armed = true;
 }
 
@@ -69,7 +69,9 @@ void wasm_fat_watch_remount(void) {
     if (!_watch_armed || _shared || !v) {
         return;
     }
-    bool usb_writable = filesystem_is_writable_by_usb(v);
+    // The owner bit itself (filesystem_is_writable_by_usb also says yes while boot.py ignores the
+    // write protection).
+    bool usb_writable = (v->blockdev.flags & MP_BLOCKDEV_FLAG_USB_WRITABLE) != 0;
     if (wasm_boot_output != NULL) {
         _usb_writable_at_start = usb_writable;
         return;

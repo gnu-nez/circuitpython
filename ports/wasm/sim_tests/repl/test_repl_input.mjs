@@ -26,7 +26,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const drive = await mkdtemp(path.join(os.tmpdir(), 'repl-'));
 await writeFile(path.join(drive, 'code.py'), 'name = input("Name? ")\nprint("Hello", name)\nn = input("Number? ")\nprint("double", int(n) * 2)\n');
 await writeFile(path.join(drive, 'boot.py'), 'import time\nprint("boot.py starts")\ntime.sleep(0.3)\nboot_value = 42\nprint("boot.py done")\n');
-const sim = new Simulator({ board: 'generic', drive, ...(wasm ? { wasm } : {}) });
+// A FAT build's drive is the board's, not the folder: boards that share a drive share an image
+// (a normal build ignores driveImage, its drive being the folder).
+const img1 = drive + '.img', img2Of = (d) => d + '.img';
+const sim = new Simulator({ board: 'generic', drive, driveImage: img1, ...(wasm ? { wasm } : {}) });
 await sim.start();
 const type = (s) => { for (const b of new TextEncoder().encode(s)) sim._ex.cp_serial_push(b); };
 const lines = (n) => sim.readConsole().trim().split('\n').slice(-n);
@@ -54,38 +57,41 @@ const second = sim.readConsole();
 check(!/boot\.py/.test(second) && /boot_value seen: False/.test(second), 'boot.py doesn\'t run before the next program, and its VM was its own (boot_value not seen)');
 
 // boot_out.txt.
-const bootOut = await readFile(path.join(drive, 'boot_out.txt'), 'utf8');
+const bootOut = (await sim.readDrive('boot_out.txt')).toString('utf8');
+const fatBuild = Boolean(sim.fat);
+if (fatBuild) await sim.saveDriveImage();      // the next board on this drive starts from it
 check(/^Adafruit CircuitPython \S+ on \S+; .+\r\nBoard ID:wasm_wasi\r\nUID:[0-9A-F]{32}\r\nboot\.py output:\r\nboot\.py starts\r\nboot\.py done\r\n$/.test(bootOut),
     `boot_out.txt as CircuitPython writes it: ${JSON.stringify(bootOut.replace(/^Adafruit CircuitPython [^;]+;/, 'Adafruit CircuitPython …;'))}`);
-const mtime = (await stat(path.join(drive, 'boot_out.txt'))).mtimeMs;
+// Not rewritten when unchanged: the folder file's time, or (FAT) the whole image the same.
+const before = fatBuild ? await readFile(img1) : (await stat(path.join(drive, 'boot_out.txt'))).mtimeMs;
 {
-    const again = new Simulator({ board: 'generic', drive, ...(wasm ? { wasm } : {}) });
+    const again = new Simulator({ board: 'generic', drive, driveImage: img1, ...(wasm ? { wasm } : {}) });
     await again.start();
     again.runFile('/code.py');
     await again.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(again.log) });
     again.close();
 }
-const unchanged = (await stat(path.join(drive, 'boot_out.txt'))).mtimeMs === mtime;
+const unchanged = fatBuild ? Buffer.compare(await readFile(img1), before) === 0 : (await stat(path.join(drive, 'boot_out.txt'))).mtimeMs === before;
 const drive2 = await mkdtemp(path.join(os.tmpdir(), 'boot-'));
 await writeFile(path.join(drive2, 'code.py'), 'print("hi")\n');
 await writeFile(path.join(drive2, 'boot.py'), 'for i in range(40):\n    print("line", i, "of boot.py output")\n');
 {
-    const long = new Simulator({ board: 'generic', drive: drive2, ...(wasm ? { wasm } : {}) });
+    const long = new Simulator({ board: 'generic', drive: drive2, driveImage: img2Of(drive2), ...(wasm ? { wasm } : {}) });
     await long.start();
     long.runFile('/code.py');
     await long.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(long.log) });
+    var cut = (await long.readDrive('boot_out.txt')).toString('utf8');
+    await long.removeDrive('boot.py'); await long.removeDrive('boot_out.txt');
     long.close();
 }
-const cut = await readFile(path.join(drive2, 'boot_out.txt'), 'utf8');
-await rm(path.join(drive2, 'boot.py')); await rm(path.join(drive2, 'boot_out.txt'));
 {
-    const none = new Simulator({ board: 'generic', drive: drive2, ...(wasm ? { wasm } : {}) });
+    const none = new Simulator({ board: 'generic', drive: drive2, driveImage: img2Of(drive2), ...(wasm ? { wasm } : {}) });
     await none.start();
     none.runFile('/code.py');
     await none.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(none.log) });
+    var noBoot = (await none.readDrive('boot_out.txt')).toString('utf8');
     none.close();
 }
-const noBoot = await readFile(path.join(drive2, 'boot_out.txt'), 'utf8');
 check(unchanged && cut.length === 512 && /\[truncated due to length\]\n$/.test(cut) && /^Adafruit CircuitPython .*\r\nBoard ID:wasm_wasi\r\nUID:[0-9A-F]{32}\r\n$/.test(noBoot),
     `boot_out.txt not rewritten when unchanged (${unchanged}), cut at 512 bytes with "[truncated due to length]" (${cut.length}), and written with no boot.py (the version lines only)`);
 

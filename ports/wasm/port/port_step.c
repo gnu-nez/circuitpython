@@ -378,6 +378,13 @@ static vstr_t _boot_text;
 static char _boot_buf[512];
 
 static void boot_output_begin(void) {
+    #if WASM_FAT_DRIVE
+    // As CircuitPython's main.c: "Allow boot.py access to CIRCUITPY, and allow writes to
+    // boot_out.txt" (until boot_output_end).
+    if (filesystem_circuitpy()) {
+        filesystem_set_ignore_write_protection(filesystem_circuitpy(), true);
+    }
+    #endif
     vstr_init_fixed_buf(&_boot_text, sizeof(_boot_buf), _boot_buf);
     #ifdef CIRCUITPY_BOARD_ID
     const char *board_id = CIRCUITPY_BOARD_ID;
@@ -427,15 +434,20 @@ static void boot_output_end(void) {
             FRESULT r = f_read(&fp, old_text, sizeof(old_text), &n);
             f_close(&fp);
             if (r == FR_OK && n == _boot_text.len && memcmp(old_text, _boot_text.buf, n) == 0) {
+                filesystem_set_ignore_write_protection(vfs, false);
+                wasm_fat_program_starts();
                 return;
             }
         }
+        // (boot.py's run ignores the write protection, as main.c has it: see boot_output_begin.)
         if (f_open(&vfs->fatfs, &fp, "/boot_out.txt", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
             UINT w = 0;
             f_write(&fp, _boot_text.buf, _boot_text.len, &w);
             f_close(&fp);
-            filesystem_flush();
         }
+        filesystem_set_ignore_write_protection(vfs, false);
+        filesystem_flush();
+        wasm_fat_program_starts();     // boot.py has decided who has the drive: the baseline
         return;
     }
     #endif
