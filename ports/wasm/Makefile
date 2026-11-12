@@ -220,6 +220,7 @@ SRC_C += \
 	ffi/proxy_c.c \
 	ffi/objjsproxy.c \
 	ffi/modjsffi.c \
+	shared-bindings/os/__init__.c \
 	shared-module/os/__init__.c \
 	supervisor/shared/translate/translate.c \
 	$(SRC_MOD) \

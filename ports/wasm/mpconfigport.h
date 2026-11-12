@@ -302,10 +302,6 @@ extern bool wasm_module_hidden(const char *name, size_t len);
 extern int wasm_errno_from_libc(int e);
 #define MICROPY_VFS_POSIX_ERRNO(e) wasm_errno_from_libc(e)
 
-// os.uname()'s sysname and nodename are the chip, as CircuitPython's
-// (MICROPY_HW_MCU_NAME: "samd21g18", "rp2040"), not sys.platform.
-#define MICROPY_PY_OS_UNAME_SYSNAME MICROPY_HW_MCU_NAME
-
 // CIRCUITPY is FAT, which ignores case: a path that doesn't exist as written
 // is matched case-insensitively against what's there (port/path_case.c).
 extern const char *wasm_path_case(const char *path);
@@ -354,11 +350,6 @@ extern void background_callback_run_all(void);
 // time.sleep() call, blocks otherwise); py/mphal.h declares it.  It can't be
 // declared here because mp_uint_t isn't defined yet (py/mpconfig.h defines
 // it after including this file, since MicroPython v1.27).
-
-// os.uname(), as every CircuitPython board has.
-#ifndef MICROPY_PY_OS_UNAME
-#define MICROPY_PY_OS_UNAME (1)
-#endif
 
 // ── Garbage collection at safe points (gccollect.c) ──
 // Collections run only at frame starts and in an explicit gc.collect() called

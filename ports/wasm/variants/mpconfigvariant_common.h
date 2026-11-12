@@ -94,14 +94,11 @@
 #define MICROPY_PY_SYS_ATEXIT          (1)
 #define MICROPY_PY_SYS_EXC_INFO        (1)
 
-// Configure the "os" module with extra unix features.
-// The port's own copy of ports/unix/modos.c, whose os.getenv() reads
-// settings.toml (CIRCUITPY_SETTINGS_TOML) as on a board.
-#define MICROPY_PY_OS_INCLUDEFILE      "ports/wasm/modos.c"
-#define MICROPY_PY_OS_ERRNO            (1)
-#define MICROPY_PY_OS_GETENV_PUTENV_UNSETENV (1)
-#define MICROPY_PY_OS_SYSTEM           (1)
-#define MICROPY_PY_OS_URANDOM          (1)
+// The "os" module: CircuitPython's own (shared-bindings/os, CIRCUITPY_OS), as on a board:
+// os.getenv() reads settings.toml, os.uname() names the chip (MICROPY_HW_MCU_NAME), and there's
+// no os.ilistdir, putenv, unsetenv, system or errno, which a board's os doesn't have either.
+// MicroPython's (extmod/modos.c) is off.
+#define MICROPY_PY_OS                  (0)
 
 // Time module: use CircuitPython's shared-bindings/time (not extmod/modtime.c).
 // The extmod version conflicts with CircuitPython's MP_REGISTER_MODULE for time.
