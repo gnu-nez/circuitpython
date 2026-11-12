@@ -8,6 +8,7 @@
 #if WASM_FAT_DRIVE
 
 #include <dirent.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -22,6 +23,7 @@
 
 static size_t n_files, n_bytes, n_skipped;
 static bool full;
+static uint32_t seed_ms;
 static uint8_t chunk[4096];
 
 static void seed_dir(FATFS *fs, const char *rel) {
@@ -97,9 +99,122 @@ void wasm_fat_seed(void) {
     full = false;
     seed_dir(&vfs->fatfs, "");
     supervisor_flash_flush();
-    mp_printf(&mp_plat_print, "[fat] CIRCUITPY: %u files (%u bytes) copied in %u ms%s\n",
-        (unsigned)n_files, (unsigned)n_bytes, (unsigned)(mp_hal_ticks_ms() - t0),
-        full ? " (the drive is full: the rest wasn't copied)" : n_skipped ? " (some couldn't be)" : "");
+    seed_ms = (uint32_t)(mp_hal_ticks_ms() - t0);
+    if (full || n_skipped) {                // only when something didn't make it (the console is the program's)
+        mp_printf(&mp_plat_print, "[fat] CIRCUITPY: %u files (%u bytes) copied%s\n", (unsigned)n_files, (unsigned)n_bytes,
+            full ? "; the drive is full: the rest wasn't copied" : "; some couldn't be copied");
+    }
 }
 
 #endif // WASM_FAT_DRIVE
+
+#if WASM_FAT_DRIVE
+// ── The host's access to the FAT CIRCUITPY (MCP, the page, tests), between frames ──
+// Paths are absolute ("/code.py").  Results go in a buffer the host reads (cp_fat_buf/len).
+
+static uint8_t *fat_buf;
+static size_t fat_len;
+
+// (The host's buffer is malloc's, not the VM's heap: nothing in Python refers to it, so a
+// collection would free it.)
+static void fat_buf_set(const void *p, size_t n) {
+    fat_buf = realloc(fat_buf, n ? n : 1);
+    memcpy(fat_buf, p, n);
+    fat_len = n;
+}
+
+// Memory the host fills (a path, a file's bytes) before a call; malloc's, freed by the host.
+__attribute__((export_name("cp_host_alloc"))) uintptr_t cp_host_alloc(uint32_t n) { return (uintptr_t)malloc(n ? n : 1); }
+__attribute__((export_name("cp_host_free"))) void cp_host_free(uintptr_t p) { free((void *)p); }
+__attribute__((export_name("cp_fat_buf"))) uintptr_t cp_fat_buf(void) { return (uintptr_t)fat_buf; }
+__attribute__((export_name("cp_fat_len"))) uint32_t cp_fat_len(void) { return (uint32_t)fat_len; }
+__attribute__((export_name("cp_fat_seed_ms"))) uint32_t cp_fat_seed_ms(void) { return seed_ms; }
+
+static FATFS *fat_fs(void) {
+    fs_user_mount_t *vfs = filesystem_circuitpy();
+    return vfs ? &vfs->fatfs : NULL;
+}
+
+// A directory's entries as text, one per line: "d name" or "f size name".  -1: no such directory.
+__attribute__((export_name("cp_fat_list")))
+int32_t cp_fat_list(const char *path) {
+    FATFS *fs = fat_fs();
+    FF_DIR dir;
+    FILINFO fno;
+    if (!fs || f_opendir(fs, &dir, path) != FR_OK) {
+        return -1;
+    }
+    vstr_t out;                             // (the VM's heap, but only until fat_buf_set copies it)
+    vstr_init(&out, 256);
+    while (f_readdir(&dir, &fno) == FR_OK && fno.fname[0]) {
+        if (fno.fattrib & AM_DIR) {
+            vstr_printf(&out, "d %s\n", fno.fname);
+        } else {
+            vstr_printf(&out, "f %u %s\n", (unsigned)fno.fsize, fno.fname);
+        }
+    }
+    f_closedir(&dir);
+    fat_buf_set(out.buf, out.len);
+    vstr_clear(&out);
+    return (int32_t)fat_len;
+}
+
+// A file's bytes into the buffer; -1: no such file.
+__attribute__((export_name("cp_fat_read")))
+int32_t cp_fat_read(const char *path) {
+    FATFS *fs = fat_fs();
+    FIL fp;
+    if (!fs || f_open(fs, &fp, path, FA_READ) != FR_OK) {
+        return -1;
+    }
+    size_t n = f_size(&fp);
+    fat_buf = realloc(fat_buf, n ? n : 1);
+    UINT got = 0;
+    f_read(&fp, fat_buf, n, &got);
+    f_close(&fp);
+    fat_len = got;
+    return (int32_t)got;
+}
+
+// Write a whole file (made, or replaced), its directories made too: 0, or a FatFs error (7: the
+// drive is full or the like).  As the USB host writes it: whatever code may think of it.
+__attribute__((export_name("cp_fat_write")))
+int32_t cp_fat_write(const char *path, const uint8_t *data, uint32_t len) {
+    FATFS *fs = fat_fs();
+    if (!fs) {
+        return -1;
+    }
+    char dirs[256];
+    for (const char *p = path + 1; (p = strchr(p, '/')) != NULL; p++) {
+        size_t n = (size_t)(p - path);
+        if (n >= sizeof(dirs)) {
+            break;
+        }
+        memcpy(dirs, path, n);
+        dirs[n] = 0;
+        f_mkdir(fs, dirs);
+    }
+    FIL fp;
+    FRESULT r = f_open(fs, &fp, path, FA_WRITE | FA_CREATE_ALWAYS);
+    if (r != FR_OK) {
+        return (int32_t)r;
+    }
+    UINT wrote = 0;
+    r = f_write(&fp, data, len, &wrote);
+    f_close(&fp);
+    supervisor_flash_flush();
+    return r != FR_OK ? (int32_t)r : wrote < len ? (int32_t)FR_DENIED : 0;
+}
+
+// Remove a file or an empty directory: 0, or a FatFs error.
+__attribute__((export_name("cp_fat_remove")))
+int32_t cp_fat_remove(const char *path) {
+    FATFS *fs = fat_fs();
+    if (!fs) {
+        return -1;
+    }
+    FRESULT r = f_unlink(fs, path);
+    supervisor_flash_flush();
+    return (int32_t)r;
+}
+#endif
