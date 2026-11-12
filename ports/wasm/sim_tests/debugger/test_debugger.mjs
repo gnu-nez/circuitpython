@@ -6,6 +6,8 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Simulator } from '../../mcp/simulator.mjs';
+// The debugger stops by suspending the whole WebAssembly stack (JSPI): without it, skip.
+if (!(typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function')) { console.log('SKIP the debugger needs JSPI (Node.js 26 or later)'); console.log('== skipped (needs JSPI)'); process.exit(0); }
 
 const WASM = process.argv[2] || 'build-standard-debug/circuitpython.wasm';
 let failed = 0;

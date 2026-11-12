@@ -803,6 +803,7 @@ export class CircuitPython {
         this._jspi = suspender({ enabled: this._jspiOption !== false,
             onTick: () => { this._bus.tick(performance.now()); this._flushSerial(); } });
         imports.hw.suspend = this._jspi.suspend;
+        imports.hw.can_suspend = this._jspi.canSuspend;
 
         // ── memfs import module (port/memfs_imports.h) ──
         // C calls memfs.register(path_ptr, path_len, data_ptr, data_size)

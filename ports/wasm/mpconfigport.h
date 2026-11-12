@@ -306,17 +306,9 @@ extern const char *wasm_path_case(const char *path);
 // while the debugger is active, save the frame as HOOK_LOOP does and ask
 // whether to stop here; a stop goes through HOOK_LOOP's pause.
 #if WASM_DEBUGGER
-extern bool wasm_dbg_active;
-extern bool wasm_dbg_check(void *code_state);
-#define MICROPY_VM_HOOK_INSTR \
-    if (wasm_dbg_active) { \
-        code_state->ip = ip; \
-        code_state->sp = sp; \
-        code_state->exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp); \
-        if (wasm_dbg_check(code_state)) { \
-            goto pending_exception_check; \
-        } \
-    }
+// The debugger (port/debugger.c) runs on sys.settrace: its tracer is installed from C at each
+// program's start, and stops by suspending (JSPI).
+#define MICROPY_PY_SYS_SETTRACE (1)
 #endif
 
 // HOOK_CALL records the call site of every Python-level call (just a few

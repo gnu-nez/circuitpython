@@ -85,6 +85,8 @@ const handlers = {
         event('initialized');
     },
     async launch(req) {
+        // The debugger stops by suspending the whole WebAssembly stack (JSPI: port/debugger.c).
+        if (!(typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function')) return respond(req, {}, false, 'The CircuitPython simulator\'s debugger needs JSPI (WebAssembly JavaScript Promise Integration): Node.js 26 or later.');
         const a = req.arguments || {};
         root = path.resolve(a.program || '.');
         codeFile = '/' + (a.code || 'code.py');

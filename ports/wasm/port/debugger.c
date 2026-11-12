@@ -7,15 +7,13 @@
 // port/debugger.c — breakpoints and stepping for the debug build (DEBUGGER=1;
 // DECISIONS.md D6, research/debugger.md).
 //
-// Not sys.settrace: its tracer is Python called from C, which can't pause
-// (port/vm_abort.c), so it would block the host.  Instead the VM's
-// per-instruction hook (MICROPY_VM_HOOK_INSTR, mpconfigport.h) calls
-// wasm_dbg_check while the debugger is active.  A stop is only made on the
-// main chain (code.py's frames); one wanted inside code run from C waits for
-// the next instruction back on it.  Stopping goes through the usual pause
-// (HOOK_LOOP's abort), and while stopped port_frame doesn't run the VM, so
-// the host keeps going and asks here for the state.
-//
+// On sys.settrace (MICROPY_PY_SYS_SETTRACE, in the debug builds only): a tracer written in C,
+// installed at each program's start, decides at each line whether to stop (a breakpoint, a step,
+// a pause) and stops by suspending the whole WebAssembly stack where it is (JSPI), so the host
+// keeps going and asks here for the state.  No change to the VM is needed (no instruction hook);
+// the debug builds need a host with JSPI (Node 26, a current Chromium).  It can stop anywhere,
+// also in code run from C.
+
 // Exports (JS):
 //   dbg_set_breakpoints(text, len)   "file:line\n" ...  (file as compiled: "/code.py", "/lib/x.py")
 //   dbg_resume(mode)                 0 continue, 1 step over, 2 step in, 3 step out
@@ -41,6 +39,7 @@
 #include "py/stackctrl.h"
 
 #if WASM_DEBUGGER
+#include "py/profile.h"
 
 extern bool wasm_vm_on_main_chain(mp_code_state_t *cs);
 extern void wasm_vm_request_suspend(void);
@@ -57,19 +56,14 @@ static size_t n_bps;
 static int mode = RUN_CONTINUE;
 static size_t step_depth;
 static bool pause_requested;
-static bool want_stop;           // a stop is due, at the next instruction on the main chain
 static const char *stop_reason = "";
 static mp_code_state_t *stopped_cs;
-static mp_code_state_t *last_cs;  // the line the VM was last on, to see a new one start
-static size_t last_line;
-static mp_code_state_t *skip_cs;  // where it stopped: run that instruction before stopping again
-static const byte *skip_ip;
 static bool in_eval;
 static char dbg_buf[BUF_SIZE];
 static size_t buf_len;
 
 static void update_active(void) {
-    wasm_dbg_active = n_bps > 0 || mode != RUN_CONTINUE || pause_requested || want_stop;
+    wasm_dbg_active = n_bps > 0 || mode != RUN_CONTINUE || pause_requested;
 }
 
 static size_t depth_of(mp_code_state_t *cs) {
@@ -123,63 +117,66 @@ static bool file_has_breakpoints(qstr file) {
     return false;
 }
 
-bool wasm_dbg_check(void *p) {
-    mp_code_state_t *cs = p;
-    if (in_eval || wasm_dbg_stopped) {
-        return false;
+// The tracer (sys.settrace's, installed from C at each program's start: wasm_dbg_install).  On a
+// line event it decides whether to stop (a breakpoint, a step, a pause); to stop it suspends the
+// whole WebAssembly stack where it is (JSPI: wasm_host_suspend) until dbg_resume, while the host
+// keeps running and asks for the state.  Without JSPI it can't stop (the debug builds need it).
+extern int32_t wasm_suspend(uint32_t ms);           // port/vm_abort.c (JSPI, where the host can)
+bool wasm_dbg_no_jspi;                             // a stop was due, but the host can't suspend
+
+static mp_obj_t dbg_tracer(mp_obj_t frame_in, mp_obj_t event_in, mp_obj_t arg_in);
+static MP_DEFINE_CONST_FUN_OBJ_3(dbg_tracer_obj, dbg_tracer);
+
+void wasm_dbg_install(void) {
+    mp_prof_settrace(MP_OBJ_FROM_PTR(&dbg_tracer_obj));
+}
+
+static mp_obj_t dbg_tracer(mp_obj_t frame_in, mp_obj_t event_in, mp_obj_t arg_in) {
+    (void)arg_in;
+    mp_obj_t self = MP_OBJ_FROM_PTR(&dbg_tracer_obj);   // the frame's own tracer: line events follow
+    if (!wasm_dbg_active || in_eval || wasm_dbg_stopped || mp_obj_str_get_qstr(event_in) != MP_QSTR_line) {
+        return self;
     }
-    if (cs == skip_cs && cs->ip == skip_ip) {
-        return false;               // the instruction it stopped at: run it
-    }
-    skip_cs = NULL;
-    bool main = wasm_vm_on_main_chain(cs);
-    if (!want_stop) {
-        if (pause_requested) {
-            want_stop = true;
-            stop_reason = "pause";
-        } else if (mode == RUN_STEP_OUT && main && depth_of(cs) < step_depth) {
-            want_stop = true;
-            stop_reason = "step";
-        } else {
-            qstr file, name;
-            size_t line;
-            if (mode == RUN_CONTINUE && !file_has_breakpoints(frame_file(cs))) {
-                return false;
-            }
-            frame_info(cs, &file, &name, &line);
-            bool new_line = cs != last_cs || line != last_line;
-            last_cs = cs;
-            last_line = line;
-            if (!new_line) {
-                return false;
-            }
-            for (size_t i = 0; i < n_bps; i++) {
-                if (bps[i].file == file && bps[i].line == line) {
-                    want_stop = true;
-                    stop_reason = "breakpoint";
-                }
-            }
-            if (!want_stop && main && (mode == RUN_STEP_IN || (mode == RUN_STEP_OVER && depth_of(cs) <= step_depth))) {
-                want_stop = true;
-                stop_reason = "step";
+    mp_code_state_t *cs = (mp_code_state_t *)((mp_obj_frame_t *)MP_OBJ_TO_PTR(frame_in))->code_state;
+    bool stop = false;
+    if (pause_requested) {
+        stop = true;
+        stop_reason = "pause";
+    } else if (mode == RUN_STEP_OUT && depth_of(cs) < step_depth) {
+        stop = true;
+        stop_reason = "step";
+    } else if (mode != RUN_CONTINUE || file_has_breakpoints(frame_file(cs))) {
+        qstr file, name;
+        size_t line;
+        frame_info(cs, &file, &name, &line);
+        for (size_t i = 0; i < n_bps && !stop; i++) {
+            if (bps[i].file == file && bps[i].line == line) {
+                stop = true;
+                stop_reason = "breakpoint";
             }
         }
+        if (!stop && (mode == RUN_STEP_IN || (mode == RUN_STEP_OVER && depth_of(cs) <= step_depth))) {
+            stop = true;
+            stop_reason = "step";
+        }
     }
-    if (!want_stop || !main) {
-        update_active();
-        return false;               // off the main chain: stop when back on it
+    if (!stop) {
+        return self;
     }
-    // Stop here: the pause in HOOK_LOOP aborts the VM; it resumes at this instruction.
-    want_stop = false;
     pause_requested = false;
     mode = RUN_CONTINUE;
     stopped_cs = cs;
-    skip_cs = cs;
-    skip_ip = cs->ip;
     wasm_dbg_stopped = true;
     update_active();
-    wasm_vm_request_suspend();
-    return true;
+    while (wasm_dbg_stopped) {                       // until dbg_resume
+        if (!wasm_suspend(16)) {                     // no JSPI here: it can't stop
+            wasm_dbg_no_jspi = true;
+            wasm_dbg_stopped = false;
+            stopped_cs = NULL;
+            break;
+        }
+    }
+    return self;
 }
 
 // ── JSON into dbg_buf ──
@@ -322,7 +319,6 @@ void dbg_set_breakpoints(const char *text, uint32_t len) {
         }
         p = line_end + 1;
     }
-    last_cs = NULL;
     update_active();
 }
 
@@ -330,11 +326,6 @@ __attribute__((export_name("dbg_resume")))
 void dbg_resume(uint32_t how) {
     mode = how <= RUN_STEP_OUT ? (int)how : RUN_CONTINUE;
     step_depth = stopped_cs ? depth_of(stopped_cs) : 0;
-    if (stopped_cs) {
-        qstr file, name;
-        frame_info(stopped_cs, &file, &name, &last_line);
-        last_cs = stopped_cs;           // a step stops at the next new line
-    }
     wasm_dbg_stopped = false;
     stopped_cs = NULL;
     update_active();

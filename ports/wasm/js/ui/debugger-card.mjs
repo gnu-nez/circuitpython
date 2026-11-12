@@ -18,6 +18,9 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export const debugBuildUrl = (entry) => `build-${entry.id === 'generic' ? 'browser' : entry.id}-debug/circuitpython.wasm`;
 
 export function mountDebuggerCard({ board, entry, params, lower, code, debugMode, setStatus }) {
+    // The debugger stops by suspending the whole WebAssembly stack (JSPI: port/debugger.c); a
+    // browser without it runs the program but can't stop it.
+    const jspi = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
     // In the worker mode the debugger is the worker's (board.debug: the same calls, eval answered later).
     const dbg = !debugMode ? null : board.remote ? board.debug : makeDebugger(board._exports);
     const url = new URL(location.href);
@@ -36,7 +39,7 @@ export function mountDebuggerCard({ board, entry, params, lower, code, debugMode
         <button id="dbgPause">Pause</button><button id="dbgContinue" disabled>Continue</button>
         <button id="dbgOver" disabled>Step over</button><button id="dbgIn" disabled>Step in</button><button id="dbgOut" disabled>Step out</button>
       </div>
-      <div id="dbgWhere" style="margin-top:8px">Not stopped</div>
+      <div id="dbgWhere" style="margin-top:8px">${jspi ? 'Not stopped' : '<b>This browser can\'t stop the program:</b> the debugger needs JSPI (WebAssembly JavaScript Promise Integration), in a current Chrome or Edge. The program runs as usual.'}</div>
       <div id="dbgStack" class="muted" style="font-size:12px;margin-top:4px"></div>
       <div id="dbgVars" style="font-size:12px;margin-top:6px"></div>
       <div class="row" style="display:flex;gap:6px;margin-top:6px">
@@ -79,7 +82,7 @@ export function mountDebuggerCard({ board, entry, params, lower, code, debugMode
     };
     const clear = () => {
         last = null;
-        $('dbgWhere').textContent = 'Running';
+        if (jspi) $('dbgWhere').textContent = 'Running';   // (without JSPI it keeps saying why it can't stop)
         $('dbgStack').textContent = '';
         $('dbgVars').innerHTML = '';
     };
@@ -105,7 +108,7 @@ export function mountDebuggerCard({ board, entry, params, lower, code, debugMode
 
     return {
         /** Before a new run or a stop: let a stopped program go, and send the breakpoints again. */
-        beforeRun() { if (dbg.stopped()) resume('continue'); send(); clear(); $('dbgWhere').textContent = 'Not stopped'; },
+        beforeRun() { if (dbg.stopped()) resume('continue'); send(); clear(); if (jspi) $('dbgWhere').textContent = 'Not stopped'; },
         api: { ...dbg, last: () => last },
     };
 }

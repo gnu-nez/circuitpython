@@ -46,6 +46,7 @@ export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing
     const susp = suspender({ enabled: jspi, onTick: () => { bus.tick(performance.now()); onSuspendTick?.(); } });
     const hw = bus.imports();
     hw.suspend = susp.suspend;
+    hw.can_suspend = susp.canSuspend;
     const imports = {
         ...wasiImports,
         ffi: { request_frame: () => {}, notify: (t, pin, arg, data) => bus.notify(t, pin, arg, data) },

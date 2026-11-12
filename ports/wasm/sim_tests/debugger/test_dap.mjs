@@ -7,6 +7,8 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+// The debugger stops by suspending the whole WebAssembly stack (JSPI): without it, skip.
+if (!(typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function')) { console.log('SKIP the debugger needs JSPI (Node.js 26 or later)'); console.log('== skipped (needs JSPI)'); process.exit(0); }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let failed = 0;

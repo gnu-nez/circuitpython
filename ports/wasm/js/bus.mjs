@@ -271,6 +271,7 @@ export class HardwareBus {
             // The port asks to suspend the whole stack where it can't pause (port/vm_abort.c):
             // 0 here, so it busy-waits; a host with JSPI replaces this (js/jspi.mjs).
             suspend: () => 0,
+            can_suspend: () => 0,
             source_filter: (pathPtr, pathLen, srcPtr, srcLen) => {
                 const td = new TextDecoder();
                 const out = this.sourceFilter?.(td.decode(this._bytes(pathPtr, pathLen)), td.decode(this._bytes(srcPtr, srcLen)));

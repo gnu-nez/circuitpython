@@ -71,6 +71,16 @@
 __attribute__((import_module("hw"), import_name("suspend")))
 extern int32_t wasm_host_suspend(uint32_t ms);
 
+// Asked first: a Suspending import called outside a promising call (an export the host calls
+// while a frame is suspended, such as the debugger's evaluate) throws before the host sees it.
+__attribute__((import_module("hw"), import_name("can_suspend")))
+extern int32_t wasm_host_can_suspend(void);
+
+/** Suspend the whole stack for up to ms (JSPI), where the host can: 1 if it did, 0 if not. */
+int32_t wasm_suspend(uint32_t ms) {
+    return wasm_host_can_suspend() ? wasm_host_suspend(ms) : 0;
+}
+
 wasm_call_site_t wasm_call_site;
 
 static mp_code_state_t *top_cs;      // top-level frame of the running code.py
@@ -212,7 +222,7 @@ void wasm_vm_hook_loop(void *p) {
         // Python called from C: the abort can't resume it, but a host that can
         // suspend the whole stack lets a frame go by here (and the budget
         // starts again after it).
-        if (budget && wasm_host_suspend(0)) {
+        if (budget && wasm_suspend(0)) {
             budget_frame_start();
         }
         return;
@@ -396,7 +406,7 @@ void mp_hal_delay_ms(mp_uint_t ms) {
     mp_uint_t start = mp_hal_ticks_ms();
     while ((mp_uint_t)(mp_hal_ticks_ms() - start) < ms) {
         mp_uint_t left = ms - (mp_uint_t)(mp_hal_ticks_ms() - start);
-        if (wasm_host_suspend(left)) {
+        if (wasm_suspend(left)) {
             budget_frame_start();
         }
         RUN_BACKGROUND_TASKS;

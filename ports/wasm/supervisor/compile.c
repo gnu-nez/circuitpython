@@ -40,6 +40,10 @@ static mp_obj_t wasm_logic(mp_obj_t text) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(wasm_logic_obj, wasm_logic);
 
+#if WASM_DEBUGGER
+void wasm_dbg_install(void);                // port/debugger.c
+#endif
+
 // A program's lexer: its whole source, as JavaScript's directive filter leaves it (*filtered:
 // whether it changed anything).  Line numbers stay as in the file.
 static mp_lexer_t *lexer_for_file(const char *path, bool *filtered) {
@@ -106,6 +110,9 @@ mp_code_state_t *cp_compile_file(const char *path) {
         if (directives) {
             mp_store_global(MP_QSTR___logic__, MP_OBJ_FROM_PTR(&wasm_logic_obj));
         }
+        #if WASM_DEBUGGER
+        wasm_dbg_install();                 // the debugger's tracer (port/debugger.c): this program's frames
+        #endif
         // __file__, as CircuitPython's pyexec sets it for code.py: the name
         // relative to the drive ("code.py"), which guides build paths from
         // (cwd = ("/" + __file__).rsplit("/", 1)[0]).

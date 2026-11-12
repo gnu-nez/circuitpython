@@ -252,19 +252,12 @@ mp_vm_return_kind_t MICROPY_WRAP_MP_EXECUTE_BYTECODE(mp_execute_bytecode)(mp_cod
 #define MARK_EXC_IP_GLOBAL() { code_state->ip = ip; }
 #endif
 
-// CIRCUITPY-CHANGE: a port hook before each instruction is dispatched (the
-// WASM port's debugger stops here; it needs ip, sp and the exception stack).
-#ifndef MICROPY_VM_HOOK_INSTR
-#define MICROPY_VM_HOOK_INSTR
-#endif
-
 #if MICROPY_OPT_COMPUTED_GOTO
     #include "py/vmentrytable.h"
     // CIRCUITPY-CHANGE
     #if MICROPY_OPT_COMPUTED_GOTO_SAVE_SPACE
     #define ONE_TRUE_DISPATCH() one_true_dispatch : do { \
         TRACE(ip); \
-        MICROPY_VM_HOOK_INSTR \
         MARK_EXC_IP_GLOBAL(); \
         goto *(void *)((char *) && entry_MP_BC_LOAD_CONST_FALSE + entry_table[*ip++]); \
 } while (0)
@@ -273,7 +266,6 @@ mp_vm_return_kind_t MICROPY_WRAP_MP_EXECUTE_BYTECODE(mp_execute_bytecode)(mp_cod
     #define ONE_TRUE_DISPATCH() DISPATCH()
     #define DISPATCH() do { \
         TRACE(ip); \
-        MICROPY_VM_HOOK_INSTR \
         MARK_EXC_IP_GLOBAL(); \
         TRACE_TICK(ip, sp, false); \
         goto *entry_table[*ip++]; \
@@ -357,7 +349,6 @@ dispatch_loop:
                 ONE_TRUE_DISPATCH();
                 #else
                 TRACE(ip);
-                MICROPY_VM_HOOK_INSTR
                 MARK_EXC_IP_GLOBAL();
                 TRACE_TICK(ip, sp, false);
                 switch (*ip++) {

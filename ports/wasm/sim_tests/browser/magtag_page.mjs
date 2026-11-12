@@ -418,6 +418,11 @@ const lit1 = await page.evaluate(() => sim.state().lit);
 await shot('17-unicorn-displayio.png');
 check(lit1 > 20, `Galactic Unicorn with displayio: the label and shape light ${lit1} LEDs`);
 
+// 14 and 14b need JSPI: the debugger stops by suspending the whole WebAssembly stack
+// (port/debugger.c).  Without it (Electron 33), a breakpoint doesn't stop the program, which runs to
+// the end, and the debugger card says why, in the page mode and the worker mode.
+const jspiHere = await page.evaluate(() => typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function');
+if (jspiHere) {
 // 14. The page's debugger (the PyPortal's debug build, ?debug): a breakpoint
 // in code.py, the stop shown with its source line, arguments, evaluate, a step,
 // and continuing to the end.
@@ -459,6 +464,18 @@ await page.dispatchEvent('#dbgLines', 'change');
 await page.click('#dbgContinue');
 await waitFor(() => /debugged total 3/.test(document.getElementById('console').textContent), null, 15000);
 check(/line 2, in add/.test(whereW) && evalW === '41' && await page.evaluate(() => sim.worker), `the debugger in the worker mode: "${whereW.trim()}", evaluate -> ${evalW}, continue to the end`);
+} else {
+    for (const [mode, q] of [['the page mode', '&worker=0'], ['the worker mode', '&worker']]) {
+        await page.goto(`${base}/board.html?board=adafruit_pyportal&debug&breakpoints=2${q}`);
+        await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+        await page.evaluate(() => { document.getElementById('code').value = 'def add(a, b):\n    c = a + b\n    return c\n\ntotal = 0\nfor i in range(3):\n    total = add(total, i)\nprint("debugged total", total)\n'; });
+        await page.click('#run');
+        await waitFor(() => /debugged total 3/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+        const said = await page.$eval('#dbgWhere', (el) => el.textContent);
+        const ran = await page.evaluate(() => /debugged total 3/.test(document.getElementById('console').textContent));
+        check(ran && /needs JSPI/.test(said), `the debugger without JSPI (${mode}): the program runs to the end, and the card says "${said.trim().slice(0, 60)}..."`);
+    }
+}
 
 // 15. The CPX on a Crickit: attaching one draws the CPX sitting on the
 // Crickit's artwork; its speaker terminal plays the CPX's A0 without the CPX's
