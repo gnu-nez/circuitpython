@@ -103,6 +103,7 @@ extern int  vm_yield_delay_active(void);
 void wasm_fat_seed(void);             // port/fat_seed.c
 void wasm_fat_program_starts(void);   // port/fat_drive.c
 void wasm_fat_watch_remount(void);
+void wasm_card_export(void);          // port/sim_card.c
 #endif
 
 // ── State ──
@@ -815,7 +816,21 @@ static uint32_t step_code(void) {
         // ones nothing refers to any more; ones a global still holds stay open until the next
         // reboot), and what it wrote is on the drive.
         gc_collect();
+        // As CircuitPython's stop_mp: the mounts on the heap (an SD card at /sd) are unmounted, which
+        // flushes them; then what the program wrote on the simulated card goes back to the host.
+        {
+            mp_vfs_mount_t *vfs = MP_STATE_VM(vfs_mount_table);
+            while (vfs != NULL) {
+                if (gc_ptr_on_heap(vfs)) {
+                    mp_vfs_umount(vfs->obj);        // splices it out: start over
+                    vfs = MP_STATE_VM(vfs_mount_table);
+                    continue;
+                }
+                vfs = vfs->next;
+            }
+        }
         filesystem_flush();
+        wasm_card_export();
         #endif
         port_step_go_idle();
         return RC_DONE;

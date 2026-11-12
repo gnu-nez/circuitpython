@@ -38,7 +38,8 @@ static void seed_dir(FATFS *fs, const char *rel) {
     }
     struct dirent *e;
     while ((e = readdir(d)) != NULL && !full) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || !strcmp(e->d_name, ".git")) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || !strcmp(e->d_name, ".git")
+            || (!rel[0] && !strcmp(e->d_name, ".sdcard"))) {   // the SD card's, not CIRCUITPY's (port/sim_card.c)
             continue;
         }
         char sub[512], hpath[512], fpath[512];

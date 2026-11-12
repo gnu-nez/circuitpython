@@ -395,7 +395,7 @@ QSTR_GLOBAL_DEPENDENCIES += $(CONFIG_STAMP)
 # port's POSIX-drive ones (its storage module, its FatFs look-alike over POSIX files) out.
 ifeq ($(WASM_FAT_DRIVE),1)
 SRC_C := $(filter-out common-hal/storage/__init__.c supervisor/fatfs_posix.c,$(SRC_C))
-SRC_C += port/ram_flash.c port/fat_seed.c port/fat_drive.c
+SRC_C += port/ram_flash.c port/fat_seed.c port/fat_drive.c port/sim_card.c
 SHARED_SRC_C += lib/oofatfs/ff.c lib/oofatfs/ffunicode.c supervisor/shared/fatfs.c   # (extmod/vfs_fat*.c are always in, through extmod.mk)
 SHARED_SRC_C += supervisor/shared/flash.c supervisor/shared/filesystem.c shared-module/storage/__init__.c
 endif
