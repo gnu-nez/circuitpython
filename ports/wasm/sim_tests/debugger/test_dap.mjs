@@ -50,7 +50,8 @@ try {
     const init = await request('initialize', { adapterID: 'circuitpython-sim' });
     await ev('initialized');
     check(init.success && init.body.supportsConfigurationDoneRequest, 'initialize');
-    const launch = await request('launch', { program: drive, board: 'generic' });
+    // CPWASM_DAP_WASM: another debug build (a FAT one, say); by default the adapter finds build-standard-debug.
+    const launch = await request('launch', { program: drive, board: 'generic', ...(process.env.CPWASM_DAP_WASM ? { wasm: process.env.CPWASM_DAP_WASM } : {}) });
     check(launch.success, 'launch the simulator (the debug build)');
     const bp = await request('setBreakpoints', { source: { path: code }, breakpoints: [{ line: 2 }] });
     check(bp.body.breakpoints?.[0]?.verified, 'set a breakpoint at code.py line 2');

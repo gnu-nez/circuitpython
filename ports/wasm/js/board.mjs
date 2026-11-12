@@ -27,6 +27,7 @@ import { Display } from './display.mjs';
 import { HardwareState, I2CDevice } from './hardware.mjs';
 import { HardwareBus } from './bus.mjs';
 import { suspender } from './jspi.mjs';
+import { fatHost } from './fat-host.mjs';
 import { HardwareTarget, WebUSBTarget, WebSerialTarget, TeeTarget } from './targets.mjs';
 
 // ── Frame result unpacking ──
@@ -307,18 +308,39 @@ export class CircuitPython {
     /** Read a file from the CIRCUITPY filesystem (MEMFS).
      *  @returns {Uint8Array|null} file contents, or null if not found */
     readFile(path) {
+        const fat = this._fatFor(path);
+        if (fat) { const b = fat.read(path); if (b !== null) return b; }
         return this._wasi?.readFile(path) ?? null;
+    }
+
+    /** A FAT build's drive (WASM_FAT_DRIVE=1: js/fat-host.mjs) for a path on CIRCUITPY, or null: the
+     *  page's own helper files ("/." and "/__", such as the SD card's /.sdcard) are the host's. */
+    _fatFor(path) {
+        if (!this._exports?.cp_fat_list || /^\/(\.|__)/.test(path)) return null;
+        if (this._fatEx !== this._exports) { this._fat = fatHost(this._exports, this._exports.memory); this._fatEx = this._exports; }
+        return this._fat;
     }
 
     /** The drive's files: [{ path, size }] (the page's drive panel). */
     listFiles() {
+        const fat = this._fatFor('/');
+        if (fat && fat.list('/') !== null) {
+            // A FAT build: the drive's own files (not FAT's own markers), and the page's helper files.
+            const marker = /^\/(\.fseventsd|\.Trashes|\.Trash-1000|\.metadata_never_index)(\/|$)/;
+            const helpers = [...(this._wasi?.files || [])].filter(([p]) => /^\/(\.|__)/.test(p) && !/^\/(hal|port)\//.test(p)).map(([path, data]) => ({ path, size: data.length }));
+            return [...fat.walk().filter((f) => !marker.test(f.path)), ...helpers].sort((a, b) => a.path.localeCompare(b.path));
+        }
         const files = this._wasi?.files;
         if (!files) return [];
         return [...files].filter(([p]) => !/^\/(hal|port)\//.test(p)).map(([path, data]) => ({ path, size: data.length })).sort((a, b) => a.path.localeCompare(b.path));
     }
 
     /** Remove a file from the drive. */
-    removeFile(path) { return Boolean(this._wasi?.files?.delete(path)); }
+    removeFile(path) {
+        const fat = this._fatFor(path);
+        const onFat = fat ? fat.remove(path) === 0 : false;
+        return Boolean(this._wasi?.files?.delete(path)) || onFat;
+    }
 
     /** The board's power: true over USB (CircuitPython pretends to deep sleep), false on battery (it really sleeps). */
     setPower(usb) { this._exports?.wasm_set_power?.(usb ? 1 : 0); return Boolean(usb); }
@@ -371,7 +393,13 @@ export class CircuitPython {
         // The page's own helper files ("/." and "/__") aren't the computer writing the drive.
         if (this.codeHasDrive() && !path.startsWith('/.') && !path.startsWith('/__')) throw new Error("CIRCUITPY is read-only to the computer now: the board's boot.py gave the drive to its code (storage.remount(\"/\", readonly=False)), as on a real board. Restart the board so its boot.py leaves the drive to the computer (for example by holding the button its boot.py checks), then write.");
         if (typeof data === 'string') data = new TextEncoder().encode(data);
-        this._wasi.writeFile(path, data);
+        this._wasi.writeFile(path, data);       // the page's copy (it fills the drive at power-on)
+        // A FAT build, once its drive is mounted: onto the drive itself too, so the running board sees it.
+        const fat = this._fatFor(path);
+        if (fat && fat.list('/') !== null) {
+            const r = fat.write(path, data);
+            if (r !== 0) throw new Error(`couldn't write ${path} on CIRCUITPY (FatFs ${r}${r === 7 ? ': the drive is full' : ''})`);
+        }
     }
 
     /** Write text through the C output path (displayio terminal + serial_tx).
