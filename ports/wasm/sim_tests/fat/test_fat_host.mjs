@@ -48,5 +48,36 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
     check(fat.read('/nope.txt') === null && fat.read('/logs/out.txt') === null, 'a missing file reads as null; the host removes a file');
     sim.close();
 }
+// The drive as an image file: what one board wrote is the next one's drive (the folder's copy off),
+// through a power cycle too; exported to a folder.
+{
+    const img = path.join(await mkdtemp(path.join(os.tmpdir(), 'fat-img-')), 'CIRCUITPY-generic.img');
+    const da = await mkdtemp(path.join(os.tmpdir(), 'fat-c-'));
+    await writeFile(path.join(da, 'boot.py'), 'import storage\nstorage.remount("/", readonly=False)\n');
+    await writeFile(path.join(da, 'code.py'), 'open("/notes.txt", "w").write("first")\nprint("noted")\n');
+    const a = new Simulator({ board: 'generic', drive: da, wasmPath: wasm, driveImage: img });
+    await a.start();
+    a.runFile('/code.py');
+    await waitFor(a, /noted|Error/);
+    a.close();                                    // saves the image
+    const { statSync } = await import('node:fs');
+    const size = statSync(img).size;
+    const db = await mkdtemp(path.join(os.tmpdir(), 'fat-d-'));
+    await writeFile(path.join(db, 'code.py'), 'print("the folder B code.py")\n');
+    const b = new Simulator({ board: 'generic', drive: db, wasmPath: wasm, driveImage: img });
+    await b.start();
+    const notes = b.fat.readText('/notes.txt'), code = b.fat.readText('/code.py');
+    check(size === b._ex.fat_image_size() && notes === 'first' && /notes\.txt/.test(code),
+        `the image (${size} bytes) is the next board's drive: /notes.txt "${notes}", and its code.py is the first board's (not the folder's)`);
+    b.fat.write('/extra.txt', 'kept');
+    await b.powerCycle();
+    check(b.fat.readText('/extra.txt') === 'kept', 'a file the host wrote survives a power cycle (the image saved and loaded again)');
+    const out = await mkdtemp(path.join(os.tmpdir(), 'fat-out-'));
+    const files = await b.exportDrive(out);
+    const { readFileSync, existsSync } = await import('node:fs');
+    check(files.includes('/notes.txt') && readFileSync(path.join(out, 'notes.txt'), 'utf8') === 'first' && existsSync(path.join(out, 'boot_out.txt')) && !existsSync(path.join(out, '.fseventsd')),
+        `exported to a folder: ${files.join(' ')} (not the drive's own markers)`);
+    b.close();
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

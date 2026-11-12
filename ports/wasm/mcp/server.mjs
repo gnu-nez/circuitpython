@@ -168,13 +168,14 @@ server.registerTool('launch', {
         shared_drive: z.boolean().default(false).describe('false (default): CIRCUITPY as on a board, read-only to code unless boot.py remounts it, and then read-only to this server; true: code and this server both may write it at any time, NOT like a board (a program that saves files may then fail on a real one)'),
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
+        drive_image: z.string().optional().describe('a FAT build only (WASM_FAT_DRIVE=1): CIRCUITPY as an image file on this computer: loaded if it exists (then it is the drive: the drive folder is not copied in), made otherwise; saved when the board closes or power-cycles, and with the drive tool'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
         clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
         power: z.enum(['usb', 'battery']).default('usb').describe("usb (default: CircuitPython only pretends to deep sleep, with its messages) or battery (it really sleeps: silent, and reset_reason is DEEP_SLEEP_ALARM after)"),
         speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, drive_image }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -195,7 +196,7 @@ server.registerTool('launch', {
     }
     if (sims.has(name)) { irLinks.get(name)?.(); irLinks.delete(name); sims.get(name).close(); sims.delete(name); }
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
-    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
+    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, driveImage: drive_image || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
         network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null });
     const s0 = sim;
     s0.onLogic = (d) => logicDirective(s0, d);   // the program's # logic: directives
@@ -402,6 +403,19 @@ server.registerTool('power_cycle', {
     await s.waitFor({ timeoutMs: held.length ? 800 : 300 });     // boot.py reads the buttons first
     for (const b of held) b.release();
     return text({ state: s.state(), code_has_drive: s.codeHasDrive(), console: s.readConsole() });
+}));
+
+server.registerTool('drive', {
+    title: 'The drive as an image, or its files copied off (a FAT build)',
+    description: 'For a FAT build (WASM_FAT_DRIVE=1): save_image writes CIRCUITPY as an image file (path, or the drive_image given at launch); export copies every file on the drive into a folder on this computer, as copying them off a board would.',
+    inputSchema: { action: z.enum(['save_image', 'export']), path: z.string().optional().describe('save_image: the image file (default: the launch\'s drive_image); export: the folder') },
+}, async ({ action, path: p }) => guarded(async () => {
+    const s = need();
+    if (s.isPage) throw new Error('drive is for boards MCP runs');
+    if (action === 'save_image') return text(await s.saveDriveImage(p ? path.resolve(p) : undefined));
+    if (!p) throw new Error('export needs a folder (path)');
+    const files = await s.exportDrive(path.resolve(p));
+    return text({ folder: path.resolve(p), files });
 }));
 
 server.registerTool('remove_file', {

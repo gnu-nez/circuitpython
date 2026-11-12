@@ -754,6 +754,14 @@ static uint32_t step_code(void) {
         // running." (a lit LED goes off); never-reset and held pins keep theirs.
         reset_all_pins();
         release_unclaimed_pin_roles();
+        #if WASM_FAT_DRIVE
+        // As CircuitPython's program end does (filesystem_flush; stop_mp runs the finalisers): the
+        // files the program left open are closed (a collection here, between frames, finalises the
+        // ones nothing refers to any more; ones a global still holds stay open until the next
+        // reboot), and what it wrote is on the drive.
+        gc_collect();
+        filesystem_flush();
+        #endif
         port_step_go_idle();
         return RC_DONE;
 

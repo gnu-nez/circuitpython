@@ -8,6 +8,7 @@
 // console, the REPL, and power cycling.  The MCP server (server.mjs) drives
 // one of these.  The drive (CIRCUITPY) is a folder on the host, seen as "/".
 
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fatHost } from '../js/fat-host.mjs';
 import { makeDebugger } from '../js/debugger.mjs';
 import { BleAir, BleRadio } from '../js/devices/ble.mjs';
@@ -73,10 +74,11 @@ export class Simulator {
     /**
      * @param {object} o {board, drive (folder used as CIRCUITPY), wasmPath (optional)}
      */
-    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null }) {
+    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null }) {
         if (!BOARDS[board]) throw new Error(`unknown board ${board}; known: ${Object.keys(BOARDS).join(', ')}`);
         this.board = board;
         this.drive = path.resolve(drive);
+        this.driveImage = driveImage ? path.resolve(driveImage) : null;   // a FAT build's drive as an image file
         this.wasmPath = wasmPath;
         this.boardOptions = boardOptions;   // e.g. MagTag {panel: 'il0373'}
         this.missingFiles = [];             // paths the program failed to open (ENOENT)
@@ -129,6 +131,7 @@ export class Simulator {
             wasiOptions: { returnOnExit: true, stdin: devNull, stdout: 2, stderr: 2 },
             onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
         this._ex = ex;
+        this._loadDriveImage();            // a FAT build given an image: it's the drive (before the first frame mounts it)
         this._jspi = jspi;
         if (this.driveShared) ex.cp_drive_set_shared?.(1);    // the choice outlives power cycles
         this._statePtr = regions.get('/port/state') || 0;
@@ -163,6 +166,7 @@ export class Simulator {
     /** Power off and on: a fresh chip; device models restart, the e-paper image stays. */
     async powerCycle() {
         const keep = { panel: this.devices.panel };
+        this._saveDriveImageSync();       // the drive survives the power cycle, as a board's flash does
         this._write('\n[sim] power cycle\n');
         await this._boot(keep);
     }
@@ -224,6 +228,7 @@ export class Simulator {
     }
 
     close() {
+        this._saveDriveImageSync();       // a drive image keeps what the board wrote
         this._closed = true;              // the loop stops (also after a frame in flight ends)
         clearTimeout(this._timer);
         this._timer = null;
@@ -381,6 +386,56 @@ export class Simulator {
     /** Has the board's code the CIRCUITPY drive (boot.py remounted it writable), so the
      *  computer (MCP) may not write it, as on a board?  */
     codeHasDrive() { return this._ex?.cp_drive_code_writable?.() === 1; }
+
+    // ── A FAT build's drive as an image file (driveImage: a path) ──
+    // The image is the drive: loaded before the first frame mounts it (CircuitPython formats only a
+    // blank one), the copy from the drive folder off; saved on request and when the board closes or
+    // restarts.  A path that doesn't exist yet starts a fresh drive (filled from the folder once).
+
+    _loadDriveImage() {
+        if (!this.driveImage || !this._ex?.fat_image_addr) return;
+        let bytes = null;
+        try { bytes = readFileSync(this.driveImage); } catch { /* none yet: a fresh drive */ }
+        if (!bytes) return;
+        const size = this._ex.fat_image_size();
+        if (bytes.length !== size) throw new Error(`${this.driveImage} is ${bytes.length} bytes, but this build's drive is ${size}`);
+        new Uint8Array(this._ex.memory.buffer, this._ex.fat_image_addr(), size).set(bytes);
+        this._ex.cp_fat_set_seed(0);
+    }
+
+    _saveDriveImageSync() {
+        if (!this.driveImage || !this._ex?.fat_image_addr) return;
+        try {
+            this._ex.cp_fat_flush();
+            mkdirSync(path.dirname(this.driveImage), { recursive: true });
+            writeFileSync(this.driveImage, new Uint8Array(this._ex.memory.buffer, this._ex.fat_image_addr(), this._ex.fat_image_size()));
+        } catch (e) { this._write?.(`\n[sim] couldn't save the drive image ${this.driveImage}: ${e.message}\n`); }
+    }
+
+    /** Save the drive as an image (a FAT build): to path, or the board's own driveImage. */
+    async saveDriveImage(file = this.driveImage) {
+        if (!this._ex?.fat_image_addr) throw new Error('this build has no FAT drive to save (build it with WASM_FAT_DRIVE=1)');
+        if (!file) throw new Error('no path for the drive image');
+        this._ex.cp_fat_flush();
+        const img = new Uint8Array(this._ex.memory.buffer, this._ex.fat_image_addr(), this._ex.fat_image_size()).slice();
+        await mkdir(path.dirname(path.resolve(file)), { recursive: true });
+        await writeFile(file, img);
+        return { path: file, bytes: img.length };
+    }
+
+    /** Copy every file on the drive into a folder (a FAT build): what the computer would copy off it. */
+    async exportDrive(folder) {
+        if (!this.fat) throw new Error('this build has no FAT drive to export');
+        const out = [];
+        for (const f of this.fat.walk()) {
+            if (/\/\.(fseventsd|Trashes|Trash-1000|metadata_never_index)\b/.test(f.path)) continue;   // the drive's own markers
+            const dest = path.join(folder, ...f.path.split('/').filter(Boolean));
+            await mkdir(path.dirname(dest), { recursive: true });
+            await writeFile(dest, this.fat.read(f.path));
+            out.push(f.path);
+        }
+        return out;
+    }
 
     /** A FAT drive's host access (a WASM_FAT_DRIVE=1 build: js/fat-host.mjs), or null. */
     get fat() {

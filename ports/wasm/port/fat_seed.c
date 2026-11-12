@@ -24,6 +24,9 @@
 static size_t n_files, n_bytes, n_skipped;
 static bool full;
 static uint32_t seed_ms;
+// The host turns the copy from its folder off when it gives the drive as an image (the image is the
+// drive: cp_fat_set_seed(0) before the first frame).
+static bool seed_enabled = true;
 static uint8_t chunk[4096];
 
 static void seed_dir(FATFS *fs, const char *rel) {
@@ -91,7 +94,7 @@ static void seed_dir(FATFS *fs, const char *rel) {
 /** Copy the host's drive folder into CIRCUITPY (FAT); a line says what was copied and how fast. */
 void wasm_fat_seed(void) {
     fs_user_mount_t *vfs = filesystem_circuitpy();
-    if (!vfs) {
+    if (!vfs || !seed_enabled) {
         return;
     }
     uint64_t t0 = mp_hal_ticks_ms();
@@ -129,6 +132,13 @@ __attribute__((export_name("cp_host_free"))) void cp_host_free(uintptr_t p) { fr
 __attribute__((export_name("cp_fat_buf"))) uintptr_t cp_fat_buf(void) { return (uintptr_t)fat_buf; }
 __attribute__((export_name("cp_fat_len"))) uint32_t cp_fat_len(void) { return (uint32_t)fat_len; }
 __attribute__((export_name("cp_fat_seed_ms"))) uint32_t cp_fat_seed_ms(void) { return seed_ms; }
+
+// The copy from the host's folder at each boot: on (the default) or off (the host gave an image).
+__attribute__((export_name("cp_fat_set_seed"))) void cp_fat_set_seed(int on) { seed_enabled = on != 0; }
+
+// Everything written so far onto the image (CircuitPython's own filesystem_flush), before the host
+// saves it.
+__attribute__((export_name("cp_fat_flush"))) void cp_fat_flush(void) { filesystem_flush(); }
 
 static FATFS *fat_fs(void) {
     fs_user_mount_t *vfs = filesystem_circuitpy();
