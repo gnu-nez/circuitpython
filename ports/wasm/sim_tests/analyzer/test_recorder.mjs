@@ -82,6 +82,10 @@ print("done")
     const pe = rec.events.find((e) => e.kind === 'pixels');
     const pdec = pe ? rec.decode(pe.pin, pe.t, pe.t1).map((d) => d.text) : [];
     check(pdec.join(' ') === '#201030 #00ff80', `NeoPixel data decoded (GRB bytes as #rrggbb): ${pdec.join(' ')}`);
+    // A trigger on a filter's match: the first transaction it matches.
+    const onRead = rec.findTrigger({ kind: 'filter', filter: { kind: 'i2c', address: 0x19, rw: 'r', register: null } }, rec.t0);
+    const on42 = rec.findTrigger({ kind: 'filter', filter: { kind: 'i2c', address: 0x42, rw: null, register: null } }, rec.t0);
+    check(who && nack && onRead === who.t && on42 === nack.t, `a trigger on a filter's match: reads from 0x19 at the WHO_AM_I read, 0x42 at its NACK`);
     const summary = rec.summary().join('\n');
     check(/I2C GPIO34: 0x19 write \[0x0F\] read \[0x33\]/.test(summary) && /0x42 NACK/.test(summary), 'the text summary has both transactions');
 }

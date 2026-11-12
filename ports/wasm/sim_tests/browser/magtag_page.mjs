@@ -1126,7 +1126,7 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 {
     await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
-    const code = ['# logic: ch1 = SDA', '# logic: filter = 0x19 read', '# logic: span = 2 ms', 'import board, time', 'i2c = board.I2C()',
+    const code = ['# logic: ch1 = SDA', '# logic: filter = 0x19 read', '# logic: trigger = filter', '# logic: span = 2 ms', 'import board, time', 'i2c = board.I2C()',
         'while not i2c.try_lock():', '    pass', 'b = bytearray(1)', 'time.sleep(0.2)', '# logic: start',
         'i2c.writeto_then_readfrom(0x19, bytes([0x0F]), b)  # logic: mark who am i', 'try:', '    i2c.writeto(0x42, b"\\x00")', 'except OSError:', '    pass',
         'i2c.unlock()', '# logic: stop', 'while True:  # logic: mark nope', '    break', 'print("done", hex(b[0]))', ''].join('\n');
@@ -1136,6 +1136,8 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     let st = null;
     for (let i = 0; i < 40; i++) { st = await page.evaluate(() => sim.analyzer.state()); if (!st.running && st.marks.length) break; await page.waitForTimeout(150); }
     const con = await page.evaluate(() => document.getElementById('console').textContent);
+    // The program's # logic: trigger = filter fired at the filter's (only) match.
+    const trigAt = await page.evaluate(async () => { const s = sim.analyzer.state(); const m = await sim.board.analyzer('matching', s.filter); return { ok: s.triggered !== null && m.length === 1 && Math.abs(s.triggered - m[0].t0) < 1e-6, at: s.triggered, kind: s.trigger?.kind }; });
     await page.click('.la-next');
     await page.waitForTimeout(400);
     const afterJump = await page.evaluate(() => sim.analyzer.state());
@@ -1148,9 +1150,9 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     await page.waitForTimeout(500);
     const all = await page.evaluate(() => [...document.querySelectorAll('.la-list tbody tr')].map((tr) => tr.textContent.replace(/\s+/g, ' ').trim()));
     check(st && !st.running && st.probes[0] === 33 && st.filter?.address === 0x19 && st.filter?.rw === 'r' && st.marks.includes('who am i')
-        && /\[logic\] code\.py:18: a directive after a block's ':'/.test(con) && /1 of 1 match/.test(afterJump.count)
+        && /\[logic\] code\.py:19: a directive after a block's ':'/.test(con) && /1 of 1 match/.test(afterJump.count) && trigAt.ok
         && listed.length === 1 && /0x19/.test(listed[0]) && /0x0F/.test(listed[0]) && all.some((r) => /0x42/.test(r) && /NACK/.test(r)),
-        `directives and the filter: CH1 ${st?.probes?.[0]}, filter 0x${st?.filter?.address?.toString(16)} ${st?.filter?.rw}, mark "${st?.marks?.[0]}", stopped by the program; the warning in the console; > gives "${afterJump.count}"; the list ${listed.length} row (${listed[0]?.slice(0, 40)}), unfiltered ${all.length} (0x42's NACK)`);
+        `directives and the filter: CH1 ${st?.probes?.[0]}, filter 0x${st?.filter?.address?.toString(16)} ${st?.filter?.rw}, a trigger on its match fired there (${trigAt.ok}, ${trigAt.kind}), mark "${st?.marks?.[0]}", stopped by the program; the warning in the console; > gives "${afterJump.count}"; the list ${listed.length} row (${listed[0]?.slice(0, 40)}), unfiltered ${all.length} (0x42's NACK)`);
 }
 
 // 30. Every board's wiring view (with its legend), the Drive card's rows

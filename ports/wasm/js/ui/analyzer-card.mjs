@@ -81,11 +81,14 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
     }
     let running = false, live = true, span = 20, tb = 0, t0 = 0, now = 0, views = [], trigger = null, triggered = null;
     let filter = null, filterIndex = null, devices = [];
+    // A start in progress (no trigger search against the recording it replaces), and the stop a
+    // trigger scheduled (cancelled by any start or stop).
+    let starting = false, stopTimer = null;
     const tbSet = (t) => { tb = t; };
     const setTrigOptions = () => {
         const sel = $('.la-trig'), was = sel.value;
         sel.innerHTML = '<option value="">none</option>' + probes.map((p, i) => (p === null ? '' : `<option value="rise:${i}">CH${i + 1} rising</option><option value="fall:${i}">CH${i + 1} falling</option>`)).join('')
-            + '<option value="i2c">I2C address</option>';
+            + '<option value="i2c">I2C address</option>' + (filter ? '<option value="filter">the filter\'s match</option>' : '');
         sel.value = [...sel.options].some((o) => o.value === was) ? was : '';
         $('.la-addr').hidden = sel.value !== 'i2c';
     };
@@ -102,9 +105,14 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
     card.querySelectorAll('.la-pin').forEach((s) => { s.onchange = () => setProbe(Number(s.dataset.i), s.value); });
 
     async function record(on) {
+        clearTimeout(stopTimer); stopTimer = null;
         running = on;
         $('.la-rec').textContent = on ? '■ Stop' : '● Record';
-        if (on) { await client.start(); triggered = null; armTrigger(); live = $('.la-live').checked = true; } else await client.stop();
+        if (on) {
+            starting = true; triggered = null;
+            try { await client.start(); } finally { starting = false; }
+            armTrigger(); live = $('.la-live').checked = true;
+        } else await client.stop();
         refresh();
     }
     $('.la-rec').onclick = () => record(!running);
@@ -126,6 +134,7 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
         trigger = null;
         if (!v) return;
         if (v === 'i2c') { const a = parseInt($('.la-addr').value || '', 16); if (Number.isFinite(a)) trigger = { kind: 'i2c', address: a }; }
+        else if (v === 'filter') { if (filter) trigger = { kind: 'filter', filter: { ...filter } }; }
         else { const [k, i] = v.split(':'); if (probes[+i] !== null) trigger = { kind: k, pin: probes[+i] }; }
         trigger && (trigger.since = 0);
     }
@@ -153,14 +162,16 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
         }
         $('.la-dev').value = keyOf(filter);
         if (filter?.kind === 'i2c') { $('.la-rw').value = filter.rw || ''; $('.la-reg').value = filter.register === null || filter.register === undefined ? '' : `0x${filter.register.toString(16)}`; }
-        refresh();
+        filterChanged();
     };
     const fillDevices = () => {
         const sel = $('.la-dev'), was = sel.value;
         sel.innerHTML = '<option value="">none</option>' + devices.map((d) => `<option value="${d.key}">${d.label.replace(/</g, '&lt;')}${d.count ? ` · ${d.count}` : ''}</option>`).join('');
         sel.value = devices.some((d) => d.key === was) ? was : '';
     };
-    $('.la-dev').onchange = $('.la-rw').onchange = $('.la-reg').onchange = () => { filter = filterFromControls(); filterIndex = null; refresh(); };
+    // A changed filter: the trigger's choices, and a trigger on the filter's match re-armed with it.
+    const filterChanged = () => { filterIndex = null; setTrigOptions(); if ($('.la-trig').value === 'filter') { armTrigger(); triggered = null; } refresh(); };
+    $('.la-dev').onchange = $('.la-rw').onchange = $('.la-reg').onchange = () => { filter = filterFromControls(); filterChanged(); };
     // > and <: from the match shown, or (none chosen yet) from the view's start (>) or end (<);
     // past the last or the first, round to the other end.
     const jump = async (dir) => {
@@ -353,13 +364,16 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
             const st = await client.status();
             running = st.running; t0 = st.t0; now = st.now;
             $('.la-rec').textContent = running ? '■ Stop' : '● Record';
-            if (running && trigger && triggered === null) {
+            // An armed trigger: looked for while recording, and in a recording that's over (one a
+            // program's directives started and stopped between two of these refreshes).  Not while
+            // a start is in progress: the recording it replaces is still there.
+            if (!starting && trigger && triggered === null) {
                 const t = await client.findTrigger(trigger, trigger.since || st.t0);
                 if (t !== null) {
                     triggered = t;
                     live = $('.la-live').checked = false;
                     tb = t + span * 0.75;
-                    setTimeout(() => record(false), Math.max(50, span * 0.75 + 20));
+                    if (running) stopTimer = setTimeout(() => record(false), Math.max(50, span * 0.75 + 20));
                 } else trigger.since = now;
             }
             if (live) tb = now;
@@ -441,9 +455,10 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
             if (d.cmd === 'trigger') {
                 const t = d.arg.trim().toLowerCase(), m = /^(rise|rising|fall|falling)\s+ch([1-4])$/.exec(t), a = /^i2c\s+(0x[0-9a-f]+|\d+)$/.exec(t);
                 if (!t || t === 'none' || t === 'off') this.setTrigger('');
+                else if (t === 'filter' || t === 'match') { if (!filter) print(`${where}: trigger = filter needs a filter first (# logic: filter = ...)`); else this.setTrigger('filter'); }
                 else if (m) this.setTrigger(`${m[1].startsWith('r') ? 'rise' : 'fall'}:${m[2] - 1}`);
                 else if (a) this.setTrigger('i2c', Number(a[1]).toString(16));
-                else print(`${where}: a trigger is rise ch1, fall ch2, i2c 0x19, or none`);
+                else print(`${where}: a trigger is rise ch1, fall ch2, i2c 0x19, filter (the filter's match), or none`);
                 return;
             }
             if (d.cmd === 'start') { live = $('.la-live').checked = true; triggered = null; }
@@ -458,7 +473,7 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
         /** Show [ta, tb] (times as the recorder keeps them), not following. */
         show(ta, tb) { live = $('.la-live').checked = false; span = Math.max(0.005, tb - ta); tbSet(tb); return refresh(); },
         /** Arm a trigger: 'rise:0' | 'fall:2' | 'i2c' (with an address). */
-        setTrigger(value, address = '') { $('.la-addr').value = address; $('.la-trig').value = value; armTrigger(); triggered = null; },
+        setTrigger(value, address = '') { setTrigOptions(); $('.la-addr').value = address; $('.la-trig').value = value; armTrigger(); triggered = null; },
         state: () => ({ running, live, span, probes: probes.slice(), triggered, trigger: trigger ? { ...trigger } : null, pending, filter, matchIndex: filterIndex ? filterIndex.index : null, count: $('.la-count').textContent,
             marks: (views.find((v) => v)?.marks || []).map((m) => m.label), rows: layout().map((r) => ({ kind: r.kind, label: r.label })) }),
         jump,

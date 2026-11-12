@@ -327,10 +327,11 @@ export class LogicRecorder {
 
     /**
      * When a trigger condition first holds after `since`: { kind: 'rise' | 'fall', pin } (an edge,
-     * on any kind of pin, drawn ones included) or { kind: 'i2c', address } (a transaction with it).
-     * The time, or null.
+     * on any kind of pin, drawn ones included), { kind: 'i2c', address } (a transaction with it), or
+     * { kind: 'filter', filter } (a transaction the filter matches: see matches()).  The time, or null.
      */
     findTrigger(cond, since = this.t0) {
+        if (cond.kind === 'filter') return this.events.find((e) => e.t1 !== undefined && e.t >= since && this.matches(e, cond.filter))?.t ?? null;
         // At or after `since`: events placed at the latest drawn operation's end can share a time,
         // the very time a caller last asked about (a strictly-after test would skip them forever).
         if (cond.kind === 'i2c') return this.events.find((e) => e.kind === 'i2c' && e.address === cond.address && e.t >= since)?.t ?? null;
