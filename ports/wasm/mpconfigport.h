@@ -38,21 +38,13 @@
 #undef MICROPY_PY_OS_SYSTEM
 #define MICROPY_PY_OS_SYSTEM        (0)
 
-// Shared modules written for FAT (displayio.OnDiskBitmap) accept only
-// FatFs file objects; here files come from the POSIX VFS, whose binary file
-// objects have a compatible layout.  See supervisor/fatfs_posix.c.
 struct _mp_obj_type_t;
-#if WASM_FAT_DRIVE
-// A FAT CIRCUITPY: a file is VfsFat's, as py/circuitpy_mpconfig.h has it (displayio.OnDiskBitmap,
+// CIRCUITPY is FAT: a file is VfsFat's, as py/circuitpy_mpconfig.h has it (displayio.OnDiskBitmap,
 // audiocore and gifio check for it).
 extern const struct _mp_obj_type_t mp_type_vfs_fat_fileio;
 extern const struct _mp_obj_type_t mp_type_vfs_fat_textio;
 #define mp_type_fileio mp_type_vfs_fat_fileio
 #define mp_type_textio mp_type_vfs_fat_textio
-#else
-extern const struct _mp_obj_type_t mp_type_vfs_posix_fileio;
-#define mp_type_fileio mp_type_vfs_posix_fileio
-#endif
 
 // micropython.RingIO is off, as on real CircuitPython boards (they build at
 // the core-features ROM level, where it defaults to off).  Nothing in the
@@ -181,14 +173,9 @@ typedef long mp_off_t;
 #define MICROPY_VFS                 (1)
 #define MICROPY_READER_VFS          (1)
 #define MICROPY_HELPER_LEXER_UNIX   (1)
-#if WASM_FAT_DRIVE
 // A FAT CIRCUITPY only, as on a board: no POSIX VFS (nor its hooks) at all.
 #define MICROPY_VFS_POSIX           (0)
 #define MICROPY_READER_POSIX        (0)
-#else
-#define MICROPY_VFS_POSIX           (1)
-#define MICROPY_READER_POSIX        (1)
-#endif
 #ifndef MICROPY_TRACKED_ALLOC
 #define MICROPY_TRACKED_ALLOC       (MICROPY_PY_FFI || MICROPY_BLUETOOTH_BTSTACK)
 #endif
@@ -208,8 +195,7 @@ typedef long mp_off_t;
 #define MICROPY_MACHINE_MEM_GET_WRITE_ADDR  mod_machine_mem_get_addr
 #endif
 
-#if WASM_FAT_DRIVE
-// A FAT CIRCUITPY (the WASM_FAT_DRIVE experiment): CircuitPython's own FatFs settings and block
+// CIRCUITPY is FAT: CircuitPython's own FatFs settings and block
 // size (py/circuitpy_mpconfig.h, which this port doesn't include as a whole).
 #define MICROPY_FATFS_ENABLE_LFN       (1)
 #define MICROPY_FATFS_LFN_CODE_PAGE    437
@@ -221,14 +207,6 @@ typedef long mp_off_t;
 #define FILESYSTEM_BLOCK_SIZE          (512)
 #define CIRCUITPY_FILESYSTEM_FLUSH_INTERVAL_MS 1000
 #define CIRCUITPY_SAVES_PARTITION_SIZE 0
-#else
-#define MICROPY_FATFS_ENABLE_LFN       (1)
-#define MICROPY_FATFS_RPATH            (2)
-#define MICROPY_FATFS_MAX_SS           (4096)
-#define MICROPY_FATFS_LFN_CODE_PAGE    437
-#define MICROPY_FATFS_MKFS_FAT32       (1)
-#define MICROPY_FATFS_USE_LABEL (1)
-#endif
 
 #define MICROPY_ALLOC_PATH_MAX      (PATH_MAX)
 #define MICROPY_MODULE_OVERRIDE_MAIN_IMPORT (1)
@@ -321,16 +299,9 @@ extern void wasm_vm_hook_loop(void *code_state);
 #endif
 
 
-// CircuitPython's errno numbers (ENOENT 2, not WASI's 44): MP_E* are
-// MicroPython's own, and errors from libc are translated (port/errno_map.c).
+// CircuitPython's errno numbers (ENOENT 2, not WASI's 44): MicroPython's own MP_E*, which
+// the FAT drive's errors map to (extmod/vfs_fat.c).
 #define MICROPY_USE_INTERNAL_ERRNO (1)
-extern int wasm_errno_from_libc(int e);
-#define MICROPY_VFS_POSIX_ERRNO(e) wasm_errno_from_libc(e)
-
-// CIRCUITPY is FAT, which ignores case: a path that doesn't exist as written
-// is matched case-insensitively against what's there (port/path_case.c).
-extern const char *wasm_path_case(const char *path);
-#define MICROPY_VFS_POSIX_PATH_FIXUP(path) wasm_path_case(path)
 
 // The debugger (DEBUGGER=1 builds; port/debugger.c): before each instruction,
 // while the debugger is active, save the frame as HOOK_LOOP does and ask

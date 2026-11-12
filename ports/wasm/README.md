@@ -142,7 +142,7 @@ before. `?jspi=0` on the page turns it off.
 | `js/boards/` | Each board's devices and wiring (`index.mjs` lists the boards) |
 | `js/devices/` | The device models: e-paper, displays, sensors, radios, NeoPixels, ... |
 | `js/ui/` | The page's board views and cards |
-| `js/wasi.js` | The in-memory WASI file system (optionally kept in IndexedDB) |
+| `js/wasi.js` | The in-memory WASI file system (the host's side of the drive, copied in at power-on) |
 | `mcp/` | The MCP server: AI assistants drive simulated boards, or a page |
 | `sim_tests/` | The tests and the Learning Guide survey |
 | `port/main.c` | port_init / port_frame / hal_init / hal_frame |
@@ -170,10 +170,33 @@ WASM linear memory as flat slots the host reads and writes.
 
 ## Filesystem
 
-The port uses WASI POSIX filesystem calls (`fd_read`, `fd_write`,
-etc.) backed by an in-memory filesystem (`wasi.js`). The
-`/CIRCUITPY/` drive is optionally persisted to IndexedDB across
-browser page reloads. No block device or FAT filesystem is used.
+CIRCUITPY is what it is on a board: a FAT filesystem that CircuitPython's own code formats,
+mounts and guards (`supervisor/shared/filesystem.c` and `flash.c`, `lib/oofatfs`,
+`extmod/vfs_fat*`, `shared-module/storage`), on the port's "internal flash", a RAM image
+(`port/ram_flash.c`, 2 MB). So a fresh drive has CircuitPython's own `code.py`, `settings.toml`
+and `boot_out.txt` (and `/sd` on a board with an SD card slot), names ignore case, errors are
+CircuitPython's errno numbers, the drive is read-only to code until `boot.py` remounts it (`boot.py`
+itself may write it, as on a board), and `storage.getmount("/")` and `os.statvfs` give a board's
+figures.  CircuitPython refuses `storage.remount` outside `boot.py` only when built with its USB
+stack, which this port hasn't: it's allowed here, and a console line says a board with USB
+connected would refuse it.
+
+The host's side:
+- **At power-on** the host's drive folder (the WASI root: the page's in-memory files, MCP's or a
+  test's folder) is copied onto the drive (`port/fat_seed.c`); after that the host reads, lists,
+  writes and removes files on the drive itself, as a computer does over USB (`cp_fat_*` exports,
+  `js/fat-host.mjs`), holding CircuitPython's `filesystem_lock` as its other non-USB writers do.
+- **The page** keeps each board's drive as an image in the browser's own storage (IndexedDB:
+  `js/fat-store.mjs`), loaded before the board starts and saved after its writes settle; Start fresh
+  removes it.  Demos run on a scratch drive (nothing is saved while one is chosen; Copy to drive puts
+  one on the kept drive).  The Drive card saves the drive to a file on the computer (Chrome and Edge:
+  kept up to date), downloads it as `CIRCUITPY-<board>.img` (a FAT disk image a computer can open),
+  and loads one.
+- **MCP**: `launch` takes `drive_image`, an image file that is the drive (saved when the board closes
+  or power-cycles); the `drive` tool saves it or exports the drive's files to a folder.
+- **The SD card** (`port/sim_card.c`) is a FAT image too, filled from the drive folder's `/.sdcard`
+  when a program opens it, mounted with CircuitPython's own `VfsFat`, and written back to that folder
+  when the program ends.
 
 ## Credits
 

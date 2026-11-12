@@ -69,8 +69,7 @@ $(AUTOGEN_DISPLAY): ../../tools/gen_display_resources.py $(TOP)/locale/$(TRANSLA
 		--extra_characters $(CIRCUITPY_FONT_EXTRA_CHARACTERS) \
 		--output_c_file $@
 
-# displayio.OnDiskBitmap: the real module, reading files from the POSIX VFS
-# through supervisor/fatfs_posix.c (built for every variant, see the Makefile).
+# displayio.OnDiskBitmap: the real module, reading files from the FAT drive.
 CFLAGS += -DCIRCUITPY_ONDISKBITMAP=1
 SRC_DISPLAYIO += \
 	shared-bindings/displayio/OnDiskBitmap.c \

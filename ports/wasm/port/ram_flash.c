@@ -3,11 +3,10 @@
 // SPDX-License-Identifier: MIT
 //
 // port/ram_flash.c — the "internal flash" CircuitPython's own filesystem code (supervisor/shared/
-// flash.c and filesystem.c) puts CIRCUITPY on, when the port is built with WASM_FAT_DRIVE=1 (a
-// FAT drive, as on a board, instead of the host's folder).  The flash is a RAM image in linear
+// flash.c and filesystem.c) puts CIRCUITPY on (a FAT drive,
+// as on a board).  The flash is a RAM image in linear
 // memory (WASM_FAT_DRIVE_KB, 2 MB unless set); the host can read and write it (fat_image_addr/size).
 
-#if WASM_FAT_DRIVE
 
 #include <string.h>
 #include "py/mpconfig.h"
@@ -80,4 +79,3 @@ uint32_t fat_image_size(void) {
     return sizeof(image);
 }
 
-#endif // WASM_FAT_DRIVE

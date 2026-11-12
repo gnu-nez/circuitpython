@@ -1,14 +1,14 @@
-// The host's access to a FAT CIRCUITPY (a WASM_FAT_DRIVE=1 build; js/fat-host.mjs): the host writes a
+// The host's access to a FAT CIRCUITPY (js/fat-host.mjs): the host writes a
 // file the running board reads; the board's code (boot.py gave it the drive) writes one the host
 // reads; the drive's listing, boot_out.txt among it.
-//   node sim_tests/fat/test_fat_host.mjs [build-standard-fat/circuitpython.wasm]
+//   node sim_tests/fat/test_fat_host.mjs [build-standard-sdk34/circuitpython.wasm]
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Simulator } from '../../mcp/simulator.mjs';
 import { fatHost } from '../../js/fat-host.mjs';
 
-const wasm = path.resolve(process.argv[2] || new URL('../../build-standard-fat/circuitpython.wasm', import.meta.url).pathname);
+const wasm = path.resolve(process.argv[2] || new URL('../../build-standard-sdk34/circuitpython.wasm', import.meta.url).pathname);
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!re.test(sim.log) && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 30)); };

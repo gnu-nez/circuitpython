@@ -49,7 +49,7 @@ async function frame() {
 }
 
 const programFile = root ? path.join(root, pyPath) : pyPath;
-// A FAT build (WASM_FAT_DRIVE=1) without --root: the folder seen as "/" (the port's, by default) is
+// Without --root: the folder seen as "/" (the port's, by default) is
 // no board-sized drive, so it isn't copied in at boot; the program's own folder is put on the drive
 // once it's mounted (its data folders too, not other suites').
 const stageFat = typeof ex.fat_image_addr === 'function' && !root;

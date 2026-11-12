@@ -217,13 +217,13 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         `directives through MCP: stopped by the program; devices ${st.json?.devices?.map((d) => d.device).join(', ')}; probes ${st.json?.probes}; mark "${st.json?.marks?.[0]?.label}" at line ${st.json?.marks?.[0]?.line}; trace with the program's probe and filter (${lines.length} lines, no 0x42), filter none shows it; the misplaced one warns`);
     await call('close', { name: 'ld' });
 }
-// A FAT build's drive as an image (WASM_FAT_DRIVE=1; skipped if build-standard-fat isn't built):
+// A FAT build's drive as an image (skipped if build-standard-sdk34 isn't built):
 // a program writes a file, the drive tool saves the image; a second board launched from it has the
 // file, and its folder's code.py isn't copied over it; the drive exported to a folder.
 {
-    const fatWasm = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'build-standard-fat', 'circuitpython.wasm');
+    const fatWasm = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'build-standard-sdk34', 'circuitpython.wasm');
     const { existsSync, readFileSync } = await import('node:fs');
-    if (!existsSync(fatWasm)) console.log('SKIP the drive image (no build-standard-fat: make VARIANT=standard WASM_FAT_DRIVE=1 BUILD=build-standard-fat)');
+    if (!existsSync(fatWasm)) console.log('SKIP the drive image (no build-standard-sdk34)');
     else {
         const img = path.join(await mkdtemp(path.join(os.tmpdir(), 'mcp-img-')), 'CIRCUITPY.img');
         await call('launch', { name: 'fa', board: 'generic', wasm: fatWasm, drive_image: img, run: false });

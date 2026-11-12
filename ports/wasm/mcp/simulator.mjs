@@ -414,7 +414,7 @@ export class Simulator {
 
     /** Save the drive as an image (a FAT build): to path, or the board's own driveImage. */
     async saveDriveImage(file = this.driveImage) {
-        if (!this._ex?.fat_image_addr) throw new Error('this build has no FAT drive to save (build it with WASM_FAT_DRIVE=1)');
+        if (!this._ex?.fat_image_addr) throw new Error('this build has no FAT drive to save (a build from before 2026-11-12?)');
         if (!file) throw new Error('no path for the drive image');
         this._ex.cp_fat_flush();
         const img = new Uint8Array(this._ex.memory.buffer, this._ex.fat_image_addr(), this._ex.fat_image_size()).slice();
@@ -437,7 +437,7 @@ export class Simulator {
         return out;
     }
 
-    /** A FAT drive's host access (a WASM_FAT_DRIVE=1 build: js/fat-host.mjs), or null. */
+    /** The FAT drive's host access (js/fat-host.mjs), or null (a build from before the FAT drive). */
     get fat() {
         if (this._fatFor !== this._ex) { this._fat = this._ex ? fatHost(this._ex, this._ex.memory) : null; this._fatFor = this._ex; }
         return this._fat;

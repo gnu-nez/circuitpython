@@ -25,22 +25,11 @@
  */
 
 #include "py/runtime.h"
-// CIRCUITPY-CHANGE: the readonly property
-#include "py/objproperty.h"
 #include "py/mperrno.h"
 #include "py/mphal.h"
 #include "py/mpthread.h"
 #include "extmod/vfs.h"
 #include "extmod/vfs_posix.h"
-
-// CIRCUITPY-CHANGE: a port can translate libc's errno, and fix up paths
-// (the WASM port: CircuitPython's numbers; FAT's case-insensitive names).
-#ifndef MICROPY_VFS_POSIX_ERRNO
-#define MICROPY_VFS_POSIX_ERRNO(e) (e)
-#endif
-#ifndef MICROPY_VFS_POSIX_PATH_FIXUP
-#define MICROPY_VFS_POSIX_PATH_FIXUP(p) (p)
-#endif
 
 #if MICROPY_VFS_POSIX
 
@@ -71,24 +60,22 @@ typedef struct _mp_obj_vfs_posix_t {
 static const char *vfs_posix_get_path_str(mp_obj_vfs_posix_t *self, mp_obj_t path) {
     const char *path_str = mp_obj_str_get_str(path);
     if (self->root_len == 0 || path_str[0] != '/') {
-        return MICROPY_VFS_POSIX_PATH_FIXUP(path_str);
+        return path_str;
     } else {
         self->root.len = self->root_len - 1;
         vstr_add_str(&self->root, path_str);
-        return MICROPY_VFS_POSIX_PATH_FIXUP(vstr_null_terminated_str(&self->root));
+        return vstr_null_terminated_str(&self->root);
     }
 }
 
 static mp_obj_t vfs_posix_get_path_obj(mp_obj_vfs_posix_t *self, mp_obj_t path) {
     const char *path_str = mp_obj_str_get_str(path);
     if (self->root_len == 0 || path_str[0] != '/') {
-        const char *fixed = MICROPY_VFS_POSIX_PATH_FIXUP(path_str);
-        return fixed == path_str ? path : mp_obj_new_str(fixed, strlen(fixed));
+        return path;
     } else {
         self->root.len = self->root_len - 1;
         vstr_add_str(&self->root, path_str);
-        const char *fixed = MICROPY_VFS_POSIX_PATH_FIXUP(vstr_null_terminated_str(&self->root));
-        return mp_obj_new_str(fixed, strlen(fixed));
+        return mp_obj_new_str(self->root.buf, self->root.len);
     }
 }
 
@@ -96,7 +83,7 @@ static mp_obj_t vfs_posix_fun1_helper(mp_obj_t self_in, mp_obj_t path_in, int (*
     mp_obj_vfs_posix_t *self = MP_OBJ_TO_PTR(self_in);
     int ret = f(vfs_posix_get_path_str(self, path_in));
     if (ret != 0) {
-        mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(errno));
+        mp_raise_OSError(errno);
     }
     return mp_const_none;
 }
@@ -140,7 +127,7 @@ static mp_obj_t vfs_posix_make_new(const mp_obj_type_t *type, size_t n_args, siz
             char buf[MICROPY_ALLOC_PATH_MAX + 1];
             const char *cwd = getcwd(buf, sizeof(buf));
             if (cwd == NULL) {
-                mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(errno));
+                mp_raise_OSError(errno);
             }
             vstr_add_str(&vfs->root, cwd);
             vstr_add_char(&vfs->root, '/');
@@ -166,19 +153,6 @@ static mp_obj_t vfs_posix_mount(mp_obj_t self_in, mp_obj_t readonly, mp_obj_t mk
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_3(vfs_posix_mount_obj, vfs_posix_mount);
-
-// CIRCUITPY-CHANGE: readonly, as on VfsFat (storage.getmount("/").readonly), and the port's setter.
-void mp_vfs_posix_set_readonly(mp_obj_t self_in, bool readonly) {
-    ((mp_obj_vfs_posix_t *)MP_OBJ_TO_PTR(self_in))->readonly = readonly;
-}
-bool mp_vfs_posix_get_readonly(mp_obj_t self_in) {
-    return !MICROPY_VFS_POSIX_WRITABLE || ((mp_obj_vfs_posix_t *)MP_OBJ_TO_PTR(self_in))->readonly;
-}
-static mp_obj_t vfs_posix_readonly_get(mp_obj_t self_in) {
-    return mp_obj_new_bool(mp_vfs_posix_get_readonly(self_in));
-}
-static MP_DEFINE_CONST_FUN_OBJ_1(vfs_posix_readonly_get_obj, vfs_posix_readonly_get);
-static MP_PROPERTY_GETTER(vfs_posix_readonly_obj, (mp_obj_t)&vfs_posix_readonly_get_obj);
 
 static mp_obj_t vfs_posix_umount(mp_obj_t self_in) {
     (void)self_in;
@@ -221,7 +195,7 @@ static mp_obj_t vfs_posix_getcwd(mp_obj_t self_in) {
     char buf[MICROPY_ALLOC_PATH_MAX + 1];
     const char *ret = getcwd(buf, sizeof(buf));
     if (ret == NULL) {
-        mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(errno));
+        mp_raise_OSError(errno);
     }
     if (self->root_len > 0) {
         ret += self->root_len - 1;
@@ -327,7 +301,7 @@ static mp_obj_t vfs_posix_ilistdir(mp_obj_t self_in, mp_obj_t path_in) {
     iter->dir = opendir(path);
     MP_THREAD_GIL_ENTER();
     if (iter->dir == NULL) {
-        mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(errno));
+        mp_raise_OSError(errno);
     }
     return MP_OBJ_FROM_PTR(iter);
 }
@@ -351,7 +325,7 @@ static mp_obj_t vfs_posix_mkdir(mp_obj_t self_in, mp_obj_t path_in) {
     #endif
     MP_THREAD_GIL_ENTER();
     if (ret != 0) {
-        mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(errno));
+        mp_raise_OSError(errno);
     }
     return mp_const_none;
 }
@@ -372,7 +346,7 @@ static mp_obj_t vfs_posix_rename(mp_obj_t self_in, mp_obj_t old_path_in, mp_obj_
     int ret = rename(old_path, new_path);
     MP_THREAD_GIL_ENTER();
     if (ret != 0) {
-        mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(errno));
+        mp_raise_OSError(errno);
     }
     return mp_const_none;
 }
@@ -389,7 +363,7 @@ static mp_obj_t vfs_posix_stat(mp_obj_t self_in, mp_obj_t path_in) {
     struct stat sb;
     const char *path = vfs_posix_get_path_str(self, path_in);
     int ret;
-    MP_HAL_RETRY_SYSCALL(ret, stat(path, &sb), mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(err)));
+    MP_HAL_RETRY_SYSCALL(ret, stat(path, &sb), mp_raise_OSError(err));
     mp_obj_tuple_t *t = MP_OBJ_TO_PTR(mp_obj_new_tuple(10, NULL));
     t->items[0] = MP_OBJ_NEW_SMALL_INT(sb.st_mode);
     t->items[1] = mp_obj_new_int_from_uint(sb.st_ino);
@@ -432,7 +406,7 @@ static mp_obj_t vfs_posix_statvfs(mp_obj_t self_in, mp_obj_t path_in) {
     STRUCT_STATVFS sb;
     const char *path = vfs_posix_get_path_str(self, path_in);
     int ret;
-    MP_HAL_RETRY_SYSCALL(ret, STATVFS(path, &sb), mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(err)));
+    MP_HAL_RETRY_SYSCALL(ret, STATVFS(path, &sb), mp_raise_OSError(err));
     mp_obj_tuple_t *t = MP_OBJ_TO_PTR(mp_obj_new_tuple(10, NULL));
     t->items[0] = MP_OBJ_NEW_SMALL_INT(sb.f_bsize);
     t->items[1] = MP_OBJ_NEW_SMALL_INT(sb.f_frsize);
@@ -453,8 +427,6 @@ static MP_DEFINE_CONST_FUN_OBJ_2(vfs_posix_statvfs_obj, vfs_posix_statvfs);
 static const mp_rom_map_elem_t vfs_posix_locals_dict_table[] = {
     { MP_ROM_QSTR(MP_QSTR_mount), MP_ROM_PTR(&vfs_posix_mount_obj) },
     { MP_ROM_QSTR(MP_QSTR_umount), MP_ROM_PTR(&vfs_posix_umount_obj) },
-    // CIRCUITPY-CHANGE
-    { MP_ROM_QSTR(MP_QSTR_readonly), MP_ROM_PTR(&vfs_posix_readonly_obj) },
     { MP_ROM_QSTR(MP_QSTR_open), MP_ROM_PTR(&vfs_posix_open_obj) },
 
     { MP_ROM_QSTR(MP_QSTR_chdir), MP_ROM_PTR(&vfs_posix_chdir_obj) },
@@ -478,8 +450,7 @@ static const mp_vfs_proto_t vfs_posix_proto = {
 MP_DEFINE_CONST_OBJ_TYPE(
     mp_type_vfs_posix,
     MP_QSTR_VfsPosix,
-    // CIRCUITPY-CHANGE: a property (readonly) needs this on a native type
-    MP_TYPE_FLAG_HAS_SPECIAL_ACCESSORS,
+    MP_TYPE_FLAG_NONE,
     make_new, vfs_posix_make_new,
     protocol, &vfs_posix_proto,
     locals_dict, &vfs_posix_locals_dict

@@ -29,13 +29,6 @@
 
 #include "py/runtime.h"
 #include "py/mperrno.h"
-
-// CIRCUITPY-CHANGE: libc's errno, translated as the POSIX VFS does (a port with
-// MicroPython's internal errno numbers maps libc's to them).
-#include <errno.h>
-#ifndef MICROPY_VFS_POSIX_ERRNO
-#define MICROPY_VFS_POSIX_ERRNO(e) (e)
-#endif
 #include "py/mpthread.h"
 #include "py/reader.h"
 
@@ -142,7 +135,7 @@ void mp_reader_new_file_from_fd(mp_reader_t *reader, int fd, bool close_fd) {
             close(fd);
         }
         MP_THREAD_GIL_ENTER();
-        mp_raise_OSError(MICROPY_VFS_POSIX_ERRNO(errno));
+        mp_raise_OSError(errno);
     }
     MP_THREAD_GIL_ENTER();
     rp->len = n;
@@ -159,7 +152,7 @@ void mp_reader_new_file(mp_reader_t *reader, qstr filename) {
     int fd = open(qstr_str(filename), O_RDONLY, 0644);
     MP_THREAD_GIL_ENTER();
     if (fd < 0) {
-        mp_raise_OSError_with_filename(MICROPY_VFS_POSIX_ERRNO(errno), qstr_str(filename));
+        mp_raise_OSError_with_filename(errno, qstr_str(filename));
     }
     mp_reader_new_file_from_fd(reader, fd, true);
 }

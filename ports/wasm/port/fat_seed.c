@@ -2,10 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// port/fat_seed.c — with WASM_FAT_DRIVE=1: at boot, the host's drive folder (the WASI root) is
+// port/fat_seed.c — at power-on, the host's drive folder (the WASI root) is
 // copied into the FAT CIRCUITPY, as files copied over USB would be; what didn't fit is reported.
 
-#if WASM_FAT_DRIVE
 
 #include <dirent.h>
 #include <stdlib.h>
@@ -110,9 +109,7 @@ void wasm_fat_seed(void) {
     }
 }
 
-#endif // WASM_FAT_DRIVE
 
-#if WASM_FAT_DRIVE
 // ── The host's access to the FAT CIRCUITPY (MCP, the page, tests), between frames ──
 // Paths are absolute ("/code.py").  Results go in a buffer the host reads (cp_fat_buf/len).
 
@@ -242,4 +239,3 @@ int32_t cp_fat_remove(const char *path) {
     supervisor_flash_flush();
     return (int32_t)r;
 }
-#endif

@@ -2,12 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// port/fat_drive.c — with WASM_FAT_DRIVE=1, who writes CIRCUITPY, on CircuitPython's own flags
+// port/fat_drive.c — who writes CIRCUITPY, on CircuitPython's own flags
 // (supervisor/shared/filesystem.c), as on a board: the USB host (writable by USB) until boot.py's
 // storage.remount("/", readonly=False) gives it to code; "shared" (the page's choice, both may
 // write) is CircuitPython's concurrent write protection turned off.
 
-#if WASM_FAT_DRIVE
 
 #include "py/runtime.h"
 #include "extmod/vfs.h"
@@ -90,4 +89,3 @@ int cp_drive_code_writable(void) {
     return wasm_drive_code_owns() && !_shared;
 }
 
-#endif // WASM_FAT_DRIVE

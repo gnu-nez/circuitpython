@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// js/fat-store.mjs — a FAT build's drive (WASM_FAT_DRIVE=1) kept in the browser's own storage,
+// js/fat-store.mjs — the board's drive (FAT, as on a board) kept in the browser's own storage,
 // one image per board: IndexedDB, private to the page's site, in every browser (in a worker too).
 // Clearing the site's data clears it.
 

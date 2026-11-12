@@ -36,14 +36,9 @@
 // No flash filesystem — we use VFS POSIX over WASI fd_* syscalls.
 // MEMFS (wasi-memfs.js) provides the filesystem; IndexedDB optionally
 // persists /CIRCUITPY/ across page reloads.  The supervisor doesn't manage it.
-#if WASM_FAT_DRIVE   // a FAT CIRCUITPY on the "internal flash" (port/ram_flash.c)
 #define DISABLE_FILESYSTEM          (0)
-#else
-#define DISABLE_FILESYSTEM          (1)
-#define INTERNAL_FLASH_FILESYSTEM   (0)
-#endif
 #define CIRCUITPY_INTERNAL_NVM_SIZE (0)
-#ifndef MICROPY_VFS_FAT   // the make files set it (WASM_FAT_DRIVE=1: a FAT CIRCUITPY); this is the default
+#ifndef MICROPY_VFS_FAT   // the Makefile sets it (CIRCUITPY is FAT); this is only a default
 #define MICROPY_VFS_FAT             (0)
 #endif
 #define MICROPY_VFS_LFS1            (0)

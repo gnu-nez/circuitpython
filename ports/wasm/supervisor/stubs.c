@@ -34,58 +34,6 @@
 
 #include "supervisor/filesystem.h"
 
-// (With WASM_FAT_DRIVE=1, CircuitPython's own supervisor/shared/filesystem.c instead.)
-#if !WASM_FAT_DRIVE
-void filesystem_background(void) {}
-void filesystem_tick(void) {}
-
-bool filesystem_init(bool create_allowed, bool force_create) {
-    (void)create_allowed;
-    (void)force_create;
-    // VFS POSIX is mounted in main.c (CLI) or by the supervisor (browser).
-    // No block device to initialize.
-    return true;
-}
-
-void filesystem_flush(void) {}
-
-void filesystem_set_internal_writable_by_usb(bool writable) {
-    (void)writable;
-    // No USB mass storage — filesystem is always writable by both
-    // Python and the host (JS/CLI).
-}
-
-void filesystem_set_writable_by_usb(fs_user_mount_t *vfs, bool usb_writable) {
-    (void)vfs;
-    (void)usb_writable;
-}
-
-bool filesystem_is_writable_by_python(fs_user_mount_t *vfs) {
-    (void)vfs;
-    return true;
-}
-
-bool filesystem_is_writable_by_usb(fs_user_mount_t *vfs) {
-    (void)vfs;
-    return true;
-}
-
-void filesystem_set_internal_concurrent_write_protection(bool concurrent_write_protection) {
-    (void)concurrent_write_protection;
-    // No concurrent access concerns — single-threaded WASM.
-}
-
-void filesystem_set_concurrent_write_protection(fs_user_mount_t *vfs, bool concurrent_write_protection) {
-    (void)vfs;
-    (void)concurrent_write_protection;
-}
-
-bool filesystem_present(void) {
-    // Returns false because we don't have a FatFS filesystem.
-    // The VFS POSIX mount is handled separately.
-    return false;
-}
-#endif
 
 // ── Safe mode stubs ──
 // WHO: supervisor main loop, reset handling
@@ -194,42 +142,3 @@ void nlr_jump_fail(void *val) {
 //   A block device that isn't a simulated card raises OSError(ENODEV).
 // DEVIATION: no FAT on the card; formatting (mkfs) and labels aren't simulated.
 
-#if CIRCUITPY_STORAGE && !WASM_FAT_DRIVE   // (a FAT CIRCUITPY: the real VfsFat, extmod/vfs_fat.c)
-#include "py/obj.h"
-#include "py/runtime.h"
-#include "py/mperrno.h"
-#include "extmod/vfs_posix.h"
-
-static mp_obj_t fat_vfs_make_new_sim(const mp_obj_type_t *type, size_t n_args, size_t n_kw, const mp_obj_t *args) {
-    mp_arg_check_num(n_args, n_kw, 1, 1, false);
-    mp_obj_t dest[2];
-    mp_load_method_maybe(args[0], MP_QSTR__sim_root, dest);
-    if (dest[0] == MP_OBJ_NULL) {
-        mp_raise_OSError(MP_ENODEV);
-    }
-    mp_obj_t root = dest[0];
-    return MP_OBJ_TYPE_GET_SLOT(&mp_type_vfs_posix, make_new)(type, 1, 0, &root);
-}
-
-// A native type's methods aren't looked up in its parent, so VfsFat finds
-// VfsPosix's (mount, open, ilistdir, stat, ...) itself.
-static void fat_vfs_attr(mp_obj_t self_in, qstr attr, mp_obj_t *dest) {
-    if (dest[0] != MP_OBJ_NULL) {
-        return;                     // no attributes to store or delete
-    }
-    const mp_obj_dict_t *locals = MP_OBJ_TYPE_GET_SLOT(&mp_type_vfs_posix, locals_dict);
-    mp_map_elem_t *elem = mp_map_lookup((mp_map_t *)&locals->map, MP_OBJ_NEW_QSTR(attr), MP_MAP_LOOKUP);
-    if (elem != NULL) {
-        mp_convert_member_lookup(self_in, &mp_type_vfs_posix, elem->value, dest);
-    }
-}
-
-MP_DEFINE_CONST_OBJ_TYPE(
-    mp_fat_vfs_type,
-    MP_QSTR_VfsFat,
-    MP_TYPE_FLAG_NONE,
-    make_new, fat_vfs_make_new_sim,
-    attr, fat_vfs_attr,
-    parent, &mp_type_vfs_posix
-    );
-#endif

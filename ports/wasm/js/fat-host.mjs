@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// js/fat-host.mjs — the host's access to a FAT CIRCUITPY (a WASM_FAT_DRIVE=1 build), as a computer
+// js/fat-host.mjs — the host's access to CIRCUITPY (a FAT drive), as a computer
 // has it over USB: list, read, write and remove files on the drive itself, through the build's
 // exports (port/fat_seed.c).  Call it between frames (the VM at a safe point).
 

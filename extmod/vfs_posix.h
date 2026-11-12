@@ -35,9 +35,4 @@ extern const mp_obj_type_t mp_type_vfs_posix_textio;
 
 mp_obj_t mp_vfs_posix_file_open(const mp_obj_type_t *type, mp_obj_t file_in, mp_obj_t mode_in);
 
-// CIRCUITPY-CHANGE: the port sets who may write a mount (code, or the USB host), as
-// storage.remount() does on a board's FAT drive; readonly is from the code's side.
-void mp_vfs_posix_set_readonly(mp_obj_t self_in, bool readonly);
-bool mp_vfs_posix_get_readonly(mp_obj_t self_in);
-
 #endif // MICROPY_INCLUDED_EXTMOD_VFS_POSIX_H

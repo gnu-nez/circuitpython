@@ -168,7 +168,7 @@ server.registerTool('launch', {
         shared_drive: z.boolean().default(false).describe('false (default): CIRCUITPY as on a board, read-only to code unless boot.py remounts it, and then read-only to this server; true: code and this server both may write it at any time, NOT like a board (a program that saves files may then fail on a real one)'),
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
-        drive_image: z.string().optional().describe('a FAT build only (WASM_FAT_DRIVE=1): CIRCUITPY as an image file on this computer: loaded if it exists (then it is the drive: the drive folder is not copied in), made otherwise; saved when the board closes or power-cycles, and with the drive tool'),
+        drive_image: z.string().optional().describe('CIRCUITPY (a FAT drive, as on a board) as an image file on this computer: loaded if it exists (then it is the drive: the drive folder is not copied in), made otherwise; saved when the board closes or power-cycles, and with the drive tool'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
         clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
         power: z.enum(['usb', 'battery']).default('usb').describe("usb (default: CircuitPython only pretends to deep sleep, with its messages) or battery (it really sleeps: silent, and reset_reason is DEEP_SLEEP_ALARM after)"),
@@ -409,7 +409,7 @@ server.registerTool('power_cycle', {
 
 server.registerTool('drive', {
     title: 'The drive as an image, or its files copied off (a FAT build)',
-    description: 'For a FAT build (WASM_FAT_DRIVE=1): save_image writes CIRCUITPY as an image file (path, or the drive_image given at launch); export copies every file on the drive into a folder on this computer, as copying them off a board would.',
+    description: 'save_image writes CIRCUITPY as an image file (path, or the drive_image given at launch); export copies every file on the drive into a folder on this computer, as copying them off a board would.',
     inputSchema: { action: z.enum(['save_image', 'export']), path: z.string().optional().describe('save_image: the image file (default: the launch\'s drive_image); export: the folder') },
 }, async ({ action, path: p }) => guarded(async () => {
     const s = need();

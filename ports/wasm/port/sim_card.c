@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// port/sim_card.c — with WASM_FAT_DRIVE=1, the simulated SD card is what a card is: a block
+// port/sim_card.c — the simulated SD card is what a card is: a block
 // device with a FAT filesystem on it, which a program mounts with CircuitPython's own VfsFat
 // (storage.mount(storage.VfsFat(sdcardio.SDCard(spi, cs)), "/sd")).  The card is in the slot when
 // the host's drive folder has a /.sdcard folder; the first time a program opens it, a RAM image is
@@ -11,7 +11,6 @@
 // host sees it, as it would after taking the card out.  The frozen sdcardio stand-in
 // (modules/sdcard_sim/sdcardio.py) reaches it through the _simcard module.
 
-#if WASM_FAT_DRIVE
 
 #include <dirent.h>
 #include <stdio.h>
@@ -253,4 +252,3 @@ const mp_obj_module_t simcard_module = {
 };
 MP_REGISTER_MODULE(MP_QSTR__simcard, simcard_module);
 
-#endif // WASM_FAT_DRIVE

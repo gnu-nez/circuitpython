@@ -254,7 +254,6 @@ SRC_C += \
 	shared-module/adafruit_pixelbuf/__init__.c \
 	shared-module/adafruit_pixelbuf/PixelBuf.c \
 	shared-bindings/storage/__init__.c \
-	common-hal/storage/__init__.c \
 	shared-bindings/rainbowio/__init__.c \
 	shared-module/rainbowio/__init__.c \
 	shared-bindings/touchio/__init__.c \
@@ -281,16 +280,12 @@ ifneq ($(CIRCUITPY_KEYPAD),0)
 SRC_C += shared-bindings/keypad/__init__.c shared-bindings/keypad/Event.c shared-bindings/keypad/EventQueue.c shared-bindings/keypad/Keys.c shared-bindings/keypad/KeyMatrix.c shared-bindings/keypad/ShiftRegisterKeys.c shared-module/keypad/__init__.c shared-module/keypad/Event.c shared-module/keypad/EventQueue.c shared-module/keypad/Keys.c shared-module/keypad/KeyMatrix.c shared-module/keypad/ShiftRegisterKeys.c
 endif
 
-# WASM_FAT_DRIVE=1 (an experiment): CIRCUITPY as on a board, a FAT filesystem made by
-# CircuitPython's own code (supervisor/shared/filesystem.c, flash.c, lib/oofatfs, extmod/vfs_fat*)
-# on a RAM "flash" (port/ram_flash.c), the host's folder copied in at boot (port/fat_seed.c);
-# CircuitPython's own storage module (shared-module/storage), not the port's.
-# The default (2026-11-12): WASM_FAT_DRIVE=0 builds the old drive (the host's folder through a POSIX VFS).
-WASM_FAT_DRIVE ?= 1
-ifeq ($(WASM_FAT_DRIVE),1)
+# CIRCUITPY as on a board: a FAT filesystem made and mounted by CircuitPython's own code
+# (supervisor/shared/filesystem.c, flash.c, lib/oofatfs, extmod/vfs_fat*, shared-module/storage) on
+# the port's "internal flash", a RAM image (port/ram_flash.c); the host's folder is copied in at
+# power-on (port/fat_seed.c), the host reaches the drive through it after that.
 MICROPY_VFS_FAT = 1
-CFLAGS += -DWASM_FAT_DRIVE=1 -DMICROPY_VFS_FAT=1 -DINTERNAL_FLASH_FILESYSTEM=1
-endif
+CFLAGS += -DMICROPY_VFS_FAT=1 -DINTERNAL_FLASH_FILESYSTEM=1
 
 # ── Common-HAL hardware modules (both variants) ──
 SRC_C += \
@@ -309,15 +304,12 @@ SRC_C += \
 	shared-bindings/__future__/__init__.c \
 	shared-bindings/rtc/__init__.c \
 	supervisor/shared/settings.c \
-	supervisor/fatfs_posix.c \
 	port/simnet.c \
 	port/simaudio.c \
 	port/simpulse.c \
 	port/simpio.c \
 	port/simhost.c \
 	port/debugger.c \
-	port/errno_map.c \
-	port/path_case.c \
 	shared-bindings/rtc/RTC.c \
 	common-hal/rtc/RTC.c \
 	shared-bindings/supervisor/__init__.c \
@@ -393,14 +385,10 @@ endif
 endif
 QSTR_GLOBAL_DEPENDENCIES += $(CONFIG_STAMP)
 
-# The FAT drive experiment (WASM_FAT_DRIVE=1, above): CircuitPython's filesystem pieces in, the
-# port's POSIX-drive ones (its storage module, its FatFs look-alike over POSIX files) out.
-ifeq ($(WASM_FAT_DRIVE),1)
-SRC_C := $(filter-out common-hal/storage/__init__.c supervisor/fatfs_posix.c,$(SRC_C))
+# The FAT drive (see above): the port's pieces, and CircuitPython's filesystem code.
 SRC_C += port/ram_flash.c port/fat_seed.c port/fat_drive.c port/sim_card.c
 SHARED_SRC_C += lib/oofatfs/ff.c lib/oofatfs/ffunicode.c supervisor/shared/fatfs.c   # (extmod/vfs_fat*.c are always in, through extmod.mk)
 SHARED_SRC_C += supervisor/shared/flash.c supervisor/shared/filesystem.c shared-module/storage/__init__.c
-endif
 OBJ = $(PY_O)
 OBJ += $(addprefix $(BUILD)/, $(SRC_C:.c=.o))
 OBJ += $(addprefix $(BUILD)/, $(SRC_CXX:.cpp=.o))

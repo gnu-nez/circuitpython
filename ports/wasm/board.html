@@ -738,7 +738,7 @@ async function start() {
     // computation doesn't stall the page; the network, Bluetooth and the
     // debugger run there too.  ?worker=0 runs them on the page's own thread
     // instead (as before; also the fallback without Workers).
-    // A FAT build's drive (WASM_FAT_DRIVE=1) is kept in the browser's own storage, per board
+    // The board's drive (FAT, as on a board) is kept in the browser's own storage, per board
     // (js/fat-store.mjs): loaded before the board starts (a normal build ignores it).
     const driveKey = `drive:${entry.id}`;
     const storedDrive = await loadImage(driveKey);
