@@ -200,6 +200,7 @@
         <span id="optionsArea" style="display:contents"></span>
         <select id="demo"></select>
         <button class="primary" id="run">Run code.py</button>
+        <button type="button" id="copyToDrive" hidden title="Copy this demo, with your edits, onto the drive you keep: its code.py replaces the drive's code.py. Demos run on a scratch drive; this puts one on yours.">Copy to drive</button>
         <label id="soundWrap" hidden title="Play the board's speaker through this computer"><input type="checkbox" id="sound" checked> sound
           <input type="range" id="volume" min="0" max="100" value="80" style="width:70px;vertical-align:middle" title="Volume" aria-label="Volume"></label>
         <select id="speed" title="How fast the board runs Python: as fast as this computer can, or about as fast as the real board (for code whose timing depends on the chip being slow)" aria-label="Board speed">
@@ -227,7 +228,7 @@
   </section>
 </main>
 <script type="module">
-import { loadImage, saveImage, removeImage } from './js/fat-store.mjs';
+import { loadImage, saveImage, removeImage, loadKept, saveKept, removeKept } from './js/fat-store.mjs';
 import { CircuitPython } from './js/board.mjs';
 import { attachHighlight, languageOf, HIGHLIGHT_CSS } from './js/ui/highlight.mjs';
 import { BOARDS, byId, filterBoards } from './js/boards/index.mjs';
@@ -610,6 +611,12 @@ function mountDriveCard() {
       <div class="muted" style="font-size:12px;margin-top:2px">The folder is on CIRCUITPY as your code sees it: <code>/</code> is the top, where
         <code>code.py</code>, <code>boot.py</code> and settings files go; <code>/lib</code> holds libraries. A <code>code.py</code> added at the top
         opens in the editor as "code.py on the drive", and Run runs it.</div>
+      <div class="row" id="driveImageRow" hidden style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;margin-top:6px">
+        <span class="muted">The drive as an image file:</span>
+        <button type="button" id="driveImageSave" hidden title="Choose a file on your computer: the drive is written there now and again whenever it changes (Chrome and Edge).">Save to a file…</button>
+        <button type="button" id="driveImageDownload" title="Download the drive as a FAT disk image (a board's CIRCUITPY, as a file your computer can open).">Download</button>
+        <label title="Load a drive image: it replaces the drive this page keeps for this board, and the board starts again from it.">Load: <input type="file" id="driveImageLoad" accept=".img,.bin" aria-label="Load a drive image"></label>
+        <span class="muted" id="driveImageNote"></span></div>
       <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"
         title="A real board lets only one side write CIRCUITPY at a time: your computer, or the code (after its boot.py calls storage.remount(&quot;/&quot;, readonly=False)), because both writing at once would corrupt the drive. Ticked, this page and the code can both write it, without a boot.py. That isn't like a board: a program that saves files here may fail on a real one with OSError: [Errno 30] Read-only filesystem.">
         <input type="checkbox" id="driveShared"> Shared drive: the code and this page can both write CIRCUITPY <span class="muted">(not like a board)</span></label>
@@ -825,18 +832,53 @@ async function start() {
         showDemoCode();
     };
     // Saving a FAT build's drive: after its writes settle (half a second without one), but not while
-    // a demo is chosen (a demo's files aren't the drive you keep: see above).
+    // a demo is chosen (a demo's files aren't the drive you keep: see above); to the file chosen
+    // with "Save to a file…" too, while the browser lets the page write it.
+    const fatBuild = (await board.fatWrites?.()) >= 0;
+    const imageName = `CIRCUITPY-${entry.id}.img`;
+    let imageFile = fatBuild ? await loadKept(`file:${entry.id}`) : null;   // a FileSystemFileHandle (Chrome, Edge)
+    const note = (t) => { $('driveImageNote').textContent = t; };
+    const writeImageFile = async (img) => {
+        // (A handle without the permission methods, such as one in the browser's private files, may write.)
+        if (!imageFile || (imageFile.queryPermission ? await imageFile.queryPermission({ mode: 'readwrite' }) : 'granted') !== 'granted') return false;
+        const w = await imageFile.createWritable(); await w.write(img); await w.close();
+        note(`Saved to ${imageFile.name} ${new Date().toLocaleTimeString()}; kept up to date.`);
+        return true;
+    };
     {
         let seen = -1, changedAt = 0, saved = -2, saving = false;
         setInterval(async () => {
-            if (saving || $('demo').value !== DRIVE_CODE) return;
-            const w = await board.fatWrites?.();
-            if (typeof w !== 'number' || w < 0) return;
+            if (saving || !fatBuild || $('demo').value !== DRIVE_CODE) return;
+            const w = await board.fatWrites();
             if (w !== seen) { seen = w; changedAt = Date.now(); return; }
             if (w === saved || Date.now() - changedAt < 500) return;
             saving = true;
-            try { const img = await board.fatImage(); if (img) { await saveImage(driveKey, img); saved = w; } } finally { saving = false; }
+            try { const img = await board.fatImage(); if (img) { await saveImage(driveKey, img); saved = w; await writeImageFile(img).catch(() => {}); } } finally { saving = false; }
         }, 500);
+    }
+    // "Copy to drive": a demo (with your edits) onto the drive you keep.  Demos run on a scratch
+    // drive, so the files wait in the page's storage, the board starts again from the kept drive,
+    // and they're written there.
+    const showCopy = () => { $('copyToDrive').hidden = !fatBuild || $('demo').value === DRIVE_CODE; };
+    showCopy();
+    $('demo').addEventListener('change', showCopy);
+    $('copyToDrive').onclick = async () => {
+        if (!confirm(`Copy the demo "${$('demo').value}", with your edits, onto the drive you keep for this board? Its code.py replaces the drive's code.py.`)) return;
+        const files = await loadDemo($('demo').value);
+        files['code.py'] = editingFile ? (await savedDemoCode()).code : $('code').value;
+        await saveKept(`copy:${entry.id}`, files);
+        location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`;
+    };
+    if (fatBuild) {
+        const pending = await loadKept(`copy:${entry.id}`);
+        if (pending) {
+            await removeKept(`copy:${entry.id}`);
+            for (let i = 0; i < 50 && !(await board.listFiles()).some((f) => f.path === '/settings.toml'); i++) await new Promise((r) => setTimeout(r, 100));
+            for (const [p, data] of Object.entries(pending)) await board.writeFile('/' + p, data);
+            await useDriveCode();
+            writeConsole(`\n[page] Copied ${Object.keys(pending).length} files onto the drive: ${Object.keys(pending).join(', ')}.\n`);
+            driveRefresh?.();
+        }
     }
     if (audio) {
         const v = Number(localStorage.getItem('cpwasm-volume') ?? 80);
@@ -844,6 +886,37 @@ async function start() {
         $('volume').oninput = () => { audio.setVolume($('volume').value / 100); try { localStorage.setItem('cpwasm-volume', $('volume').value); } catch { /* no storage */ } };
     }
     mountDriveCard();
+    // (The drive image's row is in the Drive card, mounted just now.)
+    if (fatBuild) {
+        $('driveImageRow').hidden = false;
+        const canPick = typeof window.showSaveFilePicker === 'function';
+        $('driveImageSave').hidden = !canPick;
+        if (imageFile) { $('driveImageSave').textContent = `Keep saving to ${imageFile.name}`; note('Click to carry on saving to that file (the browser asks once a visit).'); }
+        $('driveImageSave').onclick = async () => {
+            try {
+                if (imageFile && (imageFile.requestPermission ? await imageFile.requestPermission({ mode: 'readwrite' }) : 'granted') === 'granted') { /* carry on with it */ }
+                else imageFile = await window.showSaveFilePicker({ suggestedName: imageName, types: [{ description: 'Drive image', accept: { 'application/octet-stream': ['.img'] } }] });
+                await saveKept(`file:${entry.id}`, imageFile);
+                $('driveImageSave').textContent = 'Save to a file…';
+                await writeImageFile(await board.fatImage());
+            } catch (e) { if (e.name !== 'AbortError') note(`Couldn't save to the file: ${e.message}`); }
+        };
+        $('driveImageDownload').onclick = async () => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([await board.fatImage()], { type: 'application/octet-stream' }));
+            a.download = imageName; a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        };
+        $('driveImageLoad').onchange = async () => {
+            const f = $('driveImageLoad').files[0];
+            if (!f) return;
+            const img = new Uint8Array(await f.arrayBuffer()), size = (await board.fatImage()).length;
+            if (img.length !== size) { note(`${f.name} is ${img.length} bytes; this board's drive is ${size}.`); $('driveImageLoad').value = ''; return; }
+            if (!confirm(`Load ${f.name}: it replaces the drive this page keeps for this board, and the board starts again from it.`)) { $('driveImageLoad').value = ''; return; }
+            await saveImage(driveKey, img);
+            location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`;
+        };
+    }
     // Syntax colouring behind the editor (js/ui/highlight.mjs): Python for code.py and demos,
     // the file's own language for a drive file opened with Edit.
     document.head.append(Object.assign(document.createElement('style'), { textContent: HIGHLIGHT_CSS }));

@@ -30,3 +30,9 @@ export async function loadImage(key) {
 }
 export async function saveImage(key, bytes) { await tx('readwrite', (s) => s.put(bytes, key)); }
 export async function removeImage(key) { try { await tx('readwrite', (s) => s.delete(key)); } catch { /* none */ } }
+
+/** Anything else the page keeps per board in the same storage (a file's handle, a copy waiting
+ *  for the next start): structured-clone values. */
+export async function loadKept(key) { try { return (await tx('readonly', (s) => s.get(key))) ?? null; } catch { return null; } }
+export async function saveKept(key, value) { await tx('readwrite', (s) => s.put(value, key)); }
+export const removeKept = removeImage;
