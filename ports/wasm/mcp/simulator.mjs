@@ -8,9 +8,10 @@
 // console, the REPL, and power cycling.  The MCP server (server.mjs) drives
 // one of these.  The drive (CIRCUITPY) is a folder on the host, seen as "/".
 
+import { fatHost } from '../js/fat-host.mjs';
 import { makeDebugger } from '../js/debugger.mjs';
 import { BleAir, BleRadio } from '../js/devices/ble.mjs';
-import { readFile, mkdir, writeFile, access, rm } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, access, rm, readdir } from 'node:fs/promises';
 import { openSync } from 'node:fs';
 import { bootBuild, serialDrain } from '../js/node-host.mjs';
 import path from 'node:path';
@@ -381,11 +382,55 @@ export class Simulator {
      *  computer (MCP) may not write it, as on a board?  */
     codeHasDrive() { return this._ex?.cp_drive_code_writable?.() === 1; }
 
+    /** A FAT drive's host access (a WASM_FAT_DRIVE=1 build: js/fat-host.mjs), or null. */
+    get fat() {
+        if (this._fatFor !== this._ex) { this._fat = this._ex ? fatHost(this._ex, this._ex.memory) : null; this._fatFor = this._ex; }
+        return this._fat;
+    }
+    _fatPath(rel) { return '/' + String(rel).replace(/^\/+/, ''); }
+
+    /** A drive file's bytes (Buffer): the FAT drive's own in a FAT build (what the board sees,
+     *  its code's writes too), else the drive folder's. */
+    async readDrive(rel) {
+        if (this.fat) {
+            const b = this.fat.read(this._fatPath(rel));
+            if (b === null) throw new Error(`no such file on CIRCUITPY: ${rel}`);
+            return Buffer.from(b);
+        }
+        return readFile(this.drivePath(rel));
+    }
+
+    /** A drive directory's names (directories with a trailing /). */
+    async listDrive(rel = '/') {
+        if (this.fat) {
+            const e = this.fat.list(this._fatPath(rel));
+            if (e === null) throw new Error(`no such directory on CIRCUITPY: ${rel}`);
+            return e.map((x) => (x.dir ? `${x.name}/` : x.name)).sort();
+        }
+        const entries = await readdir(this.drivePath(rel), { withFileTypes: true });
+        return entries.map((x) => (x.isDirectory() ? `${x.name}/` : x.name)).sort();
+    }
+
+    /** Remove a drive file (from the FAT drive too, in a FAT build). */
+    async removeDrive(rel) {
+        if (this.fat) {
+            const r = this.fat.remove(this._fatPath(rel));
+            if (r !== 0 && r !== 4) throw new Error(`couldn't remove ${rel} from CIRCUITPY (FatFs ${r})`);
+        }
+        await rm(this.drivePath(rel), { force: Boolean(this.fat) });
+    }
+
     async writeDriveFile(rel, data, { internal = false } = {}) {
         if (!internal && this.codeHasDrive()) throw new Error("CIRCUITPY is read-only to the computer now: the board's boot.py gave the drive to its code (storage.remount(\"/\", readonly=False)), as on a real board. Restart the board so its boot.py leaves the drive to the computer (for example by holding the button its boot.py checks), then write.");
         const p = this.drivePath(rel);
         await mkdir(path.dirname(p), { recursive: true });
         await writeFile(p, data);
+        // A FAT build: onto the drive itself too, so the running board sees it (the folder stays
+        // the computer's copy, from which the drive is filled at each boot).
+        if (this.fat) {
+            const r = this.fat.write(this._fatPath(rel), typeof data === 'string' ? data : new Uint8Array(data));
+            if (r !== 0) throw new Error(`couldn't write ${rel} on CIRCUITPY (FatFs ${r}${r === 7 ? ': the drive is full' : ''})`);
+        }
         return p;
     }
 

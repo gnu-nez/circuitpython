@@ -40,7 +40,12 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
     const files = fat.walk().map((f) => f.path).filter((p) => !p.includes('/.'));
     check(fat.readText('/logs/out.txt') === 'from the board' && files.includes('/boot_out.txt') && files.includes('/code.py'),
         `the board wrote /logs/out.txt; the host reads "${fat.readText('/logs/out.txt')}"; the drive: ${files.join(' ')}`);
-    check(fat.read('/nope.txt') === null && fat.remove('/logs/out.txt') === 0 && fat.read('/logs/out.txt') === null, 'a missing file reads as null; the host removes a file');
+    // MCP's simulator on a FAT build: its drive methods go through the drive itself.
+    const viaSim = (await sim.readDrive('logs/out.txt')).toString();
+    const names = await sim.listDrive('/');
+    check(viaSim === 'from the board' && names.includes('logs/') && names.includes('boot_out.txt'), `MCP's simulator reads the board's file ("${viaSim}") and lists the drive (${names.filter((n) => !n.startsWith('.')).join(' ')})`);
+    await sim.removeDrive('logs/out.txt');
+    check(fat.read('/nope.txt') === null && fat.read('/logs/out.txt') === null, 'a missing file reads as null; the host removes a file');
     sim.close();
 }
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);

@@ -412,7 +412,7 @@ server.registerTool('remove_file', {
     const s = need();
     if (s.isPage) throw new Error('remove_file isn\'t available for a board on a page');
     if (s.codeHasDrive()) throw new Error("CIRCUITPY is read-only to the computer now: the board's boot.py gave the drive to its code; restart the board so boot.py leaves it to the computer.");
-    await rm(s.drivePath(rel));
+    await s.removeDrive(rel);
     return text({ removed: rel });
 }));
 
@@ -431,16 +431,14 @@ server.registerTool('list_files', {
         }
         return text([...names].sort());
     }
-    const dir = need().drivePath(rel);
-    const entries = await readdir(dir, { withFileTypes: true });
-    return text(entries.map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort());
+    return text(await need().listDrive(rel));
 }));
 
 server.registerTool('read_file', {
     title: 'Read a file on the drive',
     inputSchema: { path: z.string(), base64: z.boolean().default(false) },
 }, async ({ path: rel, base64 }) => guarded(async () => {
-    const data = need().isPage ? await need().readDriveFile(rel) : await readFile(need().drivePath(rel));
+    const data = need().isPage ? await need().readDriveFile(rel) : await need().readDrive(rel);
     return text(base64 ? data.toString('base64') : data.toString('utf8'));
 }));
 
