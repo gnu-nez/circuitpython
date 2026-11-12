@@ -366,6 +366,8 @@ function mountNetworkCard() {
 // What the editor holds: a demo's code.py (its edits kept in this browser), the drive's own
 // code.py (DRIVE_CODE in the demo list: what Run saves and runs), or another drive file opened
 // with the Drive card's Edit (editingFile, saved with the bar's Save).
+let savingDrive = null;               // a save of the kept drive in progress (a promise), which Start fresh waits for
+let pageLeaving = false;              // the page is going (Start fresh, Load, a demo's way back): no more saving the drive
 let demoRanOnFat = false;             // a demo ran on a FAT build's drive since the page loaded
 const DRIVE_CODE = '__drive__';
 let editingFile = null;
@@ -828,7 +830,7 @@ async function start() {
     $('demo').onchange = () => {
         // Back to the drive's own code.py after a demo ran on a FAT build: the board starts again
         // from the stored drive, so the demo's files don't stay on the drive you keep.
-        if ($('demo').value === DRIVE_CODE && demoRanOnFat) { location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`; return; }
+        if ($('demo').value === DRIVE_CODE && demoRanOnFat) { pageLeaving = true; location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`; return; }
         showDemoCode();
     };
     // Saving a FAT build's drive: after its writes settle (half a second without one), but not while
@@ -848,12 +850,13 @@ async function start() {
     {
         let seen = -1, changedAt = 0, saved = -2, saving = false;
         setInterval(async () => {
-            if (saving || !fatBuild || $('demo').value !== DRIVE_CODE) return;
+            if (saving || pageLeaving || !fatBuild || $('demo').value !== DRIVE_CODE) return;
             const w = await board.fatWrites();
             if (w !== seen) { seen = w; changedAt = Date.now(); return; }
             if (w === saved || Date.now() - changedAt < 500) return;
             saving = true;
-            try { const img = await board.fatImage(); if (img) { await saveImage(driveKey, img); saved = w; await writeImageFile(img).catch(() => {}); } } finally { saving = false; }
+            savingDrive = (async () => { const img = await board.fatImage(); if (img) { await saveImage(driveKey, img); saved = w; await writeImageFile(img).catch(() => {}); } })();
+            try { await savingDrive; } finally { saving = false; savingDrive = null; }
         }, 500);
     }
     // "Copy to drive": a demo (with your edits) onto the drive you keep.  Demos run on a scratch
@@ -866,6 +869,7 @@ async function start() {
         if (!confirm(`Copy the demo "${$('demo').value}", with your edits, onto the drive you keep for this board? Its code.py replaces the drive's code.py.`)) return;
         const files = await loadDemo($('demo').value);
         files['code.py'] = editingFile ? (await savedDemoCode()).code : $('code').value;
+        pageLeaving = true;
         await saveKept(`copy:${entry.id}`, files);
         location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`;
     };
@@ -913,6 +917,7 @@ async function start() {
             const img = new Uint8Array(await f.arrayBuffer()), size = (await board.fatImage()).length;
             if (img.length !== size) { note(`${f.name} is ${img.length} bytes; this board's drive is ${size}.`); $('driveImageLoad').value = ''; return; }
             if (!confirm(`Load ${f.name}: it replaces the drive this page keeps for this board, and the board starts again from it.`)) { $('driveImageLoad').value = ''; return; }
+            pageLeaving = true;
             await saveImage(driveKey, img);
             location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`;
         };
@@ -966,8 +971,9 @@ async function start() {
             localStorage.removeItem('cpwasm-drive-shared');
             localStorage.removeItem('cpwasm-theme');
         } catch { /* no storage */ }
-        cards.reset();
-        removeImage(driveKey).finally(() => { location.href = `${location.pathname}?board=${encodeURIComponent(entry.id)}`; });
+        cards.reset({ reload: false });      // (the page goes below, once the kept drive is gone)
+        pageLeaving = true;                  // no more saves, and a save in progress ends before the drive goes
+        Promise.resolve(savingDrive).catch(() => {}).then(() => removeImage(driveKey)).finally(() => { location.href = `${location.pathname}?board=${encodeURIComponent(entry.id)}`; });
     };
     if (params.get('demo') && entry.demos[params.get('demo')]) $('demo').value = params.get('demo');
     // The drive's own code.py: asked for (?demo=__drive__, as the demo menu's way back), or a FAT

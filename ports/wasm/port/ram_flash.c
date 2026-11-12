@@ -60,6 +60,16 @@ uintptr_t fat_image_addr(void) {
     return (uintptr_t)image;
 }
 
+// Is the image blank (nothing formatted yet: CircuitPython's filesystem_init will make a fresh drive)?
+bool wasm_fat_image_blank(void) {
+    for (size_t i = 0; i < BLOCK; i++) {
+        if (image[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 __attribute__((export_name("fat_image_writes")))
 uint32_t fat_image_writes(void) {
     return image_writes;

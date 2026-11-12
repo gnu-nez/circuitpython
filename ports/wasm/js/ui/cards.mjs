@@ -261,7 +261,7 @@ export function setupCards({ boardId, containers, defaultTitles = new Map() }) {
 
     return {
         sync: syncPopups,
-        reset() { localStorage.removeItem(key); location.reload(); },
+        reset({ reload = true } = {}) { localStorage.removeItem(key); if (reload) location.reload(); },
         popOut: (k) => { const c = document.querySelector(`.card[data-card-key="${k}"]`); if (c) popOut(c); return popups.get(k)?.win || null; },
         fold: (k, on = true) => { const c = document.querySelector(`.card[data-card-key="${k}"]`); if (c && c.classList.contains('collapsed') !== on) c.querySelector('.card-fold').click(); },
         keys: () => [...document.querySelectorAll('.card[data-card-key]')].map((c) => c.dataset.cardKey),

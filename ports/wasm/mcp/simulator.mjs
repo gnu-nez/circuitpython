@@ -442,7 +442,8 @@ export class Simulator {
         if (this._fatFor !== this._ex) { this._fat = this._ex ? fatHost(this._ex, this._ex.memory) : null; this._fatFor = this._ex; }
         return this._fat;
     }
-    _fatPath(rel) { return '/' + String(rel).replace(/^\/+/, ''); }
+    // A path on the drive, refusing anything outside it (drivePath's check), as CircuitPython names it.
+    _fatPath(rel) { this.drivePath(rel); return '/' + String(rel).replace(/^\/+/, ''); }
 
     /** A drive file's bytes (Buffer): the FAT drive's own in a FAT build (what the board sees,
      *  its code's writes too), else the drive folder's. */

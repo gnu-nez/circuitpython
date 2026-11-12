@@ -200,6 +200,10 @@ server.registerTool('launch', {
         network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null });
     const s0 = sim;
     s0.onLogic = (d) => logicDirective(s0, d);   // the program's # logic: directives
+    // The demo's files and the libraries go in the drive folder before the board starts: a FAT
+    // drive is filled from the folder at power-on (later writes go through writeDriveFile).
+    const demoFiles = demo ? await installDemo(board, demo, dir) : [];
+    const libsInstalled = libs ? await installLibs(board, dir) : [];
     await sim.start();
     if (shared_drive) sim.setDriveShared(true);
     sims.set(name, sim);
@@ -208,8 +212,6 @@ server.registerTool('launch', {
     sim.setPower(power);
     if (speed !== 'full') await sim.setSpeed(speed);
     if (demo && !BOARDS[board].demos?.[demo]) throw new Error(`no demo ${demo} for ${board} (its demos: ${Object.keys(BOARDS[board].demos || {}).join(', ') || 'none'})`);
-    const demoFiles = demo ? await installDemo(board, demo, dir) : [];
-    const libsInstalled = libs ? await installLibs(board, dir) : [];
     if (code !== undefined) await sim.writeDriveFile('code.py', code);
     let started = false;
     if (run) {

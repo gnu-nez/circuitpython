@@ -285,6 +285,8 @@ endif
 # CircuitPython's own code (supervisor/shared/filesystem.c, flash.c, lib/oofatfs, extmod/vfs_fat*)
 # on a RAM "flash" (port/ram_flash.c), the host's folder copied in at boot (port/fat_seed.c);
 # CircuitPython's own storage module (shared-module/storage), not the port's.
+# The default (2026-11-12): WASM_FAT_DRIVE=0 builds the old drive (the host's folder through a POSIX VFS).
+WASM_FAT_DRIVE ?= 1
 ifeq ($(WASM_FAT_DRIVE),1)
 MICROPY_VFS_FAT = 1
 CFLAGS += -DWASM_FAT_DRIVE=1 -DMICROPY_VFS_FAT=1 -DINTERNAL_FLASH_FILESYSTEM=1

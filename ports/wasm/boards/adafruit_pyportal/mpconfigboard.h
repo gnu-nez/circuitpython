@@ -22,3 +22,6 @@
 
 // SAMD51 builds use single-precision floats, as the real board.
 #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)
+
+// An SD card slot: a fresh drive gets /sd, the mount point (port/port_step.c).
+#define WASM_SD_SLOT (1)

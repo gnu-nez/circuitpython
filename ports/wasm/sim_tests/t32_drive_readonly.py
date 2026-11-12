@@ -1,5 +1,8 @@
 # CIRCUITPY, as on a board with USB: without a boot.py that remounts it, code
-# can read the drive but not write it; storage.remount from code.py raises.
+# can read the drive but not write it.  storage.remount from code.py: a board
+# with USB connected refuses it (CircuitPython's USB MSC lock); this port has no
+# USB stack, so CircuitPython's own storage allows it, and the port says what a
+# board would do.
 import os
 import storage
 

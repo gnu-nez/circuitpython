@@ -324,10 +324,11 @@ export class CircuitPython {
     /** A FAT build's count of block writes so far (the page saves the image after they settle), or -1. */
     fatWrites() { return this._exports?.fat_image_writes ? this._exports.fat_image_writes() : -1; }
 
-    /** A FAT build's drive (WASM_FAT_DRIVE=1: js/fat-host.mjs) for a path on CIRCUITPY, or null: the
-     *  page's own helper files ("/." and "/__", such as the SD card's /.sdcard) are the host's. */
+    /** A FAT build's drive (js/fat-host.mjs) for a path on CIRCUITPY, or null: the SD card's folder
+     *  (/.sdcard) is the host's (the card is filled from it); everything else, the page's helper
+     *  programs (/__speed__.py, /.mcp-exec.py) too, is on the drive the board sees. */
     _fatFor(path) {
-        if (!this._exports?.cp_fat_list || /^\/(\.|__)/.test(path)) return null;
+        if (!this._exports?.cp_fat_list || /^\/\.sdcard(\/|$)/.test(path)) return null;
         if (this._fatEx !== this._exports) { this._fat = fatHost(this._exports, this._exports.memory); this._fatEx = this._exports; }
         return this._fat;
     }
@@ -338,7 +339,7 @@ export class CircuitPython {
         if (fat && fat.list('/') !== null) {
             // A FAT build: the drive's own files (not FAT's own markers), and the page's helper files.
             const marker = /^\/(\.fseventsd|\.Trashes|\.Trash-1000|\.metadata_never_index)(\/|$)/;
-            const helpers = [...(this._wasi?.files || [])].filter(([p]) => /^\/(\.|__)/.test(p) && !/^\/(hal|port)\//.test(p)).map(([path, data]) => ({ path, size: data.length }));
+            const helpers = [...(this._wasi?.files || [])].filter(([p]) => /^\/\.sdcard\//.test(p)).map(([path, data]) => ({ path, size: data.length }));
             return [...fat.walk().filter((f) => !marker.test(f.path)), ...helpers].sort((a, b) => a.path.localeCompare(b.path));
         }
         const files = this._wasi?.files;

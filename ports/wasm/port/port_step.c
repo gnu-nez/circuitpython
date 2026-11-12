@@ -104,6 +104,7 @@ void wasm_fat_seed(void);             // port/fat_seed.c
 void wasm_fat_program_starts(void);   // port/fat_drive.c
 void wasm_fat_watch_remount(void);
 void wasm_card_export(void);          // port/sim_card.c
+bool wasm_fat_image_blank(void);      // port/ram_flash.c
 #endif
 
 // ── State ──
@@ -228,10 +229,28 @@ static void core_init(void) {
         if (had) {
             filesystem_flush();             // what the last VM wrote (boot.py's boot_out.txt) before re-mounting
         }
+        bool fresh = !fat_mounted && wasm_fat_image_blank();
         filesystem_init(true, false);
         fs_user_mount_t *v = filesystem_circuitpy();
         if (!fat_mounted) {
             fat_mounted = true;
+            #if WASM_SD_SLOT
+            // A fresh drive on a board with an SD card slot gets /sd, as CircuitPython's filesystem_init
+            // makes it when built with its sdcardio (this port's sdcardio is a stand-in): the mount
+            // point storage.mount needs.
+            if (fresh && v) {
+                FIL fp;
+                UINT w;
+                static const char note[] = "SD cards mounted at /sd will hide this file from Python.\n";
+                f_mkdir(&v->fatfs, "/sd");
+                if (f_open(&v->fatfs, &fp, "/sd/placeholder.txt", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+                    f_write(&fp, note, sizeof(note) - 1, &w);
+                    f_close(&fp);
+                }
+            }
+            #else
+            (void)fresh;
+            #endif
             wasm_fat_seed();                // the host's folder, once (the host writes the drive itself later)
             filesystem_set_internal_writable_by_usb(!wasm_drive_shared());
         } else if (v) {

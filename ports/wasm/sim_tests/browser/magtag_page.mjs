@@ -915,12 +915,18 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     await page.click('#driveClear');
     await page.waitForTimeout(500);
     const cleared = await list();
-    await page.click('#startFresh');
+    // (Start fresh clears the page's kept drive, then reloads: wait for the new page.)
+    await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.click('#startFresh')]);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
-    const fresh = await page.evaluate(async () => ({ files: (await sim.board.listFiles()).length, opt: [...document.getElementById('demo').options].some((o) => o.value === '__drive__') }));
+    // A fresh drive, as CircuitPython makes one on a board's first start: its own code.py (Hello World),
+    // settings.toml and boot_out.txt, nothing of what was there.
+    const fresh = await page.evaluate(async () => { const f = (await sim.board.listFiles()).map((x) => x.path).filter((p) => !p.startsWith('/.')); return { fresh: f.includes('/code.py') && f.includes('/settings.toml') && !f.includes('/timer.toml') && !f.includes('/boot.py'), opt: [...document.getElementById('demo').options].some((o) => o.value === '__drive__') }; });
     page.off('dialog', accept);
-    check(atStart === '' && picked.demo === '__drive__' && /^# Interval timer/.test(picked.code) && mode1 === 'Timer mode' && again && mode2
-        && /\/boot\.py .*\/code\.py .*\/timer\.toml/.test(kept) && saved && cleared === '' && fresh.files === 0 && !fresh.opt,
+    // At the start, the drive CircuitPython makes on a board's first start (its code.py and settings.toml;
+    // boot_out.txt once it has booted), nothing else.
+    const freshList = (t) => t.split(' ').filter((p) => p && !/boot_out/.test(p)).join(' ') === '/code.py /settings.toml';
+    check(freshList(atStart) && picked.demo === '__drive__' && /^# Interval timer/.test(picked.code) && mode1 === 'Timer mode' && again && mode2
+        && /\/boot\.py .*\/code\.py .*\/timer\.toml/.test(kept) && saved && cleared === '' && fresh.fresh && !fresh.opt,
         `the Drive card with one's own program: code.py added -> "code.py on the drive" in the editor; Run: ${mode1}; Run again: ${again ? 'ran' : 'refused'}; Reset holding A: ${mode2 || 'no edit mode'}, files kept; Edit + Save timer.toml (${saved}); Remove all; Start fresh`);
 }
 
