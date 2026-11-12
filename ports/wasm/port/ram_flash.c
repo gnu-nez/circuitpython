@@ -19,6 +19,7 @@
 #define BLOCK 512
 
 static uint8_t image[WASM_FAT_DRIVE_KB * 1024];
+static uint32_t image_writes;                 // block writes so far: the host saves the image after they settle
 
 void supervisor_flash_init(void) {
 }
@@ -44,6 +45,7 @@ mp_uint_t supervisor_flash_write_blocks(const uint8_t *src, uint32_t block_num, 
         return 1;
     }
     memcpy(image + block_num * BLOCK, src, num_blocks * BLOCK);
+    image_writes++;
     return 0;
 }
 
@@ -56,6 +58,11 @@ void supervisor_flash_release_cache(void) {
 __attribute__((export_name("fat_image_addr")))
 uintptr_t fat_image_addr(void) {
     return (uintptr_t)image;
+}
+
+__attribute__((export_name("fat_image_writes")))
+uint32_t fat_image_writes(void) {
+    return image_writes;
 }
 
 __attribute__((export_name("fat_image_size")))

@@ -313,6 +313,17 @@ export class CircuitPython {
         return this._wasi?.readFile(path) ?? null;
     }
 
+    /** A FAT build's drive as an image (flushed first; a copy), or null: what the page stores. */
+    fatImage() {
+        const ex = this._exports;
+        if (!ex?.fat_image_addr) return null;
+        ex.cp_fat_flush();
+        return new Uint8Array(ex.memory.buffer, ex.fat_image_addr(), ex.fat_image_size()).slice();
+    }
+
+    /** A FAT build's count of block writes so far (the page saves the image after they settle), or -1. */
+    fatWrites() { return this._exports?.fat_image_writes ? this._exports.fat_image_writes() : -1; }
+
     /** A FAT build's drive (WASM_FAT_DRIVE=1: js/fat-host.mjs) for a path on CIRCUITPY, or null: the
      *  page's own helper files ("/." and "/__", such as the SD card's /.sdcard) are the host's. */
     _fatFor(path) {
@@ -660,6 +671,7 @@ export class CircuitPython {
         if (this._statusEl) this._statusEl.textContent = 'Loading...';
 
         // IndexedDB persistence
+        this._fatImageOption = options.fatImage || null;   // a FAT build's stored drive (see below)
         const idb = options.persist ? new IdbBackend() : null;
         this._idb = idb;
 
@@ -851,6 +863,16 @@ export class CircuitPython {
         this._wasi.setInstance(instance);
         jsffi_init(instance);
         this._exports = instance.exports;
+        // A FAT build given its stored drive (options.fatImage: the page's, from the browser's own
+        // storage): it is the drive, loaded before the first frame mounts it; the page's files
+        // aren't copied in.
+        if (this._fatImageOption && instance.exports.fat_image_addr) {
+            const size = instance.exports.fat_image_size();
+            if (this._fatImageOption.length === size) {
+                new Uint8Array(instance.exports.memory.buffer, instance.exports.fat_image_addr(), size).set(this._fatImageOption);
+                instance.exports.cp_fat_set_seed(0);
+            }
+        }
         this._frameAsync = this._jspi.active ? this._jspi.wrapFrame(instance.exports.chassis_frame) : null;
         if (this._driveShared) this._exports.cp_drive_set_shared?.(1);   // a fresh chip keeps the page's choice
         this._hw.setExports(instance.exports);

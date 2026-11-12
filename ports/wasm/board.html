@@ -227,6 +227,7 @@
   </section>
 </main>
 <script type="module">
+import { loadImage, saveImage, removeImage } from './js/fat-store.mjs';
 import { CircuitPython } from './js/board.mjs';
 import { attachHighlight, languageOf, HIGHLIGHT_CSS } from './js/ui/highlight.mjs';
 import { BOARDS, byId, filterBoards } from './js/boards/index.mjs';
@@ -364,6 +365,7 @@ function mountNetworkCard() {
 // What the editor holds: a demo's code.py (its edits kept in this browser), the drive's own
 // code.py (DRIVE_CODE in the demo list: what Run saves and runs), or another drive file opened
 // with the Drive card's Edit (editingFile, saved with the bar's Save).
+let demoRanOnFat = false;             // a demo ran on a FAT build's drive since the page loaded
 const DRIVE_CODE = '__drive__';
 let editingFile = null;
 let driveRefresh = null;
@@ -520,6 +522,7 @@ async function run() {
         // As on a board: if its boot.py gave CIRCUITPY to its code, the computer can't write it.
         if (codeHasDrive) { driveIsCodes('code.py'); return; }
         const files = await loadDemo($('demo').value);
+        if ((await board.fatWrites?.()) >= 0) demoRanOnFat = true;   // its files go on this drive: see the demo menu
         files['code.py'] = editingFile ? (await savedDemoCode()).code : $('code').value;
         for (const [path, data] of Object.entries(files)) board.writeFile('/' + path, data);
     }
@@ -726,16 +729,21 @@ async function start() {
     // computation doesn't stall the page; the network, Bluetooth and the
     // debugger run there too.  ?worker=0 runs them on the page's own thread
     // instead (as before; also the fallback without Workers).
+    // A FAT build's drive (WASM_FAT_DRIVE=1) is kept in the browser's own storage, per board
+    // (js/fat-store.mjs): loaded before the board starts (a normal build ignores it).
+    const driveKey = `drive:${entry.id}`;
+    const storedDrive = await loadImage(driveKey);
     const useWorker = params.get('worker') !== '0' && typeof Worker === 'function';
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
-        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas, jspi: params.get('jspi') !== '0',
+        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
             onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl) });
         audioBus = board.bus;
         if (board.network) network = board.network;     // the Network card configures the worker's bridge
     } else board = await CircuitPython.create({
         wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm),
         canvas,
+        fatImage: storedDrive,
         persist: false,
         autoLifecycle: false,
         jspi: params.get('jspi') !== '0',      // ?jspi=0: never suspend the whole stack (as before JSPI)
@@ -810,7 +818,26 @@ async function start() {
     };
     $('fileClose').onclick = () => showDemoCode();
     $('revert').onclick = async () => { try { localStorage.removeItem(codeKey()); } catch { /* no storage */ } await showDemoCode(); };
-    $('demo').onchange = showDemoCode;
+    $('demo').onchange = () => {
+        // Back to the drive's own code.py after a demo ran on a FAT build: the board starts again
+        // from the stored drive, so the demo's files don't stay on the drive you keep.
+        if ($('demo').value === DRIVE_CODE && demoRanOnFat) { location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`; return; }
+        showDemoCode();
+    };
+    // Saving a FAT build's drive: after its writes settle (half a second without one), but not while
+    // a demo is chosen (a demo's files aren't the drive you keep: see above).
+    {
+        let seen = -1, changedAt = 0, saved = -2, saving = false;
+        setInterval(async () => {
+            if (saving || $('demo').value !== DRIVE_CODE) return;
+            const w = await board.fatWrites?.();
+            if (typeof w !== 'number' || w < 0) return;
+            if (w !== seen) { seen = w; changedAt = Date.now(); return; }
+            if (w === saved || Date.now() - changedAt < 500) return;
+            saving = true;
+            try { const img = await board.fatImage(); if (img) { await saveImage(driveKey, img); saved = w; } } finally { saving = false; }
+        }, 500);
+    }
     if (audio) {
         const v = Number(localStorage.getItem('cpwasm-volume') ?? 80);
         $('volume').value = v; audio.setVolume(v / 100);
@@ -867,9 +894,12 @@ async function start() {
             localStorage.removeItem('cpwasm-theme');
         } catch { /* no storage */ }
         cards.reset();
-        location.href = `${location.pathname}?board=${encodeURIComponent(entry.id)}`;
+        removeImage(driveKey).finally(() => { location.href = `${location.pathname}?board=${encodeURIComponent(entry.id)}`; });
     };
     if (params.get('demo') && entry.demos[params.get('demo')]) $('demo').value = params.get('demo');
+    // The drive's own code.py: asked for (?demo=__drive__, as the demo menu's way back), or a FAT
+    // build's stored drive was loaded (that drive is the user's: its code.py comes first).
+    if (params.get('demo') === DRIVE_CODE || (storedDrive && !params.get('demo') && board.fatWrites && (await board.fatWrites()) >= 0)) await useDriveCode();
     await showDemoCode();
     setStatus('Ready — press Run');
     const frame = () => {

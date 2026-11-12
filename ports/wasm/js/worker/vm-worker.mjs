@@ -70,6 +70,7 @@ async function init(m) {
         canvas: m.canvas || null,
         persist: false,
         autoLifecycle: false,
+        fatImage: m.fatImage || null,         // a FAT build's stored drive (the page's)
         onStdout: (text) => post({ t: 'out', text }),
         onStderr: (text) => { if (!text.startsWith('[sup]')) post({ t: 'out', text }); },
         setupDevices: (bus) => {
