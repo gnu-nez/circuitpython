@@ -57,7 +57,9 @@ static void supervisor_background_tick(void *unused) {
 void supervisor_tick(void) {
     // Lightweight module ticks go here; heavyweight work is a callback.
     #if CIRCUITPY_KEYPAD
+    #if CIRCUITPY_KEYPAD
     keypad_tick();      // schedules key scans at each scanner's interval
+    #endif
     #endif
     background_callback_add(&tick_callback, supervisor_background_tick, NULL);
 }

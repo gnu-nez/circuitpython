@@ -174,12 +174,6 @@ static const mp_module_delegation_entry_t mp_builtin_module_delegation_table[] =
 
 // Attempts to find (and initialise) a built-in, otherwise returns
 // MP_OBJ_NULL.
-// CIRCUITPY-CHANGE: a port can hide built-in (and frozen) modules, so a
-// simulated board has only the modules its real firmware has.
-#ifndef MICROPY_PORT_MODULE_HIDDEN
-#define MICROPY_PORT_MODULE_HIDDEN(name, len) (false)
-#endif
-
 mp_obj_t mp_module_get_builtin(qstr module_name, bool extensible) {
     #if MICROPY_HAVE_REGISTERED_EXTENSIBLE_MODULES
     const mp_map_t *map = extensible ? &mp_builtin_extensible_module_map : &mp_builtin_module_map;
@@ -187,9 +181,6 @@ mp_obj_t mp_module_get_builtin(qstr module_name, bool extensible) {
     const mp_map_t *map = &mp_builtin_module_map;
     #endif
     mp_map_elem_t *elem = mp_map_lookup((mp_map_t *)map, MP_OBJ_NEW_QSTR(module_name), MP_MAP_LOOKUP);
-    if (elem && MICROPY_PORT_MODULE_HIDDEN(qstr_str(module_name), qstr_len(module_name))) {
-        elem = NULL;
-    }
 
     if (!elem) {
         #if MICROPY_PY_SYS

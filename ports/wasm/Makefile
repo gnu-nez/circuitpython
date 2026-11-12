@@ -39,7 +39,6 @@ endif
 
 include ../../py/mkenv.mk
 -include mpconfigport.mk
-# A board build (BOARD=...) hides the port's own extras (port/modules_hidden.c).
 ifneq ($(BOARD),)
 CFLAGS += -DWASM_BOARD_BUILD=1
 endif
@@ -108,9 +107,23 @@ CFLAGS += -D_WASI_EMULATED_PROCESS_CLOCKS
 
 # CircuitPython module flags
 CFLAGS += -DCIRCUITPY_WARNINGS=1
-CFLAGS += -DCIRCUITPY_GETPASS=1
-CFLAGS += -DCIRCUITPY_MSGPACK=1
-CFLAGS += -DCIRCUITPY_AESIO=1
+# A board's module set, as CircuitPython builds one: its make file turns a module off
+# (CIRCUITPY_KEYPAD = 0, ...), and then the module isn't compiled at all (not importable, not in
+# help("modules")), as on the board.  (CircuitPython's asyncio needs traceback.)
+CIRCUITPY_GETPASS ?= 1
+CIRCUITPY_MSGPACK ?= 1
+CIRCUITPY_AESIO ?= 1
+CIRCUITPY_ALARM ?= 1
+CIRCUITPY_KEYPAD ?= 1
+CIRCUITPY_TRACEBACK ?= 1
+MICROPY_PY_ASYNCIO ?= $(CIRCUITPY_TRACEBACK)
+CFLAGS += -DCIRCUITPY_GETPASS=$(CIRCUITPY_GETPASS)
+CFLAGS += -DCIRCUITPY_MSGPACK=$(CIRCUITPY_MSGPACK)
+CFLAGS += -DCIRCUITPY_AESIO=$(CIRCUITPY_AESIO)
+CFLAGS += -DCIRCUITPY_TRACEBACK=$(CIRCUITPY_TRACEBACK)
+ifeq ($(MICROPY_PY_ASYNCIO),0)
+CFLAGS += -DMICROPY_PY_ASYNCIO=0
+endif
 CFLAGS += -DCIRCUITPY_LOCALE=1
 CFLAGS += -DCIRCUITPY_PIXELBUF=1
 CFLAGS += -DCIRCUITPY_STORAGE=1
@@ -132,15 +145,15 @@ CFLAGS += \
 	-DCIRCUITPY_TOUCHIO_USE_NATIVE=0 \
 	-DWASM_CHIP_PINS='"chips/$(WASM_CHIP)/pins.h"' \
 	-DWASM_CHIP_H='"chips/$(WASM_CHIP)/chip.h"' \
-	-DCIRCUITPY_ALARM=1 \
-	-DCIRCUITPY_KEYPAD=1 \
+	-DCIRCUITPY_ALARM=$(CIRCUITPY_ALARM) \
+	-DCIRCUITPY_KEYPAD=$(CIRCUITPY_KEYPAD) \
 	-DCIRCUITPY_FUTURE=1 \
 	-DCIRCUITPY_SUPERVISOR=1 \
 	-DCIRCUITPY_RTC=1 \
 	-DCIRCUITPY_SETTINGS_TOML=1 \
-	-DCIRCUITPY_KEYPAD_KEYS=1 \
-	-DCIRCUITPY_KEYPAD_KEYMATRIX=1 \
-	-DCIRCUITPY_KEYPAD_SHIFTREGISTERKEYS=1 \
+	-DCIRCUITPY_KEYPAD_KEYS=$(CIRCUITPY_KEYPAD) \
+	-DCIRCUITPY_KEYPAD_KEYMATRIX=$(CIRCUITPY_KEYPAD) \
+	-DCIRCUITPY_KEYPAD_SHIFTREGISTERKEYS=$(CIRCUITPY_KEYPAD) \
 	-DCIRCUITPY_ALARM_TOUCH=$(CIRCUITPY_ALARM_TOUCH) \
 	-DCIRCUITPY_ALARM_PRESERVE_DIOS=$(CIRCUITPY_ALARM_PRESERVE_DIOS)
 
@@ -235,12 +248,6 @@ SRC_C += \
 SRC_C += \
 	shared-bindings/warnings/__init__.c \
 	shared-module/warnings/__init__.c \
-	shared-bindings/getpass/__init__.c \
-	shared-module/getpass/__init__.c \
-	shared-bindings/aesio/__init__.c \
-	shared-bindings/aesio/aes.c \
-	shared-module/aesio/__init__.c \
-	shared-module/aesio/aes.c \
 	shared-bindings/locale/__init__.c \
 	shared-bindings/adafruit_pixelbuf/__init__.c \
 	shared-bindings/adafruit_pixelbuf/PixelBuf.c \
@@ -248,14 +255,31 @@ SRC_C += \
 	shared-module/adafruit_pixelbuf/PixelBuf.c \
 	shared-bindings/storage/__init__.c \
 	common-hal/storage/__init__.c \
-	shared-bindings/msgpack/__init__.c \
-	shared-bindings/msgpack/ExtType.c \
-	shared-module/msgpack/__init__.c \
 	shared-bindings/rainbowio/__init__.c \
 	shared-module/rainbowio/__init__.c \
 	shared-bindings/touchio/__init__.c \
 	shared-bindings/touchio/TouchIn.c \
 	shared-module/touchio/TouchIn.c
+
+# The modules a board can turn off (its make file: CIRCUITPY_KEYPAD = 0, ...).
+ifneq ($(CIRCUITPY_GETPASS),0)
+SRC_C += shared-bindings/getpass/__init__.c shared-module/getpass/__init__.c
+endif
+ifneq ($(CIRCUITPY_AESIO),0)
+SRC_C += shared-bindings/aesio/__init__.c shared-bindings/aesio/aes.c shared-module/aesio/__init__.c shared-module/aesio/aes.c
+endif
+ifneq ($(CIRCUITPY_MSGPACK),0)
+SRC_C += shared-bindings/msgpack/__init__.c shared-bindings/msgpack/ExtType.c shared-module/msgpack/__init__.c
+endif
+ifneq ($(CIRCUITPY_ALARM),0)
+SRC_C += common-hal/alarm/__init__.c common-hal/alarm/SleepMemory.c common-hal/alarm/pin/PinAlarm.c common-hal/alarm/time/TimeAlarm.c shared-bindings/alarm/__init__.c shared-bindings/alarm/SleepMemory.c shared-bindings/alarm/pin/PinAlarm.c shared-bindings/alarm/time/TimeAlarm.c
+endif
+ifneq ($(CIRCUITPY_TRACEBACK),0)
+SRC_C += shared-bindings/traceback/__init__.c shared-module/traceback/__init__.c
+endif
+ifneq ($(CIRCUITPY_KEYPAD),0)
+SRC_C += shared-bindings/keypad/__init__.c shared-bindings/keypad/Event.c shared-bindings/keypad/EventQueue.c shared-bindings/keypad/Keys.c shared-bindings/keypad/KeyMatrix.c shared-bindings/keypad/ShiftRegisterKeys.c shared-module/keypad/__init__.c shared-module/keypad/Event.c shared-module/keypad/EventQueue.c shared-module/keypad/Keys.c shared-module/keypad/KeyMatrix.c shared-module/keypad/ShiftRegisterKeys.c
+endif
 
 # ── Common-HAL hardware modules (both variants) ──
 SRC_C += \
@@ -271,11 +295,6 @@ SRC_C += \
 	$(if $(wildcard $(BOARD_DIR)/pins.c),$(BOARD_DIR)/pins.c,common-hal/board/board_pins.c) \
 	$(wildcard $(BOARD_DIR)/board.c) \
 	$(SRC_BOARD) \
-	common-hal/alarm/__init__.c \
-	common-hal/alarm/SleepMemory.c \
-	common-hal/alarm/pin/PinAlarm.c \
-	common-hal/alarm/time/TimeAlarm.c \
-	shared-bindings/alarm/__init__.c \
 	shared-bindings/__future__/__init__.c \
 	shared-bindings/rtc/__init__.c \
 	supervisor/shared/settings.c \
@@ -286,11 +305,8 @@ SRC_C += \
 	port/simpio.c \
 	port/simhost.c \
 	port/debugger.c \
-	port/modules_hidden.c \
 	port/errno_map.c \
 	port/path_case.c \
-	shared-bindings/traceback/__init__.c \
-	shared-module/traceback/__init__.c \
 	shared-bindings/rtc/RTC.c \
 	common-hal/rtc/RTC.c \
 	shared-bindings/supervisor/__init__.c \
@@ -300,21 +316,6 @@ SRC_C += \
 	shared-bindings/supervisor/Runtime.c \
 	shared-bindings/supervisor/SafeModeReason.c \
 	shared-bindings/supervisor/StatusBar.c \
-	shared-bindings/keypad/__init__.c \
-	shared-bindings/keypad/Event.c \
-	shared-bindings/keypad/EventQueue.c \
-	shared-bindings/keypad/Keys.c \
-	shared-bindings/keypad/KeyMatrix.c \
-	shared-bindings/keypad/ShiftRegisterKeys.c \
-	shared-module/keypad/__init__.c \
-	shared-module/keypad/Event.c \
-	shared-module/keypad/EventQueue.c \
-	shared-module/keypad/Keys.c \
-	shared-module/keypad/KeyMatrix.c \
-	shared-module/keypad/ShiftRegisterKeys.c \
-	shared-bindings/alarm/SleepMemory.c \
-	shared-bindings/alarm/pin/PinAlarm.c \
-	shared-bindings/alarm/time/TimeAlarm.c \
 	common-hal/busio/I2C.c \
 	common-hal/busio/SPI.c \
 	common-hal/busio/UART.c \

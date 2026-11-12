@@ -178,7 +178,9 @@
 #define CIRCUITPY_JSON              (1)
 #define CIRCUITPY_RE                (1)
 #define CIRCUITPY_RANDOM            (1)
+#ifndef CIRCUITPY_TRACEBACK   // the make files set it (a board can turn it off); this is the default
 #define CIRCUITPY_TRACEBACK         (1)
+#endif
 #define CIRCUITPY_COLLECTIONS       (1)
 #define CIRCUITPY_BINASCII          (1)
 #define CIRCUITPY_ERRNO             (1)

@@ -110,8 +110,8 @@ static bool _repl_initialized = false;
 bool wasm_alarm_usb_power(void);        // common-hal/alarm: powered over USB (pretend sleep) or battery
 void wasm_alarm_enter_deep_sleep(void);   // common-hal/alarm: pins reset, but for preserve_dios
 void wasm_alarm_wake_reset(void);         // common-hal/alarm: a real deep sleep's wake resets the chip
-void wasm_sleep_end(void);           // port/vm_abort.c: sleep checks
 #endif
+void wasm_sleep_end(void);           // port/vm_abort.c: sleep checks (any time.sleep(), alarm or not)
 static char _code_path[256];
 static bool _waking;
 static bool _rerun;               // supervisor.reload(): run _code_path again
@@ -244,7 +244,9 @@ static void cleanup_between_runs(void) {
     rtc_reset();        // rtc.set_time_source() lasts one run, as on a board
     #endif
     #if CIRCUITPY_KEYPAD
+    #if CIRCUITPY_KEYPAD
     keypad_reset();     // stop scanners left over from the last run
+    #endif
     #endif
     MP_STATE_THREAD(mp_pending_exception) = MP_OBJ_NULL;
     #if MICROPY_ENABLE_VM_ABORT
@@ -262,7 +264,9 @@ static void vm_restart(void) {
     common_hal_displayio_release_displays();
     #endif
     #if CIRCUITPY_KEYPAD
+    #if CIRCUITPY_KEYPAD
     keypad_reset();
+    #endif
     #endif
     reset_all_pins();
     release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
@@ -594,7 +598,9 @@ static uint32_t step_code(void) {
             : NULL;
         #if CIRCUITPY_ALARM
         wasm_alarm_boot(_waking);
+        #if CIRCUITPY_ALARM
         shared_alarm_save_wake_alarm(common_hal_alarm_record_wake_alarm());
+        #endif
         #endif
         _waking = false;
         _rerun = false;

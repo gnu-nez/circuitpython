@@ -2,7 +2,7 @@
 # Hardware modules (digitalio, analogio, busio, etc.) are in the
 # base Makefile — shared by both variants.
 
-FROZEN_MANIFEST ?= $(VARIANT_DIR)/manifest.py
+FROZEN_MANIFEST ?= $(VARIANT_DIR)/manifest_generic.py
 
 # Submodules this variant needs beyond the base port (font tool + frozen libraries).
 GIT_SUBMODULES += \

@@ -22,3 +22,12 @@ SRC_BOARD += \
 
 # The CPX's small build has no ulab (CIRCUITPY_FULL_BUILD 0), as on the real board.
 CIRCUITPY_ULAB = 0
+# The modules the real CPX firmware (10.3.1) doesn't have, so it isn't built with them (as
+# CircuitPython builds a board: its make file's switches); no asyncio is frozen for it either.
+CIRCUITPY_AESIO = 0
+CIRCUITPY_ALARM = 0
+CIRCUITPY_GETPASS = 0
+CIRCUITPY_KEYPAD = 0
+CIRCUITPY_MSGPACK = 0
+CIRCUITPY_TRACEBACK = 0
+MICROPY_PY_ASYNCIO = 0

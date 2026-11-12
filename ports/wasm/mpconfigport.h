@@ -290,11 +290,6 @@ extern void wasm_vm_hook_loop(void *code_state);
 #define WASM_DEBUGGER (0)
 #endif
 
-// Modules a board hides (port/modules_hidden.c).
-#include <stdbool.h>
-#include <stddef.h>
-extern bool wasm_module_hidden(const char *name, size_t len);
-#define MICROPY_PORT_MODULE_HIDDEN(name, len) wasm_module_hidden(name, len)
 
 // CircuitPython's errno numbers (ENOENT 2, not WASI's 44): MP_E* are
 // MicroPython's own, and errors from libc are translated (port/errno_map.c).

@@ -122,7 +122,10 @@ const mp_obj_module_t mp_module_jsffi = {
     .globals = (mp_obj_dict_t *)&mp_module_jsffi_globals,
 };
 
+// The port's own module: in the generic builds, not a board's (whose firmware doesn't have it).
+#if !WASM_BOARD_BUILD
 MP_REGISTER_MODULE(MP_QSTR_jsffi, mp_module_jsffi);
 MP_REGISTER_MODULE_DELEGATION(mp_module_jsffi, mp_module_jsffi_attr);
+#endif
 
 #endif /* MICROPY_PY_JSFFI */
