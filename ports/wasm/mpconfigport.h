@@ -193,12 +193,27 @@ typedef long mp_off_t;
 #define MICROPY_MACHINE_MEM_GET_WRITE_ADDR  mod_machine_mem_get_addr
 #endif
 
+#if WASM_FAT_DRIVE
+// A FAT CIRCUITPY (the WASM_FAT_DRIVE experiment): CircuitPython's own FatFs settings and block
+// size (py/circuitpy_mpconfig.h, which this port doesn't include as a whole).
+#define MICROPY_FATFS_ENABLE_LFN       (1)
+#define MICROPY_FATFS_LFN_CODE_PAGE    437
+#define MICROPY_FATFS_USE_LABEL        (1)
+#define MICROPY_FATFS_RPATH            (2)
+#define MICROPY_FATFS_MULTI_PARTITION  (1)
+#define MICROPY_FATFS_LFN_UNICODE      2  // UTF-8
+#define MICROPY_FATFS_MKFS_FAT32       (1)
+#define FILESYSTEM_BLOCK_SIZE          (512)
+#define CIRCUITPY_FILESYSTEM_FLUSH_INTERVAL_MS 1000
+#define CIRCUITPY_SAVES_PARTITION_SIZE 0
+#else
 #define MICROPY_FATFS_ENABLE_LFN       (1)
 #define MICROPY_FATFS_RPATH            (2)
 #define MICROPY_FATFS_MAX_SS           (4096)
 #define MICROPY_FATFS_LFN_CODE_PAGE    437
 #define MICROPY_FATFS_MKFS_FAT32       (1)
 #define MICROPY_FATFS_USE_LABEL (1)
+#endif
 
 #define MICROPY_ALLOC_PATH_MAX      (PATH_MAX)
 #define MICROPY_MODULE_OVERRIDE_MAIN_IMPORT (1)

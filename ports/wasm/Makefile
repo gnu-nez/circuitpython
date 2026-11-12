@@ -281,6 +281,15 @@ ifneq ($(CIRCUITPY_KEYPAD),0)
 SRC_C += shared-bindings/keypad/__init__.c shared-bindings/keypad/Event.c shared-bindings/keypad/EventQueue.c shared-bindings/keypad/Keys.c shared-bindings/keypad/KeyMatrix.c shared-bindings/keypad/ShiftRegisterKeys.c shared-module/keypad/__init__.c shared-module/keypad/Event.c shared-module/keypad/EventQueue.c shared-module/keypad/Keys.c shared-module/keypad/KeyMatrix.c shared-module/keypad/ShiftRegisterKeys.c
 endif
 
+# WASM_FAT_DRIVE=1 (an experiment): CIRCUITPY as on a board, a FAT filesystem made by
+# CircuitPython's own code (supervisor/shared/filesystem.c, flash.c, lib/oofatfs, extmod/vfs_fat*)
+# on a RAM "flash" (port/ram_flash.c), the host's folder copied in at boot (port/fat_seed.c);
+# CircuitPython's own storage module (shared-module/storage), not the port's.
+ifeq ($(WASM_FAT_DRIVE),1)
+MICROPY_VFS_FAT = 1
+CFLAGS += -DWASM_FAT_DRIVE=1 -DMICROPY_VFS_FAT=1 -DINTERNAL_FLASH_FILESYSTEM=1
+endif
+
 # ── Common-HAL hardware modules (both variants) ──
 SRC_C += \
 	common-hal/digitalio/DigitalInOut.c \
@@ -382,6 +391,14 @@ endif
 endif
 QSTR_GLOBAL_DEPENDENCIES += $(CONFIG_STAMP)
 
+# The FAT drive experiment (WASM_FAT_DRIVE=1, above): CircuitPython's filesystem pieces in, the
+# port's POSIX-drive ones (its storage module, its FatFs look-alike over POSIX files) out.
+ifeq ($(WASM_FAT_DRIVE),1)
+SRC_C := $(filter-out common-hal/storage/__init__.c supervisor/fatfs_posix.c,$(SRC_C))
+SRC_C += port/ram_flash.c port/fat_seed.c port/fat_drive.c
+SHARED_SRC_C += lib/oofatfs/ff.c lib/oofatfs/ffunicode.c supervisor/shared/fatfs.c   # (extmod/vfs_fat*.c are always in, through extmod.mk)
+SHARED_SRC_C += supervisor/shared/flash.c supervisor/shared/filesystem.c shared-module/storage/__init__.c
+endif
 OBJ = $(PY_O)
 OBJ += $(addprefix $(BUILD)/, $(SRC_C:.c=.o))
 OBJ += $(addprefix $(BUILD)/, $(SRC_CXX:.cpp=.o))

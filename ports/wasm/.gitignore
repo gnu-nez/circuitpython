@@ -2,3 +2,6 @@
 sim_tests/**/boot_out.txt
 boards/**/boot_out.txt
 /boot_out.txt
+
+# The macro comparison's compile of py/argcheck.c leaves its dependency file here.
+argcheck.d

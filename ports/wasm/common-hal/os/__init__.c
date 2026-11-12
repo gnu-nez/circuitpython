@@ -35,12 +35,14 @@ bool common_hal_os_urandom(uint8_t *buffer, mp_uint_t length) {
 // We use VFS POSIX (no block device), so this is a no-op.
 #include "lib/oofatfs/ff.h"
 #include "lib/oofatfs/diskio.h"
+#if !WASM_FAT_DRIVE   // (a FAT CIRCUITPY: extmod/vfs_fat_diskio.c's)
 DRESULT disk_ioctl(void *pdrv, BYTE cmd, void *buff) {
     (void)pdrv;
     (void)cmd;
     (void)buff;
     return RES_OK;
 }
+#endif
 
 // settings.toml is read by supervisor/shared/settings.c (CIRCUITPY_SETTINGS_TOML),
 // through supervisor/fatfs_posix.c.  Without it, nothing is found.

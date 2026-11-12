@@ -97,6 +97,11 @@ extern bool vm_yield_code_running(void);
 extern int  vm_yield_delay_active(void);
 #endif
 
+#if WASM_FAT_DRIVE
+#include "supervisor/filesystem.h"
+void wasm_fat_seed(void);             // port/fat_seed.c
+#endif
+
 // ── State ──
 
 static bool _repl_initialized = false;
@@ -207,7 +212,13 @@ static void core_init(void) {
     supervisor_status_bar_start();
     #endif
 
-    #if MICROPY_VFS_POSIX
+    #if WASM_FAT_DRIVE
+    // CIRCUITPY as on a board: CircuitPython's own FAT filesystem on its flash (here RAM:
+    // port/ram_flash.c), made and mounted by filesystem_init; the host's folder copied in.
+    filesystem_init(true, false);
+    wasm_fat_seed();
+    filesystem_set_internal_writable_by_usb(!(wasm_drive_code_owns() || wasm_drive_shared()));
+    #elif MICROPY_VFS_POSIX
     {
         mp_obj_t args[2] = {
             MP_OBJ_TYPE_GET_SLOT(&mp_type_vfs_posix, make_new)(
@@ -573,12 +584,14 @@ static uint32_t step_code(void) {
             // read it, and only boot.py's storage.remount("/", readonly=False) lets
             // code write it (common-hal/storage).
             wasm_drive_reset_owner();
+            #if !WASM_FAT_DRIVE
             {
                 mp_obj_t root = wasm_circuitpy_vfs();
                 if (root != MP_OBJ_NULL) {
                     mp_vfs_posix_set_readonly(root, !wasm_drive_shared());
                 }
             }
+            #endif
             boot_output_begin();
             if (mp_import_stat("/boot.py") == MP_IMPORT_STAT_FILE) {
                 mp_printf(&mp_plat_print, "boot.py output:\n");   // cooked, as CircuitPython prints it

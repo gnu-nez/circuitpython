@@ -34,6 +34,8 @@
 
 #include "supervisor/filesystem.h"
 
+// (With WASM_FAT_DRIVE=1, CircuitPython's own supervisor/shared/filesystem.c instead.)
+#if !WASM_FAT_DRIVE
 void filesystem_background(void) {}
 void filesystem_tick(void) {}
 
@@ -83,6 +85,7 @@ bool filesystem_present(void) {
     // The VFS POSIX mount is handled separately.
     return false;
 }
+#endif
 
 // ── Safe mode stubs ──
 // WHO: supervisor main loop, reset handling
@@ -191,7 +194,7 @@ void nlr_jump_fail(void *val) {
 //   A block device that isn't a simulated card raises OSError(ENODEV).
 // DEVIATION: no FAT on the card; formatting (mkfs) and labels aren't simulated.
 
-#if CIRCUITPY_STORAGE
+#if CIRCUITPY_STORAGE && !WASM_FAT_DRIVE   // (a FAT CIRCUITPY: the real VfsFat, extmod/vfs_fat.c)
 #include "py/obj.h"
 #include "py/runtime.h"
 #include "py/mperrno.h"
