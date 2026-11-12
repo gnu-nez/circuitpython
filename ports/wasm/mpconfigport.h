@@ -42,8 +42,17 @@
 // FatFs file objects; here files come from the POSIX VFS, whose binary file
 // objects have a compatible layout.  See supervisor/fatfs_posix.c.
 struct _mp_obj_type_t;
+#if WASM_FAT_DRIVE
+// A FAT CIRCUITPY: a file is VfsFat's, as py/circuitpy_mpconfig.h has it (displayio.OnDiskBitmap,
+// audiocore and gifio check for it).
+extern const struct _mp_obj_type_t mp_type_vfs_fat_fileio;
+extern const struct _mp_obj_type_t mp_type_vfs_fat_textio;
+#define mp_type_fileio mp_type_vfs_fat_fileio
+#define mp_type_textio mp_type_vfs_fat_textio
+#else
 extern const struct _mp_obj_type_t mp_type_vfs_posix_fileio;
 #define mp_type_fileio mp_type_vfs_posix_fileio
+#endif
 
 // micropython.RingIO is off, as on real CircuitPython boards (they build at
 // the core-features ROM level, where it defaults to off).  Nothing in the
@@ -172,8 +181,14 @@ typedef long mp_off_t;
 #define MICROPY_VFS                 (1)
 #define MICROPY_READER_VFS          (1)
 #define MICROPY_HELPER_LEXER_UNIX   (1)
+#if WASM_FAT_DRIVE
+// A FAT CIRCUITPY only, as on a board: no POSIX VFS (nor its hooks) at all.
+#define MICROPY_VFS_POSIX           (0)
+#define MICROPY_READER_POSIX        (0)
+#else
 #define MICROPY_VFS_POSIX           (1)
 #define MICROPY_READER_POSIX        (1)
+#endif
 #ifndef MICROPY_TRACKED_ALLOC
 #define MICROPY_TRACKED_ALLOC       (MICROPY_PY_FFI || MICROPY_BLUETOOTH_BTSTACK)
 #endif
