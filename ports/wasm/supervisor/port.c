@@ -61,6 +61,10 @@ extern void supervisor_tick(void);
 static uint64_t _last_tick_ticks = 0;
 
 void port_background_task(void) {
+    #if WASM_FAT_DRIVE
+    extern void wasm_fat_watch_remount(void);   // port/fat_drive.c: storage.remount() outside boot.py
+    wasm_fat_watch_remount();
+    #endif
     uint64_t now = port_get_raw_ticks(NULL);
     if (now != _last_tick_ticks) {
         _last_tick_ticks = now;

@@ -14,9 +14,11 @@
 #include "supervisor/filesystem.h"
 
 static bool _shared;
+static bool _watch_armed, _usb_writable_at_start;
 
 // At each boot the USB host has the drive again (before boot.py).
 void wasm_drive_reset_owner(void) {
+    _watch_armed = false;                // a reset gives the drive back: no remount (the next program re-arms it)
     filesystem_set_internal_writable_by_usb(true);
     filesystem_set_internal_concurrent_write_protection(!_shared);
 }
@@ -45,6 +47,39 @@ __attribute__((export_name("cp_drive_set_shared")))
 void cp_drive_set_shared(int shared) {
     _shared = shared != 0;
     filesystem_set_internal_concurrent_write_protection(!_shared);
+}
+
+// storage.remount() outside boot.py: CircuitPython refuses it only when built with its USB stack
+// (its MSC lock, blockdev_lock); this port has none, so CircuitPython's own storage allows it, as
+// on a board without USB.  The port says once what a board with USB connected would do.
+
+// A program's VM starts (before boot.py, and again before code.py): note who has the drive.
+void wasm_fat_program_starts(void) {
+    fs_user_mount_t *v = filesystem_circuitpy();
+    _usb_writable_at_start = v && filesystem_is_writable_by_usb(v);
+    _watch_armed = true;
+}
+
+// Since then: has anything but boot.py (code.py, the REPL) remounted the drive?  While boot.py runs
+// (its output being captured for boot_out.txt), its changes are where they belong: they become the
+// owner to compare with.
+extern vstr_t *wasm_boot_output;     // supervisor/micropython.c: set while boot.py runs
+void wasm_fat_watch_remount(void) {
+    fs_user_mount_t *v = filesystem_circuitpy();
+    if (!_watch_armed || _shared || !v) {
+        return;
+    }
+    bool usb_writable = filesystem_is_writable_by_usb(v);
+    if (wasm_boot_output != NULL) {
+        _usb_writable_at_start = usb_writable;
+        return;
+    }
+    if (usb_writable == _usb_writable_at_start) {
+        return;
+    }
+    _watch_armed = false;
+    mp_printf(&mp_plat_print, "\n[sim] storage.remount() outside boot.py: allowed here, but a board with USB "
+        "connected refuses it (RuntimeError: Cannot remount path when visible via USB.)\n");
 }
 
 // For the host: may code write CIRCUITPY now (so the host may not)?

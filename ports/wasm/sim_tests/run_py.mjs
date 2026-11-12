@@ -5,6 +5,8 @@
 //
 // Exit code 0 = program finished (state went idle), 2 = timed out.
 
+import { readdirSync, existsSync, readFileSync } from 'node:fs';
+import { fatHost } from '../js/fat-host.mjs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,6 +47,11 @@ async function frame() {
 }
 
 const programFile = root ? path.join(root, pyPath) : pyPath;
+// A FAT build (WASM_FAT_DRIVE=1) without --root: the folder seen as "/" (the port's, by default) is
+// no board-sized drive, so it isn't copied in at boot; the program's own folder is put on the drive
+// once it's mounted (its data folders too, not other suites').
+const stageFat = typeof ex.fat_image_addr === 'function' && !root;
+if (stageFat) ex.cp_fat_set_seed(0);
 let devices = null;
 if (devicesModule) {
     devices = await import(pathToFileURL(path.resolve(devicesModule)).href);
@@ -53,6 +60,22 @@ if (devicesModule) {
 }
 await frame();
 drain();
+if (stageFat) {
+    const fat = fatHost(ex, ex.memory);
+    const put = (dir) => {
+        for (const e of readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, e.name);
+            if (e.isDirectory()) {
+                if (e.name === 'boards' || e.name === 'node_modules' || e.name.startsWith('.') || existsSync(path.join(p, 'expected.txt'))) continue;
+                put(p);
+            } else if (e.isFile()) {
+                const r = fat.write('/' + path.relative(wasiRoot, p).split(path.sep).join('/'), readFileSync(p));
+                if (r !== 0) { console.error(`[runner] couldn't put ${p} on the FAT drive (FatFs ${r})`); return; }
+            }
+        }
+    };
+    put(path.dirname(path.resolve(programFile)));
+}
 
 // Put the file path in the input buffer and start it.
 const rel = '/' + path.relative(wasiRoot, path.resolve(root ? path.join(root, pyPath) : pyPath)).split(path.sep).join('/');

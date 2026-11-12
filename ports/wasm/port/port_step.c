@@ -99,7 +99,10 @@ extern int  vm_yield_delay_active(void);
 
 #if WASM_FAT_DRIVE
 #include "supervisor/filesystem.h"
+#include "lib/oofatfs/ff.h"
 void wasm_fat_seed(void);             // port/fat_seed.c
+void wasm_fat_program_starts(void);   // port/fat_drive.c
+void wasm_fat_watch_remount(void);
 #endif
 
 // ── State ──
@@ -215,9 +218,25 @@ static void core_init(void) {
     #if WASM_FAT_DRIVE
     // CIRCUITPY as on a board: CircuitPython's own FAT filesystem on its flash (here RAM:
     // port/ram_flash.c), made and mounted by filesystem_init; the host's folder copied in.
-    filesystem_init(true, false);
-    wasm_fat_seed();
-    filesystem_set_internal_writable_by_usb(!(wasm_drive_code_owns() || wasm_drive_shared()));
+    // CircuitPython mounts it once, at power-on (main.c); here each VM start re-mounts it (mp_init
+    // cleared the mount table), keeping who has the drive (what boot.py decided) and its files.
+    {
+        static bool fat_mounted;
+        fs_user_mount_t *had = fat_mounted ? filesystem_circuitpy() : NULL;
+        uint16_t owner = had ? (had->blockdev.flags & (MP_BLOCKDEV_FLAG_USB_WRITABLE | MP_BLOCKDEV_FLAG_CONCURRENT_WRITE_PROTECTED)) : 0;
+        if (had) {
+            filesystem_flush();             // what the last VM wrote (boot.py's boot_out.txt) before re-mounting
+        }
+        filesystem_init(true, false);
+        fs_user_mount_t *v = filesystem_circuitpy();
+        if (!fat_mounted) {
+            fat_mounted = true;
+            wasm_fat_seed();                // the host's folder, once (the host writes the drive itself later)
+            filesystem_set_internal_writable_by_usb(!wasm_drive_shared());
+        } else if (v) {
+            v->blockdev.flags = (v->blockdev.flags & ~(MP_BLOCKDEV_FLAG_USB_WRITABLE | MP_BLOCKDEV_FLAG_CONCURRENT_WRITE_PROTECTED)) | owner;
+        }
+    }
     #elif MICROPY_VFS_POSIX
     {
         mp_obj_t args[2] = {
@@ -390,6 +409,35 @@ static void boot_output_begin(void) {
 
 static void boot_output_end(void) {
     wasm_boot_output = NULL;
+    #if WASM_FAT_DRIVE
+    wasm_fat_program_starts();         // boot.py has decided who has the drive: the baseline
+    #endif
+    #if WASM_FAT_DRIVE
+    // On the FAT drive itself, as CircuitPython's main.c writes it (FatFs; only when it differs).
+    {
+        fs_user_mount_t *vfs = filesystem_circuitpy();
+        if (vfs == NULL) {
+            return;
+        }
+        FIL fp;
+        if (f_open(&vfs->fatfs, &fp, "/boot_out.txt", FA_READ) == FR_OK) {
+            char old_text[sizeof(_boot_buf) + 1];
+            UINT n = 0;
+            FRESULT r = f_read(&fp, old_text, sizeof(old_text), &n);
+            f_close(&fp);
+            if (r == FR_OK && n == _boot_text.len && memcmp(old_text, _boot_text.buf, n) == 0) {
+                return;
+            }
+        }
+        if (f_open(&vfs->fatfs, &fp, "/boot_out.txt", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+            UINT w = 0;
+            f_write(&fp, _boot_text.buf, _boot_text.len, &w);
+            f_close(&fp);
+            filesystem_flush();
+        }
+        return;
+    }
+    #endif
     // Write it only when it differs from what's there (a board spares its flash).
     FILE *f = fopen("/boot_out.txt", "rb");
     if (f != NULL) {
@@ -557,6 +605,9 @@ static uint32_t step_code(void) {
 static uint32_t step_code(void) {
     switch (port_mem.state.sub_phase) {
     case SUB_START_MP:
+        #if WASM_FAT_DRIVE
+        wasm_fat_program_starts();      // who has the drive (port/fat_drive.c)
+        #endif
         // Targeted cleanup + compile OUTSIDE the abort boundary.
         // Compilation is synchronous C code that runs to completion.
         // Only bytecode execution (SUB_EXECUTE) is abort-resumable.
@@ -626,6 +677,9 @@ static uint32_t step_code(void) {
         return RC_YIELD;
 
     case SUB_EXECUTE:
+        #if WASM_FAT_DRIVE
+        wasm_fat_watch_remount();       // storage.remount() outside boot.py (port/fat_drive.c)
+        #endif
         // If sleeping (WFE abort set a deadline), skip the VM until
         // the deadline passes.  HAL and background callbacks still run.
         if (port_mem.wakeup_ms > 0 &&
@@ -755,6 +809,7 @@ static uint32_t step_code(void) {
         reset_all_pins();
         release_unclaimed_pin_roles();
         #if WASM_FAT_DRIVE
+        wasm_fat_watch_remount();       // a short program's remount ends with it
         // As CircuitPython's program end does (filesystem_flush; stop_mp runs the finalisers): the
         // files the program left open are closed (a collection here, between frames, finalises the
         // ones nothing refers to any more; ones a global still holds stay open until the next
