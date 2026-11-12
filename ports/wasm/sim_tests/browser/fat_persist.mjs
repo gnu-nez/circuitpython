@@ -1,19 +1,33 @@
 // The page's kept drive on a FAT build (the MagTag's build): a file the
 // page wrote survives a reload (the drive from the browser's own storage, js/fat-store.mjs), and a demo's
 // files don't stay on it (back to the drive's code.py, the board starts again from the stored drive).
-//   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/fat_persist.mjs   (the page served on 127.0.0.1:8125)
+//   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/fat_persist.mjs   (it serves the page itself)
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// The page, served from the port's folder on a free port (as magtag_page.mjs serves it).
+import http from 'node:http';
+import { readFileSync as readServed } from 'node:fs';
+const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',
+    '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const server = http.createServer((req, res) => {
+    const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    res.end(readServed(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
 const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
 const { _electron: electron } = require('playwright-core');
 const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const url = 'http://127.0.0.1:8125/board.html?board=adafruit_magtag_2.9_grayscale&worker=0&demo=__drive__';
+const url = `${base}/board.html?board=adafruit_magtag_2.9_grayscale&worker=0&demo=__drive__`;
 const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
 const text = (p) => page.evaluate(async (p) => { const b = await sim.board.readFile(p); return b ? new TextDecoder().decode(b) : null; }, p);
 await page.goto(url); await ready(); await page.waitForTimeout(800);
@@ -70,4 +84,5 @@ await page.waitForTimeout(1500);
 await page.goto(url); await ready(); await page.waitForTimeout(800);
 check(/copied demo/.test(await text('/code.py') || ''), 'the copied demo is still there after a reload');
 await app.close();
+server.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
