@@ -21,8 +21,10 @@ const argv = process.argv.slice(2);
 // long even if the program ends or sleeps (the devices module can also ask
 // for it with runFor(program)).
 let devicesModule = null, root = null, runFor = null;
+const stage = [];     // --stage DIR: more folders a FAT build's drive needs (from the folder seen as "/")
 for (const [flag, set] of [['--devices', (v) => { devicesModule = v; }],
                            ['--root', (v) => { root = v; }],
+                           ['--stage', (v) => { stage.push(v); }],
                            ['--run-for', (v) => { runFor = Number(v); }]]) {
     const i = argv.indexOf(flag);
     if (i >= 0) { set(argv[i + 1]); argv.splice(i, 2); }
@@ -75,6 +77,7 @@ if (stageFat) {
         }
     };
     put(path.dirname(path.resolve(programFile)));
+    for (const d of stage) put(path.resolve(wasiRoot, d));
 }
 
 // Put the file path in the input buffer and start it.

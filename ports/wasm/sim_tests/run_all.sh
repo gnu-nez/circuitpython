@@ -10,6 +10,9 @@ pass=0; fail=0
 while IFS='|' read -r name expect; do
   dev=""; [ -f "$DIR/devices.mjs" ] && dev="--devices $DIR/devices.mjs"
   [ -f "$DIR/$name.devices.mjs" ] && dev="--devices $DIR/$name.devices.mjs"
+  # A suite's stage.txt: more folders (one per line, from the port's folder) a FAT build's drive
+  # needs, such as a library another suite keeps (the runner puts the program's own folder there).
+  [ -f "$DIR/stage.txt" ] && while read -r extra; do [ -n "$extra" ] && dev="$dev --stage $extra"; done < "$DIR/stage.txt"
   if [ -d "$DIR/$name" ]; then   # a whole CIRCUITPY folder: run its code.py
     out=$(timeout 60 node sim_tests/run_py.mjs $dev --root "$DIR/$name" "$WASM" /code.py 2>/dev/null)
   else
