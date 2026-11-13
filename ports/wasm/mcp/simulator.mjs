@@ -9,7 +9,7 @@
 // one of these.  The drive (CIRCUITPY) is a folder on the host, seen as "/".
 
 import { readCustomBoard, attachCustomParts } from '../js/custom/board.mjs';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { fatHost } from '../js/fat-host.mjs';
 import { makeDebugger } from '../js/debugger.mjs';
 import { BleAir, BleRadio } from '../js/devices/ble.mjs';
@@ -77,7 +77,15 @@ export class Simulator {
      */
     // custom: a custom board (js/custom/board.mjs: its JSON or the object), the base board with parts
     // wired to its pins; it decides the board.
-    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null, custom = null }) {
+    // For the test runner (sim_tests/run_py.mjs) too: board null (no board's devices: a test's own devices
+    // module wires them), seed false (the drive isn't filled from its folder at power-on: stageFolders puts
+    // what's wanted there), quiet (no notes of the simulator's own in the console), onOutput(text).
+    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null, custom = null,
+        seed = true, quiet = false, attach = null }) {
+        this.attachDevices = attach;      // board null: async (bus) => devices, wired where a board's are (before the first frame)
+        this.seed = seed;
+        this.quiet = quiet;
+        this.frames = 0;
         this.custom = null;
         this.customWarnings = [];
         if (custom) {
@@ -87,7 +95,7 @@ export class Simulator {
             this.customWarnings = r.warnings;
             board = r.board.base;
         }
-        if (!BOARDS[board]) throw new Error(`unknown board ${board}; known: ${Object.keys(BOARDS).join(', ')}`);
+        if (board !== null && !BOARDS[board]) throw new Error(`unknown board ${board}; known: ${Object.keys(BOARDS).join(', ')}`);
         this.board = board;
         this.drive = path.resolve(drive);
         this.driveImage = driveImage ? path.resolve(driveImage) : null;   // a FAT build's drive as an image file
@@ -131,7 +139,7 @@ export class Simulator {
                 : await nodeBackend({ caCerts: n.caCerts || null }),
             log: (line) => this._write(line + '\n'),
         }));
-        if (!keep) this._write(n ? `[net] network on (allow: ${(n.allow || []).join(', ') || 'any public host'}${(n.deny || []).length ? '; deny: ' + n.deny.join(', ') : ''})\n` : '');
+        if (!keep && !this.quiet) this._write(n ? `[net] network on (allow: ${(n.allow || []).join(', ') || 'any public host'}${(n.deny || []).length ? '; deny: ' + n.deny.join(', ') : ''})\n` : '');
         // stdin/stdout belong to the MCP transport: give WASI a null input and
         // send anything it writes to stderr.  Files the program tried to open
         // that don't exist (missingFiles), so a harness can tell which asset
@@ -143,6 +151,7 @@ export class Simulator {
             wasiOptions: { returnOnExit: true, stdin: devNull, stdout: 2, stderr: 2 },
             onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
         this._ex = ex;
+        if (!this.seed) ex.cp_fat_set_seed?.(0);      // (before the first frame mounts the drive)
         this._loadDriveImage();            // a FAT build given an image: it's the drive (before the first frame mounts it)
         this._jspi = jspi;
         if (this.driveShared) ex.cp_drive_set_shared?.(1);    // the choice outlives power cycles
@@ -150,8 +159,8 @@ export class Simulator {
         this._serial = serialDrain(ex);
         this.bus = bus;
         this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
-        bus.onAnnounce = (t) => this._write(t + '\n');
-        this.devices = BOARDS[this.board].attach(bus, this.boardOptions) || {};
+        bus.onAnnounce = this.quiet ? null : (t) => this._write(t + '\n');
+        this.devices = this.board ? BOARDS[this.board].attach(bus, this.boardOptions) || {} : (this.attachDevices ? (await this.attachDevices(bus)) || {} : {});
         if (this.custom) {                                 // a custom board's parts, after the base board's own
             const a = attachCustomParts(bus, this.custom);
             this.devices.custom = a.devices;
@@ -251,8 +260,15 @@ export class Simulator {
         this._timer = null;
     }
 
+    /** Stop (or restart) the frame loop: the caller runs frames itself with step(), as the test runner
+     *  does, so what it sees after each frame is exactly as a frame left it. */
+    pause(on = true) { this._paused = on; }
+    /** One frame (the loop paused); a promise when it suspends (JSPI). */
+    async step() { const r = this._frame(); if (r) await r; }
+
     _loop() {
         const next = () => { if (!this._closed) this._timer = setTimeout(() => this._loop(), 1); };
+        if (this._paused) { next(); return; }
         const r = this._frame();
         if (r) r.then(next, next); else next();
     }
@@ -274,6 +290,7 @@ export class Simulator {
     }
 
     _afterFrame() {
+        this.frames++;
         this._drain();
         // A program run as a board runs code.py has ended: what CircuitPython
         // prints then (not after a deep sleep starts, nor for exec's snippets).
@@ -299,12 +316,35 @@ export class Simulator {
         const m = text.match(/\x1b\]cpwasm;deep-sleep;([^\x1b]*)\x1b\\/);
         if (m) this._sleepingFor = m[1];
         // Leave out the status-bar title escape and carriage returns.
-        this.log += text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
+        const clean = text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
+        this.log += clean;
+        this.onOutput?.(clean);
         if (this.log.length > MAX_LOG) {
             const cut = this.log.length - MAX_LOG;
             this.log = this.log.slice(cut);
             this._readPos = Math.max(0, this._readPos - cut);
         }
+    }
+
+    /** Put folders on the FAT drive once it's mounted (the program's own folder and what it needs, for a
+     *  drive that wasn't filled from its folder: seed false).  Paths on the drive are from `from`; a suite
+     *  folder (one with an expected.txt), boards/, node_modules/ and hidden ones are left out. */
+    stageFolders(dirs, { from = this.drive } = {}) {
+        const fat = this.fat;
+        if (!fat) return;
+        const put = (dir) => {
+            for (const e of readdirSync(dir, { withFileTypes: true })) {
+                const p = path.join(dir, e.name);
+                if (e.isDirectory()) {
+                    if (e.name === 'boards' || e.name === 'node_modules' || e.name.startsWith('.') || existsSync(path.join(p, 'expected.txt'))) continue;
+                    put(p);
+                } else if (e.isFile()) {
+                    const r = fat.write('/' + path.relative(from, p).split(path.sep).join('/'), readFileSync(p));
+                    if (r !== 0) throw new Error(`couldn't put ${p} on the FAT drive (FatFs ${r})`);
+                }
+            }
+        };
+        for (const d of dirs) put(path.resolve(from, d));
     }
 
     /** Console output since the last call (or everything with all=true). */
