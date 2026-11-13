@@ -58,8 +58,10 @@ const dl = await page.evaluate(async () => {
     let got = null; const orig = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () { got = { href: this.href, name: this.download }; };
     document.getElementById('driveImageDownload').click();
-    for (let i = 0; i < 100 && !got; i++) await new Promise((r) => setTimeout(r, 50));
-    HTMLAnchorElement.prototype.click = orig;
+    // (The button awaits the drive's image before it clicks its link, which can take a while on a busy
+    // machine: the stand-in stays until it's been clicked, or Electron would follow the link away.)
+    for (let i = 0; i < 400 && !got; i++) await new Promise((r) => setTimeout(r, 50));
+    if (got) HTMLAnchorElement.prototype.click = orig;
     const blob = await (await fetch(got.href)).blob();
     const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
     return { name: got.name, b64 };
