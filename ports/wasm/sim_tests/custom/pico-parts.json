@@ -1,0 +1,12 @@
+{
+  "format": "cpwasm-custom-board/1",
+  "name": "Pico parts test",
+  "base": "raspberry_pi_pico2_w",
+  "parts": [
+    { "id": "button", "type": "button", "pins": { "pin": "GP10" } },
+    { "id": "led", "type": "led", "pins": { "pin": "GP11" } },
+    { "id": "pot", "type": "potentiometer", "pins": { "wiper": "GP26" }, "options": { "volts": 1.65 } },
+    { "id": "sensor", "type": "si7021", "i2c": { "scl": "GP5", "sda": "GP4" } },
+    { "id": "strip", "type": "neopixel_strip", "pins": { "data": "GP16" }, "options": { "count": 8 } }
+  ]
+}

@@ -20,12 +20,15 @@ const argv = process.argv.slice(2);
 // program path is then relative to it.  --run-for MS: keep running for that
 // long even if the program ends or sleeps (the devices module can also ask
 // for it with runFor(program)).
-let devicesModule = null, root = null, runFor = null;
+// --custom FILE.json: a custom board (js/custom/board.mjs): its base board's devices (unless --devices
+// attaches the board) and then its parts; the wasm should be the base board's build.
+let devicesModule = null, root = null, runFor = null, customFile = null;
 const stage = [];     // --stage DIR: more folders a FAT build's drive needs (from the folder seen as "/")
 for (const [flag, set] of [['--devices', (v) => { devicesModule = v; }],
                            ['--root', (v) => { root = v; }],
                            ['--stage', (v) => { stage.push(v); }],
-                           ['--run-for', (v) => { runFor = Number(v); }]]) {
+                           ['--run-for', (v) => { runFor = Number(v); }],
+                           ['--custom', (v) => { customFile = v; }]]) {
     const i = argv.indexOf(flag);
     if (i >= 0) { set(argv[i + 1]); argv.splice(i, 2); }
 }
@@ -59,6 +62,16 @@ if (devicesModule) {
     devices = await import(pathToFileURL(path.resolve(devicesModule)).href);
     await devices.setup(bus, { program: programFile });
     if (runFor === null && devices.runFor) runFor = devices.runFor({ program: programFile }) ?? null;
+}
+if (customFile) {
+    const { readCustomBoard, attachCustomParts } = await import('../js/custom/board.mjs');
+    const { BOARDS } = await import('../mcp/simulator.mjs');
+    const r = readCustomBoard(await readFile(customFile, 'utf8'), { knownBases: Object.keys(BOARDS) });
+    if (!r.ok) { console.log(`[runner] the custom board isn't right:\n  ${r.errors.join('\n  ')}`); process.exit(2); }
+    if (!devicesModule) BOARDS[r.board.base].attach(bus, {});
+    const a = attachCustomParts(bus, r.board);
+    for (const w of [...r.warnings, ...a.warnings]) console.log(`[runner] ${w}`);
+    globalThis.customDevices = a.devices;           // for a devices module's report, if it wants them
 }
 await frame();
 drain();

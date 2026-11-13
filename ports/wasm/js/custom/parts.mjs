@@ -1,0 +1,79 @@
+// js/custom/parts.mjs — the parts a custom board (js/custom/board.mjs) can have: each a descriptor of
+// the device model it attaches (js/devices/), its pins and their roles, its bus, options and defaults.
+//   pins     { role: 'digital' | 'analog' | 'touch' } ('?' after it: optional), by the part's own names
+//   bus      'i2c' (an address on an I2C bus: the board's, or its own scl/sda pins) or 'spi' (a chip
+//            select and its other pins on the board's SPI bus)
+//   address  the default I2C address, addresses: the ones it can have
+//   options  name -> default
+//   attach(bus, gpio, options, { address, scl }) -> the device: gpio is { role: pin number }
+import { Button } from '../devices/button.mjs';
+import { LED } from '../devices/led.mjs';
+import { RotaryEncoder } from '../devices/encoder.mjs';
+import { NeoPixelStrip } from '../devices/neopixel.mjs';
+import { AnalogSource } from '../devices/analog.mjs';
+import { SlideSwitch } from '../devices/switch.mjs';
+import { TouchPad } from '../devices/touchpad.mjs';
+import { LIS3DH } from '../devices/lis3dh.mjs';
+import { I2C_PARTS, WINGS, attachWing } from '../devices/sensors.mjs';
+
+export const PARTS = {
+    button: {
+        title: 'Push button (pressed: the pin reads low, unless active_low is false)', pins: { pin: 'digital' },
+        options: { active_low: true },
+        attach: (bus, g, o) => bus.addPinDevice(new Button(g.pin, { activeLow: o.active_low })),
+    },
+    led: {
+        title: 'LED (with its resistor), lit when the pin is high (or low: active_low)', pins: { pin: 'digital' },
+        options: { active_low: false },
+        attach: (bus, g, o) => bus.addPinDevice(new LED(g.pin, { activeLow: o.active_low })),
+    },
+    rotary_encoder: {
+        title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },
+        options: { detents_per_turn: 20 },
+        attach: (bus, g, o) => bus.addPinDevice(new RotaryEncoder(g.a, g.b, { detentsPerTurn: o.detents_per_turn, switchPin: g.button ?? null })),
+    },
+    neopixel_strip: {
+        title: 'NeoPixel strip or ring (WS2812)', pins: { data: 'digital' },
+        options: { count: 8, order: 'GRB' },
+        attach: (bus, g, o) => bus.addPinDevice(new NeoPixelStrip(g.data, o.count, { order: o.order })),
+    },
+    potentiometer: {
+        title: 'Potentiometer (its wiper on an analog pin)', pins: { wiper: 'analog' },
+        options: { volts: 1.65 },
+        attach: (bus, g, o) => bus.addPinDevice(new AnalogSource(g.wiper, o.volts)),
+    },
+    slide_switch: {
+        title: 'Slide switch', pins: { pin: 'digital' }, options: {},
+        attach: (bus, g) => bus.addPinDevice(new SlideSwitch(g.pin)),
+    },
+    touch_pad: {
+        title: 'Capacitive touch pad (touchio)', pins: { pin: 'touch' }, options: {},
+        attach: (bus, g) => bus.addReadListener(bus.addPinDevice(new TouchPad(g.pin))),
+    },
+    lis3dh: {
+        title: 'LIS3DH accelerometer (I2C, 0x18 or 0x19)', bus: 'i2c', address: 0x18, addresses: [0x18, 0x19],
+        pins: { int1: 'digital?' }, options: {},
+        attach: (bus, g, o, { address, scl }) => bus.addI2C(address, new LIS3DH({ int1Pin: g.int1 ?? null }), scl === null ? {} : { bus: scl }),
+    },
+};
+
+// Every I2C sensor the guides use (js/devices/sensors.mjs), at its usual address.
+for (const [type, p] of Object.entries(I2C_PARTS)) {
+    PARTS[type] = {
+        title: p.title, bus: 'i2c', address: p.address, addresses: [p.address], pins: {}, options: {},
+        attach: (bus, g, o, { address, scl }) => { const dev = p.make(o); bus.addI2C(address, dev, scl === null ? {} : { bus: scl }); return dev; },
+    };
+}
+
+// The FeatherWings on SPI (their chip select, D/C and, for some, busy pins).
+for (const [type, w] of Object.entries(WINGS)) {
+    PARTS[type] = {
+        title: w.title, bus: 'spi', pins: { cs: 'digital', dc: 'digital', busy: 'digital?' }, options: {},
+        attach: (bus, g, o, { scl, sck }) => attachWing(bus, type, { cs: g.cs, dc: g.dc, busy: g.busy ?? null, clock: sck ?? undefined, scl: scl ?? undefined }),
+    };
+}
+
+/** A role's kind and whether it may be left out: 'digital?' -> { kind: 'digital', optional: true }. */
+export function roleOf(spec) {
+    return { kind: spec.replace(/\?$/, ''), optional: spec.endsWith('?') };
+}

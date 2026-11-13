@@ -14,6 +14,7 @@
 //   claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs
 // Keep it in step with the page: see mcp/README.md, "Feature parity".
 
+import { readCustomBoard } from '../js/custom/board.mjs';
 import { standIn, assetsMentioned } from '../js/standins.mjs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -169,6 +170,7 @@ server.registerTool('launch', {
         shared_drive: z.boolean().default(false).describe('false (default): CIRCUITPY as on a board, read-only to code unless boot.py remounts it, and then read-only to this server; true: code and this server both may write it at any time, NOT like a board (a program that saves files may then fail on a real one)'),
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
+        custom_board: z.union([z.string(), z.record(z.any())]).optional().describe('a custom board: a base board with parts wired to its pins (js/custom/board.mjs: {format: "cpwasm-custom-board/1", name, base, parts: [{type, pins, options, address, i2c}]}), as an object, its JSON, or a .json file\'s path; it decides the board (its base), and the result lists its parts and any warnings'),
         standins: z.boolean().default(false).describe('make up stand-in files (placeholders: a bitmap, a sound, a font) for those code.py names that the drive lacks, as a guide often expects files its download doesn\'t include; the result lists them'),
         drive_image: z.string().optional().describe('CIRCUITPY (a FAT drive, as on a board) as an image file on this computer: loaded if it exists (then it is the drive: the drive folder is not copied in), made otherwise; saved when the board closes or power-cycles, and with the drive tool'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
@@ -177,7 +179,7 @@ server.registerTool('launch', {
         speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, drive_image, standins }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, drive_image, standins, custom_board }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -197,9 +199,17 @@ server.registerTool('launch', {
         if (answer.action !== 'accept' || !answer.content?.allow) throw new Error('The user did not allow network access for this run.');
     }
     if (sims.has(name)) { irLinks.get(name)?.(); irLinks.delete(name); sims.get(name).close(); sims.delete(name); }
+    // A custom board: its file read if it's a path; checked; its base is the board.
+    let custom = custom_board ?? null;
+    if (typeof custom === 'string' && /\.json$/i.test(custom.trim())) custom = await (await import('node:fs/promises')).readFile(custom.trim(), 'utf8');
+    if (custom) {
+        const r = readCustomBoard(custom, { knownBases: Object.keys(BOARDS) });
+        if (!r.ok) throw new Error(`the custom board isn't right:\n  ${r.errors.join('\n  ')}`);
+        board = r.board.base;
+    }
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
     sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, driveImage: drive_image || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
-        network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null });
+        network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null, custom });
     const s0 = sim;
     s0.onLogic = (d) => logicDirective(s0, d);   // the program's # logic: directives
     // The demo's files and the libraries go in the drive folder before the board starts: a FAT
@@ -234,7 +244,8 @@ server.registerTool('launch', {
     }
     await sim.waitFor({ timeoutMs: 300 });
     return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath,
-        demo_files: demo ? demoFiles : undefined, standins_made: standinsMade.length ? standinsMade : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined,
+        demo_files: demo ? demoFiles : undefined, standins_made: standinsMade.length ? standinsMade : undefined,
+        custom_board: sim.custom ? { name: `CUSTOM - ${sim.custom.name}`, base: sim.custom.base, parts: sim.custom.parts.map((p) => `${p.id} (${p.type})`), warnings: sim.customWarnings.length ? sim.customWarnings : undefined } : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined,
         shared_drive: sim.driveShared ? 'on: code and this server both may write CIRCUITPY, NOT like a board' : undefined, running_code_py: started, console: sim.readConsole() });
 }));
 

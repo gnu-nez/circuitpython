@@ -8,6 +8,7 @@
 // console, the REPL, and power cycling.  The MCP server (server.mjs) drives
 // one of these.  The drive (CIRCUITPY) is a folder on the host, seen as "/".
 
+import { readCustomBoard, attachCustomParts } from '../js/custom/board.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fatHost } from '../js/fat-host.mjs';
 import { makeDebugger } from '../js/debugger.mjs';
@@ -74,7 +75,18 @@ export class Simulator {
     /**
      * @param {object} o {board, drive (folder used as CIRCUITPY), wasmPath (optional)}
      */
-    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null }) {
+    // custom: a custom board (js/custom/board.mjs: its JSON or the object), the base board with parts
+    // wired to its pins; it decides the board.
+    constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null, custom = null }) {
+        this.custom = null;
+        this.customWarnings = [];
+        if (custom) {
+            const r = readCustomBoard(custom, { knownBases: Object.keys(BOARDS) });
+            if (!r.ok) throw new Error(`the custom board isn't right:\n  ${r.errors.join('\n  ')}`);
+            this.custom = r.board;
+            this.customWarnings = r.warnings;
+            board = r.board.base;
+        }
         if (!BOARDS[board]) throw new Error(`unknown board ${board}; known: ${Object.keys(BOARDS).join(', ')}`);
         this.board = board;
         this.drive = path.resolve(drive);
@@ -140,6 +152,11 @@ export class Simulator {
         this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
         bus.onAnnounce = (t) => this._write(t + '\n');
         this.devices = BOARDS[this.board].attach(bus, this.boardOptions) || {};
+        if (this.custom) {                                 // a custom board's parts, after the base board's own
+            const a = attachCustomParts(bus, this.custom);
+            this.devices.custom = a.devices;
+            for (const w of a.warnings) if (!this.customWarnings.includes(w)) this.customWarnings.push(w);
+        }
         // Bluetooth LE: every simulator in this process shares one air
         // (Simulator.bleAir), so boards running here hear each other.
         this.ble = new BleRadio().attach(bus);

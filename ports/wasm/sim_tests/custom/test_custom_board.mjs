@@ -1,0 +1,62 @@
+// sim_tests/custom/test_custom_board.mjs — custom boards (js/custom/): the pin tables, the file's
+// checks, a link, and a program on a custom board (a Pico 2 W with parts wired on) through MCP's
+// simulator and the Node runner.
+//   node sim_tests/custom/test_custom_board.mjs
+import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readCustomBoard, encodeCustomBoard, decodeCustomBoard, FORMAT } from '../../js/custom/board.mjs';
+import { Simulator, BOARDS } from '../../mcp/simulator.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '..', '..');
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const boardFile = path.join(here, 'pico-parts.json');
+
+// The pin tables are the boards' pins.c and chips' pins.h as they are now.
+let fresh = true;
+try { execFileSync(process.execPath, [path.join(root, 'tools', 'gen-pin-tables.mjs'), '--check']); } catch { fresh = false; }
+check(fresh, 'js/boards/pin-tables.json is up to date with the boards\' pins.c');
+
+// The checks: every problem said at once.
+const bad = readCustomBoard({ format: FORMAT, name: 'Bad', base: 'raspberry_pi_pico2_w', parts: [
+    { type: 'button', pins: { pin: 'GP10' } }, { type: 'led', pins: { pin: 'GP10' } }, { type: 'rotary_encoder', pins: { a: 'GP99' } },
+    { type: 'si7021', i2c: { scl: 'GP5', sda: 'GP4' } }, { type: 'si7021', i2c: { scl: 'GP5', sda: 'GP4' } }, { type: 'lis3dh', address: '0x30' }, { type: 'servo' }] }, { knownBases: Object.keys(BOARDS) });
+check(!bad.ok && bad.errors.length === 6 && /already button-1\.pin's/.test(bad.errors[0]) && /no pin "GP99"/.test(bad.errors[1]) && /needs its "b" pin/.test(bad.errors[2])
+    && /0x40 is already si7021-4's/.test(bad.errors[3]) && /0x18 or 0x19, not 0x30/.test(bad.errors[4]) && /no part type "servo"/.test(bad.errors[5]),
+    `a wrong board: each problem said (${bad.errors.length}): ${bad.errors.map((e) => e.split(':')[0]).join(', ')}`);
+const good = JSON.parse(readFileSync(boardFile, 'utf8'));
+check(readCustomBoard(good).ok && JSON.stringify(await decodeCustomBoard(await encodeCustomBoard(good))) === JSON.stringify(good), 'pico-parts.json reads, and goes into a link and back');
+
+// A program on it, in MCP's simulator: the parts answer as wired.
+{
+    const drive = mkdtempSync(path.join(os.tmpdir(), 'cb-'));
+    writeFileSync(path.join(drive, 'code.py'), readFileSync(path.join(here, 'parts_code.py')));
+    const sim = new Simulator({ drive, custom: good });
+    await sim.start();
+    sim.runFile('/code.py');
+    const t0 = performance.now();
+    let pressed = false, ledWhileRunning = null;     // (read while it runs: CircuitPython resets the pins when code.py ends)
+    while (!/done|Error/.test(sim.log) && performance.now() - t0 < 15000) {
+        if (!pressed && /button True/.test(sim.log)) { ledWhileRunning = sim.devices.custom.led.on; sim.devices.custom.button.press(); pressed = true; }
+        await new Promise((r) => setTimeout(r, 30));
+    }
+    const d = sim.devices.custom, shown = d.strip.shown();
+    check(sim.board === 'raspberry_pi_pico2_w' && /i2c \['0x40'\]/.test(sim.log) && /pot 0\.5\b/.test(sim.log) && ledWhileRunning === true
+        && JSON.stringify(shown[0]) === JSON.stringify([255, 0, 0]) && /button True pot 0\.5[\s\S]*button False/.test(sim.log),
+        `MCP's simulator, CUSTOM - ${good.name} on ${sim.board}: ${sim.log.match(/i2c \[.*?\]/)?.[0]}, pot ${sim.log.match(/pot ([\d.]+)/)?.[1]}, LED ${ledWhileRunning ? 'on' : 'off'} while it ran, pixel 0 ${JSON.stringify(shown[0])}, the button ${/button False/.test(sim.log) ? 'pressed' : 'not seen'}`);
+    sim.close();
+}
+
+// The Node runner: --custom.
+{
+    const build = path.join(root, 'build-raspberry_pi_pico2_w-browser', 'circuitpython.wasm');
+    let out = '';
+    try { out = execFileSync(process.execPath, [path.join(root, 'sim_tests', 'run_py.mjs'), '--custom', boardFile, build, path.join(here, 'parts_code.py')], { cwd: root, encoding: 'utf8', timeout: 30000 }); } catch (e) { out = String(e.stdout || e.message); }
+    check(/i2c \['0x40'\]/.test(out) && /pot 0\.5/.test(out) && /done/.test(out), `run_py.mjs --custom: ${(out.match(/i2c \[.*?\]|pot [\d.]+|done/g) || []).join(', ') || out.slice(0, 200)}`);
+}
+
+console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
+process.exit(failed ? 1 : 0);
