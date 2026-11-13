@@ -254,7 +254,7 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         } else if (stopMic) { stopMic(); stopMic = null; dev.microphone.setLevel(Number(document.getElementById('micLevel').value) / 100); }
     };
 
-    const poseWidget = createPoseWidget($('pose3d'), pose, { widthPx: 160, heightPx: 160, depthPx: 8, frontArtUrl: entry.art, accel: dev.accel });
+    const poseWidget = createPoseWidget($('pose3d'), pose, { widthPx: 160, heightPx: 160, depthPx: 8, frontArtUrl: entry.art, accel: dev.accel, view: 'above', home: 'face_up' });
     poseWidget.setEnabled(Boolean(dev.accel));
     pose.onChange(() => {
         dev.accel.setAcceleration(...pose.accelerometerG());

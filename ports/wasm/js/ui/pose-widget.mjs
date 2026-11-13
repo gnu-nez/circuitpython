@@ -18,13 +18,16 @@
 import { LABELS } from './pose.mjs';
 
 /** accel: the board's LIS3DH model, for Tap and Double tap (its click detector). */
-export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx = 231, heightPx = 157, depthPx = 10, accel = null } = {}) {
+// view: where the viewer is.  'front' (the MagTag, which stands up: its screen faces you) or 'above'
+// (a board that lies on the table, such as the Circuit Playground: you look down at it, so its face,
+// not its edge, is what you see).  home: the named orientation it starts in and Reset returns to.
+export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx = 231, heightPx = 157, depthPx = 10, accel = null, view = 'front', home = 'upright' } = {}) {
     container.classList.add('pose3d');
     container.innerHTML = `
       <div class="pose-tools">
         <button type="button" data-mode="rotate" class="on" title="Drag to pitch and yaw; Shift-drag to roll">Rotate</button>
         <button type="button" data-mode="move" title="Drag to move in X and Y; Shift-drag for Z">Move</button>
-        <button type="button" data-act="reset" title="Upright and still">Reset</button>
+        <button type="button" data-act="reset" title="${home === 'upright' ? 'Upright' : 'Back as it started'} and still">Reset</button>
         <button type="button" data-act="shake" title="Shake side to side">Shake</button>
         <button type="button" data-act="tap" title="Tap the board (the accelerometer's click detector, if the program set it up)">Tap</button>
         <button type="button" data-act="dtap" title="Tap twice quickly">Double tap</button>
@@ -36,7 +39,7 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
           <div class="pose-face pose-left"></div><div class="pose-face pose-right"></div>
           <div class="pose-face pose-top"></div><div class="pose-face pose-bottom"></div>
         </div>
-        <div class="pose-axes">x → · y ↑ · z towards you</div>
+        <div class="pose-axes">${view === 'above' ? 'seen from above · x → · y towards you (the sky) · z ↓' : 'x → · y ↑ · z towards you'}</div>
       </div>
       <div class="pose-readout"><span class="pose-angles"></span><span class="pose-accel"></span></div>
       <div class="pose-hint"></div>
@@ -72,7 +75,7 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
 
     let springFrom = null;      // [t0, position] while springing back
     let shakeUntil = 0;
-    container.querySelector('[data-act="reset"]').addEventListener('click', () => { springFrom = null; shakeUntil = 0; pose.reset(); });
+    container.querySelector('[data-act="reset"]').addEventListener('click', () => { springFrom = null; shakeUntil = 0; pose.reset(); if (home !== 'upright') pose.setNamed(home); });
     container.querySelector('[data-act="shake"]').addEventListener('click', () => { springFrom = null; shakeUntil = performance.now() + 700; });
     for (const [act, double] of [['tap', false], ['dtap', true]]) {
         const b = container.querySelector(`[data-act="${act}"]`);
@@ -123,7 +126,8 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
     requestAnimationFrame(frame);
 
     function render() {
-        board.style.transform = pose.cssMatrix(8);
+        // From above: the world turned so the sky points at the viewer (a flat board shows its face).
+        board.style.transform = (view === 'above' ? 'rotateX(-90deg) ' : '') + pose.cssMatrix(8);
         const [p, y, r] = pose.angles();
         $('.pose-angles').textContent = `pitch ${p}° · yaw ${y}° · roll ${r}° · closest: ${LABELS[pose.nearestNamed()]}`;
         const a = pose.accelerometerG().map((g) => (g * 9.80665).toFixed(1));
