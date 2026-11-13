@@ -34,6 +34,7 @@ void common_hal_paralleldisplaybus_parallelbus_construct(paralleldisplaybus_para
     for (uint8_t i = 0; i < 8; i++) {
         claim_pin_number(data_pin + i);
     }
+    hw_parallel_bus(data_pin, command->number, chip_select->number, write->number, read ? (int32_t)read->number : -1, frequency);
     self->command.base.type = &digitalio_digitalinout_type;
     common_hal_digitalio_digitalinout_construct(&self->command, command);
     common_hal_digitalio_digitalinout_switch_to_output(&self->command, true, DRIVE_MODE_PUSH_PULL);

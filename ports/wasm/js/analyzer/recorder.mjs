@@ -115,7 +115,6 @@ export class LogicRecorder {
         if (e.kind === 'pwm') this._roles.set(e.pin, { kind: 'pwm' });
         if (e.kind === 'analog') this._roles.set(e.pin, { kind: 'analog' });
         if (e.kind === 'pulses') this._roles.set(e.pin, { kind: 'pulses' });
-        if (e.kind === 'parallel') for (let k = 0; k < 8; k++) this._uncaptured.set(e.data0 + k, { kind: 'parallel', line: `D${k}` });
         if (e.kind === 'pio') this._pioPins(e.cfg);
         this.events.push(e);
         if (this.events.length > this.maxEvents) {
@@ -145,6 +144,11 @@ export class LogicRecorder {
     // How long an operation takes on its wires (ms), and its bit time.
     _span(e) {
         if (e.kind === 'pulses') return { key: 'ir' + e.pin, bitMs: 0.001, ms: e.pulses.reduce((a, b) => a + b, 0) / 1000 };
+        if (e.kind === 'parallel') {
+            // One write-strobe period a byte (paralleldisplaybus's frequency, 30 MHz unless set).
+            const hz = this.bus.parallelBuses?.get(e.data0)?.frequency || 30000000, bitMs = 1000 / hz;
+            return { key: 'par' + e.data0, bitMs, ms: e.length * bitMs };
+        }
         if (e.kind === 'i2c') {
             const hz = this.bus.i2cBuses?.get(e.scl)?.frequency || I2C_DEFAULT_HZ, bitMs = 1000 / hz;
             return { key: 'i2c' + e.scl, bitMs, ms: i2cCells(e).length * bitMs };
@@ -173,6 +177,10 @@ export class LogicRecorder {
             const line = pin === clock ? 'SCK' : pin === b.mosi ? 'MOSI' : pin === b.miso ? 'MISO' : null;
             if (line) return { kind: 'spi', line, clock, ...b };
         }
+        for (const [data0, b] of this.bus.parallelBuses || []) {
+            const line = pin >= data0 && pin < data0 + 8 ? `D${pin - data0}` : pin === b.write ? 'WR' : pin === b.command ? 'DC' : pin === b.cs ? 'CS' : pin === b.read ? 'RD' : null;
+            if (line) return { kind: 'parallel', line, data0, ...b };
+        }
         for (const u of this.bus.uarts?.values() || []) {
             if (pin === u.tx || pin === u.rx) return { kind: 'uart', line: pin === u.tx ? 'TX' : 'RX', baud: u.baud };
         }
@@ -193,8 +201,8 @@ export class LogicRecorder {
         else if (r.kind === 'uart') out.push(`Drawn from the UART bytes at ${r.baud} baud: every byte is exact; the timing inside a write is the nominal baud rate.`);
         else if (r.kind === 'pixels') out.push('Drawn from the NeoPixel data at 800 kHz: every byte is exact; the pulse widths are the nominal ones.');
         else if (r.kind === 'pwm') out.push('Drawn from the PWM settings: exact while a setting holds (a real PWM finishes its period before a change).');
-        else if (r.kind === 'pulses') out.push('IR pulses: the envelope (each mark and space) is exact; the carrier (about 38 kHz) inside a mark isn\'t drawn.');
-        else if (r.kind === 'parallel') out.push(`Not captured: this pin is ${r.line} of the 8-bit parallel display bus, whose bytes go straight to the display.`);
+        else if (r.kind === 'pulses') out.push('IR pulses: each mark and space is exact, and each mark is drawn as the carrier PulseOut was given (its frequency and duty cycle, an ideal square wave); zoomed out, a band.');
+        else if (r.kind === 'parallel') out.push(`Parallel display bus ${r.line}: drawn from each transfer (every byte exact) at the bus's write frequency, a WR strobe a byte; data past a transfer's first 65,536 bytes is a band.`);
         else if (r.kind === 'pio') out.push('Not captured: an rp2pio state machine drives this pin; its data goes to the device model as words, not as pin changes.');
         else if (r.kind === 'analog') out.push('An analog input: the level as the device model sets it.');
         else out.push('Real changes, timed as the simulator makes them: sleeps are real time, but code between two changes runs at the simulator\'s speed, not the chip\'s.');
@@ -227,9 +235,22 @@ export class LogicRecorder {
             else if (e.t1 !== undefined && e.t1 >= ta && e.t <= tb) {
                 if (e.kind === 'i2c' && role.kind === 'i2c' && e.scl === role.scl) this._i2cEdges(e, role.line, ta, tb, put);
                 else if (e.kind === 'spi' && role.kind === 'spi' && e.clock === role.clock) this._spiEdges(e, role, ta, tb, put);
+                else if (e.kind === 'parallel' && role.kind === 'parallel' && e.data0 === role.data0) this._parallelEdges(e, role, ta, tb, put, maxEdges, dense);
                 else if (e.kind === 'uart' && e.pin === pin) this._uartEdges(e, ta, tb, put);
                 else if (e.kind === 'pixels' && e.pin === pin) this._pixelEdges(e, ta, tb, put);
-                else if (e.kind === 'pulses' && e.pin === pin) { let t = e.t; e.pulses.forEach((us, k) => { put(t, k % 2 ? 0 : 1); t += us / 1000; }); put(t, 0); }
+                else if (e.kind === 'pulses' && e.pin === pin) {
+                    // Each mark: the carrier PulseOut was given (a square wave at its frequency and duty,
+                    // from the mark's start), drawn only where it's in view; a space: low.
+                    let t = e.t;
+                    e.pulses.forEach((us, k) => {
+                        const end = t + us / 1000;
+                        if (k % 2) put(t, 0);
+                        else if (e.frequency > 0 && e.duty > 0 && e.duty < 65535) { this._pwmEdges({ t, frequency: e.frequency, duty: e.duty }, end, ta, tb, put, maxEdges, dense); put(end, 0); }
+                        else put(t, 1);
+                        t = end;
+                    });
+                    put(t, 0);
+                }
             }
         }
         // PWM: a square wave from each setting to the next.
@@ -256,7 +277,30 @@ export class LogicRecorder {
         if (role.kind === 'i2c' || role.kind === 'uart') return 1;
         if (role.kind === 'spi' && role.line === 'SCK') return role.polarity ? 1 : 0;
         if (role.kind === 'pixels') return 0;
+        if (role.kind === 'parallel' && role.line !== 'DC' && !role.line.startsWith('D')) return 1;   // WR, CS, RD rest high
+        if (role.kind === 'parallel' && role.line === 'DC') return 1;
         return this.initial.get(pin) ?? 0;
+    }
+
+    // An 8-bit parallel bus transfer: CS low throughout, DC low for a command, a WR strobe a byte
+    // (low, then high: the display latches the byte on the rising edge), D0-D7 each byte's bits.
+    // Bytes past the first 65,536 of a transfer weren't kept: their data lines are a band.
+    _parallelEdges(e, role, ta, tb, put, maxEdges, dense) {
+        const T = e.bitMs, from = Math.max(e.t, ta), to = Math.min(e.t1, tb);
+        if (role.line === 'CS') { put(e.t, 0); put(e.t1, 1); return; }
+        if (role.line === 'DC') { put(e.t, e.command ? 0 : 1); return; }
+        if (role.line === 'RD') return;
+        if (to <= from) return;
+        const a = Math.max(0, Math.floor((from - e.t) / T)), b = Math.min(e.length - 1, Math.floor((to - e.t) / T));
+        if ((b - a + 1) * 2 > maxEdges) { put(from, 1); dense.push([from, to]); return; }
+        const bit = role.line === 'WR' ? -1 : Number(role.line.slice(1));
+        const kept = e.bytes ? e.bytes.length : 0;
+        for (let i = a; i <= b; i++) {
+            const t = e.t + i * T;
+            if (bit < 0) { put(t, 0); put(t + T / 2, 1); continue; }
+            if (i >= kept) { dense.push([t, Math.min(to, e.t1)]); break; }
+            put(t, (e.bytes[i] >> bit) & 1);
+        }
     }
 
     _cellsIn(e, ta, tb) {

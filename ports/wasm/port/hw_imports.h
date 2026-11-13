@@ -113,11 +113,16 @@ int32_t hw_audio_pause(int32_t id, uint32_t paused);
 __attribute__((import_module("hw"), import_name("pulse_read")))
 int32_t hw_pulse_read(uint32_t gpio, uint16_t *out, uint32_t cap);
 __attribute__((import_module("hw"), import_name("pulse_send")))
-int32_t hw_pulse_send(uint32_t gpio, const uint16_t *pulses, uint32_t count);
+int32_t hw_pulse_send(uint32_t gpio, const uint16_t *pulses, uint32_t count, uint32_t frequency, uint32_t duty);
 
 // ── 8-bit parallel display bus (paralleldisplaybus) ──
 // The bytes written on the bus whose data pins start at data0, as a command
 // or as data, to the display controller's model (js/devices/ili9341.mjs).
+// The bus's pins and write-strobe frequency, when it's made (for the logic analyzer's traces); read
+// -1 when it has none.
+__attribute__((import_module("hw"), import_name("parallel_bus")))
+void hw_parallel_bus(uint32_t data0, uint32_t command, uint32_t chip_select, uint32_t write, int32_t read, uint32_t frequency);
+
 __attribute__((import_module("hw"), import_name("parallel_send")))
 int32_t hw_parallel_send(uint32_t data0_pin, uint32_t is_command, const uint8_t *data, uint32_t len);
 

@@ -140,5 +140,56 @@ print("done")
     check(Math.abs(period - 1) < 1e-6 && highs.length && Math.abs(highs[0] - 0.25) < 1e-3, `PWM: ${period.toFixed(3)} ms period, ${highs[0]?.toFixed(3)} ms high (25%)`);
 }
 
+// ── the IR carrier (the CPX's IR_TX) ──
+{
+    const { rec, log } = await runOn('circuitplayground_express', `import board, pulseio, array, time
+p = pulseio.PulseOut(board.IR_TX, frequency=38000, duty_cycle=2 ** 15)
+p.send(array.array("H", [900, 450, 560, 560, 560]))
+time.sleep(0.05)
+print("done")
+`);
+    const e = rec.events.find((x) => x.kind === 'pulses');
+    const mark = e ? rec.edges(e.pin, e.t - 0.001, e.t + 0.9 * 0.999).edges : [];
+    const rises = mark.filter(([, v]) => v === 1).map(([t]) => t);
+    const gaps = rises.slice(1).map((t, i) => (t - rises[i]) * 1000);
+    const hi = mark.length > 1 ? (mark[1][0] - mark[0][0]) * 1000 : 0;
+    const space = e ? rec.edges(e.pin, e.t + 0.9 + 0.01, e.t + 0.9 + 0.44).edges : null;
+    check(e && e.frequency === 38000 && rises.length >= 30 && gaps.every((g) => Math.abs(g - 26.3) < 0.2) && Math.abs(hi - 13.2) < 0.3 && space && space.length === 0,
+        `IR carrier: the first mark (900 µs) is ${rises.length} periods of ${gaps.length ? gaps[0].toFixed(1) : '?'} µs, high ${hi.toFixed(1)} µs each (38 kHz, 50%); the space after it is low (${space ? space.length : '?'} edges) ${/done/.test(log) ? '' : '(no "done")'}`);
+}
+
+// ── the 8-bit parallel display bus (the PyPortal's ILI9341) ──
+{
+    const { rec, log } = await runOn('adafruit_pyportal', `import board, displayio, time
+g = displayio.Group()
+b = displayio.Bitmap(20, 20, 2)
+pal = displayio.Palette(2)
+pal[1] = 0xF81F
+for x in range(20):
+    b[x, x] = 1
+g.append(displayio.TileGrid(b, pixel_shader=pal))
+board.DISPLAY.root_group = g
+board.DISPLAY.refresh()
+time.sleep(0.1)
+print("done")
+`);
+    const e = rec.events.find((x) => x.kind === 'parallel' && !x.command && x.length >= 16 && x.bytes);
+    const bus = e ? rec.bus.parallelBuses.get(e.data0) : null;
+    const n = 16, end = e ? e.t + n * e.bitMs - e.bitMs / 4 : 0;
+    const wr = e ? rec.edges(bus.write, e.t - e.bitMs / 4, end).edges : [];
+    // (CS and DC as they are during the transfer: CS stays low across a command and its data, as
+    // displayio keeps it, and DC was already high after a data transfer.)
+    const during = (pin) => { const sig = rec.edges(pin, e.t - e.bitMs, e.t + e.bitMs / 4); return sig.edges.length ? sig.edges.at(-1)[1] : sig.level; };
+    const cs = e ? during(bus.cs) : null;
+    const dc = e ? during(bus.command) : null;
+    const d0sig = e ? rec.edges(e.data0, e.t - e.bitMs / 4, end) : { edges: [], level: 0 }, d0 = d0sig.edges;
+    let level = d0sig.level, changes = 0;
+    if (e) for (let i = 0; i < n; i++) { const v = e.bytes[i] & 1; if (v !== level) changes++; level = v; }
+    check(e && bus && wr.filter(([, v]) => v === 0).length === n && wr.filter(([, v]) => v === 1).length >= n - 1
+        && cs === 0 && dc === 1 && d0.length === changes,
+        `parallel bus: a data transfer of ${e ? e.length : '?'} bytes at ${e ? (1 / e.bitMs / 1000).toFixed(0) : '?'} MHz: ${wr.filter(([, v]) => v === 0).length} WR strobes for its first ${n} bytes, CS ${cs === 0 ? 'low' : 'HIGH'}, DC ${dc === 1 ? 'high (data)' : 'LOW'}, D0 following the bytes (${d0.length} changes, ${changes} expected) ${/done/.test(log) ? '' : '(no "done")'}`);
+    check(!rec.notes(e ? e.data0 : 0).some((t) => /Not captured/.test(t)), 'the parallel bus pins are captured now (no "not captured" note)');
+}
+
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

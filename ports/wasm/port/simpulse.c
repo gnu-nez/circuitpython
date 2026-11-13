@@ -7,7 +7,8 @@
 // (modules/pulseio_sim).
 //
 //   read(pin, buf) -> n          pulse lengths (µs) received since the last read, into buf (array 'H')
-//   send(pin, pulses)            pulse lengths (µs) sent out of the pin (array 'H')
+//   send(pin, pulses[, frequency, duty])  pulse lengths (µs) sent out of the pin (array 'H'), each mark
+//                                a carrier at frequency (Hz) and duty (0-65535): PulseOut's
 
 #include "py/runtime.h"
 #include "shared-bindings/microcontroller/Pin.h"
@@ -21,14 +22,16 @@ static mp_obj_t simpulse_read(mp_obj_t pin_in, mp_obj_t buf_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(simpulse_read_obj, simpulse_read);
 
-static mp_obj_t simpulse_send(mp_obj_t pin_in, mp_obj_t pulses_in) {
-    const mcu_pin_obj_t *pin = validate_obj_is_pin(pin_in, MP_QSTR_pin);
+static mp_obj_t simpulse_send(size_t n_args, const mp_obj_t *args) {
+    const mcu_pin_obj_t *pin = validate_obj_is_pin(args[0], MP_QSTR_pin);
     mp_buffer_info_t buf;
-    mp_get_buffer_raise(pulses_in, &buf, MP_BUFFER_READ);
-    hw_pulse_send(pin->number, buf.buf, buf.len / 2);
+    mp_get_buffer_raise(args[1], &buf, MP_BUFFER_READ);
+    uint32_t frequency = n_args > 2 ? (uint32_t)mp_obj_get_int(args[2]) : 38000;
+    uint32_t duty = n_args > 3 ? (uint32_t)mp_obj_get_int(args[3]) : 32768;
+    hw_pulse_send(pin->number, buf.buf, buf.len / 2, frequency, duty);
     return mp_const_none;
 }
-static MP_DEFINE_CONST_FUN_OBJ_2(simpulse_send_obj, simpulse_send);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simpulse_send_obj, 2, 4, simpulse_send);
 
 static const mp_rom_map_elem_t simpulse_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__simpulse) },

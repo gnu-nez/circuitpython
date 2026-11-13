@@ -67,6 +67,7 @@ export class HardwareBus {
         this.pwmDevices = [];            // devices listening to PWM outputs (onPwm)
         this.i2cBuses = new Map();       // SCL pin -> { sda, frequency } (hw.i2c_bus)
         this.spiBuses = new Map();       // clock pin -> { mosi, miso, baudrate, polarity, phase, bits } (hw.spi_bus)
+        this.parallelBuses = new Map();  // data0 pin -> { command, cs, write, read, frequency } (hw.parallel_bus)
         // The logic analyzer's tap (js/analyzer/recorder.mjs): when set, every event goes to it
         // as { kind, ... }: pin levels (out: the MCU's; in: a device's), I2C and SPI
         // transactions, NeoPixel data, PWM settings, UART bytes, analog levels.
@@ -368,9 +369,12 @@ export class HardwareBus {
                 return 0;
             },
             // An 8-bit parallel display bus: devices with onParallel(data0, isCommand, bytes).
+            parallel_bus: (data0, command, cs, write, read, frequency) => {
+                this.parallelBuses.set(data0, { command, cs, write, read: read < 0 ? null : read, frequency });
+            },
             parallel_send: (data0, isCommand, ptr, len) => {
                 const bytes = this._bytes(ptr, len);
-                if (this.tap) this.tap({ kind: 'parallel', data0, command: Boolean(isCommand), length: len });
+                if (this.tap) this.tap({ kind: 'parallel', data0, command: Boolean(isCommand), length: len, bytes: bytes.slice(0, 65536) });
                 for (const d of this.parallelDevices) if (d.data0 === data0) d.onParallel(Boolean(isCommand), bytes);
                 return 0;
             },
@@ -383,9 +387,11 @@ export class HardwareBus {
                 }
                 return 0;
             },
-            pulse_send: (gpio, ptr, count) => {
+            // Each mark is a carrier at frequency (Hz) and duty (0-65535), PulseOut's (0: a build from
+            // before they were passed: the envelope only).
+            pulse_send: (gpio, ptr, count, frequency = 0, duty = 0) => {
                 const pulses = Array.from(new Uint16Array(this._memory.buffer, ptr, count));
-                if (this.tap) this.tap({ kind: 'pulses', pin: gpio, pulses });
+                if (this.tap) this.tap({ kind: 'pulses', pin: gpio, pulses, frequency, duty });
                 for (const d of this.pulseDevices) d.onPulses?.(gpio, pulses);
                 return 0;
             },

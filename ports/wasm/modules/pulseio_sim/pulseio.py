@@ -77,7 +77,7 @@ class PulseOut:
 
     def send(self, pulses):
         data = pulses if isinstance(pulses, array.array) else array.array("H", pulses)
-        _simpulse.send(self.pin, data)
+        _simpulse.send(self.pin, data, self.frequency, self.duty_cycle)
         _sent.append(list(data))
         del _sent[:-16]
 
