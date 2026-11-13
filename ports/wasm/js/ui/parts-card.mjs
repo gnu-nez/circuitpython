@@ -24,6 +24,7 @@ export function mountPartsCard(parent, { board, devices }) {
         row.className = 'part';
         row.dataset.part = p.id;
         row.style.cssText = 'border:1px solid var(--line, #888);border-radius:8px;padding:8px';
+        if ((d.controls || []).some((c) => c.kind === 'display')) row.style.gridColumn = 'span 2';   // a screen: room for it
         const wires = [...Object.entries(p.pins || {}).map(([role, pin]) => `${role} ${pin}`),
             ...(p.address !== null ? [`I2C 0x${p.address.toString(16)}${p.i2c ? ` on ${p.i2c.scl}/${p.i2c.sda}` : ''}`] : [])].join(' · ');
         row.innerHTML = `<b>${esc(p.id)}</b> <span class="muted">${esc(p.type)}</span><div class="muted" style="font-size:12px">${esc(wires)}</div><div class="part-controls" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px"></div>`;
@@ -75,6 +76,25 @@ export function mountPartsCard(parent, { board, devices }) {
                 dot.style.cssText = 'display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--line, #888)';
                 box.appendChild(dot);
                 indicators.push(() => { const on = Boolean(c.value(dev)); dot.style.background = on ? '#ff3b30' : 'transparent'; dot.dataset.on = String(on); });
+            } else if (c.kind === 'display') {
+                // A screen: painted when its version changes; pressed (and dragged) to touch it, if it can be.
+                const [w, h] = c.size(dev);
+                const canvas = document.createElement('canvas');
+                canvas.className = 'part-display';
+                canvas.width = w; canvas.height = h;
+                canvas.style.cssText = `width:min(100%, ${Math.min(w, 360)}px);image-rendering:pixelated;border:1px solid var(--line, #888);border-radius:4px;touch-action:none`;
+                const ctx = canvas.getContext('2d'), img = ctx.createImageData(w, h);
+                let shown = null;
+                indicators.push(() => { const v = c.version(dev); if (v !== shown) { shown = v; c.paint(dev, img.data); ctx.putImageData(img, 0, 0); canvas.dataset.version = String(v); } });
+                if (c.touch && dev.touch) {
+                    canvas.title = 'Press to touch the screen';
+                    let down = false;
+                    const at = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+                    canvas.addEventListener('pointerdown', (e) => { down = true; canvas.setPointerCapture?.(e.pointerId); c.touch(dev, ...at(e)); });
+                    canvas.addEventListener('pointermove', (e) => { if (down) c.touch(dev, ...at(e)); });
+                    for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { if (down) { down = false; c.touch(dev, null, null); } });
+                }
+                box.appendChild(canvas);
             } else if (c.kind === 'pixels') {
                 const strip = document.createElement('span');
                 strip.className = 'part-pixels';

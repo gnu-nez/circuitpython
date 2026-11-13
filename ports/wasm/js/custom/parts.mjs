@@ -15,6 +15,8 @@
 //            { kind: 'select', label, choices, value(d), set(d, v) }
 //            { kind: 'led', value(d) }                 lit or not
 //            { kind: 'pixels', value(d) }              [[r, g, b], ...]
+//            { kind: 'display', size(d), version(d), paint(d, rgba), touch(d, fx, fy) }  a screen (painted when
+//                                                      its version changes); touched where it's pressed, if it can be
 import { Button } from '../devices/button.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
@@ -95,10 +97,33 @@ for (const [type, p] of Object.entries(I2C_PARTS)) {
     };
 }
 
+// The FeatherWings' screens: a TFT's RGB565 frame (black while it's off), an e-paper's glass (black,
+// white, red: it changes only at a refresh); the 3.5" TFT's TSC2007 touched where the screen is pressed.
+const TFT_SCREEN = {
+    kind: 'display', size: (d) => [d.display.width, d.display.height], version: (d) => `${d.display.updates}:${d.display.on}`,
+    paint: (d, px) => {
+        const f = d.display.tft.frame, on = d.display.on;
+        for (let i = 0; i < f.length; i++) {
+            const v = on ? f[i] : 0;
+            px[i * 4] = ((v >> 11) & 31) * 255 / 31; px[i * 4 + 1] = ((v >> 5) & 63) * 255 / 63; px[i * 4 + 2] = (v & 31) * 255 / 31; px[i * 4 + 3] = 255;
+        }
+    },
+    touch: (d, fx, fy) => d.touch?.touch(fx, fy),
+};
+const EPAPER_INK = [[25, 25, 28], [232, 230, 222], [196, 32, 32]];     // black, white, red
+const EPAPER_SCREEN = {
+    kind: 'display', size: (d) => [d.display.width, d.display.height], version: (d) => d.display.refreshCount,
+    paint: (d, px) => {
+        const g = d.display.glass;
+        for (let i = 0; i < g.length; i++) { const c = EPAPER_INK[g[i]] || EPAPER_INK[1]; px[i * 4] = c[0]; px[i * 4 + 1] = c[1]; px[i * 4 + 2] = c[2]; px[i * 4 + 3] = 255; }
+    },
+};
+const WING_CONTROLS = { tft35: [TFT_SCREEN], tft_gizmo: [TFT_SCREEN], eink42: [EPAPER_SCREEN] };
+
 // The FeatherWings on SPI (their chip select, D/C and, for some, busy pins).
 for (const [type, w] of Object.entries(WINGS)) {
     PARTS[type] = {
-        title: w.title, bus: 'spi', pins: { cs: 'digital', dc: 'digital', busy: 'digital?' }, options: {}, controls: [],
+        title: w.title, bus: 'spi', pins: { cs: 'digital', dc: 'digital', busy: 'digital?' }, options: {}, controls: WING_CONTROLS[type] || [],
         attach: (bus, g, o, { scl, sck }) => attachWing(bus, type, { cs: g.cs, dc: g.dc, busy: g.busy ?? null, clock: sck ?? undefined, scl: scl ?? undefined }),
     };
 }

@@ -109,6 +109,29 @@ for (const mode of ['', '&worker=0']) {
         `the Parts card (${mode ? 'page' : 'worker'} mode): the slider set the pot (${c.match(/pot [\d.]+/)?.[0]}), the held button read ${/button False/.test(c) ? 'pressed' : 'NOT pressed'}, the LED indicator ${ledWhile ? 'lit' : 'NOT lit'}, pixel 0 ${px}`);
 }
 
+// A FeatherWing's screen on the Parts card (both modes): the 3.5" TFT on a Feather RP2040, filled red by
+// a program, drawn; pressed, its TSC2007 touched there; let go, released.
+const tftLink = await encodeCustomBoard(JSON.parse(readText(path.join(root, 'sim_tests', 'custom', 'tft-wing.json'), 'utf8')));
+for (const mode of ['', '&worker=0']) {
+    await page.goto(`${base}/board.html?custom=${tftLink}${mode}`); await ready();
+    await page.evaluate((c) => { document.getElementById('code').value = c; }, readText(path.join(root, 'sim_tests', 'custom', 'tft_code.py'), 'utf8'));
+    await page.click('#run');
+    await page.waitForFunction(() => /drawn|Error/.test(document.getElementById('console').textContent), null, { timeout: 20000 }).catch(() => {});
+    const canvas = page.locator('[data-part="wing"] canvas.part-display');
+    await page.waitForFunction(() => { const c = document.querySelector('[data-part="wing"] canvas.part-display'); return c && c.getContext('2d').getImageData(240, 160, 1, 1).data[0] === 255; }, null, { timeout: 5000 }).catch(() => {});
+    const centre = await canvas.evaluate((c) => Array.from(c.getContext('2d').getImageData(240, 160, 1, 1).data.slice(0, 3)).join(','));
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.75); await page.mouse.down();
+    await page.waitForFunction(() => window.sim.devices.custom.wing.touch.point !== null, null, { timeout: 3000 }).catch(() => {});
+    const point = await page.evaluate(() => window.sim.devices.custom.wing.touch.point);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.sim.devices.custom.wing.touch.point === null, null, { timeout: 3000 }).catch(() => {});
+    const released = await page.evaluate(() => window.sim.devices.custom.wing.touch.point === null);
+    check(centre === '255,0,0' && point && Math.abs(point.x - 0.25) < 0.02 && Math.abs(point.y - 0.75) < 0.02 && released,
+        `a FeatherWing's screen (${mode ? 'page' : 'worker'} mode): drawn red (${centre}), touched at ${point ? `${point.x.toFixed(2)}, ${point.y.toFixed(2)}` : 'nothing'}, ${released ? 'released' : 'NOT released'}`);
+}
+
 await app.close();
 server.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
