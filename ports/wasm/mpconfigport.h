@@ -171,7 +171,10 @@ typedef long mp_off_t;
 // Enable the VFS, and enable the posix "filesystem".
 #define MICROPY_ENABLE_FINALISER    (1)
 #define MICROPY_VFS                 (1)
-#define MICROPY_READER_VFS          (1)
+// The port's own file reader (port/file_reader.c), as MicroPython lets a port have: every module
+// compiled from a file passes through the logic analyzer's directive filter.
+#define MICROPY_READER_VFS          (0)
+#define MICROPY_HAS_FILE_READER     (1)
 #define MICROPY_HELPER_LEXER_UNIX   (1)
 // A FAT CIRCUITPY only, as on a board: no POSIX VFS (nor its hooks) at all.
 #define MICROPY_VFS_POSIX           (0)

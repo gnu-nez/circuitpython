@@ -52,16 +52,22 @@ export function parseDirective(comment) {
 }
 const unquote = (s) => (/^(["']).*\1$/.test(s) ? s.slice(1, -1) : s);
 
-/** A __logic__ call's text back into its directive: { line, cmd, ch?, arg }. */
+/** A __logic__ (or _logic.at) call's text back into its directive: { line, path?, cmd, ch?, arg }. */
 export function decodeCall(text) {
-    const [line, cmd, ...rest] = text.split('|');
+    const [where, cmd, ...rest] = text.split('|');
     const arg = rest.join('|');
-    const out = { line: Number(line), cmd };
+    const at = where.lastIndexOf(':');
+    const out = at > 0 ? { line: Number(where.slice(at + 1)), path: where.slice(0, at), cmd } : { line: Number(where), cmd };
     if (cmd.startsWith('ch')) { out.cmd = 'ch'; out.ch = Number(cmd.slice(2)); }
     out.arg = arg;
     return out;
 }
-const callText = (line, d) => JSON.stringify(`${line}|${d.cmd === 'ch' ? `ch${d.ch}` : d.cmd}|${d.arg ?? ''}`);
+// The program's own files (code.py, boot.py, main.py) call __logic__, which the port puts in their
+// globals; any other module (imported: lib/sensor.py) calls the port's _logic module, and says which
+// file it is ("lib/sensor.py:23|start|").
+const MAIN_FILE = /^\/?(code|main|boot)\.(py|txt)$/;
+const callText = (line, d, path = 'code.py') => JSON.stringify(`${MAIN_FILE.test(path) ? '' : `${path.replace(/^\/+/, '')}:`}${line}|${d.cmd === 'ch' ? `ch${d.ch}` : d.cmd}|${d.arg ?? ''}`);
+const callFn = (path = 'code.py') => (MAIN_FILE.test(path) ? '__logic__' : '__import__("_logic").at');
 
 // Python's lines, with where each comment is, whether code comes before it, and whether brackets
 // are still open there: a small tokenizer (strings, including triple-quoted and prefixed, aren't
@@ -129,7 +135,7 @@ export function transformDirectives(src, path = 'code.py') {
         if (c.codeBefore) {
             const code = text.slice(0, col).replace(/\s+$/, '');
             if (code.endsWith(':')) { warnings.push(`${where}: a directive after a block's ':' can't run there; put it on its own line inside the block`); continue; }
-            edits.push([idx, `${code}; __logic__(${callText(c.line, d)})`]);
+            edits.push([idx, `${code}; ${callFn(path)}(${callText(c.line, d, path)})`]);
         } else {
             // Its own line: its own indentation where a statement there is valid Python (a level of
             // the blocks open at that point, not inside one just opened by ':', and deeper than an
@@ -156,7 +162,7 @@ export function transformDirectives(src, path = 'code.py') {
             else if (nextLine !== null && !cont) indent = indentOf(nextLine);
             else if (prev >= 0 && !opens) indent = indentOf(lines[prev]);
             else indent = '';
-            edits.push([idx, `${indent}__logic__(${callText(c.line, d)})`]);
+            edits.push([idx, `${indent}${callFn(path)}(${callText(c.line, d, path)})`]);
         }
         directives.push({ line: c.line, ...d });
     }
@@ -208,5 +214,5 @@ export function applyToRecorder(d, recorder) {
     if (d.cmd === 'start') { if (!recorder.running) recorder.start(); }
     else if (d.cmd === 'stop') recorder.stop();
     else if (d.cmd === 'clear') recorder.clear();
-    else if (d.cmd === 'mark') recorder.mark(d.arg, d.line);
+    else if (d.cmd === 'mark') recorder.mark(d.arg, d.line, d.path ?? null);
 }

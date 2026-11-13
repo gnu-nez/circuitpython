@@ -386,7 +386,7 @@ endif
 QSTR_GLOBAL_DEPENDENCIES += $(CONFIG_STAMP)
 
 # The FAT drive (see above): the port's pieces, and CircuitPython's filesystem code.
-SRC_C += port/ram_flash.c port/fat_seed.c port/fat_drive.c port/sim_card.c
+SRC_C += port/ram_flash.c port/fat_seed.c port/fat_drive.c port/sim_card.c port/file_reader.c
 SHARED_SRC_C += lib/oofatfs/ff.c lib/oofatfs/ffunicode.c supervisor/shared/fatfs.c   # (extmod/vfs_fat*.c are always in, through extmod.mk)
 SHARED_SRC_C += supervisor/shared/flash.c supervisor/shared/filesystem.c shared-module/storage/__init__.c
 OBJ = $(PY_O)

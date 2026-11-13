@@ -40,36 +40,25 @@ static mp_obj_t wasm_logic(mp_obj_t text) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(wasm_logic_obj, wasm_logic);
 
+// The same call for modules other than the program's own files, which can't see its globals:
+// __import__("_logic").at("lib/sensor.py:23|start|") (the filter writes it so).
+static const mp_rom_map_elem_t logic_module_globals_table[] = {
+    { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__logic) },
+    { MP_ROM_QSTR(MP_QSTR_at), MP_ROM_PTR(&wasm_logic_obj) },
+};
+static MP_DEFINE_CONST_DICT(logic_module_globals, logic_module_globals_table);
+const mp_obj_module_t wasm_logic_module = {
+    .base = { &mp_type_module },
+    .globals = (mp_obj_dict_t *)&logic_module_globals,
+};
+MP_REGISTER_MODULE(MP_QSTR__logic, wasm_logic_module);
+
 #if WASM_DEBUGGER
 void wasm_dbg_install(void);                // port/debugger.c
 #endif
 
-// A program's lexer: its whole source, as JavaScript's directive filter leaves it (*filtered:
-// whether it changed anything).  Line numbers stay as in the file.
-static mp_lexer_t *lexer_for_file(const char *path, bool *filtered) {
-    qstr name = qstr_from_str(path);
-    mp_reader_t reader;
-    mp_reader_new_file(&reader, name);
-    vstr_t src;
-    vstr_init(&src, 1024);
-    for (;;) {
-        mp_uint_t c = reader.readbyte(reader.data);
-        if (c == MP_READER_EOF) {
-            break;
-        }
-        vstr_add_byte(&src, (byte)c);
-    }
-    reader.close(reader.data);
-    int32_t n = hw_source_filter(path, strlen(path), src.buf, src.len);
-    *filtered = n >= 0;
-    if (n < 0) {
-        return mp_lexer_new_from_str_len(name, src.buf, src.len, src.alloc);
-    }
-    vstr_clear(&src);
-    char *out = m_new(char, n + 1);
-    hw_source_filter_copy(out);
-    return mp_lexer_new_from_str_len(name, out, n, n + 1);
-}
+// A program's lexer, its source through the directive filter: port/file_reader.c.
+mp_lexer_t *wasm_lexer_for_file(qstr name, bool *filtered);
 
 mp_code_state_t *cp_compile_str(const char *src, size_t len,
                                  mp_parse_input_kind_t mode) {
@@ -105,7 +94,7 @@ mp_code_state_t *cp_compile_file(const char *path) {
     nlr_buf_t nlr;
     if (nlr_push(&nlr) == 0) {
         bool directives = false;
-        mp_lexer_t *lex = lexer_for_file(path, &directives);
+        mp_lexer_t *lex = wasm_lexer_for_file(qstr_from_str(path), &directives);
         qstr source_name = lex->source_name;
         if (directives) {
             mp_store_global(MP_QSTR___logic__, MP_OBJ_FROM_PTR(&wasm_logic_obj));

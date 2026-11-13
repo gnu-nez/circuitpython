@@ -431,7 +431,7 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
         setProbe, probes: () => probes.slice(), refresh, record,
         /** A directive from the program (# logic: ...), after the recorder has done its part. */
         async directive(d) {
-            const where = `[logic] code.py:${d.line}`;
+            const where = `[logic] ${d.path || 'code.py'}:${d.line}`;
             if (d.cmd === 'warnings') { for (const w of d.warnings) print(`[logic] ${w}`); return; }
             if (d.cmd === 'ch') {
                 if (/^(off|none|-)$/i.test(d.arg)) { setProbe(d.ch - 1, null, { start: false }); return; }

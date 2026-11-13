@@ -46,6 +46,13 @@ check(r.warnings.length === 2 && /code\.py:7: a directive after a block's ':'/.t
 check(r.directives.map((d) => `${d.line}:${d.cmd}`).join(' ') === '2:ch 4:start 5:stop 13:mark 16:mark', 'the directives found, with their lines');
 check(eq(decodeCall('2|ch1|SDA'), { line: 2, cmd: 'ch', ch: 1, arg: 'SDA' }) && eq(decodeCall('5|stop|'), { line: 5, cmd: 'stop', arg: '' }), 'a call decodes back');
 check(!transformDirectives('print("hi")  # a comment\n').changed, 'no directives: unchanged');
+{
+    // An imported module calls the port's _logic module (it can't see code.py's globals), saying which file it is.
+    const m = transformDirectives('def go():\n    # logic: mark in the module\n    return 1\n', '/lib/probe_mod.py');
+    check(m.source.split('\n')[1] === '    __import__("_logic").at("lib/probe_mod.py:2|mark|in the module")',
+        `an imported module's directive: ${m.source.split('\n')[1].trim()}`);
+    check(eq(decodeCall('lib/probe_mod.py:2|mark|in the module'), { line: 2, path: 'lib/probe_mod.py', cmd: 'mark', arg: 'in the module' }), 'its call decodes back, with the file');
+}
 check(eq(parseFilter('0x19'), { kind: 'i2c', address: 0x19, rw: null, register: null }) && eq(parseFilter('i2c 0x19 read reg 0x28'), { kind: 'i2c', address: 0x19, rw: 'r', register: 0x28 })
     && parseFilter('none') === null && parseFilter('nonsense') === undefined && parseSpan('5 ms') === 5 && parseSpan('200us') === 0.2 && parseSpan('1 s') === 1000,
     'filters (an address, read/write, a register; none) and spans parse');
