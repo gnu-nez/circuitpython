@@ -96,6 +96,15 @@ for (const mode of ['', '&worker=0']) {
     await page.mouse.up();
     const px = await page.locator('[data-part="strip"] .part-pixels > span').first().getAttribute('data-rgb');
     const c = await page.evaluate(() => document.getElementById('console').textContent);
+    if (!mode) {
+        // The wiring view draws the parts (each pin once: out of the free header), the analyzer names their pins.
+        const wiring = await page.evaluate(() => ({ parts: [...document.querySelectorAll('.mt-wiring .wr-part')].map((t) => t.textContent),
+            header: [...document.querySelectorAll('.mt-wiring text')].map((t) => t.textContent).filter((t) => /^GP1[016]$/.test(t)).length,
+            probes: [...new Set([...document.querySelectorAll('#analyzer select option')].map((o) => o.textContent))].filter((t) => /^(pin|wiper|data|SCL|SDA) · GP/.test(t)) }));
+        check(['button (button)', 'led (led)', 'pot (potentiometer)', 'sensor (si7021, I2C 0x40)', 'strip (neopixel_strip)'].every((p) => wiring.parts.includes(p)) && wiring.header === 0
+            && ['pin · GP10', 'pin · GP11', 'wiper · GP26', 'data · GP16'].every((n) => wiring.probes.some((t) => t.startsWith(n))),
+            `the wiring view draws the parts (${wiring.parts.slice(-5).join(', ')}; their pins out of the header) and the analyzer names their pins (${wiring.probes.slice(0, 4).join(', ')})`);
+    }
     check(/pot 1\.0/.test(c) && /button False/.test(c) && ledWhile && px === '255,0,0',
         `the Parts card (${mode ? 'page' : 'worker'} mode): the slider set the pot (${c.match(/pot [\d.]+/)?.[0]}), the held button read ${/button False/.test(c) ? 'pressed' : 'NOT pressed'}, the LED indicator ${ledWhile ? 'lit' : 'NOT lit'}, pixel 0 ${px}`);
 }

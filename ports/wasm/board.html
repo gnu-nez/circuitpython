@@ -632,7 +632,8 @@ async function mountAnalyzerCard(wiringDesc) {
     $('lower').append(card);
     // The probes' pins: the board's named ones (from its wiring), then every GPIO.
     const pins = [], seen = new Set(), gpio = (p) => `GPIO${p}`;
-    for (const g of wiringDesc?.groups || []) {
+    // (A custom board's parts name their pins first: "pin · GP10" says more than the header's "GP10".)
+    for (const g of [...(wiringDesc?.groups || [])].sort((a, b) => (b.custom ? 1 : 0) - (a.custom ? 1 : 0))) {
         for (const [signal, pin] of g.signals) {
             if (typeof pin !== 'number' || seen.has(pin)) continue;
             seen.add(pin);
@@ -833,7 +834,15 @@ async function start() {
     }
     // Every board's wiring: what each pin is connected to, live (js/ui/wiring-view.mjs).
     const { wiringFor, createWiringView } = await import('./js/ui/wiring-view.mjs');
-    const wiringDesc = wiringFor(entry.id, dev);
+    let wiringDesc = wiringFor(entry.id, dev);
+    if (customBoard) {           // a custom board's parts, after the base board's own (js/custom/board.mjs)
+        const { customWiringGroups, FREE_GROUP } = await import('./js/custom/board.mjs');
+        wiringDesc = wiringDesc || { chip: entry.chip, pinName: (p) => `GPIO${p}`, groups: [], analog: {} };
+        const mine = customWiringGroups(customBoard), used = new Set(mine.flatMap((g) => g.signals.map((s) => s[1])));
+        // A pin a part uses leaves the base board's free header (it's drawn with its part instead).
+        const base = wiringDesc.groups.map((g) => (FREE_GROUP.test(g.part) ? { ...g, signals: g.signals.filter(([, pin]) => !used.has(pin)) } : g)).filter((g) => g.signals.length);
+        wiringDesc = { ...wiringDesc, groups: [...base, ...mine] };
+    }
     if (wiringDesc) {
         const card = document.createElement('div');
         card.className = 'card';

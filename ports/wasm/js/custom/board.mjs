@@ -12,6 +12,20 @@
 // shared lines, no two parts at one I2C address) and says every problem at once.
 import { PARTS, roleOf } from './parts.mjs';
 import TABLES from '../boards/pin-tables.json' with { type: 'json' };
+import { wiringFor } from '../ui/wiring-view.mjs';
+
+// The pins the base board's own parts use (its wiring description: the MagTag's e-paper and buttons, a
+// Pico's Wi-Fi chip), pin -> { part, signal, i2c: one of the board's own I2C bus lines }; the groups
+// that are free pins for parts (headers, STEMMA ports) left out.
+export const FREE_GROUP = /header|for parts of your own|stemma ports|as guides wire them|wing pins/i;
+export function baseBoardUses(base) {
+    const uses = new Map();
+    for (const g of wiringFor(base, {})?.groups || []) {
+        if (FREE_GROUP.test(g.part)) continue;
+        for (const [signal, pin, kind] of g.signals) if (Number.isInteger(pin) && !uses.has(pin)) uses.set(pin, { part: g.part, signal, i2c: g.bus === 'i2c' && kind === 'bus' });
+    }
+    return uses;
+}
 
 export const FORMAT = 'cpwasm-custom-board/1';
 export { PARTS };
@@ -49,6 +63,14 @@ export function readCustomBoard(input, { tables = TABLES, knownBases = null } = 
         return { ok: false, board: null, errors, warnings };
     }
     const board = { format: FORMAT, name, base, parts: [] };
+    // A part on a pin the base board's own parts use: said (a warning: sharing one, such as its LED's
+    // pin, can be meant); one of the board's own I2C lines is for I2C parts.
+    const uses = baseBoardUses(base);
+    const sharesBase = (pin, who, i2cLine = false) => {
+        const u = pin === null ? null : uses.get(pin);
+        if (!u || (i2cLine && u.i2c)) return;
+        warnings.push(`${who}: pin ${pin} is ${base}'s ${u.signal} (${u.part}); the part shares it with the board's own`);
+    };
     const used = new Map();            // pin -> "id.role", for clashes
     const sharedBus = new Map();       // pin -> 'scl' | 'sda' | 'sck' (a bus line parts may share)
     const addresses = new Map();       // `${scl}:${address}` -> id
@@ -78,6 +100,7 @@ export function readCustomBoard(input, { tables = TABLES, knownBases = null } = 
             if (pins[role] === undefined || pins[role] === null) { if (!optional) errors.push(`${id}: needs its "${role}" pin`); continue; }
             gpio[role] = pinOf(`${id}.${role}`, pins[role]);
             claim(gpio[role], `${id}.${role}`);
+            sharesBase(gpio[role], `${id}.${role}`);
         }
         const options = { ...d.options };
         for (const [k, v] of Object.entries(p.options || {})) {
@@ -95,6 +118,7 @@ export function readCustomBoard(input, { tables = TABLES, knownBases = null } = 
             const sda = lines.sda !== undefined ? pinOf(`${id}.i2c.sda`, lines.sda) : resolvePin('SDA', base, tables);
             if (scl === null && lines.scl === undefined) warnings.push(`${id}: ${base} has no board.SCL; it answers on any I2C bus (give "i2c": {"scl", "sda"} for one)`);
             claim(scl, `${id}.i2c.scl`, 'scl'); claim(sda, `${id}.i2c.sda`, 'sda');
+            sharesBase(scl, `${id}.i2c.scl`, true); sharesBase(sda, `${id}.i2c.sda`, true);
             part.scl = scl;
             const key = `${scl}:${address}`;
             if (Number.isInteger(address) && addresses.has(key)) errors.push(`${id}: I2C address 0x${address.toString(16)} is already ${addresses.get(key)}'s on that bus`);
@@ -107,6 +131,31 @@ export function readCustomBoard(input, { tables = TABLES, knownBases = null } = 
         board.parts.push(part);
     });
     return { ok: errors.length === 0, board: errors.length ? null : board, errors, warnings };
+}
+
+/** A checked custom board's parts as wiring groups (js/ui/wiring-view.mjs), after the base board's:
+ *  the wiring view draws them and the logic analyzer's probes name their pins. */
+export function customWiringGroups(board) {
+    const kindOf = (type, role, spec) => {
+        const k = roleOf(spec).kind;
+        if (k === 'analog') return 'an';
+        if (type === 'led') return 'out';
+        if (type === 'neopixel_strip') return 'bus';
+        return 'in';
+    };
+    return board.parts.map((p) => {
+        const d = PARTS[p.type];
+        const signals = Object.entries(d.pins).filter(([role]) => p.gpio[role] !== undefined && p.gpio[role] !== null)
+            .map(([role, spec]) => [`${role} · ${p.pins[role]}`, p.gpio[role], kindOf(p.type, role, spec)]);
+        const g = { side: 'right', part: `${p.id} (${p.type}${p.address !== null ? `, I2C 0x${p.address.toString(16)}` : ''})`, signals, custom: true };
+        if (d.bus === 'i2c' && p.scl !== null) {
+            const sda = resolvePin(p.i2c?.sda ?? 'SDA', board.base);
+            g.bus = 'i2c';
+            signals.push([`SCL · ${p.i2c?.scl ?? 'SCL'}`, p.scl, 'bus']);
+            if (sda !== null) signals.push([`SDA · ${p.i2c?.sda ?? 'SDA'}`, sda, 'bus']);
+        }
+        return g;
+    }).filter((g) => g.signals.length);
 }
 
 /** Wire a checked custom board's parts onto a bus (after the base board's own); { devices: { id: device }, warnings }. */

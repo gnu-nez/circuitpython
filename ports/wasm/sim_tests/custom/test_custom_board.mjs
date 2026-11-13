@@ -27,6 +27,12 @@ const bad = readCustomBoard({ format: FORMAT, name: 'Bad', base: 'raspberry_pi_p
 check(!bad.ok && bad.errors.length === 6 && /already button-1\.pin's/.test(bad.errors[0]) && /no pin "GP99"/.test(bad.errors[1]) && /needs its "b" pin/.test(bad.errors[2])
     && /0x40 is already si7021-4's/.test(bad.errors[3]) && /0x18 or 0x19, not 0x30/.test(bad.errors[4]) && /no part type "servo"/.test(bad.errors[5]),
     `a wrong board: each problem said (${bad.errors.length}): ${bad.errors.map((e) => e.split(':')[0]).join(', ')}`);
+// The base board's own parts: a part on one of their pins is said (a warning), a free port or the
+// board's own I2C bus isn't.
+const shared = readCustomBoard({ format: FORMAT, name: 'Share', base: 'adafruit_magtag_2.9_grayscale', parts: [
+    { type: 'button', pins: { pin: 'D10' } }, { type: 'led', pins: { pin: 'D13' } }, { type: 'button', pins: { pin: 'BUTTON_A' } }, { type: 'si7021' }] });
+check(shared.ok && shared.warnings.length === 2 && /pin 13 is .*LED · D13 \(Red LED\)/.test(shared.warnings[0]) && /pin 15 is .*BUTTON_A/.test(shared.warnings[1]),
+    `the MagTag's own pins: ${shared.warnings.map((w) => w.split(';')[0]).join(' / ')} (D10, a STEMMA port, and the Si7021 on its I2C: nothing said)`);
 const good = JSON.parse(readFileSync(boardFile, 'utf8'));
 check(readCustomBoard(good).ok && JSON.stringify(await decodeCustomBoard(await encodeCustomBoard(good))) === JSON.stringify(good), 'pico-parts.json reads, and goes into a link and back');
 
