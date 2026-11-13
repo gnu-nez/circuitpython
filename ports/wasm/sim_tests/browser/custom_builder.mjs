@@ -76,6 +76,30 @@ await page.waitForTimeout(300);
 const imported = await page.evaluate(() => ({ name: document.getElementById('cbName').value, parts: document.querySelectorAll('#cbParts fieldset').length }));
 check(imported.name === 'Pico parts test' && imported.parts === 5 && /Ready: 5 parts/.test(await checkText()), `Import: "${imported.name}", ${imported.parts} parts, ${await checkText()}`);
 
+// The Parts card on a custom board's page (both modes): the pot's slider, the button held with the
+// pointer, the LED and the strip's indicators, as a program reads and drives them.
+const { encodeCustomBoard } = await import('../../js/custom/board.mjs');
+const { readFileSync: readText } = await import('node:fs');
+const link = await encodeCustomBoard(JSON.parse(readText(path.join(root, 'sim_tests', 'custom', 'pico-parts.json'), 'utf8')));
+for (const mode of ['', '&worker=0']) {
+    await page.goto(`${base}/board.html?custom=${link}${mode}`); await ready();
+    await page.evaluate((c) => { document.getElementById('code').value = c; }, readText(path.join(root, 'sim_tests', 'custom', 'parts_code.py'), 'utf8').replace('time.sleep(0.4)', 'time.sleep(1.5)'));
+    await page.locator('[data-part="pot"] input[type=range]').evaluate((el) => { el.value = '3.3'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.click('#run');
+    await page.waitForFunction(() => /button True/.test(document.getElementById('console').textContent), null, { timeout: 15000 }).catch(() => {});
+    const b = page.locator('[data-part="button"] button[data-control="Press"]');
+    await b.scrollIntoViewIfNeeded();
+    const box = await b.boundingBox();
+    await page.mouse.move(box.x + 5, box.y + 5); await page.mouse.down();
+    const ledWhile = await page.waitForFunction(() => document.querySelector('[data-part="led"] .part-led')?.dataset.on === 'true', null, { timeout: 5000 }).then(() => true).catch(() => false);
+    await page.waitForFunction(() => /done|Error/.test(document.getElementById('console').textContent), null, { timeout: 15000 }).catch(() => {});
+    await page.mouse.up();
+    const px = await page.locator('[data-part="strip"] .part-pixels > span').first().getAttribute('data-rgb');
+    const c = await page.evaluate(() => document.getElementById('console').textContent);
+    check(/pot 1\.0/.test(c) && /button False/.test(c) && ledWhile && px === '255,0,0',
+        `the Parts card (${mode ? 'page' : 'worker'} mode): the slider set the pot (${c.match(/pot [\d.]+/)?.[0]}), the held button read ${/button False/.test(c) ? 'pressed' : 'NOT pressed'}, the LED indicator ${ledWhile ? 'lit' : 'NOT lit'}, pixel 0 ${px}`);
+}
+
 await app.close();
 server.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);

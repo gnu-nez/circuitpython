@@ -826,6 +826,11 @@ async function start() {
     ui = uiModule.mount({ board, dev, pose, entry, canvas, params,
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
     $('help').innerHTML = ui.help || '';
+    // A custom board's parts, with their controls (js/ui/parts-card.mjs).
+    if (customBoard) {
+        const { mountPartsCard } = await import('./js/ui/parts-card.mjs');
+        mountPartsCard($('lower'), { board: customBoard, devices: dev.custom || {} });
+    }
     // Every board's wiring: what each pin is connected to, live (js/ui/wiring-view.mjs).
     const { wiringFor, createWiringView } = await import('./js/ui/wiring-view.mjs');
     const wiringDesc = wiringFor(entry.id, dev);

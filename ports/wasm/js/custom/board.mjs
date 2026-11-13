@@ -84,7 +84,7 @@ export function readCustomBoard(input, { tables = TABLES, knownBases = null } = 
             if (!(k in d.options)) errors.push(`${id}: ${p.type} has no option "${k}" (${Object.keys(d.options).join(', ') || 'none'})`);
             else options[k] = v;
         }
-        const part = { id, type: p.type, pins: { ...pins }, gpio, options, address: null, scl: null, sck: null };
+        const part = { id, type: p.type, pins: { ...pins }, gpio, options, address: null, scl: null, sck: null, i2c: p.i2c ? { ...p.i2c } : null };
         if (d.bus === 'i2c') {
             const address = p.address === undefined ? d.address : parseAddress(p.address);
             if (!Number.isInteger(address) || address < 0x08 || address > 0x77) errors.push(`${id}: I2C address "${p.address}" isn't 0x08-0x77`);

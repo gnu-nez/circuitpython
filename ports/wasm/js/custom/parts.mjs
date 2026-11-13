@@ -6,6 +6,15 @@
 //   address  the default I2C address, addresses: the ones it can have
 //   options  name -> default
 //   attach(bus, gpio, options, { address, scl }) -> the device: gpio is { role: pin number }
+//   controls the page's controls and indicators for it (js/ui/parts-card.mjs), each acting on the
+//            device (in worker mode the page's copy, which passes what it's told on to the worker's):
+//            { kind: 'hold', label, down(d), up(d) }  a button held down
+//            { kind: 'button', label, act(d) }         a click
+//            { kind: 'toggle', label(d), act(d) }      a click, its label the state
+//            { kind: 'slider', label, min, max, step, unit, value(d), set(d, v) }
+//            { kind: 'select', label, choices, value(d), set(d, v) }
+//            { kind: 'led', value(d) }                 lit or not
+//            { kind: 'pixels', value(d) }              [[r, g, b], ...]
 import { Button } from '../devices/button.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
@@ -13,7 +22,7 @@ import { NeoPixelStrip } from '../devices/neopixel.mjs';
 import { AnalogSource } from '../devices/analog.mjs';
 import { SlideSwitch } from '../devices/switch.mjs';
 import { TouchPad } from '../devices/touchpad.mjs';
-import { LIS3DH } from '../devices/lis3dh.mjs';
+import { LIS3DH, ORIENTATIONS } from '../devices/lis3dh.mjs';
 import { I2C_PARTS, WINGS, attachWing } from '../devices/sensors.mjs';
 
 export const PARTS = {
@@ -21,46 +30,67 @@ export const PARTS = {
         title: 'Push button (pressed: the pin reads low, unless active_low is false)', pins: { pin: 'digital' },
         options: { active_low: true },
         attach: (bus, g, o) => bus.addPinDevice(new Button(g.pin, { activeLow: o.active_low })),
+        controls: [{ kind: 'hold', label: 'Press', down: (d) => d.press(), up: (d) => d.release() }],
     },
     led: {
         title: 'LED (with its resistor), lit when the pin is high (or low: active_low)', pins: { pin: 'digital' },
         options: { active_low: false },
         attach: (bus, g, o) => bus.addPinDevice(new LED(g.pin, { activeLow: o.active_low })),
+        controls: [{ kind: 'led', value: (d) => d.on }],
     },
     rotary_encoder: {
         title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },
         options: { detents_per_turn: 20 },
         attach: (bus, g, o) => bus.addPinDevice(new RotaryEncoder(g.a, g.b, { detentsPerTurn: o.detents_per_turn, switchPin: g.button ?? null })),
+        controls: [{ kind: 'button', label: '⟲ one detent', act: (d) => d.turn(-1) }, { kind: 'button', label: '⟳ one detent', act: (d) => d.turn(1) },
+            { kind: 'hold', label: 'Press', down: (d) => d.press(true), up: (d) => d.press(false), when: (g) => g.button !== undefined }],
     },
     neopixel_strip: {
         title: 'NeoPixel strip or ring (WS2812)', pins: { data: 'digital' },
         options: { count: 8, order: 'GRB' },
         attach: (bus, g, o) => bus.addPinDevice(new NeoPixelStrip(g.data, o.count, { order: o.order })),
+        controls: [{ kind: 'pixels', value: (d) => d.shown() }],
     },
     potentiometer: {
         title: 'Potentiometer (its wiper on an analog pin)', pins: { wiper: 'analog' },
         options: { volts: 1.65 },
         attach: (bus, g, o) => bus.addPinDevice(new AnalogSource(g.wiper, o.volts)),
+        controls: [{ kind: 'slider', label: 'Wiper', min: 0, max: 3.3, step: 0.01, unit: 'V', value: (d) => d.volts, set: (d, v) => d.set(v) }],
     },
     slide_switch: {
         title: 'Slide switch', pins: { pin: 'digital' }, options: {},
         attach: (bus, g) => bus.addPinDevice(new SlideSwitch(g.pin)),
+        controls: [{ kind: 'toggle', label: (d) => `Slide (${d.position})`, act: (d) => d.toggle() }],
     },
     touch_pad: {
         title: 'Capacitive touch pad (touchio)', pins: { pin: 'touch' }, options: {},
         attach: (bus, g) => bus.addReadListener(bus.addPinDevice(new TouchPad(g.pin))),
+        controls: [{ kind: 'hold', label: 'Touch', down: (d) => d.touch(true), up: (d) => d.touch(false) }],
     },
     lis3dh: {
         title: 'LIS3DH accelerometer (I2C, 0x18 or 0x19)', bus: 'i2c', address: 0x18, addresses: [0x18, 0x19],
         pins: { int1: 'digital?' }, options: {},
         attach: (bus, g, o, { address, scl }) => bus.addI2C(address, new LIS3DH({ int1Pin: g.int1 ?? null }), scl === null ? {} : { bus: scl }),
+        controls: [{ kind: 'select', label: 'Lying', choices: Object.keys(ORIENTATIONS), value: (d) => d.orientation || 'upright', set: (d, v) => { d.setOrientation(v); d.orientation = v; } },
+            { kind: 'button', label: 'Tap', act: (d) => d.tap() }, { kind: 'button', label: 'Double tap', act: (d) => d.tap({ double: true }) }],
     },
+};
+
+// The I2C sensors' controls: their readings, as sliders.
+const field = (label, key, min, max, step, unit) => ({ kind: 'slider', label, min, max, step, unit, value: (d) => d[key], set: (d, v) => { d[key] = v; } });
+const SENSOR_CONTROLS = {
+    soil: [{ kind: 'slider', label: 'Moisture', min: 200, max: 2000, step: 10, unit: '', value: (d) => d.moisture, set: (d, v) => d.setMoisture(v) }, field('Temperature', 'celsius', -10, 50, 0.5, '°C')],
+    mcp9600: [field('Hot junction', 'celsius', -50, 500, 1, '°C'), field('Ambient', 'ambient', -10, 50, 0.5, '°C')],
+    si7021: [field('Temperature', 'celsius', -10, 50, 0.5, '°C'), field('Humidity', 'humidity', 0, 100, 1, '%')],
+    max17048: [field('Battery', 'volts', 3.0, 4.3, 0.01, 'V'), field('Charge', 'percent', 0, 100, 1, '%')],
+    stcc4: [field('CO₂', 'co2', 400, 5000, 10, 'ppm'), field('Temperature', 'celsius', -10, 50, 0.5, '°C'), field('Humidity', 'humidity', 0, 100, 1, '%')],
+    gamepad: ['X', 'Y', 'A', 'B', 'SELECT', 'START'].map((b) => ({ kind: 'hold', label: b, down: (d) => d.press(b), up: (d) => d.release(b) })),
 };
 
 // Every I2C sensor the guides use (js/devices/sensors.mjs), at its usual address.
 for (const [type, p] of Object.entries(I2C_PARTS)) {
     PARTS[type] = {
-        title: p.title, bus: 'i2c', address: p.address, addresses: [p.address], pins: {}, options: {},
+        title: p.title, bus: 'i2c', address: p.address, addresses: [p.address], pins: {}, options: {}, controls: SENSOR_CONTROLS[type] || [],
         attach: (bus, g, o, { address, scl }) => { const dev = p.make(o); bus.addI2C(address, dev, scl === null ? {} : { bus: scl }); return dev; },
     };
 }
@@ -68,7 +98,7 @@ for (const [type, p] of Object.entries(I2C_PARTS)) {
 // The FeatherWings on SPI (their chip select, D/C and, for some, busy pins).
 for (const [type, w] of Object.entries(WINGS)) {
     PARTS[type] = {
-        title: w.title, bus: 'spi', pins: { cs: 'digital', dc: 'digital', busy: 'digital?' }, options: {},
+        title: w.title, bus: 'spi', pins: { cs: 'digital', dc: 'digital', busy: 'digital?' }, options: {}, controls: [],
         attach: (bus, g, o, { scl, sck }) => attachWing(bus, type, { cs: g.cs, dc: g.dc, busy: g.busy ?? null, clock: sck ?? undefined, scl: scl ?? undefined }),
     };
 }
