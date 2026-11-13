@@ -14,6 +14,7 @@
 //   claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs
 // Keep it in step with the page: see mcp/README.md, "Feature parity".
 
+import { standIn, assetsMentioned } from '../js/standins.mjs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -168,6 +169,7 @@ server.registerTool('launch', {
         shared_drive: z.boolean().default(false).describe('false (default): CIRCUITPY as on a board, read-only to code unless boot.py remounts it, and then read-only to this server; true: code and this server both may write it at any time, NOT like a board (a program that saves files may then fail on a real one)'),
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
+        standins: z.boolean().default(false).describe('make up stand-in files (placeholders: a bitmap, a sound, a font) for those code.py names that the drive lacks, as a guide often expects files its download doesn\'t include; the result lists them'),
         drive_image: z.string().optional().describe('CIRCUITPY (a FAT drive, as on a board) as an image file on this computer: loaded if it exists (then it is the drive: the drive folder is not copied in), made otherwise; saved when the board closes or power-cycles, and with the drive tool'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
         clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
@@ -175,7 +177,7 @@ server.registerTool('launch', {
         speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, drive_image }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, drive_image, standins }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -213,13 +215,26 @@ server.registerTool('launch', {
     if (speed !== 'full') await sim.setSpeed(speed);
     if (demo && !BOARDS[board].demos?.[demo]) throw new Error(`no demo ${demo} for ${board} (its demos: ${Object.keys(BOARDS[board].demos || {}).join(', ') || 'none'})`);
     if (code !== undefined) await sim.writeDriveFile('code.py', code);
+    // standins: placeholders for the fonts, images and sounds code.py names but the drive lacks.
+    const standinsMade = [];
+    if (standins) {
+        const STANDIN_DISPLAY = { 'adafruit_magtag_2.9_grayscale': { width: 296, height: 128 }, adafruit_pyportal: { width: 320, height: 240 }, adafruit_pyportal_titano: { width: 480, height: 320 } };
+        let src = '';
+        try { src = (await sim.readDrive('code.py')).toString(); } catch { /* no code.py */ }
+        for (const name of assetsMentioned(src)) {
+            const rel = name.replace(/^\/+/, '');
+            try { await sim.readDrive(rel); continue; } catch { /* missing: make one */ }
+            const data = standIn(name, STANDIN_DISPLAY[board] || {});
+            if (data) { await sim.writeDriveFile(rel, data, { internal: true }); standinsMade.push('/' + rel); }
+        }
+    }
     let started = false;
     if (run) {
         try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
     }
     await sim.waitFor({ timeoutMs: 300 });
     return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath,
-        demo_files: demo ? demoFiles : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined,
+        demo_files: demo ? demoFiles : undefined, standins_made: standinsMade.length ? standinsMade : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined,
         shared_drive: sim.driveShared ? 'on: code and this server both may write CIRCUITPY, NOT like a board' : undefined, running_code_py: started, console: sim.readConsole() });
 }));
 

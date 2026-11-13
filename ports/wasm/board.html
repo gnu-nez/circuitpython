@@ -200,6 +200,7 @@
         <span id="optionsArea" style="display:contents"></span>
         <select id="demo"></select>
         <button class="primary" id="run">Run code.py</button>
+        <label class="muted" style="font-size:13px" title="Before Run: stand-ins (placeholders) for fonts, images and sounds code.py names that aren't on the drive, each listed in the console. A guide often expects files its download doesn't include."><input type="checkbox" id="standins"> make up missing files</label>
         <button type="button" id="copyToDrive" hidden title="Copy this demo, with your edits, onto the drive you keep: its code.py replaces the drive's code.py. Demos run on a scratch drive; this puts one on yours.">Copy to drive</button>
         <label id="soundWrap" hidden title="Play the board's speaker through this computer"><input type="checkbox" id="sound" checked> sound
           <input type="range" id="volume" min="0" max="100" value="80" style="width:70px;vertical-align:middle" title="Volume" aria-label="Volume"></label>
@@ -229,6 +230,7 @@
 </main>
 <script type="module">
 import { loadImage, saveImage, removeImage, loadKept, saveKept, removeKept } from './js/fat-store.mjs';
+import { standIn, assetsMentioned } from './js/standins.mjs';
 import { CircuitPython } from './js/board.mjs';
 import { attachHighlight, languageOf, HIGHLIGHT_CSS } from './js/ui/highlight.mjs';
 import { BOARDS, byId, filterBoards } from './js/boards/index.mjs';
@@ -529,9 +531,29 @@ async function run() {
         files['code.py'] = editingFile ? (await savedDemoCode()).code : $('code').value;
         for (const [path, data] of Object.entries(files)) board.writeFile('/' + path, data);
     }
+    // "Make up missing files" (off unless chosen): stand-ins for what code.py names but the drive
+    // hasn't (js/standins.mjs), each listed in the console.
+    const madeUp = $('standins').checked ? await makeStandIns() : [];
     $('console').textContent = '';
+    if (madeUp.length) writeConsole(`[page] Made up ${madeUp.length} stand-in file${madeUp.length > 1 ? 's' : ''} (placeholders, not the real ones): ${madeUp.join(', ')}\n`);
     setStatus('Running code.py');
     board.execFile('/code.py');
+}
+
+// Stand-ins for the fonts, images and sounds code.py names that aren't on the drive (an image the
+// size of the board's display, as the guide survey makes them).
+const STANDIN_DISPLAY = { 'adafruit_magtag_2.9_grayscale': { width: 296, height: 128 }, adafruit_pyportal: { width: 320, height: 240 }, adafruit_pyportal_titano: { width: 480, height: 320 } };
+async function makeStandIns() {
+    const src = await board.readFile('/code.py');
+    if (!src) return [];
+    const made = [];
+    for (const name of assetsMentioned(new TextDecoder().decode(src))) {
+        const p = name.startsWith('/') ? name : '/' + name;
+        if (await board.readFile(p)) continue;
+        const data = standIn(name, STANDIN_DISPLAY[entry.id] || {});
+        if (data) { await board.writeFile(p, data); made.push(p); }
+    }
+    return made;
 }
 
 // CIRCUITPY is the board's code's (its boot.py called storage.remount("/", readonly=False)):
@@ -827,6 +849,8 @@ async function start() {
     };
     $('fileClose').onclick = () => showDemoCode();
     $('revert').onclick = async () => { try { localStorage.removeItem(codeKey()); } catch { /* no storage */ } await showDemoCode(); };
+    try { $('standins').checked = localStorage.getItem('cpwasm-standins') === '1'; } catch { /* no storage */ }
+    $('standins').onchange = () => { try { localStorage.setItem('cpwasm-standins', $('standins').checked ? '1' : '0'); } catch { /* no storage */ } };
     $('demo').onchange = () => {
         // Back to the drive's own code.py after a demo ran on a FAT build: the board starts again
         // from the stored drive, so the demo's files don't stay on the drive you keep.
@@ -969,6 +993,7 @@ async function start() {
         try {
             for (const k of Object.keys(localStorage)) if (k.startsWith(`cpwasm-code-${entry.id}-`)) localStorage.removeItem(k);
             localStorage.removeItem('cpwasm-drive-shared');
+            localStorage.removeItem('cpwasm-standins');
             localStorage.removeItem('cpwasm-theme');
         } catch { /* no storage */ }
         cards.reset({ reload: false });      // (the page goes below, once the kept drive is gone)

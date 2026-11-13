@@ -243,6 +243,17 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         await call('close', { name: 'fb' });
     }
 }
+// standins: a program that opens a bitmap the drive hasn't gets a placeholder the display's size,
+// and the launch lists it.
+{
+    const r = await call('launch', { name: 'si', board: 'adafruit_magtag_2.9_grayscale', standins: true,
+        code: 'import displayio\nb = displayio.OnDiskBitmap("/images/not_here.bmp")\nprint("stand-in", b.width, b.height)\n' });
+    const out = await call('console', { target: 'si', wait_ms: 10000, pattern: 'stand-in \\d|Error', all: true });
+    const text = JSON.stringify(out.json ?? out.text ?? '');
+    check(r.json?.standins_made?.includes('/images/not_here.bmp') && /stand-in 296 128/.test(text),
+        `standins: ${JSON.stringify(r.json?.standins_made)} made, and the program loaded it: "${(text.match(/stand-in \d+ \d+/) || [''])[0]}"`);
+    await call('close', { name: 'si' });
+}
 const il = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', demo: 'wake_on_button', panel: 'il0373' });
 await call('wait', { until: 'deep_sleep', timeout_ms: 15000 });
 const ils = await call('state');
