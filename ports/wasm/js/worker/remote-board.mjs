@@ -23,7 +23,7 @@ import { apply, collectClasses, wrap } from './mirror.mjs';
 const DEVICE_MODULES = ['ble', 'button', 'crickit', 'encoder', 'esp32spi', 'featherwings', 'galactic_unicorn', 'il0373', 'ili9341', 'ir', 'led',
     'lis3dh', 'microphone', 'neopixel', 'rfm69', 'sensors', 'ssd1680', 'switch', 'sx1276', 'touchpad', 'touchscreen', 'adt7410', 'analog'];
 
-export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null, network = false, debug = false, jspi = true, fatImage = null }) {
+export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null, network = false, debug = false, jspi = true, fatImage = null, custom = null }) {
     const worker = new Worker(new URL('./vm-worker.mjs', import.meta.url), { type: 'module' });
     const boardModule = entry.module ? await import(new URL('../../' + entry.module, import.meta.url).href) : null;
     // The twins: the same models, on a bus that never runs.
@@ -31,7 +31,8 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
     let pinLevels = new Uint8Array(64);
     twinBus.readPin = (pin) => pinLevels[pin] || 0;
     if (audio) twinBus.attachAudio(audio);
-    const rawDevices = boardModule ? boardModule.attachBoard(twinBus, { ...(entry.attach || {}), ...options }) : {};
+    const { withCustomParts } = await import(new URL('../custom/board.mjs', import.meta.url).href);
+    const rawDevices = withCustomParts((b, o) => (boardModule ? boardModule.attachBoard(b, o) : {}), custom)(twinBus, { ...(entry.attach || {}), ...options });
     // Classes for objects that turn up only in the worker (an auto-attached Crickit).
     const classes = collectClasses(rawDevices);
     await Promise.all(DEVICE_MODULES.map(async (name) => {
@@ -99,7 +100,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         pending.set(id, { resolve, reject });
         worker.postMessage({ t: 'init', id, jspi, wasmUrl: new URL(wasmUrl, location.href).href,
             moduleUrl: boardModule ? new URL('../../' + entry.module, import.meta.url).href : null,
-            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, fatImage: fatImage || null, audio: Boolean(audio), ble: Boolean(entry.ble), network: Boolean(network), debug: Boolean(debug), canvas: offscreen },
+            entry: { id: entry.id, speakerEnablePin: entry.speakerEnablePin, attach: entry.attach || {} }, options, custom: custom || null, fatImage: fatImage || null, audio: Boolean(audio), ble: Boolean(entry.ble), network: Boolean(network), debug: Boolean(debug), canvas: offscreen },
         offscreen ? [offscreen] : []);
     });
     if (canvas && shown?.width) { canvas.style.width = shown.width + 'px'; canvas.style.height = shown.height + 'px'; }

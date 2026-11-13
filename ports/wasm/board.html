@@ -244,7 +244,18 @@ import { AudioSink } from './js/audio/sink.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const entry = byId(params.get('board')) || BOARDS[0];
+// ?custom=: a custom board (js/custom/board.mjs), its base board with parts on its pins.
+const { readCustomBoard, decodeCustomBoard, withCustomParts } = await import('./js/custom/board.mjs');
+let customBoard = null, customErrors = null, customFile = null;
+if (params.get('custom')) {
+    try {
+        customFile = await decodeCustomBoard(params.get('custom'));
+        const r = readCustomBoard(customFile, { knownBases: BOARDS.map((b) => b.id) });
+        if (r.ok) customBoard = Object.assign(r.board, { warnings: r.warnings }); else customErrors = r.errors;
+    } catch (e) { customErrors = [`the link's custom board can't be read (${e.message})`]; }
+}
+const entry = (customBoard && byId(customBoard.base)) || byId(params.get('board')) || BOARDS[0];
+const boardTitle = customBoard ? `CUSTOM - ${customBoard.name}` : entry.name;
 let board, dev, ui, wiring = null;
 let debugCard = null;
 const pose = new BoardPose();
@@ -302,8 +313,32 @@ function renderList(text) {
         item.onclick = () => { const p = new URLSearchParams(); p.set('board', b.id); location.search = p.toString(); };
         list.appendChild(item);
     }
-    if (!found.length) list.innerHTML = '<div class="board-none">No board matches.</div>';
+    // The custom boards saved in this browser (js/ui/custom-builder.mjs), then the builder.
+    const q = (text || '').trim().toLowerCase();
+    for (const cb of savedCustomBoards()) {
+        if (q && !`custom ${cb.name} ${cb.base} ${cb.parts.map((p) => p.type).join(' ')}`.toLowerCase().includes(q)) continue;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'board-item' + (customBoard && customBoard.name === cb.name ? ' current' : '');
+        item.innerHTML = '<b></b><span></span>';
+        item.querySelector('b').textContent = `CUSTOM - ${cb.name}`;
+        item.querySelector('span').textContent = `on ${byId(cb.base)?.name || cb.base} · ${cb.parts.length} part${cb.parts.length === 1 ? '' : 's'}: ${cb.parts.map((p) => p.type).join(', ')}`;
+        item.onclick = async () => { location.href = await customBoardUrl(cb); };
+        list.appendChild(item);
+    }
+    const build = document.createElement('button');
+    build.type = 'button';
+    build.className = 'board-item';
+    build.id = 'buildCustom';
+    build.innerHTML = '<b></b><span></span>';
+    build.querySelector('b').textContent = customBoard ? '✎ Edit this custom board…' : '＋ Build a custom board…';
+    build.querySelector('span').textContent = 'A base board with parts wired to its pins: buttons, encoders, sensors, NeoPixels…';
+    build.onclick = () => { $('boardList').hidden = true; builder.open(customFile || null); };
+    list.appendChild(build);
+    if (!found.length && list.children.length <= 1) list.insertAdjacentHTML('afterbegin', '<div class="board-none">No board matches.</div>');
 }
+const { createCustomBuilder, savedCustomBoards, customBoardUrl } = await import('./js/ui/custom-builder.mjs');
+const builder = createCustomBuilder({ boards: BOARDS, start: customFile });
 $('boardFilter').addEventListener('focus', () => { renderList($('boardFilter').value); $('boardList').hidden = false; });
 $('boardFilter').addEventListener('input', () => { renderList($('boardFilter').value); $('boardList').hidden = false; });
 document.addEventListener('pointerdown', (e) => { if (!$('picker').contains(e.target)) $('boardList').hidden = true; });
@@ -735,8 +770,10 @@ function mountDriveCard() {
 }
 
 async function start() {
-    document.title = `${entry.name} — CircuitPython simulator`;
-    $('boardName').textContent = entry.name;
+    document.title = `${boardTitle} — CircuitPython simulator`;
+    if (customErrors) writeConsole(`[page] The link's custom board isn't right, so this is ${entry.name}:\n  ${customErrors.join('\n  ')}\n`);
+    for (const w of customBoard?.warnings || []) writeConsole(`[page] ${w}\n`);
+    $('boardName').textContent = boardTitle;
     $('boardSummary').textContent = `${entry.chip} · ${entry.summary}`;
     $('boardFilter').value = '';
     const options = boardOptions();
@@ -764,12 +801,12 @@ async function start() {
     // instead (as before; also the fallback without Workers).
     // The board's drive (FAT, as on a board) is kept in the browser's own storage, per board
     // (js/fat-store.mjs): loaded before the board starts (a normal build ignores it).
-    const driveKey = `drive:${entry.id}`;
+    const driveKey = customBoard ? `drive:custom:${customBoard.name}` : `drive:${entry.id}`;   // a custom board keeps its own drive
     const storedDrive = await loadImage(driveKey);
     const useWorker = params.get('worker') !== '0' && typeof Worker === 'function';
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
-        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
+        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
             onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl) });
         audioBus = board.bus;
         if (board.network) network = board.network;     // the Network card configures the worker's bridge
@@ -782,7 +819,7 @@ async function start() {
         jspi: params.get('jspi') !== '0',      // ?jspi=0: never suspend the whole stack (as before JSPI)
         onStdout: writeConsole,
         onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },
-        setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (bleUi) ble = bleUi.makePageRadio(bus); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return boardModule ? boardModule.attachBoard(bus, { ...(entry.attach || {}), ...options }) : {}; },
+        setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (bleUi) ble = bleUi.makePageRadio(bus); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return withCustomParts((b, o) => (boardModule ? boardModule.attachBoard(b, o) : {}), customBoard)(bus, { ...(entry.attach || {}), ...options }); },
     });
     dev = board.devices || {};
     const uiModule = await import('./' + entry.ui);
@@ -811,7 +848,7 @@ async function start() {
     // Every card gets a bar: drag to move it, fold it up, pop it out (js/ui/cards.mjs).
     const { setupCards } = await import('./js/ui/cards.mjs');
     const cards = setupCards({ boardId: entry.id, containers: { left: $('leftColumn'), lower: $('lower'), right: $('rightColumn') },
-        defaultTitles: new Map([[$('boardCard'), entry.name], [$('codeCard'), 'code.py and the serial console']]) });
+        defaultTitles: new Map([[$('boardCard'), boardTitle], [$('codeCard'), 'code.py and the serial console']]) });
     $('resetLayout').onclick = () => cards.reset();
     $('theme').value = document.documentElement.dataset.theme || '';
     $('theme').onchange = () => {

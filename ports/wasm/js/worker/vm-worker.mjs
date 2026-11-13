@@ -16,6 +16,7 @@
 //   snap      the models' data, the pin levels and the board's state
 // Sound goes back to the page, which has WebAudio (a worker has none).
 
+import { withCustomParts } from '../custom/board.mjs';
 import { CircuitPython } from '../board.mjs';
 import { makeDebugger } from '../debugger.mjs';
 import { AudioSink } from '../audio/sink.mjs';
@@ -94,7 +95,7 @@ async function init(m) {
                 air.add(radio); air.add(phone);
                 ble = { air, radio, phone };
             }
-            return boardModule ? boardModule.attachBoard(bus, { ...(entry.attach || {}), ...(m.options || {}) }) : {};
+            return withCustomParts((b, o) => (boardModule ? boardModule.attachBoard(b, o) : {}), m.custom || null)(bus, { ...(entry.attach || {}), ...(m.options || {}) });
         },
     });
     devices = board.devices || {};

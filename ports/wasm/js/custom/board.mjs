@@ -121,6 +121,17 @@ export function attachCustomParts(bus, board) {
     return { devices, warnings };
 }
 
+/** A board's attach function with a custom board's parts after it, as devices.custom (the page, its
+ *  worker and the worker's twins all wire a board this way, so their device trees match). */
+export function withCustomParts(attach, custom) {
+    if (!custom) return attach;
+    return (bus, options) => {
+        const devices = attach(bus, options) || {};
+        devices.custom = attachCustomParts(bus, custom).devices;
+        return devices;
+    };
+}
+
 // A custom board in a link (?custom=): its JSON, deflated, base64url.
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));

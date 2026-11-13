@@ -1,0 +1,81 @@
+// sim_tests/browser/custom_builder.mjs — the page's custom board builder (js/ui/custom-builder.mjs),
+// as a person uses it: opened from the picker, parts added and their pins chosen, a clash said, the
+// file exported, saved and opened (the page becomes the custom board, the picker lists it), a file imported.
+//   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/custom_builder.mjs   (it serves the page itself)
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// The page, served from the port's folder on a free port (as magtag_page.mjs serves it).
+import http from 'node:http';
+import { readFileSync as readServed } from 'node:fs';
+const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',
+    '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const server = http.createServer((req, res) => {
+    const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    res.end(readServed(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
+const { _electron: electron } = require('playwright-core');
+const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const page = await app.firstWindow();
+await page.setViewportSize({ width: 1300, height: 1000 });
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+const checkText = () => page.evaluate(() => document.querySelector('#cbCheck').textContent.replace(/\s+/g, ' ').trim());
+
+await page.goto(`${base}/board.html?board=raspberry_pi_pico2_w&worker=0`); await ready();
+await page.evaluate(() => localStorage.removeItem('cpwasm-custom-boards'));
+await page.click('#boardFilter');
+await page.click('#buildCustom');
+check(await page.evaluate(() => document.getElementById('customBuilder').open), 'the picker\'s "Build a custom board…" opens the builder');
+
+await page.fill('#cbName', 'Builder test');
+await page.selectOption('#cbBase', 'raspberry_pi_pico2_w');
+await page.selectOption('#cbType', 'button'); await page.click('#cbAdd');
+await page.selectOption('select[data-i="0"][data-pin="pin"]', 'GP10');
+await page.selectOption('#cbType', 'led'); await page.click('#cbAdd');
+await page.selectOption('select[data-i="1"][data-pin="pin"]', 'GP10');
+const clash = await checkText(), disabled = await page.evaluate(() => document.getElementById('cbOpen').disabled);
+check(/pin 10 is already button-1\.pin's/.test(clash) && disabled, `a pin used twice is said, and Save is off: "${clash.slice(0, 90)}"`);
+await page.selectOption('select[data-i="1"][data-pin="pin"]', 'GP11');
+check(/Ready: 2 parts on raspberry_pi_pico2_w/.test(await checkText()), `fixed: "${await checkText()}"`);
+
+// Export: what the link it clicks would download.
+const exported = await page.evaluate(async () => {
+    let got = null; const orig = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { got = { href: this.href, name: this.download }; };
+    document.getElementById('cbExport').click();
+    HTMLAnchorElement.prototype.click = orig;
+    return { name: got.name, json: JSON.parse(await (await fetch(got.href)).text()) };
+});
+check(exported.name === 'Builder_test.json' && exported.json.format === 'cpwasm-custom-board/1' && exported.json.base === 'raspberry_pi_pico2_w'
+    && JSON.stringify(exported.json.parts) === JSON.stringify([{ type: 'button', pins: { pin: 'GP10' } }, { type: 'led', pins: { pin: 'GP11' } }]),
+    `Export: ${exported.name}: ${JSON.stringify(exported.json.parts)}`);
+
+// Save and open: the page becomes the custom board; the picker lists it.
+await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.click('#cbOpen')]);
+await ready();
+const parts = await page.evaluate(() => Object.keys(window.sim.devices.custom || {}).join(','));
+check(/^CUSTOM - Builder test/.test(await page.title()) && parts === 'button-1,led-2' && /custom=/.test(page.url()), `Save and open: "${await page.title()}", parts ${parts}`);
+await page.click('#boardFilter');
+const listed = await page.evaluate(() => [...document.querySelectorAll('#boardList .board-item b')].map((b) => b.textContent).filter((t) => /CUSTOM|custom board/.test(t)));
+check(listed.includes('CUSTOM - Builder test') && listed.includes('✎ Edit this custom board…'), `the picker: ${listed.join(' · ')}`);
+
+// Import a file: its parts in the form.
+await page.click('#buildCustom');
+await page.setInputFiles('#cbImport', path.join(root, 'sim_tests', 'custom', 'pico-parts.json'));
+await page.waitForTimeout(300);
+const imported = await page.evaluate(() => ({ name: document.getElementById('cbName').value, parts: document.querySelectorAll('#cbParts fieldset').length }));
+check(imported.name === 'Pico parts test' && imported.parts === 5 && /Ready: 5 parts/.test(await checkText()), `Import: "${imported.name}", ${imported.parts} parts, ${await checkText()}`);
+
+await app.close();
+server.close();
+console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);

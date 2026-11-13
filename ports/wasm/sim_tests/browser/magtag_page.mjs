@@ -177,9 +177,9 @@ await shot('6-wiring.png');
 // 5. The board picker: type to filter, pick the generic board, run its demo.
 await page.click('#boardFilter');
 await page.fill('#boardFilter', 'e-paper');
-const ePaper = await page.$$eval('.board-item', (els) => els.map((e) => e.dataset.board));
+const ePaper = await page.$$eval('.board-item[data-board]', (els) => els.map((e) => e.dataset.board));
 await page.fill('#boardFilter', 'webassembly framebuffer');
-const wasmBoards = await page.$$eval('.board-item', (els) => els.map((e) => e.dataset.board));
+const wasmBoards = await page.$$eval('.board-item[data-board]', (els) => els.map((e) => e.dataset.board));
 await page.fill('#boardFilter', 'no-such-board');
 const none = await page.$eval('#boardList', (el) => el.textContent);
 check(ePaper.join() === 'adafruit_magtag_2.9_grayscale' && wasmBoards.join() === 'generic' && /No board matches/.test(none),
