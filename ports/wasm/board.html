@@ -81,6 +81,8 @@
   .pose-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .pose-spring { font-size: 12px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
   .pose-tools button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .pose-ref { align-items: center; }
+  .pose-ref-label { font-size: 12px; color: var(--muted); }
   .pose-stage { position: relative; height: 230px; perspective: 700px; display: flex; align-items: center;
                 justify-content: center; border: 1px dashed var(--border); border-radius: 8px; cursor: grab; touch-action: none; }
   .pose-stage:active { cursor: grabbing; }
@@ -994,6 +996,7 @@ async function start() {
             for (const k of Object.keys(localStorage)) if (k.startsWith(`cpwasm-code-${entry.id}-`)) localStorage.removeItem(k);
             localStorage.removeItem('cpwasm-drive-shared');
             localStorage.removeItem('cpwasm-standins');
+            for (const k of Object.keys(localStorage)) if (k.startsWith('cpwasm-pose-ref-')) localStorage.removeItem(k);
             localStorage.removeItem('cpwasm-theme');
         } catch { /* no storage */ }
         cards.reset({ reload: false });      // (the page goes below, once the kept drive is gone)

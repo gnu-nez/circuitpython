@@ -18,20 +18,28 @@
 import { LABELS } from './pose.mjs';
 
 /** accel: the board's LIS3DH model, for Tap and Double tap (its click detector). */
-// view: where the viewer is.  'front' (the MagTag, which stands up: its screen faces you) or 'above'
-// (a board that lies on the table, such as the Circuit Playground: you look down at it, so its face,
-// not its edge, is what you see).  home: the named orientation it starts in and Reset returns to.
-export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx = 231, heightPx = 157, depthPx = 10, accel = null, view = 'front', home = 'upright' } = {}) {
+// The reference point (the "Reference point: Front | Above" buttons), what the face you see means:
+// 'front', standing on its edge facing you (the accelerometer reads standing; the MagTag's start), or
+// 'above', lying flat on a table seen from above (it reads lying flat; the Circuit Playground's start).
+// Either way its face is towards you; Reset returns to that.  view: the board's starting choice;
+// storageKey: where the person's choice is kept (localStorage), so it lasts.
+const REF_HOME = { front: 'upright', above: 'face_up' };
+export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx = 231, heightPx = 157, depthPx = 10, accel = null, view = 'front', storageKey = null } = {}) {
+    try { const kept = storageKey && localStorage.getItem(storageKey); if (kept in REF_HOME) view = kept; } catch { /* no storage */ }
     container.classList.add('pose3d');
     container.innerHTML = `
       <div class="pose-tools">
         <button type="button" data-mode="rotate" class="on" title="Drag to pitch and yaw; Shift-drag to roll">Rotate</button>
         <button type="button" data-mode="move" title="Drag to move in X and Y; Shift-drag for Z">Move</button>
-        <button type="button" data-act="reset" title="${home === 'upright' ? 'Upright' : 'Back as it started'} and still">Reset</button>
+        <button type="button" data-act="reset">Reset</button>
         <button type="button" data-act="shake" title="Shake side to side">Shake</button>
         <button type="button" data-act="tap" title="Tap the board (the accelerometer's click detector, if the program set it up)">Tap</button>
         <button type="button" data-act="dtap" title="Tap twice quickly">Double tap</button>
         <label class="pose-spring" title="In Move mode, return to the start when released"><input type="checkbox" data-opt="spring"> spring back</label>
+      </div>
+      <div class="pose-tools pose-ref"><span class="pose-ref-label">Reference point:</span>
+        <button type="button" data-ref="front" title="Its face towards you as it stands on its edge: the accelerometer reads standing up">Front</button>
+        <button type="button" data-ref="above" title="Its face towards you as it lies flat on a table, seen from above: the accelerometer reads lying flat">Above</button>
       </div>
       <div class="pose-stage" tabindex="0" aria-label="3D board: drag to turn it">
         <div class="pose-board">
@@ -39,7 +47,7 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
           <div class="pose-face pose-left"></div><div class="pose-face pose-right"></div>
           <div class="pose-face pose-top"></div><div class="pose-face pose-bottom"></div>
         </div>
-        <div class="pose-axes">${view === 'above' ? 'seen from above · x → · y towards you (the sky) · z ↓' : 'x → · y ↑ · z towards you'}</div>
+        <div class="pose-axes"></div>
       </div>
       <div class="pose-readout"><span class="pose-angles"></span><span class="pose-accel"></span></div>
       <div class="pose-hint"></div>
@@ -75,7 +83,22 @@ export function createPoseWidget(container, pose, { frontArtUrl = null, widthPx 
 
     let springFrom = null;      // [t0, position] while springing back
     let shakeUntil = 0;
-    container.querySelector('[data-act="reset"]').addEventListener('click', () => { springFrom = null; shakeUntil = 0; pose.reset(); if (home !== 'upright') pose.setNamed(home); });
+    // The reference point: the buttons, the axes label, Reset's title, the orientation it means.
+    const showRef = () => {
+        for (const b of container.querySelectorAll('[data-ref]')) { b.classList.toggle('on', b.dataset.ref === view); b.setAttribute('aria-pressed', String(b.dataset.ref === view)); }
+        $('.pose-axes').textContent = view === 'above' ? 'seen from above · x → · y towards you (the sky) · z ↓' : 'seen from the front · x → · y ↑ · z towards you';
+        container.querySelector('[data-act="reset"]').title = view === 'above' ? 'Lying flat, face up, and still' : 'Upright and still';
+    };
+    const setRef = (ref) => {
+        view = ref; springFrom = null; shakeUntil = 0;
+        pose.reset(); if (REF_HOME[ref] !== 'upright') pose.setNamed(REF_HOME[ref]);
+        try { if (storageKey) localStorage.setItem(storageKey, ref); } catch { /* no storage */ }
+        showRef();
+    };
+    for (const b of container.querySelectorAll('[data-ref]')) b.addEventListener('click', () => setRef(b.dataset.ref));
+    pose.reset(); if (REF_HOME[view] !== 'upright') pose.setNamed(REF_HOME[view]);
+    showRef();
+    container.querySelector('[data-act="reset"]').addEventListener('click', () => { springFrom = null; shakeUntil = 0; pose.reset(); if (REF_HOME[view] !== 'upright') pose.setNamed(REF_HOME[view]); });
     container.querySelector('[data-act="shake"]').addEventListener('click', () => { springFrom = null; shakeUntil = performance.now() + 700; });
     for (const [act, double] of [['tap', false], ['dtap', true]]) {
         const b = container.querySelector(`[data-act="${act}"]`);

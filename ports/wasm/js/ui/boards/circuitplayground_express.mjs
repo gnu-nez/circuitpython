@@ -254,14 +254,14 @@ export function mount({ dev, pose, board, params, entry, boardArea, controls, lo
         } else if (stopMic) { stopMic(); stopMic = null; dev.microphone.setLevel(Number(document.getElementById('micLevel').value) / 100); }
     };
 
-    const poseWidget = createPoseWidget($('pose3d'), pose, { widthPx: 160, heightPx: 160, depthPx: 8, frontArtUrl: entry.art, accel: dev.accel, view: 'above', home: 'face_up' });
+    const poseWidget = createPoseWidget($('pose3d'), pose, { widthPx: 160, heightPx: 160, depthPx: 8, frontArtUrl: entry.art, accel: dev.accel, view: 'above', storageKey: `cpwasm-pose-ref-${entry.id}` });
     poseWidget.setEnabled(Boolean(dev.accel));
     pose.onChange(() => {
         dev.accel.setAcceleration(...pose.accelerometerG());
         const g = pose.accelerometerG().map((v) => (v * 9.806).toFixed(1));
         $('orientation').textContent = `${POSE_LABELS[pose.nearestNamed()]} · accel ${g.join(', ')} m/s²`;
     });
-    pose.setNamed('face_up');      // the CPX usually lies on the table
+    // (The CPX usually lies on the table: its widget starts it lying flat, seen from above.)
 
     const toggleSwitch = () => { dev.slideSwitch.toggle(); $('switch').firstChild.textContent = `${dev.slideSwitch.position} `; };
     $('switch').onclick = toggleSwitch;
