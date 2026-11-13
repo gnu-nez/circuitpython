@@ -20,7 +20,9 @@ const EDGE_40_21 = [['VBUS', null, 'USB 5 V'], ['VSYS', null, 'the supply (VOLTA
 
 export function mount({ board, dev, boardArea, controls }) {
     // 20 pins along each long edge, inside the board's ends; room above and below for their labels.
-    const W = 560, H = 280, x0 = 62, boardW = 448, boardH = 170, top = 56, pitch = (boardW - 32) / 19;
+    // (The top row's labels rise above the pads, tilted, the longest (ADC_VREF, 3V3(OUT)) about 45 units: so
+    // the board starts 84 down, and the view is tall enough for the bottom row's below it.)
+    const W = 560, H = 312, x0 = 62, boardW = 448, boardH = 170, top = 84, pitch = (boardW - 32) / 19;
     const pads = [];
     const pad = (cx, cy, [label, gpio, what], n, above) => {
         const name = `pin ${n}: ${label}${what ? ` (${what})` : ''}`;
@@ -28,8 +30,10 @@ export function mount({ board, dev, boardArea, controls }) {
         return `<g class="pico-pad" data-i="${pads.length - 1}"><title>${name}</title>
             <rect x="${cx - 6}" y="${cy - 6}" width="12" height="12" rx="2" class="pico-pad-ring"/>
             <circle cx="${cx}" cy="${cy}" r="3.4" class="pico-pad-hole"/>
-            <text x="${cx}" y="${above ? cy - 13 : cy + 21}" text-anchor="middle" class="pico-pin-label"
-              transform="rotate(${above ? -70 : 70} ${cx} ${above ? cy - 13 : cy + 21})">${label}</text></g>`;
+            <text x="${cx}" y="${above ? cy - 10 : cy + 10}" text-anchor="start" dominant-baseline="middle" class="pico-pin-label"
+              transform="rotate(${above ? -70 : 70} ${cx} ${above ? cy - 10 : cy + 10})">${label}</text></g>`;
+        // (Each label starts at its pad and runs away from the board, tilted: centred on its anchor,
+        // its first half had dipped behind the board.)
     };
     let padsSvg = '';
     EDGE_40_21.forEach((p, i) => { padsSvg += pad(x0 + 16 + i * pitch, top + 8, p, 40 - i, true); });
