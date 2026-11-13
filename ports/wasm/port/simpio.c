@@ -29,7 +29,15 @@ static mp_obj_t simpio_op(uint32_t op, mp_obj_t sm, mp_obj_t data, mp_obj_t cfg)
 
 static mp_obj_t simpio_start(mp_obj_t sm, mp_obj_t program, mp_obj_t cfg) { return simpio_op(0, sm, program, cfg); }
 static MP_DEFINE_CONST_FUN_OBJ_3(simpio_start_obj, simpio_start);
-static mp_obj_t simpio_write(mp_obj_t sm, mp_obj_t data) { return simpio_op(1, sm, data, mp_const_none); }
+// A write says its element size too (the buffer's own: a bytearray 8-bit, array 'H' 16, 'L' 32), as a
+// loop does below: each element is one word into the TX FIFO.
+static mp_obj_t simpio_write(mp_obj_t sm, mp_obj_t data) {
+    mp_buffer_info_t buf;
+    mp_get_buffer_raise(data, &buf, MP_BUFFER_READ);
+    char cfg[16];
+    snprintf(cfg, sizeof(cfg), "%d", (int)mp_binary_get_size('@', buf.typecode, NULL));
+    return simpio_op(1, sm, data, mp_obj_new_str(cfg, strlen(cfg)));
+}
 static MP_DEFINE_CONST_FUN_OBJ_2(simpio_write_obj, simpio_write);
 // A loop tells the host its element size too: rp2pio's DMA moves one element
 // per transfer (bytearray: 8-bit, array 'H': 16, 'L' or memoryview.cast('L'):

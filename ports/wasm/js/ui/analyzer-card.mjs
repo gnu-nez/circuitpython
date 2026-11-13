@@ -24,7 +24,7 @@ const roleText = (r) => {
     if (r.kind === 'i2c') return `I2C ${r.line}, ${(r.frequency || 100000) / 1000} kHz`;
     if (r.kind === 'spi') return `SPI ${r.line}, ${(r.baudrate || 1e6) / 1000} kHz, mode ${(r.polarity ? 2 : 0) + (r.phase ? 1 : 0)}`;
     if (r.kind === 'uart') return `UART ${r.line || ''} ${r.baud || ''} baud`.replace(/\s+/g, ' ');
-    return { pixels: 'NeoPixel data', pwm: 'PWM', pulses: 'IR pulses', analog: 'analog', parallel: `parallel bus ${r.line}`, pio: 'rp2pio (not captured)', digital: 'digital' }[r.kind] || r.kind;
+    return { pixels: 'NeoPixel data', pwm: 'PWM', pulses: 'IR pulses', analog: 'analog', parallel: `parallel bus ${r.line}`, pio: `rp2pio SM${r.sm} ${r.line}`, digital: 'digital' }[r.kind] || r.kind;
 };
 
 /**

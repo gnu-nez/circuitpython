@@ -361,10 +361,12 @@ export class HardwareBus {
                 return 0;
             },
             // rp2pio state machines (js/devices/pio.mjs): devices with onPio(op, sm, ...).
+            // op 0 start (data: the program, cfg: its configuration), 1 write (data, cfg: the element
+            // size), 2 loop (ptr/len: the buffer, read in place; cfg: the element size), 3 stop, 4 deinit.
             pio: (op, sm, ptr, len, cfgPtr, cfgLen) => {
                 const cfg = cfgLen ? JSON.parse(new TextDecoder().decode(this._bytes(cfgPtr, cfgLen))) : null;
                 const data = len && op !== 2 ? this._bytes(ptr, len).slice() : null;
-                if (this.tap && cfg) this.tap({ kind: 'pio', op, sm, cfg });
+                if (this.tap) this.tap({ kind: 'pio', op, sm, cfg: op === 0 ? cfg : null, data, itemsize: op === 1 || op === 2 ? Number(cfg) || 1 : 0, ptr: op === 2 ? ptr : 0, len: op === 2 ? len : 0 });
                 for (const d of this.pioDevices) d.onPio(op, sm, { ptr, len, data, cfg }, this);
                 return 0;
             },

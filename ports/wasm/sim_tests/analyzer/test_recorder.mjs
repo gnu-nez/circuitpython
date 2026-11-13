@@ -191,5 +191,30 @@ print("done")
     check(!rec.notes(e ? e.data0 : 0).some((t) => /Not captured/.test(t)), 'the parallel bus pins are captured now (no "not captured" note)');
 }
 
+// ── rp2pio state machines (the Pico 2 W): drawn by running their programs (js/analyzer/pio-emu.mjs) ──
+{
+    const { rec, log } = await runOn('raspberry_pi_pico2_w', `import board, rp2pio, array, time
+sq = rp2pio.StateMachine(array.array("H", [65281, 65280]), frequency=1_000_000, first_set_pin=board.GP2)
+tx = rp2pio.StateMachine(array.array("H", [24577, 45122]), frequency=1_000_000, first_out_pin=board.GP3,
+                         first_sideset_pin=board.GP4, sideset_pin_count=1, auto_pull=True, pull_threshold=8,
+                         out_shift_right=False)
+time.sleep(0.01)
+tx.write(bytes([0xA5]))
+time.sleep(0.01)
+print("done")
+`);
+    const starts = rec.events.filter((x) => x.kind === 'pio' && x.op === 0);
+    const sq = starts[0], w = rec.events.find((x) => x.kind === 'pio' && x.op === 1);
+    const wave = sq ? rec.edges(2, sq.t + 0.5, sq.t + 1.5).edges : [];
+    const gaps = wave.slice(1).map(([t], i) => (t - wave[i][0]) * 1000);
+    check(wave.length >= 30 && gaps.every((g) => Math.abs(g - 32) < 0.01) && rec.role(2).kind === 'pio',
+        `rp2pio, free-running (set pins with [31] delays at 1 MHz): GP2 changes every ${gaps.length ? gaps[0].toFixed(1) : '?'} µs, ${wave.length} edges in 1 ms`);
+    const data = w ? rec.edges(3, w.t - 0.001, w.t + 0.02).edges : [], clock = w ? rec.edges(4, w.t - 0.001, w.t + 0.02).edges : [];
+    const bits = data.map(([t, v]) => `${Math.round((t - w.t) * 1000)}:${v}`).join(' ');
+    check(bits === '0:1 2:0 4:1 6:0 10:1 12:0 14:1' && clock.filter(([, v]) => v === 1).length === 8 && w.itemsize === 1,
+        `rp2pio, a write (0xA5, autopull 8 bits MSB first, side-set clock): GP3 ${bits} µs, GP4 ${clock.filter(([, v]) => v === 1).length} rising ${/done/.test(log) ? '' : '(no "done")'}`);
+    check(!rec.notes(3).some((t) => /Not captured/.test(t)) && rec.notes(3).some((t) => /running its program/.test(t)), 'rp2pio pins are drawn now (the note says how)');
+}
+
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

@@ -72,6 +72,8 @@ class StateMachine:
         config = {"frequency": self._frequency, "pins": groups, "auto_pull": auto_pull, "pull_threshold": pull_threshold,
                   "out_shift_right": out_shift_right, "auto_push": auto_push, "in_shift_right": in_shift_right,
                   "sideset_enable": sideset_enable, "wrap_target": wrap_target, "wrap": wrap,
+                  "push_threshold": push_threshold, "jmp_pin": _gpio(jmp_pin) if jmp_pin is not None else None,
+                  "initial": {"out": initial_out_pin_state, "set": initial_set_pin_state, "sideset": initial_sideset_pin_state},
                   "program_length": len(program)}
         _simpio.start(self._id, memoryview(program).cast("B") if not isinstance(program, (bytes, bytearray)) else program,
                       json.dumps(config))
@@ -92,13 +94,14 @@ class StateMachine:
 
     def write(self, buffer, *, start=0, end=None, swap=False):
         self._check()
-        data = memoryview(buffer).cast("B")
-        _simpio.write(self._id, bytes(data[start:] if end is None else data[start:end]))
+        # start and end count elements, as rp2pio's do; the buffer keeps its element size.
+        view = memoryview(buffer)
+        _simpio.write(self._id, view[start:] if end is None else view[start:end])
 
     def background_write(self, once=None, *, loop=None, loop2=None, swap=False):
         self._check()
         if once is not None:
-            _simpio.write(self._id, bytes(memoryview(once).cast("B")))
+            _simpio.write(self._id, once)
         if loop is not None:
             self._looping = loop                      # kept alive: the host reads it in place
             _simpio.loop(self._id, loop)

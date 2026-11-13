@@ -25,9 +25,12 @@
 // Only the time span asked for is computed, so a long display transfer is cheap to look at;
 // toggling faster than asked to draw (maxEdges) comes back as a "dense" span.
 
+import { PioMachine, fifoWords } from './pio-emu.mjs';
+
 const NOW = () => performance.now();
 const I2C_DEFAULT_HZ = 100000, SPI_DEFAULT_HZ = 1000000;
 const PIXEL_BIT_MS = 1.25e-3, PIXEL_RESET_MS = 0.05;
+const PIO_MAX_CYCLES = 4_000_000;        // a state machine's run, at most (32 ms at 125 MHz)
 const MAX_PAYLOAD = 65536;              // bytes kept of one transfer (a display frame is more)
 
 const hex2 = (b) => '0x' + b.toString(16).padStart(2, '0').toUpperCase();
@@ -44,7 +47,8 @@ export class LogicRecorder {
         this.seconds = seconds;
         this.maxEvents = maxEvents;      // a tight loop toggling a pin can make many: the oldest go
         this.dropped = 0;
-        this._uncaptured = new Map();    // pin -> why it isn't captured (parallel bus, rp2pio)
+        this._uncaptured = new Map();    // pin -> why it isn't captured
+        this._pio = new Map();           // rp2pio state machine -> { program, cfg, t, initial, cache } (drawn by running it)
         this.names = names;
         this.events = [];
         this.running = false;
@@ -115,7 +119,7 @@ export class LogicRecorder {
         if (e.kind === 'pwm') this._roles.set(e.pin, { kind: 'pwm' });
         if (e.kind === 'analog') this._roles.set(e.pin, { kind: 'analog' });
         if (e.kind === 'pulses') this._roles.set(e.pin, { kind: 'pulses' });
-        if (e.kind === 'pio') this._pioPins(e.cfg);
+        if (e.kind === 'pio' && e.op === 0 && e.cfg && e.data) this._pioStart(e, t);
         this.events.push(e);
         if (this.events.length > this.maxEvents) {
             const n = this.events.length - Math.floor(this.maxEvents * 0.9);
@@ -131,13 +135,81 @@ export class LogicRecorder {
         }
     }
 
-    // The pins an rp2pio state machine drives (its configuration's first_*_pin and *_pin_count).
-    _pioPins(cfg) {
-        for (const [k, v] of Object.entries(cfg || {})) {
-            const m = /^first_(\w+)_pin$/.exec(k);
-            if (!m || !Number.isInteger(v)) continue;
-            const n = Number.isInteger(cfg[`${m[1]}_pin_count`]) ? cfg[`${m[1]}_pin_count`] : 1;
-            for (let p = v; p < v + Math.max(1, n); p++) this._uncaptured.set(p, { kind: 'pio' });
+    // An rp2pio state machine starts: its program and configuration, kept to run it (pio-emu.mjs);
+    // the pins it drives (out, set, side-set) are its.
+    _pioStart(e, t) {
+        const program = new Uint16Array(e.data.buffer.slice(e.data.byteOffset, e.data.byteOffset + (e.data.length & ~1)));
+        const initial = new PioMachine(program, e.cfg).run(new Uint32Array(0), { maxCycles: 0 }).initialLevels;
+        this._pio.set(e.sm, { program, cfg: e.cfg, t, initial, cache: new Map() });
+        for (const group of ['out', 'set', 'sideset']) {
+            const g = e.cfg.pins?.[group];
+            if (!Array.isArray(g)) continue;
+            for (let i = 0; i < g[1]; i++) { this._roles.set(g[0] + i, { kind: 'pio', sm: e.sm, line: `${group.toUpperCase()}${i}` }); this._uncaptured.delete(g[0] + i); }
+        }
+    }
+
+    // A state machine's run on some words, cached (by the write, and for a loop by its buffer's contents).
+    _pioRun(m, key, words) {
+        if (!m.cache.has(key)) {
+            if (m.cache.size > 64) m.cache.clear();
+            m.cache.set(key, new PioMachine(m.program, m.cfg).run(words, { maxCycles: PIO_MAX_CYCLES }));
+        }
+        return m.cache.get(key);
+    }
+
+    // A pin an rp2pio state machine drives: its program run on each write from when it was written (from
+    // the machine's starting state), and a looping write as one pass of its buffer, repeated until it
+    // stops; only what's in view is drawn, a band where there's too much.
+    _pioEdges(pin, role, ta, tb, put, maxEdges, dense) {
+        const m = this._pio.get(role.sm);
+        if (!m) return;
+        const cycleMs = 1000 / (m.cfg.frequency || 125000000);
+        put(m.t, m.initial.get(pin) ?? 0);
+        const evs = this.events.filter((e) => e.kind === 'pio' && e.sm === role.sm && e.t >= m.t && e.op > 0);
+        let budget = maxEdges;
+        const each = (list, base, from, to) => {
+            // The edges in [from, to] (and the one before, for the level there), from a sorted list.
+            let lo = 0, hi = list.length;
+            while (lo < hi) { const mid = (lo + hi) >> 1; if (base + list[mid][0] * cycleMs < from) lo = mid + 1; else hi = mid; }
+            if (lo > 0) put(base + list[lo - 1][0] * cycleMs, list[lo - 1][1]);
+            let n = 0;
+            for (let i = lo; i < list.length; i++) { const t = base + list[i][0] * cycleMs; if (t > to) break; put(t, list[i][1]); n++; }
+            return n;
+        };
+        // From its start, with nothing written yet: a program that waits for data shows its idle levels;
+        // one that runs on its own (a clock, a square wave) for its first PIO_MAX_CYCLES, then a band
+        // until the next operation (too much to run for ever).
+        {
+            const r = this._pioRun(m, 'start', new Uint32Array(0));
+            const until = Math.min(evs[0]?.t ?? this.now(), tb);
+            const list = r.edges.get(pin) || [];
+            if (list.length) budget -= each(list, m.t, ta, until);
+            const ranTo = m.t + r.cycles * cycleMs;
+            if (r.ended === 'limit' && until > Math.max(ranTo, ta)) dense.push([Math.max(ranTo, ta), until]);
+            if (budget < 0) { dense.push([Math.max(m.t, ta), until]); return; }
+        }
+        for (let i = 0; i < evs.length; i++) {
+            const e = evs[i];
+            if (e.op === 1 && e.data) {
+                const r = this._pioRun(m, e, fifoWords(e.data, e.itemsize));
+                const list = r.edges.get(pin) || [];
+                if (e.t > tb || !list.length) continue;
+                budget -= each(list, e.t, ta, tb);
+                if (budget < 0) { dense.push([Math.max(e.t, ta), Math.min(e.t + r.cycles * cycleMs, tb)]); return; }
+            } else if (e.op === 2 && e.len) {
+                const end = evs.slice(i + 1).find((x) => x.op >= 2)?.t ?? this.now();
+                const bytes = this.bus._bytes ? this.bus._bytes(e.ptr, e.len).slice() : null;
+                if (!bytes) continue;
+                let sum = 0; for (let k = 0; k < bytes.length; k += 7) sum = (sum * 31 + bytes[k]) >>> 0;
+                const r = this._pioRun(m, `${e.t}:${bytes.length}:${sum}`, fifoWords(bytes, e.itemsize));
+                const list = r.edges.get(pin) || [], passMs = r.cycles * cycleMs;
+                const from = Math.max(e.t, ta), to = Math.min(end, tb);
+                if (!passMs || !list.length || to <= from) continue;
+                const k0 = Math.floor((from - e.t) / passMs), k1 = Math.floor((to - e.t) / passMs);
+                if ((k1 - k0 + 1) * list.length > budget * 4) { put(from, 1); dense.push([from, to]); return; }
+                for (let k = k0; k <= k1; k++) budget -= each(list, e.t + k * passMs, from, to);
+                if (budget < 0) { dense.push([from, to]); return; }
+            }
         }
     }
 
@@ -203,7 +275,7 @@ export class LogicRecorder {
         else if (r.kind === 'pwm') out.push('Drawn from the PWM settings: exact while a setting holds (a real PWM finishes its period before a change).');
         else if (r.kind === 'pulses') out.push('IR pulses: each mark and space is exact, and each mark is drawn as the carrier PulseOut was given (its frequency and duty cycle, an ideal square wave); zoomed out, a band.');
         else if (r.kind === 'parallel') out.push(`Parallel display bus ${r.line}: drawn from each transfer (every byte exact) at the bus's write frequency, a WR strobe a byte; data past a transfer's first 65,536 bytes is a band.`);
-        else if (r.kind === 'pio') out.push('Not captured: an rp2pio state machine drives this pin; its data goes to the device model as words, not as pin changes.');
+        else if (r.kind === 'pio') out.push(`rp2pio state machine ${r.sm} (${r.line}): drawn by running its program (js/analyzer/pio-emu.mjs) on the words written, at its clock; each write starts from the machine's starting state, a looping write is one pass of its buffer repeated; WAITs on pins or IRQs pass at once, and IRQs aren't modelled.`);
         else if (r.kind === 'analog') out.push('An analog input: the level as the device model sets it.');
         else out.push('Real changes, timed as the simulator makes them: sleeps are real time, but code between two changes runs at the simulator\'s speed, not the chip\'s.');
         if (this.dropped) out.push(`The recording was full: its ${this.dropped} oldest events were dropped.`);
@@ -254,6 +326,7 @@ export class LogicRecorder {
             }
         }
         // PWM: a square wave from each setting to the next.
+        if (role.kind === 'pio') this._pioEdges(pin, role, ta, tb, put, maxEdges, dense);
         const pwm = this.events.filter((e) => e.kind === 'pwm' && e.pin === pin);
         pwm.forEach((e, i) => this._pwmEdges(e, pwm[i + 1] ? pwm[i + 1].t : this.now(), ta, tb, put, maxEdges, dense));
         raw.sort((x, y) => x[0] - y[0]);
