@@ -20,7 +20,8 @@
 //
 // Outcomes: runs (still running, in deep sleep, or finished cleanly),
 // missing-module (a CircuitPython module the port lacks), missing-library
-// (not in the bundle), missing-device (an I2C/SPI device not modeled),
+// (not in the bundle), archived-library (one Adafruit archived: the detail
+// names what replaced it), missing-device (an I2C/SPI device not modeled),
 // needs-network, missing-asset (a file the guide's folder doesn't include),
 // error (any other exception).
 
@@ -40,6 +41,11 @@ const SECONDS = Number(args.seconds || 20);   // long enough for guides that sle
 
 // CircuitPython modules that guides import and this port doesn't have yet.
 const NETWORK_MODULES = new Set(['wifi', 'socketpool', 'ssl', 'ipaddress', 'mdns', 'espnow', 'adafruit_requests', 'adafruit_ntp']);
+// Libraries Adafruit archived (so no longer in the bundle) and what replaced them: a guide that imports
+// one gets the replacement named, as its code needs updating, not a library installing.
+const ARCHIVED_LIBRARIES = {
+    adafruit_lsm303: 'adafruit_lsm303_accel and adafruit_lsm303dlh_mag (for the LSM303DLH; for the newer LSM303AGR, adafruit_lsm303agr_mag or adafruit_lis2mdl)',
+};
 const IMPORT = /^\s*(?:import\s+([\w., ]+)|from\s+([\w.]+)\s+import\b)/gm;
 
 function importsOf(source) {
@@ -117,6 +123,7 @@ function classify(consoleText, state, libsMissing) {
     if (mod) {
         const name = mod[1].split('.')[0];
         if (NETWORK_MODULES.has(name)) return { outcome: 'needs-network', detail: last, where };
+        if (ARCHIVED_LIBRARIES[name]) return { outcome: 'archived-library', detail: `${last}: Adafruit archived ${name}; its replacements are ${ARCHIVED_LIBRARIES[name]}`, where };
         if (libsMissing.has(name)) return { outcome: 'missing-library', detail: last, where };
         return { outcome: 'missing-module', detail: last, where };
     }
