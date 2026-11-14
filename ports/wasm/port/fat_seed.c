@@ -117,11 +117,21 @@ static uint8_t *fat_buf;
 static size_t fat_len;
 
 // (The host's buffer is malloc's, not the VM's heap: nothing in Python refers to it, so a
-// collection would free it.)
-static void fat_buf_set(const void *p, size_t n) {
-    fat_buf = realloc(fat_buf, n ? n : 1);
-    memcpy(fat_buf, p, n);
-    fat_len = n;
+// collection would free it.  And nothing here may allocate on the VM's heap even for a moment:
+// these calls come between frames, outside the VM, where a MemoryError has no one to catch it
+// (nlr_jump_fail, abort()), and a program can be holding all the memory there is just then.)
+static bool fat_buf_room(size_t n) {
+    static size_t fat_cap;
+    if (n > fat_cap || fat_buf == NULL) {
+        size_t cap = n < 256 ? 256 : n + n / 2;
+        uint8_t *p = realloc(fat_buf, cap);
+        if (p == NULL) {
+            return false;
+        }
+        fat_buf = p;
+        fat_cap = cap;
+    }
+    return true;
 }
 
 // Memory the host fills (a path, a file's bytes) before a call; malloc's, freed by the host.
@@ -143,7 +153,8 @@ static FATFS *fat_fs(void) {
     return vfs ? &vfs->fatfs : NULL;
 }
 
-// A directory's entries as text, one per line: "d name" or "f size name".  -1: no such directory.
+// A directory's entries as text, one per line: "d name" or "f size name".  -1: no such directory
+// (or no memory for the listing).
 __attribute__((export_name("cp_fat_list")))
 int32_t cp_fat_list(const char *path) {
     FATFS *fs = fat_fs();
@@ -152,18 +163,42 @@ int32_t cp_fat_list(const char *path) {
     if (!fs || f_opendir(fs, &dir, path) != FR_OK) {
         return -1;
     }
-    vstr_t out;                             // (the VM's heap, but only until fat_buf_set copies it)
-    vstr_init(&out, 256);
-    while (f_readdir(&dir, &fno) == FR_OK && fno.fname[0]) {
-        if (fno.fattrib & AM_DIR) {
-            vstr_printf(&out, "d %s\n", fno.fname);
-        } else {
-            vstr_printf(&out, "f %u %s\n", (unsigned)fno.fsize, fno.fname);
+    size_t len = 0;
+    bool ok = fat_buf_room(1);
+    while (ok && f_readdir(&dir, &fno) == FR_OK && fno.fname[0]) {
+        size_t name = strlen(fno.fname);
+        ok = fat_buf_room(len + name + 16);             // "f 4294967295 ", the name, a newline
+        if (!ok) {
+            break;
         }
+        char *p = (char *)fat_buf + len;
+        if (fno.fattrib & AM_DIR) {
+            *p++ = 'd';
+        } else {
+            char digits[10];
+            size_t n = 0;
+            uint32_t size = (uint32_t)fno.fsize;
+            do {
+                digits[n++] = (char)('0' + size % 10);
+                size /= 10;
+            } while (size);
+            *p++ = 'f';
+            *p++ = ' ';
+            while (n) {
+                *p++ = digits[--n];
+            }
+        }
+        *p++ = ' ';
+        memcpy(p, fno.fname, name);
+        p += name;
+        *p++ = '\n';
+        len = (size_t)(p - (char *)fat_buf);
     }
     f_closedir(&dir);
-    fat_buf_set(out.buf, out.len);
-    vstr_clear(&out);
+    if (!ok) {
+        return -1;
+    }
+    fat_len = len;
     return (int32_t)fat_len;
 }
 
@@ -176,7 +211,10 @@ int32_t cp_fat_read(const char *path) {
         return -1;
     }
     size_t n = f_size(&fp);
-    fat_buf = realloc(fat_buf, n ? n : 1);
+    if (!fat_buf_room(n ? n : 1)) {
+        f_close(&fp);
+        return -1;
+    }
     UINT got = 0;
     f_read(&fp, fat_buf, n, &got);
     f_close(&fp);

@@ -130,5 +130,31 @@ type('\x05'); await wait(100); type('a = 6\rprint(a * 7)\r'); await wait(100); t
 await sim.waitFor({ timeoutMs: 3000, pattern: /42\s*\n>>> $/ });
 check(/42\n>>>/.test(sim.readConsole()), 'paste mode (Ctrl-E ... Ctrl-D) runs the pasted lines');
 sim.close();
+
+// What the host asks before a build's first frame (a page that starts its program as soon as the
+// board is made, on a slow computer, gets there first): the VM is initialised before anything
+// runs in it, whatever was asked (review finding R1: the heap didn't exist yet).
+{
+    const { bootBuild, serialDrain, startFile } = await import('../../js/node-host.mjs');
+    const { HardwareBus } = await import('../../js/bus.mjs');
+    const file = path.resolve(wasm || new URL('../../build-standard-sdk34/circuitpython.wasm', import.meta.url).pathname);
+    const module = await WebAssembly.compile(await readFile(file));
+    const early = async (ask) => {
+        const root = await mkdtemp(path.join(os.tmpdir(), 'early-'));
+        await writeFile(path.join(root, 'code.py'), 'print("ran before the first frame")\n');
+        const { ex } = await bootBuild(module, { root, bus: new HardwareBus(), jspi: false });
+        const drain = serialDrain(ex);
+        let out = '';
+        try {
+            ask(ex);
+            for (let i = 0; i < 60; i++) { ex.chassis_frame((performance.now() * 1000) | 0, 0); out += drain(); }
+        } catch (e) { out += ` [${e}]`; }
+        return out.replace(/\r/g, '');
+    };
+    const ran = await early((ex) => startFile(ex, '/code.py'));
+    const prompt = await early((ex) => ex.cp_start_repl());
+    check(/ran before the first frame\n/.test(ran) && />>> $/.test(prompt) && !/\[/.test(ran + prompt),
+        `asked before the first frame: a program runs (${JSON.stringify(ran.trim().slice(-40))}), the REPL gives its prompt (${JSON.stringify(prompt.slice(-30))})`);
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

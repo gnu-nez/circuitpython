@@ -898,6 +898,13 @@ static uint32_t step_repl(void) {
 // ── Main dispatch ──
 
 uint32_t port_step(void) {
+    // The VM first, whatever phase the host has asked for.  cp_exec and cp_start_repl set the
+    // phase; when they came before the first frame (a page that starts its program as soon as
+    // the board is made, on a slow computer), PHASE_INIT's step never ran, and Python started
+    // with no heap: gc_alloc's "allocation outside the VM", which ends in abort().
+    if (!(port_mem.vm_flags & VM_FLAG_INITIALIZED)) {
+        core_init();
+    }
     // A reset waits for the program to have ended (its SystemExit), then happens here.
     if (_reset_pending && port_mem.state.phase != PHASE_CODE) {
         _reset_pending = false;

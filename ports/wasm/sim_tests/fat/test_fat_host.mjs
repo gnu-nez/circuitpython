@@ -79,5 +79,32 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
         `exported to a folder: ${files.join(' ')} (not the drive's own markers)`);
     b.close();
 }
+// The host lists the drive while the program holds all the memory there is (the page's Drive card
+// does, between two frames).  The listing mustn't need the VM's heap: an allocation that fails
+// there, outside the VM, has no one to catch its MemoryError (review finding R1).
+{
+    const drive = await mkdtemp(path.join(os.tmpdir(), 'fat-full-'));
+    await writeFile(path.join(drive, 'code.py'), [
+        'import time', 'x = []',
+        'for size in (1 << 20, 1 << 14, 256, 16):',
+        '    try:', '        while True:', '            x.append(bytearray(size))',
+        '    except MemoryError:', '        pass',
+        'print("full")', 'time.sleep(5)', 'print("still running", len(x) > 0)', ''].join('\n'));
+    const sim = new Simulator({ board: 'generic', drive, wasmPath: wasm });
+    await sim.start();
+    sim.pause(true);                        // frames one at a time, the host's calls between them
+    const fat = fatHost(sim._ex, sim._ex.memory);
+    sim.runFile('/code.py');
+    let frames = 0, threw = null, names = [], text = null;
+    while (!/full|Error/.test(sim.log) && frames++ < 500) await sim.step();
+    try {
+        names = (fat.list('/') || []).map((e) => e.name);
+        text = fat.readText('/code.py');
+        for (let i = 0; i < 3; i++) await sim.step();
+    } catch (e) { threw = String(e); }
+    check(/full/.test(sim.log) && threw === null && names.includes('code.py') && /still running/.test(text || ''),
+        `with the heap full (the program holds it), the host lists the drive (${names.join(' ') || 'nothing'}) and reads a file${threw ? ': ' + threw : ''}`);
+    sim.close();
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);
