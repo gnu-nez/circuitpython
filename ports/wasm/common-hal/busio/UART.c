@@ -83,8 +83,11 @@ size_t common_hal_busio_uart_read(busio_uart_obj_t *self,
     uint8_t *data, size_t len, int *errcode) {
     int32_t n = hw_uart_read(self->port_id, data, len);
     if (n <= 0) {
+        // Nothing waiting: an error, as the other ports report it (read() then gives None).
+        // Returning 0 with the error set made the stream layer, which had asked again for
+        // the rest of a short read, throw away the bytes it already had.
         *errcode = MP_EAGAIN;
-        return 0;
+        return MP_STREAM_ERROR;
     }
     return (size_t)n;
 }
