@@ -43,3 +43,4 @@ t42_board_read_only|board.LED = True: AttributeError("can't set attribute 'LED'"
 t43_restart_frees_heap|boot.py output:;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;after 12 runs of 30 MB each, and the file left open holds: 'written in run 11, never closed'
 t44_analog_out|left on;the device on A0 (GPIO14) was told: 0, 32768, 65535, 0;the tap saw: 0, 32768, 65535, 0
 t45_reload_at_once|boot.py output:;soft reboot;second run; the statement after reload() ran: False
+t46_heap_limit_note|[sim] The heap reached the simulator's limit (256 MB) inside one call that runs Python from C (sum(), sorted(), tuple() and the like, over a generator or with a key function). The simulator collects garbage only between such calls, so it couldn't there; a board would have, and gone on. A build made with SPILL_POINTERS=1 collects anywhere (and runs more slowly).;MemoryError

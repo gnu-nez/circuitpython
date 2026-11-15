@@ -426,10 +426,24 @@ NODE ?= $(shell which node)
 # WebAssembly locals visible to its scan, at about 30% of the speed):
 # collections run only at safe points, where no C code holds objects in its
 # locals (gccollect.c).  wasm-opt now just optimizes (-O2: smaller, and a
-# little faster); WASM_OPT=none skips it.  WASM_OPT_FLAGS=--spill-pointers
-# brings the old belt-and-braces back, for comparison.
+# little faster); WASM_OPT=none skips it.
+#
+# SPILL_POINTERS=1 makes the other build: --spill-pointers, and a collector
+# that runs wherever it is asked and scans the whole C stack
+# (WASM_GC_COLLECT_ANYWHERE, gccollect.c).  It collects inside a long call
+# that runs Python from C (a generator under sum(), sorted() with a key
+# function), where the usual build can't and its heap grows to its limit
+# (review finding R23); it runs about 30% more slowly (much more while the
+# heap is nearly full of live objects) and is about one and a half times the size.
+# Give it a build folder of its own (BUILD=...).
 WASM_OPT ?= $(shell command -v wasm-opt 2>/dev/null)
+SPILL_POINTERS ?= 0
+ifeq ($(SPILL_POINTERS),1)
+WASM_OPT_FLAGS ?= --spill-pointers
+CFLAGS += -DWASM_GC_COLLECT_ANYWHERE=1
+else
 WASM_OPT_FLAGS ?= -O2
+endif
 
 # Two builds from each link, in the build folder:
 #   circuitpython.wasm            the release build: optimized, the C debug information

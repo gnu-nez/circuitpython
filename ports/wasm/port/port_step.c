@@ -204,6 +204,8 @@ static void core_init(void) {
     mp_cstack_init_with_sp_here(stack_size);
 
     gc_init(port_gc_heap(), port_gc_heap() + port_gc_heap_size());
+    extern void port_gc_vm_started(void);       // gccollect.c
+    port_gc_vm_started();
 
     #if MICROPY_ENABLE_PYSTACK
     mp_pystack_init(port_pystack(), port_pystack_end());
