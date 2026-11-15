@@ -37,3 +37,5 @@ t36_neopixel_long_strip|sent 300;sent 1024;the strip got 300 bytes, ending 7 99 
 t37_cpu_uid|lengths [16] values 1;uid AF000000000000000000000000000000;boot_out.txt ['UID:AF000000000000000000000000000000'] True
 t38_random|os.urandom(8): 8 bytes, two calls differ: True and not all zero: True;os.urandom(1000): 1000 bytes, varied;random: True True
 t39_uart_short_read|waiting 2;read(4) b'ab' then waiting 0;readinto(4) 4 b'cdef';read(4) b'gh';read(4), nothing there None;readline b'line one\n' b'line' None
+t40_reload_resets|boot.py output:;first run: UART open, I2C locked True;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;after 9 reloads: I2C lock True;and a UART opens
+t41_pwm_stops|left on;the device on D5 was told: 32768 at 440 Hz, then 0 at 0 Hz

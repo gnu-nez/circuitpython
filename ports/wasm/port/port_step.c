@@ -152,6 +152,26 @@ static void drop_resumable(void) {
     port_mem.wakeup_ms = 0;
 }
 
+// The pins are reset (the end of a run, a soft reboot, a fresh VM), and with them what else
+// CircuitPython resets then (main.c's cleanup_after_vm, a port's reset_port): the board's bus
+// singletons (board.I2C() and a lock left on it, board.SPI(), board.UART(); not a bus a display
+// uses) and the UARTs a program left open.  A PWM output stops as its pin's role is released
+// (port/hal.c).  Never-reset pins (a display, its backlight) keep theirs.
+#if CIRCUITPY_BOARD_I2C || CIRCUITPY_BOARD_SPI || CIRCUITPY_BOARD_UART
+#include "shared-module/board/__init__.h"
+#endif
+void wasm_uart_reset(void);             // common-hal/busio/UART.c
+static void reset_run_pins(void) {
+    #if CIRCUITPY_BOARD_I2C || CIRCUITPY_BOARD_SPI || CIRCUITPY_BOARD_UART
+    reset_board_buses();
+    #endif
+    #if CIRCUITPY_BUSIO
+    wasm_uart_reset();
+    #endif
+    reset_all_pins();
+    release_unclaimed_pin_roles();
+}
+
 // ── Phase transitions ──
 
 void port_step_start_boot(void) {
@@ -177,8 +197,7 @@ void port_step_go_idle(void) {
 
 void port_step_soft_reboot(void) {
     drop_resumable();
-    reset_all_pins();
-    release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
+    reset_run_pins();
     #if MICROPY_VM_YIELD_ENABLED
     vm_yield_stop();
     #endif
@@ -304,8 +323,7 @@ static void cleanup_between_runs(void) {
     #if MICROPY_ENABLE_VM_ABORT
     MP_STATE_VM(vm_abort) = false;
     #endif
-    reset_all_pins();
-    release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
+    reset_run_pins();
 }
 
 // Start over as after a reset: release the board's devices, then a fresh GC
@@ -320,8 +338,7 @@ static void vm_restart(void) {
     keypad_reset();
     #endif
     #endif
-    reset_all_pins();
-    release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
+    reset_run_pins();
     // As CircuitPython's stop_mp, before the heap goes: queued callbacks that are on it, or whose
     // data is, are dropped (the others stay queued).
     background_callback_reset();
@@ -579,8 +596,7 @@ static uint32_t step_boot(void) {
             MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
             mp_obj_print_exception(&mp_plat_print, exc);
         }
-        reset_all_pins();                   // as after code.py: boot.py's pins are reset
-        release_unclaimed_pin_roles();
+        reset_run_pins();                   // as after code.py: boot.py's pins are reset
         port_step_go_idle();
         return RC_DONE;
     }
@@ -838,8 +854,7 @@ static uint32_t step_code(void) {
         // code.py has ended (or stopped with an error): its pins are reset now,
         // as CircuitPython's cleanup_after_vm resets them before "Code done
         // running." (a lit LED goes off); never-reset and held pins keep theirs.
-        reset_all_pins();
-        release_unclaimed_pin_roles();
+        reset_run_pins();
         wasm_fat_watch_remount();       // a short program's remount ends with it
         // As CircuitPython's program end does (filesystem_flush; stop_mp runs the finalisers): the
         // files the program left open are closed (a collection here, between frames, finalises the

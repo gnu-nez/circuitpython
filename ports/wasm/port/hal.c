@@ -23,6 +23,7 @@
 #include "port/port_memory.h"
 #include "port/constants.h"
 #include "port/ffi_imports.h"
+#include "port/hw_imports.h"
 #include <string.h>
 
 // ── Init / Reset ──
@@ -90,6 +91,11 @@ void hal_release_pin(uint8_t pin) {
 
     uint8_t *slot = gpio_slot(pin);
     uint8_t category = slot[GPIO_CATEGORY];  // preserve category across reset
+    if (slot[GPIO_ROLE] == ROLE_PWM) {
+        // A PWM output stops with its pin (the end of a run resets it): the device on the pin
+        // is told, as when the program deinits the PWMOut itself.
+        hw_pwm_set(pin, 0, 0);
+    }
     bool was_output = slot[GPIO_DIRECTION] != HAL_DIR_INPUT;
     uint8_t old_value = slot[GPIO_VALUE];
     uint64_t bit = (uint64_t)1 << pin;

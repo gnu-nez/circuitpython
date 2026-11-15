@@ -30,6 +30,19 @@
 #include "port/hw_imports.h"
 
 static bool _port_used[UART_MAX_PORTS];
+static bool _port_never_reset[UART_MAX_PORTS];
+
+// The end of a run (port/port_step.c): the UARTs a program left open are closed, as a board's
+// reset_port does, so their port numbers and the host's side of them don't pile up from run to
+// run.  One marked never-reset stays.
+void wasm_uart_reset(void) {
+    for (uint8_t port = 0; port < UART_MAX_PORTS; port++) {
+        if (_port_used[port] && !_port_never_reset[port]) {
+            hw_uart_close(port);
+            _port_used[port] = false;
+        }
+    }
+}
 
 void common_hal_busio_uart_construct(busio_uart_obj_t *self,
     const mcu_pin_obj_t *tx, const mcu_pin_obj_t *rx,
@@ -47,6 +60,7 @@ void common_hal_busio_uart_construct(busio_uart_obj_t *self,
         mp_raise_RuntimeError(MP_ERROR_TEXT("All UART ports in use"));
     }
     _port_used[port] = true;
+    _port_never_reset[port] = false;
 
     self->tx = tx;
     self->rx = rx;
@@ -65,9 +79,15 @@ void common_hal_busio_uart_construct(busio_uart_obj_t *self,
 void common_hal_busio_uart_deinit(busio_uart_obj_t *self) {
     if (self->deinited) return;
     self->deinited = true;
+    // An object whose constructor raised (no free port) is all zeros: it has no pins and no
+    // port of its own, so its finaliser mustn't close port 0, which is another UART's.
+    if (self->tx == NULL && self->rx == NULL) {
+        return;
+    }
     hw_uart_close(self->port_id);
     if (self->port_id < UART_MAX_PORTS) {
         _port_used[self->port_id] = false;
+        _port_never_reset[self->port_id] = false;
     }
     if (self->tx) reset_pin_number(self->tx->number);
     if (self->rx) reset_pin_number(self->rx->number);
@@ -129,6 +149,9 @@ bool common_hal_busio_uart_ready_to_tx(busio_uart_obj_t *self) {
 }
 
 void common_hal_busio_uart_never_reset(busio_uart_obj_t *self) {
+    if (self->port_id < UART_MAX_PORTS) {
+        _port_never_reset[self->port_id] = true;
+    }
     if (self->tx) never_reset_pin_number(self->tx->number);
     if (self->rx) never_reset_pin_number(self->rx->number);
 }
