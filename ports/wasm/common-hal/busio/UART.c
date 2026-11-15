@@ -8,7 +8,10 @@
 // UART.c — a UART whose other end is the devices on its pins (js/bus.mjs's
 // uart_* imports): what the program writes goes to the device on TX (the
 // AirLift's ESP32, for one), and what a device sends to the RX pin is read.
-// Reads return what has arrived (as before: no waiting for more).
+// A read that comes up short waits for the rest, up to the UART's timeout from
+// the last byte, as on a board, where the host can let the devices run on
+// meanwhile (JSPI); elsewhere it returns at once with what has arrived, and
+// the console says so once a run.
 //
 // Up to 8 at once; a deinited UART's port number is used again.
 
@@ -28,14 +31,21 @@
 #define UART_MAX_PORTS 8
 
 #include "port/hw_imports.h"
+#include "port/budget.h"
+#include "py/mphal.h"
+#include "supervisor/shared/tick.h"
+
+extern int32_t wasm_suspend(uint32_t ms);       // port/vm_abort.c: 1 if the whole stack was suspended (JSPI)
 
 static bool _port_used[UART_MAX_PORTS];
 static bool _port_never_reset[UART_MAX_PORTS];
+static bool _no_wait_noted;                     // the console has said, this run, that reads don't wait here
 
 // The end of a run (port/port_step.c): the UARTs a program left open are closed, as a board's
 // reset_port does, so their port numbers and the host's side of them don't pile up from run to
 // run.  One marked never-reset stays.
 void wasm_uart_reset(void) {
+    _no_wait_noted = false;
     for (uint8_t port = 0; port < UART_MAX_PORTS; port++) {
         if (_port_used[port] && !_port_never_reset[port]) {
             hw_uart_close(port);
@@ -101,15 +111,47 @@ bool common_hal_busio_uart_deinited(busio_uart_obj_t *self) {
 
 size_t common_hal_busio_uart_read(busio_uart_obj_t *self,
     uint8_t *data, size_t len, int *errcode) {
-    int32_t n = hw_uart_read(self->port_id, data, len);
-    if (n <= 0) {
-        // Nothing waiting: an error, as the other ports report it (read() then gives None).
+    size_t total = 0;
+    // The timeout runs from the start and again from each byte received, as on the other
+    // ports (ports/raspberrypi/common-hal/busio/UART.c).
+    uint64_t since = supervisor_ticks_ms64();
+    for (;;) {
+        int32_t n = hw_uart_read(self->port_id, data + total, len - total);
+        if (n > 0) {
+            total += (size_t)n;
+            since = supervisor_ticks_ms64();
+        }
+        if (total >= len || self->timeout_ms == 0 || supervisor_ticks_ms64() - since >= self->timeout_ms) {
+            break;
+        }
+        // Wait a frame for more.  The whole stack is suspended, so the devices run on and can
+        // send (js/jspi.mjs).  A host that can't suspend would only hold the page here, with
+        // nothing able to arrive: the read returns with what it has, as it always did, and the
+        // console says so (once a run), since a board would have waited.
+        if (!wasm_suspend(1)) {
+            if (!_no_wait_noted) {
+                _no_wait_noted = true;
+                mp_printf(&mp_plat_print, "\n[sim] UART: a read found fewer bytes waiting than it asked for. A board waits for "
+                    "the rest, up to the UART's timeout (%d ms); here the read returns at once with what there is, "
+                    "because this host can't pause a program at that point (it takes JSPI: Chrome or Edge 137 "
+                    "or newer, Node 25 or newer).\n", (int)self->timeout_ms);
+            }
+            break;
+        }
+        budget_frame_start();
+        RUN_BACKGROUND_TASKS;
+        if (mp_hal_is_interrupted()) {      // Ctrl-C ends the wait, as on a board
+            break;
+        }
+    }
+    if (total == 0) {
+        // Nothing arrived: an error, as the other ports report it (read() then gives None).
         // Returning 0 with the error set made the stream layer, which had asked again for
         // the rest of a short read, throw away the bytes it already had.
         *errcode = MP_EAGAIN;
         return MP_STREAM_ERROR;
     }
-    return (size_t)n;
+    return total;
 }
 
 size_t common_hal_busio_uart_write(busio_uart_obj_t *self,

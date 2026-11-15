@@ -86,5 +86,53 @@ if (JSPI) {
         `a power cycle during a suspended sleep: ${before} ticks before; the old instance printed nothing after it (${after}), the new one is idle`);
     sim.close();
 }
+// A UART read that comes up short waits for the rest, up to the UART's timeout (from the last
+// byte), as on a board: review finding R29.  The wait suspends the whole stack, so it needs JSPI;
+// without it the read returns at once with what's waiting, as it always has, and the console
+// says so once.  The device answers "ab" at once and "cd" 300 ms later.
+{
+    const { Simulator } = await import('../../mcp/simulator.mjs');
+    writeFileSync(path.join(root, 'code.py'), `import board, busio, time
+u = busio.UART(board.TX, board.RX, baudrate=9600, timeout=1)
+def timed(what, n):
+    t = time.monotonic_ns()
+    r = u.read(n)
+    print(what, r, (time.monotonic_ns() - t) // 1000000)
+u.write(b"go")
+timed("short", 4)
+timed("nothing", 4)
+u.write(b"go")
+timed("two", 2)
+u.timeout = 0
+timed("at-once", 4)
+print("uart done")
+`);
+    const device = {
+        due: 0, bus: null,
+        onUartWrite(tx, bytes, bus) { if (tx === 1) { bus.uartFeed(0, [0x61, 0x62]); this.bus = bus; this.due = performance.now() + 300; } },
+        tick(now) { if (this.due && now >= this.due) { this.due = 0; this.bus.uartFeed(0, [0x63, 0x64]); } },
+    };
+    const sim = new Simulator({ board: null, drive: root, wasmPath: process.argv[2] || 'build-standard-sdk34/circuitpython.wasm', quiet: true,
+        attach: async (bus) => { bus.addPinDevice(device); return {}; } });
+    await sim.start();
+    sim.runFile('/code.py', { announceEnd: false });
+    const t1 = performance.now();
+    while (!/uart done/.test(sim.log) && performance.now() - t1 < 15000) await new Promise((r) => setTimeout(r, 50));
+    const got = {};
+    for (const l of sim.log.replace(/\r/g, '').split('\n')) { const m = l.match(/^(short|nothing|two|at-once) (.*) (\d+)$/); if (m) got[m[1]] = { value: m[2], ms: Number(m[3]) }; }
+    const notes = (sim.log.match(/\[sim\] UART/g) || []).length;
+    const says = Object.entries(got).map(([k, v]) => `${k}: ${v.value} after ${v.ms} ms`).join('; ');
+    if (JSPI) {
+        check(got.short?.value === "b'abcd'" && got.short.ms >= 250 && got.short.ms < 900
+            && got.nothing?.value === 'None' && got.nothing.ms >= 950 && got.nothing.ms < 1600
+            && got.two?.value === "b'ab'" && got.two.ms < 200 && got['at-once']?.value === 'None' && got['at-once'].ms < 200 && notes === 0,
+            `with JSPI a UART read waits for the rest, up to its timeout of 1 s: ${says}; no note on the console (${notes})`);
+    } else {
+        check(got.short?.value === "b'ab'" && got.short.ms < 200 && got.nothing?.value === 'None' && got.nothing.ms < 200
+            && got.two?.value === "b'ab'" && got['at-once']?.value === 'None' && notes === 1,
+            `without JSPI (this Node has none) a UART read returns at once with what's waiting, and the console says so once (${notes}): ${says}`);
+    }
+    sim.close();
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);
