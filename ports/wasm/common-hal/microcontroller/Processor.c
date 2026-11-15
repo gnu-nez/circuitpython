@@ -59,7 +59,10 @@ void common_hal_mcu_processor_set_frequency(mcu_processor_obj_t *self,
     _freq_note_shown = false;  // show note again on next get
 }
 
+// The simulated chip's UID: every byte set (the caller's buffer is its own stack), and the same
+// on every board, since nothing here is a particular chip.
 void common_hal_mcu_processor_get_uid(uint8_t raw_id[]) {
+    memset(raw_id, 0, COMMON_HAL_MCU_PROCESSOR_UID_LENGTH);
     raw_id[0] = 0xAF;
 }
 
