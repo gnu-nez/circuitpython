@@ -33,3 +33,4 @@ t32_drive_readonly|readonly: True;open w refused: True;mkdir refused: True;renam
 t33_drive_boot_remount|boot.py output:;readonly: False;wrote and renamed: saved;removed: True
 t34_mcu_reset|boot.py output:;boot.py ran;code.py, resetting;boot.py output:;boot.py ran;code.py again, after the reset
 t35_display_keeps_group|Group 1 Group 1 TileGrid;refreshed
+t36_neopixel_long_strip|sent 300;sent 1024;the strip got 300 bytes, ending 7 99 101 7; pixel 99 shows [101,99,7];the strip got 1024 bytes, ending 252 253 254 255; pixel 99 shows [42,41,43]

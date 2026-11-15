@@ -7,8 +7,9 @@
 //
 // neopixel_write — Virtual NeoPixel via port_mem.
 //
-// Writes pixel data into the /hal/neopixel region of port_mem.
-// JS reads this via live view to render NeoPixel LEDs on the board SVG.
+// Hands the bytes to the strip model on the pin (hw.pixels), all of them, and
+// writes the first PORT_NEOPIXEL_MAX_BYTES into the /hal/neopixel region of
+// port_mem, which the old page's JS reads via live view.
 //
 // Format (matches ports/wasm convention):
 //   [0]   pin number  (uint8)
@@ -35,20 +36,19 @@ void common_hal_neopixel_write(const digitalio_digitalinout_obj_t *digitalinout,
 
     uint8_t pin = digitalinout->pin->number;
 
-    // Clamp to region capacity
-    if (numBytes > PORT_NEOPIXEL_MAX_BYTES) {
-        numBytes = PORT_NEOPIXEL_MAX_BYTES;
-    }
+    // The old region of port memory holds the first PORT_NEOPIXEL_MAX_BYTES only (its header's
+    // count says how many): the strip itself gets every byte, below.
+    uint32_t kept = numBytes > PORT_NEOPIXEL_MAX_BYTES ? PORT_NEOPIXEL_MAX_BYTES : numBytes;
 
     // Write header
     uint8_t *np = port_mem.hal_neopixel;
     np[0] = pin;
     np[1] = 1;  // enabled
-    np[2] = numBytes & 0xFF;
-    np[3] = (numBytes >> 8) & 0xFF;
+    np[2] = kept & 0xFF;
+    np[3] = (kept >> 8) & 0xFF;
 
     // Copy pixel data
-    memcpy(np + PORT_NEOPIXEL_HEADER, pixels, numBytes);
+    memcpy(np + PORT_NEOPIXEL_HEADER, pixels, kept);
 
     // Mark GPIO slot dirty so JS knows to re-read
     uint8_t *slot = gpio_slot(pin);
