@@ -32,3 +32,4 @@ t31_star_args|star-args calls: 1440000;nested star-args recursion: 0
 t32_drive_readonly|readonly: True;open w refused: True;mkdir refused: True;rename refused: True;remove refused: True;[sim] storage.remount() outside boot.py: allowed here, but a board with USB connected refuses it (RuntimeError: Cannot remount path when visible via USB.);remount allowed;read: True
 t33_drive_boot_remount|boot.py output:;readonly: False;wrote and renamed: saved;removed: True
 t34_mcu_reset|boot.py output:;boot.py ran;code.py, resetting;boot.py output:;boot.py ran;code.py again, after the reset
+t35_display_keeps_group|Group 1 Group 1 TileGrid;refreshed

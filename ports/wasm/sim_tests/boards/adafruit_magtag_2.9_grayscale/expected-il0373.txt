@@ -18,3 +18,4 @@ t16_offline_wifi|radio Radio True False None;scan [];connect: No network with th
 t17_runtime_display|True EPaperDisplay;0 128 296;270 296 128;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
 t18_sleep_during_refresh|slept 3.0;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 1
 t20_no_port_extras|jsffi not there;argparse not there;os has ilistdir: False | sysname: ESP32S2;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
+t21_display_keeps_group|Group 1 Group 1 TileGrid;kept;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0

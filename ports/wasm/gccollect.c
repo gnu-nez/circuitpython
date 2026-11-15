@@ -33,6 +33,13 @@
 
 #include "shared/runtime/gchelper.h"
 
+#if CIRCUITPY_ALARM
+#include "shared-bindings/alarm/__init__.h"
+#endif
+#if CIRCUITPY_DISPLAYIO
+#include "shared-module/displayio/__init__.h"
+#endif
+
 #if MICROPY_ENABLE_GC
 
 #ifndef PORT_GC_GROWTH_MAX
@@ -58,6 +65,16 @@ static void collect_now(bool scan_stack) {
     }
     #if MICROPY_PY_THREAD
     mp_thread_gc_others();
+    #endif
+    // What only static memory refers to, as CircuitPython's own gc_collect marks it (main.c).
+    // The collector scans the VM's roots, not the displays: a root group, a framebuffer, a bus's
+    // SPI object or an e-paper display's sequences that the program kept no name for would be
+    // freed while the display went on using them.
+    #if CIRCUITPY_ALARM
+    common_hal_alarm_gc_collect();
+    #endif
+    #if CIRCUITPY_DISPLAYIO
+    displayio_gc_collect();
     #endif
     gc_collect_end();
 }
