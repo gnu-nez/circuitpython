@@ -18,15 +18,13 @@
 #include <string.h>
 
 // ---- Pin definitions ----
-// All pins start with full capabilities. The board layout in
-// board/board_pins.c assigns names (D0, A0, SDA, LED, etc.).
+// The board's pin table (boards/<board>/pins.c, or the generic board's
+// common-hal/board/board_pins.c) gives them their names (D0, A0, SDA, ...).
 
 #define CHIP_PIN(name, n) \
     const mcu_pin_obj_t pin_##name = { \
         .base = { .type = &mcu_pin_type }, \
         .number = (n), \
-        .capabilities = CAP_ALL, \
-        .enabled = true, \
         .claimed = false, \
         .never_reset = false, \
     };

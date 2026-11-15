@@ -12,12 +12,13 @@
 // peripherals, power, and memory.  On WASM, they manage port_mem
 // and the abort-resume substrate.
 //
-// Functions split across wasm-layer files:
-//   port_get_raw_ticks      → port/wasi_mphal.c (WASI clock)
-//   port_interrupt_after_ticks → port/wasi_mphal.c
-//   port_idle_until_interrupt → port/vm_abort.c (abort-resume)
-//
-// This file provides the remaining contract functions.
+// port_get_raw_ticks is in port/wasi_mphal.c (the WASI clock).  Only the
+// contract functions something in these builds calls are here: the
+// others (the idle and wake-up calls of CircuitPython's main loop and
+// delay loop, the heap's and the stack's bounds, the tick's background
+// hooks) have no caller, since the port has its own frame loop
+// (port/main.c), mp_hal_delay_ms (port/vm_abort.c) and collector
+// (gccollect.c).
 //
 // Design refs:
 //   design/wasm-layer.md                    (wasm layer, supervisor contract)
@@ -79,10 +80,6 @@ void port_background_task(void) {
 void port_enable_tick(void) {}
 void port_disable_tick(void) {}
 
-void port_background_tick(void) {}
-void port_start_background_tick(void) {}
-void port_finish_background_tick(void) {}
-
 // ── Memory allocation ──
 // Port-level malloc for non-GC allocations (e.g., display buffers).
 
@@ -127,16 +124,12 @@ void port_free(void *ptr) {
     free(ptr);
 }
 
-// ── GC split heap ──
-// The heap starts in port_mem and grows with new areas when it's full
-// between safe points: gc_get_max_new_split is gccollect.c's.
-
-void port_gc_collect(void) {}
+// (The GC heap starts in port_mem and grows with new areas when it's full
+// between safe points: gccollect.c.)
 
 // ── Interrupt control ──
-// Maps to atomic section nesting (mpthreadport.c).
-// On real boards, these mask/unmask hardware interrupts.
-// On WASM, they prevent the abort-resume yield.
+// On real boards, these mask/unmask hardware interrupts.  Here there are
+// none (mpthreadport.c).
 
 void common_hal_mcu_disable_interrupts(void) {
     mp_thread_begin_atomic_section();
@@ -152,29 +145,6 @@ void common_hal_mcu_delay_us(uint32_t us) {
         .tv_nsec = (us % 1000000) * 1000
     };
     nanosleep(&ts, NULL);
-}
-
-// ── Port heap boundaries ──
-// Used by the supervisor to set up the GC heap.
-
-uint32_t *port_heap_get_bottom(void) {
-    return (uint32_t *)port_gc_heap();
-}
-
-uint32_t *port_heap_get_top(void) {
-    return (uint32_t *)(port_gc_heap() + port_gc_heap_size());
-}
-
-// ── Stack boundaries ──
-// On real boards, these return stack pointer limits for overflow detection.
-// On WASM, the runtime manages the stack — these return safe values.
-
-uint32_t *port_stack_get_limit(void) {
-    return (uint32_t *)0;
-}
-
-uint32_t *port_stack_get_top(void) {
-    return (uint32_t *)0xFFFFFFFF;
 }
 
 // ── For the supervisor module (shared-bindings/supervisor) ──

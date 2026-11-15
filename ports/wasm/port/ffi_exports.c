@@ -174,7 +174,7 @@ bool wasm_reset_pending(void);      // port/port_step.c
 __attribute__((export_name("cp_state")))
 int cp_state(void) {
     uint32_t phase = port_step_phase();
-    if (phase == PHASE_CODE || phase == PHASE_BOOT || wasm_reset_pending()) return 1;
+    if (phase == PHASE_CODE || wasm_reset_pending()) return 1;
     if (phase == PHASE_REPL) return 2;
     return 0;
 }

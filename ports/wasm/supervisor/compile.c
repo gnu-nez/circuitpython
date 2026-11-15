@@ -8,11 +8,10 @@
 // supervisor/compile.c — Unified compilation service.
 //
 // All paths that turn source text into a runnable code_state go through
-// here: REPL expressions, code.py, JS-injected snippets, CLI mode.
+// here: REPL statements, boot.py, code.py.
 //
-// Returns a code_state allocated on pystack, ready for either:
-//   - VM execution via abort-resume (browser mode)
-//   - mp_call_function_0() (CLI mode — blocking execution)
+// Returns a code_state allocated on pystack, ready for the VM to run
+// across frames (abort-resume).
 //
 // Design refs:
 //   design/behavior/04-script-execution.md  (compile step)

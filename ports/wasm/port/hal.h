@@ -33,13 +33,8 @@ void hal_init(void);
 // Called at the top of the frame, before VM work.
 void hal_step(void);
 
-// ── Pin claim/release ──
-// Mirrors CircuitPython's common_hal construct/deinit pattern.
-
-// Claim a pin for a role.  Returns true if successful.
-// Fails if pin is already claimed by a different role.
-// Idempotent: claiming for the same role succeeds.
-bool hal_claim_pin(uint8_t pin, uint8_t role);
+// ── Pin release ──
+// (A pin is claimed by its common-hal object, which sets its role: hal_set_role.)
 
 // Release a pin — resets role to UNCLAIMED, clears state.
 void hal_release_pin(uint8_t pin);
@@ -50,17 +45,6 @@ void hal_release_all(void);
 // ── Pin query ──
 
 bool hal_pin_is_claimed(uint8_t pin);
-uint8_t hal_pin_role(uint8_t pin);
-uint32_t hal_claimed_count(void);
-
-// ── Pin read/write ──
-// Direct memory access — no FD calls.
-
-// Write a pin value from C side (sets C_WROTE flag, notifies JS).
-void hal_write_pin(uint8_t pin, uint8_t value);
-
-// Read a pin value.  Returns latched value for inputs, current for outputs.
-uint8_t hal_read_pin(uint8_t pin);
 
 // ── Pin metadata ──
 // Stored in GPIO slot bytes [4-7].  Direct memory, not FD read-modify-write.
@@ -91,11 +75,6 @@ uint8_t hal_read_pin(uint8_t pin);
 
 // Metadata accessors — direct memory into port_mem GPIO slot
 void    hal_set_role(uint8_t pin, uint8_t role);
-void    hal_clear_role(uint8_t pin);
-void    hal_set_direction(uint8_t pin, uint8_t direction);
-uint8_t hal_get_direction(uint8_t pin);
-void    hal_set_pull(uint8_t pin, uint8_t pull);
-uint8_t hal_get_pull(uint8_t pin);
 void    hal_set_flag(uint8_t pin, uint8_t flag);
 void    hal_clear_flag(uint8_t pin, uint8_t flag);
 uint8_t hal_get_flags(uint8_t pin);
@@ -112,11 +91,5 @@ void hal_init_pin_categories(void);
 
 void hal_mark_gpio_dirty(uint8_t pin);
 void hal_mark_analog_dirty(uint8_t pin);
-
-bool hal_gpio_changed(uint8_t pin);
-bool hal_analog_changed(uint8_t pin);
-
-uint64_t hal_gpio_drain_dirty(void);
-uint64_t hal_analog_drain_dirty(void);
 
 #endif // PORT_HAL_H

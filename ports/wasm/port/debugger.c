@@ -41,8 +41,6 @@
 #if WASM_DEBUGGER
 #include "py/profile.h"
 
-extern bool wasm_vm_on_main_chain(mp_code_state_t *cs);
-extern void wasm_vm_request_suspend(void);
 
 #define MAX_BREAKPOINTS 64
 #define BUF_SIZE 16384

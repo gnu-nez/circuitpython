@@ -41,12 +41,12 @@ const portMemAddr = ex.cp_port_memory_addr();
 const portMemSize = ex.cp_port_memory_size();
 
 // ── Helper: read a GPIO slot ──
-// port_memory_t layout: gc_heap(512K) + pystacks(8*8K) + ctx_meta(8*16)
-// + port_state(32) + event_ring(512) + hal_gpio(32*12) + ...
+// port_memory_t layout: gc_heap(512K) + pystack(8K) + port_state(32)
+// + hal_gpio(32*12) + ...
 // We need the offset of hal_gpio within port_memory_t.
-// From the struct: gc_heap=524288, pystacks=65536, ctx_meta=128,
-// state=32, event_ring=512 → gpio starts at 524288+65536+128+32+512 = 590496
-const GPIO_OFFSET = 524288 + 65536 + 128 + 32 + 512;
+// From the struct: gc_heap=524288, pystack=8192, state=32
+// → gpio starts at 524288+8192+32 = 532512
+const GPIO_OFFSET = 524288 + 8192 + 32;
 const GPIO_SLOT_SIZE = 12;
 
 function gpioSlotAddr(pin) {
@@ -147,7 +147,7 @@ const t0 = Math.floor(performance.now() * 1000);
 ex.chassis_frame(t0, 10000);
 
 // Read elapsed_us from port_state (offset 20 within state struct)
-const stateAddr = portMemAddr + GPIO_OFFSET - 512 - 32;  // state is before event_ring
+const stateAddr = portMemAddr + GPIO_OFFSET - 32;  // state is just before hal_gpio
 const elapsedUs = new DataView(ex.memory.buffer).getUint32(stateAddr + 20, true);
 assert(elapsedUs >= 0 && elapsedUs < 100000, `elapsed_us should be reasonable, got ${elapsedUs}`);
 console.log(`  elapsed_us: ${elapsedUs}`);
@@ -160,7 +160,7 @@ console.log(`  phase: ${phase} (IDLE)`);
 
 // ── Test 7: Port memory size sanity ──
 console.log('Test 7: Port memory layout');
-assert(portMemSize >= 590000, `port_mem should be >= 590K, got ${portMemSize}`);
+assert(portMemSize >= 532000, `port_mem should be >= 532K, got ${portMemSize}`);
 console.log(`  port_mem: ${portMemSize} bytes (${(portMemSize/1024).toFixed(1)}K)`);
 
 // ── Test 8: Ctrl-D triggers soft reboot (goes to IDLE) ──

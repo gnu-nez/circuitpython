@@ -11,15 +11,12 @@
 // Part of the wasm layer — co-located with hal.c (same substrate,
 // different contract).
 //
-// Option A (decided): the upstream supervisor owns mp_hal_delay_ms
-// (supervisor/shared/tick.c).  We do NOT implement it here.  Instead,
-// we implement the primitives the supervisor calls:
-//   - port_get_raw_ticks()       → WASI clock_gettime
-//   - port_idle_until_interrupt() → abort-resume (vm_abort.c)
-//   - port_interrupt_after_ticks() → store deadline
+// mp_hal_delay_ms is the port's own, in port/vm_abort.c (a time.sleep()
+// pauses at the call); the supervisor's clock is port_get_raw_ticks()
+// here (WASI clock_gettime).
 //
-// Functions we own directly (safe, no supervisor mediation):
-//   - mp_hal_ticks_ms/us, mp_hal_time_ns
+// Also here:
+//   - mp_hal_ticks_ms
 //   - mp_hal_set_interrupt_char
 //   - mp_hal_is_interrupted
 //   - mp_hal_get_random
@@ -58,8 +55,8 @@ const mp_print_t mp_stderr_print = {NULL, stderr_print_strn};
 
 void mp_hal_set_interrupt_char(int c) {
     (void)c;
-    // No signal handler on WASI.  Ctrl-C is delivered via the event
-    // ring (EVT_KEY_DOWN with keycode 3) → serial_check_interrupt.
+    // No signal handler on WASI.  Ctrl-C is the host's cp_ctrl_c
+    // (port/ffi_exports.c).
 }
 
 bool mp_hal_is_interrupted(void) {
@@ -70,34 +67,11 @@ bool mp_hal_is_interrupted(void) {
 // On WASI, JS host controls the terminal — no termios.
 
 #if MICROPY_USE_READLINE == 1
-#if defined(__wasi__)
 void mp_hal_stdio_mode_raw(void) {}
 void mp_hal_stdio_mode_orig(void) {}
-#else
-#include <termios.h>
-
-static struct termios orig_termios;
-
-void mp_hal_stdio_mode_raw(void) {
-    tcgetattr(0, &orig_termios);
-    static struct termios termios;
-    termios = orig_termios;
-    termios.c_iflag &= ~(BRKINT | ICRNL | INPCK | ISTRIP | IXON);
-    termios.c_cflag = (termios.c_cflag & ~(CSIZE | PARENB)) | CS8;
-    termios.c_lflag = 0;
-    termios.c_cc[VMIN] = 1;
-    termios.c_cc[VTIME] = 0;
-    tcsetattr(0, TCSAFLUSH, &termios);
-}
-
-void mp_hal_stdio_mode_orig(void) {
-    tcsetattr(0, TCSAFLUSH, &orig_termios);
-}
-#endif
 #endif
 
 // ── Timing ──
-// These are pure time queries — safe to own directly (Option A).
 
 #ifndef mp_hal_ticks_ms
 mp_uint_t mp_hal_ticks_ms(void) {
@@ -107,32 +81,12 @@ mp_uint_t mp_hal_ticks_ms(void) {
 }
 #endif
 
-#ifndef mp_hal_ticks_us
-mp_uint_t mp_hal_ticks_us(void) {
-    struct timespec tv;
-    clock_gettime(CLOCK_MONOTONIC, &tv);
-    return tv.tv_sec * 1000000 + tv.tv_nsec / 1000;
-}
-#endif
+// (mp_hal_delay_ms is in port/vm_abort.c.)
 
-#ifndef mp_hal_time_ns
-uint64_t mp_hal_time_ns(void) {
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-    return (uint64_t)tv.tv_sec * 1000000000ULL + (uint64_t)tv.tv_usec * 1000ULL;
-}
-#endif
+// ── The supervisor's clock ──
 
-// NOTE: mp_hal_delay_ms is NOT defined here.
-// The upstream supervisor provides it in supervisor/shared/tick.c.
-// It calls port_idle_until_interrupt() (in vm_abort.c) when idle.
-// See design/wasm-layer.md "Option A".
-
-// ── Supervisor timing primitives (Option A) ──
-
-// port_get_raw_ticks: return time in 1/1024-second ticks.
-// The upstream supervisor's mp_hal_delay_ms converts between ms and
-// these ticks.  We use CLOCK_MONOTONIC for the source.
+// port_get_raw_ticks: return time in 1/1024-second ticks, from
+// CLOCK_MONOTONIC.
 uint64_t port_get_raw_ticks(uint8_t *subticks) {
     struct timespec tv;
     clock_gettime(CLOCK_MONOTONIC, &tv);
@@ -155,19 +109,6 @@ uint64_t port_get_raw_ticks(uint8_t *subticks) {
     }
     return total_subticks >> 5;
 }
-
-// Store the wakeup deadline in port_mem so JS knows when to
-// schedule the next frame.  Converts from 1/1024-sec ticks to ms.
-// The upstream mp_hal_delay_ms loop calls this before
-// port_idle_until_interrupt().
-
-void port_interrupt_after_ticks(uint32_t ticks) {
-    // Convert ticks (1/1024 sec) to ms delay from now
-    uint32_t delay_ms = (ticks * 1000) / 1024;
-    port_mem.wakeup_ms = delay_ms;
-}
-
-// port_idle_until_interrupt is in vm_abort.c (abort-resume yield).
 
 // ── Random ──
 

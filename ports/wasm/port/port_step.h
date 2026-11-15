@@ -7,7 +7,7 @@
 //
 // port/port_step.h — Port lifecycle state machine.
 //
-// Tracks the high-level lifecycle phase (idle, boot.py, code.py, REPL)
+// Tracks the high-level lifecycle phase (idle, code.py with its boot.py, REPL)
 // and provides the per-frame entry point.  The actual VM execution is
 // managed by the supervisor (Phase 4); this tracks where we are in the
 // CircuitPython lifecycle so the frame function knows what to do.
@@ -27,50 +27,39 @@
 // These track where we are in the CircuitPython lifecycle.
 // Stored in port_mem.state.phase.
 
+// (The hosts read these numbers: they stay as they are.  3 was a phase for
+// boot.py, which runs inside PHASE_CODE, before the program: SUB_BOOT_PY.)
+
 #define PHASE_UNINIT     0  // port_memory not initialized
 #define PHASE_INIT       1  // initializing (port_init, hal_init, mp_init)
 #define PHASE_IDLE       2  // ready, waiting for user action
-#define PHASE_BOOT       3  // running boot.py
-#define PHASE_CODE       4  // running code.py
+#define PHASE_CODE       4  // running code.py (and boot.py before it)
 #define PHASE_REPL       5  // running REPL
-#define PHASE_SAFE_MODE  6  // safe mode (future)
-#define PHASE_SHUTDOWN   7  // shutting down
 
 // ── Sub-phases ──
 // Within a lifecycle phase, track finer-grained state.
 // Stored in port_mem.state.sub_phase.
 
-// Sub-phases for PHASE_BOOT / PHASE_CODE:
-#define SUB_START_MP     0  // call start_mp (mp_init + pystack setup)
-#define SUB_COMPILE      1  // compile the script
+// Sub-phases for PHASE_CODE (PHASE_REPL has none):
+#define SUB_START_MP     0  // a fresh VM, boot.py if it's due, compile the program
 #define SUB_EXECUTE      2  // VM executing (abort-resume loop)
 #define SUB_CLEANUP      3  // cleanup_after_vm
 #define SUB_DEEP_SLEEP   4  // code.py asked for deep sleep: waiting for an alarm
 #define SUB_BOOT_PY      5  // boot.py runs first, after a power-on or a real deep sleep's wake
 
-// Sub-phases for PHASE_REPL:
-#define SUB_REPL_PROMPT  0  // waiting for input
-#define SUB_REPL_COMPILE 1  // compiling input line
-#define SUB_REPL_EXECUTE 2  // executing compiled line
-#define SUB_REPL_RESULT  3  // displaying result
-
 // ── Frame entry point ──
 
 // Run one frame of the lifecycle state machine.
-// Returns RC_DONE, RC_YIELD, RC_EVENTS, or RC_ERROR.
+// Returns RC_DONE, RC_YIELD or RC_ERROR.
 //
 // Called from the frame function (port/main.c, Phase 1.10).
 // Internally dispatches based on current phase:
-//   IDLE:  drain events, check for work requests, return DONE
-//   BOOT/CODE/REPL: run supervisor lifecycle step, return YIELD if VM active
-//   SHUTDOWN: finalize, return DONE
+//   IDLE:  return DONE
+//   CODE/REPL: run the lifecycle step, return YIELD if the VM is active
 uint32_t port_step(void);
 
 // ── Phase transitions ──
 // Called by the supervisor or JS exports to change lifecycle phase.
-
-// Transition to PHASE_BOOT (called once at startup if boot.py exists)
-void port_step_start_boot(void);
 
 // Transition to PHASE_CODE (called by Run button or auto-reload)
 void port_step_start_code(void);

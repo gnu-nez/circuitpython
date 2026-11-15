@@ -16,7 +16,7 @@
 //     background tasks run and the wall-clock budget is checked.
 //     When budget expires with no input, the VM yields back to JS.
 //   - mp_hal_stdout_tx_strn() routes through serial_write_substring()
-//     which handles display + console + CLI paths.
+//     which writes to the display and the console.
 
 #include "port/serial.h"
 #include "py/builtin.h"
@@ -104,7 +104,7 @@ int mp_hal_stdin_rx_chr(void) {
     extern bool wasm_vm_code_running(void);
     extern bool wasm_vm_called_from_python(mp_obj_t callee);
     extern bool wasm_vm_pause_call(mp_obj_t callee, mp_obj_t (*poll)(void));
-    if (!port_mem.cli_mode && wasm_vm_code_running() && !line_typed()
+    if (wasm_vm_code_running() && !line_typed()
         && wasm_vm_called_from_python(MP_OBJ_FROM_PTR(&mp_builtin_input_obj))) {
         wasm_vm_pause_call(MP_OBJ_FROM_PTR(&mp_builtin_input_obj), input_line_poll);
     }
@@ -125,19 +125,12 @@ int mp_hal_stdin_rx_chr(void) {
         // can't do yet.  In the browser that would block the worker for
         // good (input can only arrive between frames), so say so instead.
         extern bool wasm_vm_code_running(void);
-        if (!port_mem.cli_mode && wasm_vm_code_running()) {
+        if (wasm_vm_code_running()) {
             mp_raise_NotImplementedError(MP_ERROR_TEXT("waiting for serial input here isn't supported in the simulator (input() is)"));
         }
         #endif
-        // No input available.  In browser mode, the hook above will
-        // abort when budget is spent, returning control to JS.
-        // In CLI mode, serial_bytes_available() includes
-        // board_serial_bytes_available() which returns 0 (can't poll
-        // WASI stdin), so we fall through to serial_read() which
-        // calls board_serial_read() → blocking read(STDIN_FILENO).
-        if (port_mem.cli_mode) {
-            return serial_read();
-        }
+        // No input available: the hook above aborts when the budget is
+        // spent, returning control to JS.
     }
 }
 

@@ -20,7 +20,7 @@
 // JS instantiation:
 //   const imports = {
 //       ffi:  { request_frame, notify },
-//       port: { getCpuTemperature, getCpuVoltage, getMonotonicMs },
+//       port: { getCpuTemperature, getCpuVoltage },
 //       memfs: { register },
 //       wasi_snapshot_preview1: { ... },
 //   };
@@ -69,13 +69,5 @@ extern int32_t port_get_cpu_temperature(void);
 
 __attribute__((import_module("port"), import_name("getCpuVoltage")))
 extern int32_t port_get_cpu_voltage(void);
-
-// ── port.getMonotonicMs ──
-// Returns monotonic time in milliseconds.
-// JS implements via performance.now().
-// More precise than port_mem.js_now_ms (which only updates once per frame).
-
-__attribute__((import_module("port"), import_name("getMonotonicMs")))
-extern uint32_t port_get_monotonic_ms(void);
 
 #endif // PORT_FFI_IMPORTS_H

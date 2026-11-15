@@ -13,11 +13,10 @@
 //
 // The frame loop orchestrates each frame:
 //   1. Start budget clock
-//   2. Drain event ring
-//   3. Step HAL (scan dirty flags, latch inputs)
-//   4. Run lifecycle state machine (port_step)
-//   5. If VM is active and aborts (budget or WFE), land here
-//   6. Update state for JS, return result code
+//   2. Step HAL (scan dirty flags, latch inputs)
+//   3. Run lifecycle state machine (port_step)
+//   4. If VM is active and aborts (budget or WFE), land here
+//   5. Update state for JS, return result code
 //
 // On real boards, the equivalent is the main() while(1) loop that
 // calls supervisor_run().  For us, each iteration of that loop is
@@ -41,7 +40,6 @@
 #include "port/serial.h"
 #include "port/budget.h"
 #include "port/port_step.h"
-#include "port/event_ring.h"
 #include "port/constants.h"
 #include "supervisor/background_callback.h"
 
@@ -57,9 +55,6 @@
 void port_init(void) {
     // Zero all port memory
     memset(&port_mem, 0, sizeof(port_mem));
-
-    // Restore non-zero defaults
-    port_mem.active_ctx_id = -1;
 
     // Register MEMFS regions (makes port_mem visible to JS)
     port_memory_register();
@@ -82,7 +77,7 @@ void port_init(void) {
 //   now_us    — current timestamp in microseconds (from performance.now())
 //   budget_us — frame budget in microseconds (0 = use default)
 //
-// Returns RC_DONE, RC_YIELD, RC_EVENTS, or RC_ERROR.
+// Returns the packed frame result (below).
 //
 // The abort-resume landing: when the VM is active and triggers
 // mp_sched_vm_abort() (from budget check, WFE, or port_idle_until_interrupt),
@@ -102,18 +97,13 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     st->now_us = now_us;
     st->budget_us = budget_us;
     st->frame_count++;
-    st->flags &= ~(PF_HAS_EVENTS | PF_HAL_DIRTY);
+    st->flags &= ~PF_HAL_DIRTY;
 
-    // Start budget clock.  Soft (8ms) and firm (10ms) deadlines are the
-    // design's; a host may ask for less (budget_us below 8 ms: the board
-    // speed setting, which runs the VM for a share of each frame so a
-    // program runs about as fast as on the real chip).  0 or more is the
-    // default.
-    if (budget_us > 0 && budget_us < BUDGET_SOFT_US) {
-        budget_set_deadlines(budget_us, budget_us + 2000);
-    } else {
-        budget_set_deadlines(0, 0);
-    }
+    // Start budget clock.  The deadline is 8 ms; a host may ask for less
+    // (budget_us below 8 ms: the board speed setting, which runs the VM
+    // for a share of each frame so a program runs about as fast as on the
+    // real chip).  0 or more is the default.
+    budget_set_deadline(budget_us > 0 && budget_us < BUDGET_SOFT_US ? budget_us : 0);
     budget_frame_start();
 
     // A safe point for the garbage collector (gccollect.c): the VM has
@@ -123,12 +113,6 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     // Phase 0: JS drained the TX ring since the last frame; refill it
     // from the spill buffer first so output stays in order.
     serial_tx_flush_pending();
-
-    // Phase 1: Drain JS→C events
-    if (event_ring_pending() > 0) {
-        event_ring_drain();
-        st->flags |= PF_HAS_EVENTS;
-    }
 
     // Phase 2: HAL step — scan dirty flags, latch inputs
     hal_step();
@@ -186,7 +170,7 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     //
     // Port layer result codes (bits 0-7):
     #define WASM_PORT_QUIET         0
-    #define WASM_PORT_EVENTS        1
+    // (1 was "events", from the event ring: gone)
     #define WASM_PORT_BG_PENDING    2
     #define WASM_PORT_HW_CHANGED    3
     // Supervisor layer (bits 8-15):
@@ -205,13 +189,12 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
 
     // Port result
     uint8_t port_result = WASM_PORT_QUIET;
-    if (st->flags & PF_HAS_EVENTS)       port_result = WASM_PORT_EVENTS;
     if (st->flags & PF_HAL_DIRTY)        port_result = WASM_PORT_HW_CHANGED;
     if (background_callback_pending())   port_result = WASM_PORT_BG_PENDING;
 
     // Supervisor result
     uint8_t sup_result = WASM_SUP_IDLE;
-    if (st->phase == PHASE_CODE || st->phase == PHASE_BOOT) {
+    if (st->phase == PHASE_CODE) {
         sup_result = (rc == RC_DONE && st->phase == PHASE_IDLE)
             ? WASM_SUP_CTX_DONE
             : WASM_SUP_SCHEDULED;

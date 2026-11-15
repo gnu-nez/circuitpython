@@ -15,7 +15,6 @@
 
 static uint64_t frame_start_ns;
 static uint32_t soft_deadline_us = BUDGET_SOFT_US;
-static uint32_t firm_deadline_us = BUDGET_FIRM_US;
 
 void budget_frame_start(void) {
     struct timespec ts;
@@ -34,14 +33,6 @@ bool budget_soft_expired(void) {
     return budget_elapsed_us() >= soft_deadline_us;
 }
 
-bool budget_firm_expired(void) {
-    return budget_elapsed_us() >= firm_deadline_us;
-}
-
-void budget_set_deadlines(uint32_t soft_us, uint32_t firm_us) {
+void budget_set_deadline(uint32_t soft_us) {
     soft_deadline_us = soft_us ? soft_us : BUDGET_SOFT_US;
-    firm_deadline_us = firm_us ? firm_us : BUDGET_FIRM_US;
 }
-
-uint32_t budget_get_soft_us(void) { return soft_deadline_us; }
-uint32_t budget_get_firm_us(void) { return firm_deadline_us; }

@@ -7,10 +7,9 @@
 //
 // port/budget.h — Frame budget tracking.
 //
-// Soft deadline (default 8ms): work should try to finish.
-// Firm deadline (default 10ms): must stop, return to JS.
-// The 2ms buffer allows the current VM operation to complete without
-// surprising the frame deadline.
+// The soft deadline (default 8ms): once it has passed, the VM pauses at
+// its next check (port/vm_abort.c).  (A second, "firm" deadline was set
+// and never looked at: gone.)
 //
 // Uses clock_gettime(CLOCK_MONOTONIC) for sub-ms precision.
 // On WASM, this resolves to the WASI clock_time_get import
@@ -28,8 +27,6 @@
 
 // Default deadlines
 #define BUDGET_SOFT_US   8000   // 8ms — start wrapping up
-#define BUDGET_FIRM_US  10000   // 10ms — must return to JS
-#define BUDGET_SOFT_MS   (BUDGET_SOFT_US / 1000)  // 8ms
 
 // Start tracking a frame's budget.
 // Call at the top of the frame function.
@@ -41,14 +38,7 @@ uint32_t budget_elapsed_us(void);
 // Check if we've passed the soft deadline
 bool budget_soft_expired(void);
 
-// Check if we've passed the firm deadline
-bool budget_firm_expired(void);
-
-// Set custom deadlines (0 = use default)
-void budget_set_deadlines(uint32_t soft_us, uint32_t firm_us);
-
-// Get the current deadlines
-uint32_t budget_get_soft_us(void);
-uint32_t budget_get_firm_us(void);
+// Set this frame's deadline (0 = the default)
+void budget_set_deadline(uint32_t soft_us);
 
 #endif // PORT_BUDGET_H

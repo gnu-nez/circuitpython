@@ -19,20 +19,12 @@
 //   design/packet-protocol.md   (per-frame data contract)
 //   design/workflow-analog.md   (USB analog)
 
-#include <unistd.h>
-
 #include "supervisor/shared/serial.h"
 #include "port/serial.h"
 #include "port/port_memory.h"
 
-void port_serial_early_init(void) {
-    // Ring buffers are zero-initialized as part of port_mem.
-    // Nothing else to do.
-}
-
-void port_serial_init(void) {
-    // No runtime init needed — rings are ready from port_mem init.
-}
+// (No port_serial_early_init or port_serial_init: the rings are part of
+// port_mem and ready from the start.)
 
 bool port_serial_connected(void) {
     // The JS host is always present.  On a real board this would
@@ -61,50 +53,4 @@ char port_serial_read(void) {
 
 void port_serial_write_substring(const char *text, uint32_t length) {
     serial_tx_write((const uint8_t *)text, length);
-}
-
-// ── Board serial — WASI stdin/stdout for CLI mode ──
-//
-// The upstream multiplexer also checks board_serial_*() (weak symbols).
-// We override them to provide WASI stdin/stdout as a fallback for CLI
-// mode (Node.js, wasmtime without a JS wrapper).  In browser mode,
-// board_serial_connected() returns false and these are never used.
-
-void board_serial_early_init(void) {}
-void board_serial_init(void) {}
-
-bool board_serial_connected(void) {
-    return port_mem.cli_mode;
-}
-
-uint32_t board_serial_bytes_available(void) {
-    // In CLI mode, we can't poll WASI stdin without blocking.
-    // Return 0 — the mp_hal_stdin_rx_chr loop will call
-    // board_serial_read() directly when cli_mode is set.
-    return 0;
-}
-
-char board_serial_read(void) {
-    if (!port_mem.cli_mode) {
-        return -1;
-    }
-    // Blocking read from WASI stdin
-    unsigned char c;
-    ssize_t ret = read(STDIN_FILENO, &c, 1);
-    if (ret <= 0) {
-        return 4;  // EOF -> Ctrl-D
-    }
-    if (c == '\n') {
-        c = '\r';
-    }
-    return (char)c;
-}
-
-void board_serial_write_substring(const char *text, uint32_t length) {
-    if (!port_mem.cli_mode) {
-        return;
-    }
-    // Write to WASI stdout for CLI terminal display
-    ssize_t ret = write(STDOUT_FILENO, text, length);
-    (void)ret;
 }

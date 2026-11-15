@@ -14,21 +14,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// Capability flags
-#define CAP_GPIO  (1 << 0)
-#define CAP_ADC   (1 << 1)
-#define CAP_DAC   (1 << 2)
-#define CAP_PWM   (1 << 3)
-#define CAP_I2C   (1 << 4)
-#define CAP_SPI   (1 << 5)
-#define CAP_UART  (1 << 6)
-#define CAP_ALL   (CAP_GPIO | CAP_ADC | CAP_DAC | CAP_PWM | CAP_I2C | CAP_SPI | CAP_UART)
-
 typedef struct {
     mp_obj_base_t base;
     uint8_t number;
-    uint8_t capabilities;
-    bool enabled;
     bool claimed;
     bool never_reset;
 } mcu_pin_obj_t;

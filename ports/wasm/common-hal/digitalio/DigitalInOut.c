@@ -35,24 +35,6 @@
 
 #include <string.h>
 
-// ── WASM imports: pin listener registration ──
-//
-// When Python claims a pin as input, C tells JS to attach a DOM event
-// listener (e.g., click/mousedown on the board image element for that
-// pin).  When the user interacts, JS fires the listener which pushes
-// an event into the event ring.  The DOM event system IS the
-// interrupt controller — no polling or dirty-flag diffing needed.
-//
-// JS implements these in the port import object (circuitpython.mjs).
-// If JS doesn't provide the import, the weak fallback is a no-op.
-__attribute__((import_module("port"), import_name("registerPinListener")))
-extern void port_register_pin_listener(int pin);
-
-__attribute__((import_module("port"), import_name("unregisterPinListener")))
-extern void port_unregister_pin_listener(int pin);
-
-// ──────────────────────────────────────────────────────────────────────
-
 // A pin held through a deep sleep (preserve_dios, Pin.c) keeps its latched
 // state: as with the ESP32's gpio_hold_en, configuring or writing it changes
 // nothing until the hold goes (this DigitalInOut deinitialised, or a reset).
@@ -74,11 +56,6 @@ digitalinout_result_t common_hal_digitalio_digitalinout_construct(
         slot[GPIO_ROLE] = ROLE_DIGITAL_IN;
     }
 
-    // Tell JS to attach a DOM event listener for this pin.
-    // JS maps pin number -> board image element and wires
-    // mousedown/mouseup -> events.
-    port_register_pin_listener(pin->number);
-
     return DIGITALINOUT_OK;
 }
 
@@ -86,9 +63,6 @@ void common_hal_digitalio_digitalinout_deinit(digitalio_digitalinout_obj_t *self
     if (common_hal_digitalio_digitalinout_deinited(self)) {
         return;
     }
-    // Detach DOM event listener before clearing pin state.
-    port_unregister_pin_listener(self->pin->number);
-
     // The pin's reset state (and a hold on it goes), keeping its category.
     reset_pin_number(self->pin->number);
     self->pin = NULL;

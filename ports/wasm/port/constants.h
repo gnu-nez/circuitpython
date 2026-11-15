@@ -26,13 +26,11 @@
 // Returned by the frame function to tell JS what happened.
 #define RC_DONE         0   // frame complete, no more work
 #define RC_YIELD        1   // budget exhausted, more work pending
-#define RC_EVENTS       2   // processed events, may need repaint
 #define RC_ERROR        3   // something went wrong
 
 // ── Port flags (port_state_t.flags) ──
 // Bitfield in the port state struct, readable by both C and JS.
 #define PF_INITIALIZED  (1 << 0)
-#define PF_HAS_EVENTS   (1 << 1)
 #define PF_HAL_DIRTY    (1 << 2)
 
 // ── Port state struct offsets (port_state_t) ──
@@ -46,31 +44,6 @@
 #define PS_ELAPSED_US   20
 #define PS_STATUS       24
 #define PS_FLAGS        28
-
-// ── VM execution state flags ──
-// Track whether the VM is active, was interrupted by budget/abort,
-// or has finished its current unit of work.
-//
-// With Option A (upstream supervisor owns mp_hal_delay_ms), the
-// abort-resume yield goes through port_idle_until_interrupt().
-// These flags track the VM's state as seen by the frame loop,
-// NOT the delay loop (which the supervisor manages internally).
-#define SF_ACTIVE       (1 << 0)
-#define SF_YIELDED      (1 << 1)  // budget exhausted, resume next frame
-#define SF_COMPLETE     (1 << 2)  // script/REPL line finished
-
-// ── Event types ──
-// Events delivered from JS to C via the event ring.
-#define EVT_NONE            0x00
-#define EVT_GPIO_CHANGE     0x01
-#define EVT_ANALOG_CHANGE   0x02
-#define EVT_KEY_DOWN        0x10  // keystroke → background task → readline
-#define EVT_KEY_UP          0x11
-#define EVT_WAKE            0x20  // generic wake from idle
-
-// ── Event ring layout ──
-#define EVENT_SIZE          8   // sizeof(port_event_t)
-#define RING_HEADER_SIZE    8   // sizeof(event_ring_header_t)
 
 // ── GPIO slot layout (12 bytes per pin) ──
 // GPIO_MAX_PINS pins (the chip's: chips/<chip>/chip.h); this layer only supplies the
@@ -111,8 +84,5 @@
 // ── C→JS notification types (ffi.notify) ──
 // Lightweight notifications from C to JS during a frame.
 #define NOTIFY_PIN_CHANGED   1   // C wrote a pin value
-#define NOTIFY_TX_DATA       2   // serial TX has data
-#define NOTIFY_WORK_DONE     3   // work completed
-#define NOTIFY_ERROR         4   // error occurred
 
 #endif // PORT_CONSTANTS_H

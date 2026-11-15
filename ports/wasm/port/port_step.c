@@ -153,11 +153,6 @@ static void reset_run_pins(void) {
 
 // ── Phase transitions ──
 
-void port_step_start_boot(void) {
-    port_mem.state.phase = PHASE_BOOT;
-    port_mem.state.sub_phase = SUB_START_MP;
-}
-
 void port_step_start_code(void) {
     port_mem.state.phase = PHASE_CODE;
     port_mem.state.sub_phase = SUB_START_MP;
@@ -195,10 +190,6 @@ uint32_t port_step_phase(void) {
 // The VM persists across code/REPL transitions (Option B).
 
 static void core_init(void) {
-    #if MICROPY_PY_THREAD
-    mp_thread_init();
-    #endif
-
     // The C stack check's limit: half of the 512 KB WebAssembly stack
     // (Makefile -z stack-size).  The Unix port's 40 KB was too tight here:
     // WebAssembly frames, with pointers spilled to the shadow stack
@@ -210,7 +201,7 @@ static void core_init(void) {
     gc_init(port_gc_heap(), port_gc_heap() + port_gc_heap_size());
 
     #if MICROPY_ENABLE_PYSTACK
-    mp_pystack_init(port_pystack(0), port_pystack_end(0));
+    mp_pystack_init(port_pystack(), port_pystack_end());
     #endif
 
     mp_init();
@@ -568,43 +559,7 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind) {
 // Is Python running (code.py, boot.py, a REPL statement)?  Then a typed Ctrl-C
 // interrupts it (cp_serial_push), as on a board.
 bool port_python_running(void) {
-    return port_mem.state.phase == PHASE_CODE || port_mem.state.phase == PHASE_BOOT || _repl_busy;
-}
-
-static uint32_t step_boot(void) {
-    switch (port_mem.state.sub_phase) {
-    case SUB_START_MP:
-        port_mem.state.sub_phase = SUB_EXECUTE;
-        return RC_YIELD;
-
-    case SUB_EXECUTE: {
-        // boot.py runs as code.py does, across frames (run_resumable).
-        if (_resumable_cs == NULL) {
-            mp_import_stat_t st = mp_import_stat("boot.py");
-            mp_code_state_t *cs = (st == MP_IMPORT_STAT_FILE) ? cp_compile_file("boot.py") : NULL;
-            if (cs == NULL) {
-                port_step_go_idle();
-                return RC_DONE;
-            }
-            start_resumable(cs);
-        }
-        mp_obj_t exc;
-        if (!run_resumable(&exc)) {
-            return RC_YIELD;
-        }
-        if (exc != MP_OBJ_NULL && !mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
-            MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
-            mp_obj_print_exception(&mp_plat_print, exc);
-        }
-        reset_run_pins();                   // as after code.py: boot.py's pins are reset
-        port_step_go_idle();
-        return RC_DONE;
-    }
-
-    default:
-        port_step_go_idle();
-        return RC_DONE;
-    }
+    return port_mem.state.phase == PHASE_CODE || _repl_busy;
 }
 
 // ── step_code: Option 3 (abort-resume) ──
@@ -849,7 +804,7 @@ static uint32_t step_repl(void) {
         #if MICROPY_ENABLE_PYSTACK
         // Nothing runs now, so nothing on the Python stack is in use: the frames of a program or
         // a statement that was dropped while paused (a soft reboot) go.
-        mp_pystack_init(port_pystack(0), port_pystack_end(0));
+        mp_pystack_init(port_pystack(), port_pystack_end());
         #endif
         pyexec_event_repl_init();
         _repl_initialized = true;
@@ -921,7 +876,6 @@ uint32_t port_step(void) {
     switch (port_mem.state.phase) {
     case PHASE_INIT:  return step_init();
     case PHASE_IDLE:  return step_idle();
-    case PHASE_BOOT:  return step_boot();
     case PHASE_CODE:  return step_code();
     case PHASE_REPL:  return step_repl();
     default:          return RC_ERROR;

@@ -64,9 +64,6 @@ static void collect_now(bool scan_stack) {
             gc_helper_collect_regs_and_stack();
         }
     }
-    #if MICROPY_PY_THREAD
-    mp_thread_gc_others();
-    #endif
     // What only static memory refers to, as CircuitPython's own gc_collect marks it (main.c).
     // The collector scans the VM's roots, not the displays: a root group, a framebuffer, a bus's
     // SPI object or an e-paper display's sequences that the program kept no name for would be

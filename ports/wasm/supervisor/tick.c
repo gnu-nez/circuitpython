@@ -37,7 +37,6 @@
 // ── Tick state ──
 
 static background_callback_t tick_callback;
-static volatile uint64_t last_finished_tick = 0;
 static volatile size_t tick_enable_count = 0;
 
 // ── supervisor_background_tick — HEAVYWEIGHT ──
@@ -48,8 +47,6 @@ static void supervisor_background_tick(void *unused) {
     #if CIRCUITPY_DISPLAYIO
     displayio_background();
     #endif
-
-    last_finished_tick = port_get_raw_ticks(NULL);
 }
 
 // ── supervisor_tick — LIGHTWEIGHT ──
@@ -64,10 +61,6 @@ void supervisor_tick(void) {
     background_callback_add(&tick_callback, supervisor_background_tick, NULL);
 }
 
-bool supervisor_background_ticks_ok(void) {
-    return port_get_raw_ticks(NULL) - last_finished_tick < 1024;
-}
-
 // ── Timing — derive from port_get_raw_ticks ──
 
 uint64_t supervisor_ticks_ms64(void) {
@@ -76,21 +69,7 @@ uint64_t supervisor_ticks_ms64(void) {
     return result;
 }
 
-uint32_t supervisor_ticks_ms32(void) {
-    return (uint32_t)supervisor_ticks_ms64();
-}
-
-#if !CIRCUITPY_SUPERVISOR   // otherwise shared-bindings/supervisor provides it
-// ── supervisor_ticks_ms — mp_obj_t version for asyncio ──
-// asyncio defines: #define ticks() supervisor_ticks_ms()
-
-#include "py/obj.h"
-
-mp_obj_t supervisor_ticks_ms(void) {
-    uint64_t ticks = supervisor_ticks_ms64();
-    return mp_obj_new_int((ticks + 0x1fff0000) % (1 << 29));
-}
-#endif
+// (supervisor.ticks_ms() is shared-bindings/supervisor's, built in every variant.)
 
 // ── Tick enable/disable ──
 
@@ -114,14 +93,5 @@ void supervisor_disable_tick(void) {
     mp_thread_end_atomic_section();
 }
 
-// ── mp_hal_delay_ms — Option A ──
-// Adopted from upstream supervisor/shared/tick.c.
-// We provide this here because we replace the upstream tick.c entirely.
-// The delay loop runs background tasks, checks for Ctrl-C, and yields
-// via port_idle_until_interrupt() (abort-resume back to JS).
-//
-// Design refs:
-//   design/wasm-layer.md  (Option A: adopt upstream supervisor delay)
-
-// mp_hal_delay_ms is overridden in port/vm_abort.c — cooperative
-// WFE instead of busy-wait.  See mpconfigport.h.
+// (mp_hal_delay_ms, which supervisor/shared/tick.c has on other ports, is
+// in port/vm_abort.c.)

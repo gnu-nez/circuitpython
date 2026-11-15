@@ -215,7 +215,6 @@ SRC_C += \
 	port/hal.c \
 	port/vm_abort.c \
 	port/port_step.c \
-	port/event_ring.c \
 	port/wasi_mphal.c \
 	supervisor/port.c \
 	supervisor/stubs.c \

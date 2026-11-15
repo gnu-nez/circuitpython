@@ -27,7 +27,6 @@
 
 static background_callback_t status_bar_background_cb;
 static bool _forced_dirty = false;
-static bool _suspended = false;
 
 /* ------------------------------------------------------------------ */
 /* Status bar rendering                                                */
@@ -56,16 +55,10 @@ static void status_bar_write(bool with_text) {
 }
 
 void supervisor_status_bar_clear(void) {
-    if (!_suspended) {
-        status_bar_write(false);
-    }
+    status_bar_write(false);
 }
 
 void supervisor_status_bar_update(void) {
-    if (_suspended) {
-        supervisor_status_bar_request_update(true);
-        return;
-    }
     _forced_dirty = false;
     status_bar_write(true);
 }
@@ -76,9 +69,6 @@ void supervisor_status_bar_update(void) {
 
 static void status_bar_background(void *data) {
     (void)data;
-    if (_suspended) {
-        return;
-    }
     if (_forced_dirty) {
         supervisor_status_bar_update();
     }
@@ -97,15 +87,6 @@ void supervisor_status_bar_request_update(bool force_dirty) {
         _forced_dirty = true;
     }
     background_callback_add_core(&status_bar_background_cb);
-}
-
-void supervisor_status_bar_suspend(void) {
-    _suspended = true;
-}
-
-void supervisor_status_bar_resume(void) {
-    _suspended = false;
-    supervisor_status_bar_request_update(false);
 }
 
 void supervisor_status_bar_init(void) {

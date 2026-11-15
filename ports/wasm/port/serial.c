@@ -104,21 +104,6 @@ bool serial_tx_pending(void) {
     return tx_spill_len > 0;
 }
 
-bool serial_tx_has_space(size_t len) {
-    serial_ring_t *tx = &port_mem.serial_tx;
-    uint32_t used;
-    if (tx->write_head >= tx->read_head) {
-        used = tx->write_head - tx->read_head;
-    } else {
-        used = RING_DATA_SIZE - tx->read_head + tx->write_head;
-    }
-    return (RING_DATA_SIZE - 1 - used) >= len;
-}
-
-void serial_tx_print(const char *str) {
-    serial_tx_write((const uint8_t *)str, strlen(str));
-}
-
 // ── RX — JS writes, C reads ──
 
 size_t serial_rx_read(uint8_t *buf, size_t max_len) {

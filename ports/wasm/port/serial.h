@@ -42,8 +42,6 @@ size_t serial_rx_read(uint8_t *buf, size_t max_len);
 size_t serial_rx_available(void);
 int serial_rx_peek(size_t offset);
 
-// Check if TX ring has space for len bytes.
-bool serial_tx_has_space(size_t len);
 
 // Move spilled TX output into the ring (call once JS may have drained it).
 void serial_tx_flush_pending(void);
@@ -51,7 +49,5 @@ void serial_tx_flush_pending(void);
 // True while spilled TX output is waiting for ring space.
 bool serial_tx_pending(void);
 
-// Write a C string to TX (convenience wrapper).
-void serial_tx_print(const char *str);
 
 #endif // PORT_SERIAL_H

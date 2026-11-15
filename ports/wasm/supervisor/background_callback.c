@@ -10,7 +10,8 @@
 // Adapted from supervisor/shared/background_callback.c.
 // Same interface (background_callback.h), wasm-layer specifics:
 //   - Critical sections use mpthreadport.c atomic sections
-//   - port_wake_main_task sets a flag in port_mem (no USB/BLE wake)
+//   - no port_wake_main_task: the queue is run at each frame's end and at
+//     the VM's returns (port/main.c, mpconfigport.h), not by a task to wake
 //
 // Design refs:
 //   design/wasm-layer.md  (wasm layer)
@@ -33,15 +34,6 @@
 
 static volatile background_callback_t *volatile callback_head;
 static volatile background_callback_t *volatile callback_tail;
-
-// On real hardware, this unblocks the main RTOS task so it runs
-// background callbacks immediately.  On WASM, we tell JS to schedule
-// another frame so callbacks drain promptly.
-#include "port/ffi_imports.h"
-
-void port_wake_main_task(void) {
-    ffi_request_frame(0);  // ASAP — background work needs a frame
-}
 
 void background_callback_add_core(background_callback_t *cb) {
     CALLBACK_CRITICAL_BEGIN;

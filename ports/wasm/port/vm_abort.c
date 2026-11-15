@@ -11,7 +11,7 @@
 //
 //   wasm_vm_hook_loop()        — budget check at every backwards branch
 //   wasm_wfe()                 — MICROPY_INTERNAL_WFE: asyncio/event idle
-//   port_idle_until_interrupt() — supervisor delay loop idle point (Option A)
+//   mp_hal_delay_ms()          — time.sleep(), paused at the call
 //
 // All three trigger mp_sched_vm_abort() which fires nlr_jump_abort() at
 // the next mp_handle_pending() call.  The abort lands at the nlr_set_abort
@@ -152,11 +152,6 @@ static bool on_main_chain(mp_code_state_t *cs) {
     return cs == top_cs;
 }
 
-// For the debugger (port/debugger.c).
-bool wasm_vm_on_main_chain(mp_code_state_t *cs) {
-    return on_main_chain(cs);
-}
-
 // Is the call running now to `callee`, made straight from Python on the main
 // chain (no C in between, so no C locals hold objects)?  For an explicit
 // gc.collect() (gccollect.c), which can then collect at once.
@@ -170,10 +165,6 @@ bool wasm_vm_called_from_python(mp_obj_t callee) {
     (void)callee;
     return false;
     #endif
-}
-
-void wasm_vm_request_suspend(void) {
-    suspend_pending = true;
 }
 
 // nlr_jump_abort() lands at the nlr_push in port_frame, and nlr restores
@@ -463,17 +454,3 @@ void mp_hal_delay_ms(mp_uint_t ms) {
     wasm_sleep_end();
 }
 
-// ── port_idle_until_interrupt ──
-//
-// Called from the supervisor's idle loops.  The supervisor has already set
-// the deadline (port_interrupt_after_ticks), so just defer a pause.
-
-void port_idle_until_interrupt(void) {
-    #if MICROPY_ENABLE_VM_ABORT
-    if (top_cs == NULL) {
-        request_abort(VM_ABORT_WFE);    // legacy path
-    } else {
-        suspend_pending = true;
-    }
-    #endif
-}
