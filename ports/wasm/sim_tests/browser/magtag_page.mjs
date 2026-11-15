@@ -1302,7 +1302,7 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 }
 
 // 42. The page's own host code (js/board.mjs, js/display.mjs, js/wasi.js, js/env.mjs): review
-// findings R36, R37.
+// findings R36, R37, R38.
 {
     const runProgram = async (code, until, ms = 20000) => {
         await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
@@ -1336,11 +1336,22 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         s.delay = Number((await runProgram('import microcontroller, time\nt = time.monotonic_ns()\nmicrocontroller.delay_us(200000)\nprint("delay_us took", (time.monotonic_ns() - t) // 1000000, "ms")\n',
             () => /delay_us took \d+ ms/.test(document.getElementById('console').textContent))).match(/delay_us took (\d+) ms/)?.[1] ?? -1);
         await done();
+        // A typed line reaches the board as UTF-8 (review finding R38: each UTF-16 unit was cut to
+        // a byte, so an accented letter broke the line and input() never returned).
+        await runProgram('x = input()\nprint("GOT", repr(x))\n', () => window.sim.board.state === 'executing' || /GOT/.test(document.getElementById('console').textContent));
+        await page.waitForTimeout(400);
+        await page.fill('#serialIn', 'caf\u00e9 \u20ac5');
+        await page.press('#serialIn', 'Enter');
+        await waitFor(() => /GOT/.test(document.getElementById('console').textContent), null, 4000).catch(() => {});
+        s.typed = (await page.evaluate(() => document.getElementById('console').textContent)).match(/GOT (.*)/)?.[1] ?? 'input() did not return';
+        await page.evaluate(() => window.sim.board.ctrlC?.());
+        await page.waitForTimeout(300);
         await page.evaluate(() => localStorage.clear());
     }
     check(['worker', 'worker=0'].every((m) => seen[m].canvas.size === '480x360' && seen[m].canvas.last === '0,252,0'),
         `the generic board's canvas: ${both(seen, (s) => `${s.canvas.size}, the display's last pixel ${s.canvas.last}`)}`);
     check(['worker', 'worker=0'].every((m) => seen[m].delay >= 190 && seen[m].delay < 600), `microcontroller.delay_us(200000) takes ${both(seen, (s) => `${s.delay} ms`)}`);
+    check(['worker', 'worker=0'].every((m) => seen[m].typed === "'caf\u00e9 \u20ac5'"), `a typed "caf\u00e9 \u20ac5" reaches input() as ${both(seen, (s) => s.typed)}`);
 }
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);

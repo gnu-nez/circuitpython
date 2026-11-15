@@ -428,8 +428,10 @@ export class CircuitPython {
      *  Goes through cp_serial_push → serial_rx ring → C readline/REPL. */
     typeInput(text) {
         if (!this._exports) return;
-        for (let i = 0; i < text.length; i++) {
-            this._exports.cp_serial_push(text.charCodeAt(i));
+        // As UTF-8, which is what the board's serial input is: a character's UTF-16 units cut to
+        // a byte each made "é" one wrong byte, and input() never got its line.
+        for (const b of new TextEncoder().encode(text)) {
+            this._exports.cp_serial_push(b);
         }
         this._kick();
     }
@@ -1194,8 +1196,8 @@ export class CircuitPython {
             case 'Delete':     push(27); push(91); push(51); push(126); break;
             case 'Escape':     return false;
             default:
-                if (key.length === 1) {
-                    push(key.charCodeAt(0));
+                if ([...key].length === 1) {            // one character (as UTF-8: see typeInput)
+                    for (const b of new TextEncoder().encode(key)) push(b);
                 } else {
                     return false;
                 }
