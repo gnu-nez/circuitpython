@@ -119,8 +119,12 @@ mp_obj_dict_t board_module_globals = {
     .base = { .type = &mp_type_dict },
     .map = {
         .all_keys_are_qstrs = 1,
-        .is_fixed = 0,
-        .is_ordered = 0,
+        // Fixed and ordered, as CircuitPython's MP_DEFINE_MUTABLE_DICT makes a board's table: the
+        // module can't be stored to or deleted from (the table is static memory, not the heap's:
+        // "board.LED = True" stayed for every later run, and a new name made the map try to
+        // grow and free it).
+        .is_fixed = 1,
+        .is_ordered = 1,
         .used = MP_ARRAY_SIZE(_board_table),
         .alloc = MP_ARRAY_SIZE(_board_table),
         .table = _board_table,

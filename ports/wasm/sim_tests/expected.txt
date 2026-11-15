@@ -39,3 +39,4 @@ t38_random|os.urandom(8): 8 bytes, two calls differ: True and not all zero: True
 t39_uart_short_read|waiting 2;read(4) b'ab' then waiting 0;readinto(4) 4 b'cdef';read(4) b'gh';read(4), nothing there None;readline b'line one\n' b'line' None
 t40_reload_resets|boot.py output:;first run: UART open, I2C locked True;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;after 9 reloads: I2C lock True;and a UART opens
 t41_pwm_stops|left on;the device on D5 was told: 32768 at 440 Hz, then 0 at 0 Hz
+t42_board_read_only|board.LED = True: AttributeError("can't set attribute 'LED'",);board.FOO = 1: AttributeError("can't set attribute 'FOO'",);del board.D7: AttributeError("can't set attribute 'D7'",);Pin Pin False
