@@ -78,7 +78,7 @@ SRC_C += $(SRC_DISPLAYIO)
 
 # ── Port-specific display files ──
 SRC_C += \
-	supervisor/display.c \
+	supervisor/shared/display.c \
 	supervisor/status_bar.c \
 	common-hal/displayio/__init__.c
 

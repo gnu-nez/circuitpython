@@ -9,6 +9,7 @@
 #pragma once
 
 // Port heap — must be visible to all shared code that calls port_malloc/port_free
+// (CircuitPython's own header; the port's functions are in supervisor/port.c)
 #include "supervisor/port_heap.h"
 
 #ifndef MICROPY_HW_BOARD_NAME
