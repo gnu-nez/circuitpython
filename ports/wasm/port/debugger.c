@@ -300,8 +300,19 @@ uintptr_t dbg_buf_addr(void) {
 
 __attribute__((export_name("dbg_set_breakpoints")))
 void dbg_set_breakpoints(const char *text, uint32_t len) {
+    // The host calls this between frames, and a debugger sets its breakpoints as soon as the
+    // board exists: before the first frame there was no heap yet for the files' names, and
+    // with no handler here a name the VM can't take (over 255 bytes, or no memory) ended in
+    // abort().  The breakpoints read before such a name stand.
+    extern void wasm_vm_ensure_started(void);       // port/port_step.c
+    wasm_vm_ensure_started();
     n_bps = 0;
     const char *p = text, *end = text + len;
+    nlr_buf_t nlr;
+    if (nlr_push(&nlr) != 0) {
+        update_active();
+        return;
+    }
     while (p < end && n_bps < MAX_BREAKPOINTS) {
         const char *nl = memchr(p, '\n', end - p);
         const char *line_end = nl ? nl : end;
@@ -319,6 +330,7 @@ void dbg_set_breakpoints(const char *text, uint32_t len) {
         }
         p = line_end + 1;
     }
+    nlr_pop();
     update_active();
 }
 
@@ -398,28 +410,29 @@ uint32_t dbg_eval(const char *text, uint32_t len) {
         out_str("{\"error\":\"not stopped\"}");
         return buf_len;
     }
-    // The stopped frame's arguments as locals, its module's globals.
-    mp_obj_dict_t *locals = MP_OBJ_TO_PTR(mp_obj_new_dict(0));
+    // The stopped frame's arguments as locals, its module's globals.  (Everything that
+    // allocates is inside the handler below: a full heap answers with the error.)
     const byte *ip = stopped_cs->fun_bc->bytecode;
     MP_BC_PRELUDE_SIG_DECODE(ip);
     MP_BC_PRELUDE_SIZE_DECODE(ip);
     ip = mp_decode_uint_skip(ip);
-    for (size_t i = 0; i < n_pos_args + n_kwonly_args; i++) {
-        qstr arg = mp_decode_uint_value(ip);
-        ip = mp_decode_uint_skip(ip);
-        #if MICROPY_EMIT_BYTECODE_USES_QSTR_TABLE
-        arg = stopped_cs->fun_bc->context->constants.qstr_table[arg];
-        #endif
-        mp_obj_t v = stopped_cs->state[n_state - 1 - i];
-        if (v != MP_OBJ_NULL) {
-            mp_obj_dict_store(MP_OBJ_FROM_PTR(locals), MP_OBJ_NEW_QSTR(arg), v);
-        }
-    }
     (void)n_info; (void)n_cell; (void)n_exc_stack; (void)scope_flags; (void)n_def_pos_args;
     stack_anchor_t anchor = anchor_here();
     in_eval = true;
     nlr_buf_t nlr;
     if (nlr_push(&nlr) == 0) {
+        mp_obj_dict_t *locals = MP_OBJ_TO_PTR(mp_obj_new_dict(0));
+        for (size_t i = 0; i < n_pos_args + n_kwonly_args; i++) {
+            qstr arg = mp_decode_uint_value(ip);
+            ip = mp_decode_uint_skip(ip);
+            #if MICROPY_EMIT_BYTECODE_USES_QSTR_TABLE
+            arg = stopped_cs->fun_bc->context->constants.qstr_table[arg];
+            #endif
+            mp_obj_t v = stopped_cs->state[n_state - 1 - i];
+            if (v != MP_OBJ_NULL) {
+                mp_obj_dict_store(MP_OBJ_FROM_PTR(locals), MP_OBJ_NEW_QSTR(arg), v);
+            }
+        }
         mp_lexer_t *lex = mp_lexer_new_from_str_len(MP_QSTR__lt_stdin_gt_, text, len, 0);
         mp_obj_t result = mp_parse_compile_execute(lex, MP_PARSE_EVAL_INPUT, frame_globals(stopped_cs), locals);
         nlr_pop();

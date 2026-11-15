@@ -57,5 +57,27 @@ dbg.resume('continue');
 await sim.waitFor({ timeoutMs: 10000, until: () => sim.state().phase !== 'code' });
 check(/total 3/.test(sim.readConsole({ all: true })), 'without breakpoints it runs to the end: total 3');
 sim.close();
+// Breakpoints set before the build's first frame, as a debugger sets them as soon as the board
+// exists, and a file name the VM can't take (over 255 bytes): neither stops the build (review
+// finding R22: the names were interned with no heap yet, or with no handler for the error, and
+// either way it ended in abort()).
+{
+    const { readFileSync } = await import('node:fs');
+    const { bootBuild } = await import('../../js/node-host.mjs');
+    const { HardwareBus } = await import('../../js/bus.mjs');
+    const { makeDebugger } = await import('../../js/debugger.mjs');
+    let early = 'not tried', long = 'not tried';
+    try {
+        const { ex } = await bootBuild(await WebAssembly.compile(readFileSync(WASM)), { root: drive, bus: new HardwareBus(), jspi: false });
+        const d = makeDebugger(ex);
+        d.setBreakpoints([{ file: '/code.py', line: 2 }]);
+        early = 'set';
+        for (let i = 0; i < 5; i++) ex.chassis_frame((performance.now() * 1000) | 0, 0);
+        d.setBreakpoints([{ file: '/code.py', line: 3 }, { file: '/' + 'x'.repeat(300) + '.py', line: 1 }]);
+        for (let i = 0; i < 5; i++) ex.chassis_frame((performance.now() * 1000) | 0, 0);
+        long = 'refused';
+    } catch (e) { if (early !== 'set') early = String(e.message || e); else long = String(e.message || e); }
+    check(early === 'set' && long === 'refused', `breakpoints before the first frame: ${early}; a file name of 300 bytes: ${long}`);
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

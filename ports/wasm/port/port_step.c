@@ -305,6 +305,14 @@ static void core_init(void) {
     port_mem.vm_flags |= VM_FLAG_INITIALIZED;
 }
 
+// For an export the host may call before the first frame and that needs the VM (the debugger's
+// breakpoints, port/debugger.c): start it now, as port_step would at the first frame.
+void wasm_vm_ensure_started(void) {
+    if (!(port_mem.vm_flags & VM_FLAG_INITIALIZED)) {
+        core_init();
+    }
+}
+
 // ── Cleanup between runs (Option B) ──
 //
 // Targeted reset: release hardware claims, clear pending state.
