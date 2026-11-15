@@ -96,6 +96,11 @@ void hal_release_pin(uint8_t pin) {
         // is told, as when the program deinits the PWMOut itself.
         hw_pwm_set(pin, 0, 0);
     }
+    if (slot[GPIO_ROLE] == ROLE_DAC) {
+        // The same for a DAC output (analogio.AnalogOut): off, its slot cleared.
+        memset(analog_slot(pin), 0, PORT_ANALOG_SLOT_SIZE);
+        hw_analog_out(pin, 0);
+    }
     bool was_output = slot[GPIO_DIRECTION] != HAL_DIR_INPUT;
     uint8_t old_value = slot[GPIO_VALUE];
     uint64_t bit = (uint64_t)1 << pin;

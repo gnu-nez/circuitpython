@@ -41,3 +41,4 @@ t40_reload_resets|boot.py output:;first run: UART open, I2C locked True;soft reb
 t41_pwm_stops|left on;the device on D5 was told: 32768 at 440 Hz, then 0 at 0 Hz
 t42_board_read_only|board.LED = True: AttributeError("can't set attribute 'LED'",);board.FOO = 1: AttributeError("can't set attribute 'FOO'",);del board.D7: AttributeError("can't set attribute 'D7'",);Pin Pin False
 t43_restart_frees_heap|boot.py output:;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;after 12 runs of 30 MB each, and the file left open holds: 'written in run 11, never closed'
+t44_analog_out|left on;the device on A0 (GPIO14) was told: 0, 32768, 65535, 0;the tap saw: 0, 32768, 65535, 0

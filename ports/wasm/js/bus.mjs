@@ -20,6 +20,7 @@
 //   NeoPixels  hw.pixels -> devices with dataPin === pin:
 //           device.pixelData(bytes)
 //   analog   /hal/analog slots: devices set MCU analog inputs (driveAnalog).
+//   DAC      hw.analog_out -> devices with onAnalogOut(pin, value) (analogio.AnalogOut).
 //
 // Devices may also implement onPinChanged(pin, value), tick(nowMs) (called
 // once per frame by the host) and attach(bus).
@@ -65,6 +66,7 @@ export class HardwareBus {
         this.uarts = new Map();          // UART port -> { tx, rx, baud, rxq }
         this.uartDevices = [];           // devices on UARTs (onUartWrite / onUartOpen)
         this.pwmDevices = [];            // devices listening to PWM outputs (onPwm)
+        this.analogOutDevices = [];      // devices listening to DAC outputs (onAnalogOut)
         this.i2cBuses = new Map();       // SCL pin -> { sda, frequency } (hw.i2c_bus)
         this.spiBuses = new Map();       // clock pin -> { mosi, miso, baudrate, polarity, phase, bits } (hw.spi_bus)
         this.parallelBuses = new Map();  // data0 pin -> { command, cs, write, read, frequency } (hw.parallel_bus)
@@ -211,6 +213,7 @@ export class HardwareBus {
         if (device.record && !this.micDevices.includes(device)) this.micDevices.push(device);
         if ((device.onUartWrite || device.onUartOpen) && !this.uartDevices.includes(device)) this.uartDevices.push(device);
         if (device.onPwm && !this.pwmDevices.includes(device)) this.pwmDevices.push(device);
+        if (device.onAnalogOut && !this.analogOutDevices.includes(device)) this.analogOutDevices.push(device);
         if (device.attach) device.attach(this);
     }
 
@@ -311,6 +314,13 @@ export class HardwareBus {
             pwm_set: (pin, duty, frequency) => {
                 if (this.tap) this.tap({ kind: 'pwm', pin, duty, frequency });
                 for (const d of this.pwmDevices) d.onPwm(pin, duty, frequency, this);
+                return 0;
+            },
+            // DAC outputs (common-hal/analogio/AnalogOut.c): to devices with onAnalogOut(pin, value, bus),
+            // and to the tap as an analog level (the logic analyzer draws it, MCP reports it).
+            analog_out: (pin, value) => {
+                if (this.tap) this.tap({ kind: 'analog', pin, value });
+                for (const d of this.analogOutDevices) d.onAnalogOut(pin, value, this);
                 return 0;
             },
             // UARTs (common-hal/busio/UART.c): to devices with onUartWrite(txPin, bytes, bus)

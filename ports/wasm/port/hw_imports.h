@@ -166,6 +166,11 @@ int32_t hw_uart_close(uint32_t port);
 __attribute__((import_module("hw"), import_name("pwm_set")))
 int32_t hw_pwm_set(uint32_t pin, uint32_t duty, uint32_t frequency);
 
+// analog_out(pin, value): an AnalogOut's (a DAC's) output changed (0-65535; 0 when it's deinited
+// or its pin is reset), for the devices on the pin, the logic analyzer and MCP.
+__attribute__((import_module("hw"), import_name("analog_out")))
+int32_t hw_analog_out(uint32_t pin, uint32_t value);
+
 // touch_state(pin): whether something touches a pin's pad (the device models'
 // touch pads, js/bus.mjs), for alarm.touch.TouchAlarm.
 __attribute__((import_module("hw"), import_name("touch_state")))

@@ -12,6 +12,7 @@
 #include "common-hal/analogio/AnalogOut.h"
 #include "common-hal/analogio/AnalogIn.h"
 #include "shared-bindings/analogio/AnalogOut.h"
+#include "port/hw_imports.h"
 #include "shared-bindings/microcontroller/Pin.h"
 #include "port/hal.h"
 #include "port/port_memory.h"
@@ -31,13 +32,13 @@ void common_hal_analogio_analogout_construct(analogio_analogout_obj_t *self,
     slot[1] = 1;  // is_output
     slot[2] = 0;  // value low
     slot[3] = 0;  // value high
+    hw_analog_out(pin->number, 0);
 }
 
 void common_hal_analogio_analogout_deinit(analogio_analogout_obj_t *self) {
     if (common_hal_analogio_analogout_deinited(self)) return;
 
-    uint8_t *slot = analog_slot(self->pin->number);
-    memset(slot, 0, PORT_ANALOG_SLOT_SIZE);
+    // (reset_pin_number: port/hal.c clears the slot and tells the devices the output is off.)
     reset_pin_number(self->pin->number);
     self->pin = NULL;
 }
@@ -52,6 +53,8 @@ void common_hal_analogio_analogout_set_value(analogio_analogout_obj_t *self,
     slot[2] = value & 0xFF;
     slot[3] = (value >> 8) & 0xFF;
     hal_set_flag(self->pin->number, GF_C_WROTE);
+    // To the devices on the pin, the logic analyzer and MCP (the slot alone reached nothing).
+    hw_analog_out(self->pin->number, value);
 }
 
 void common_hal_analogio_analogout_never_reset(analogio_analogout_obj_t *self) {
