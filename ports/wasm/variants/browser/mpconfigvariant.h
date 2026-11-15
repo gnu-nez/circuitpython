@@ -32,7 +32,7 @@
 #define WASM_DISPLAY_HEIGHT 360
 
 
-// ── Default bus pin assignments (match definition.json) ──
+// ── Default bus pin assignments (the generic board's: common-hal/board/board_pins.c) ──
 
 // Default I2C bus: SDA=A4(GPIO18), SCL=A5(GPIO19), unless the board has its
 // own (the MagTag's is SCL GPIO34 / SDA GPIO33).

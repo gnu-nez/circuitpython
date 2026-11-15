@@ -106,7 +106,7 @@ const CP_EXEC_FILE   = 1;
 const AUTO_RELOAD_MSG =
     'Auto-reload is on. Simply save files over USB to run them or enter REPL to disable.\r\n';
 
-// Default board definition — matches boards/wasm_browser/definition.json.
+// Default board definition — the generic board's pins (common-hal/board/board_pins.c).
 // Used when no boardDefinition option is provided to CircuitPython.create().
 // Can be overridden at boot for board switching (Feather, CPX, etc.).
 const DEFAULT_BOARD_DEFINITION = {
@@ -1059,7 +1059,7 @@ export class CircuitPython {
         }
     }
 
-    /** Store board definition for visual rendering (SVG, board-adapter).
+    /** Store board definition for visual rendering.
      *  Board pins are defined in the static C table (board_pins.c) —
      *  pin_meta categories are set at init by hal_init_pin_categories(). */
     _applyBoardDefinition(def) {

@@ -7,9 +7,10 @@
 //
 // board_pins.c — Board pin name mapping for WASM browser board.
 //
-// Uses CIRCUITPY_MUTABLE_BOARD: the dict starts with the full default
-// pin table (matching definition.json) but can be replaced at runtime
-// by JS calling board_reset() + board_add_pin() for board switching.
+// The generic board's pin table.  (CIRCUITPY_MUTABLE_BOARD makes the dict's declaration
+// non-const; it is fixed all the same: see board_module_globals below.  The import meant JS
+// to replace the table at runtime for board switching, which was never written; boards have
+// their own pins.c instead.)
 //
 // Default pin assignments (work without any JS intervention):
 //   D0-D13   -> GPIO  0-13  (digital I/O)
