@@ -61,6 +61,7 @@ bool wasm_drive_shared(void);
 #if CIRCUITPY_DISPLAYIO
 #include "board_display.h"
 #include "shared-bindings/displayio/__init__.h"
+#include "shared-module/displayio/__init__.h"     // reset_displays
 #endif
 
 #if CIRCUITPY_STATUS_BAR
@@ -97,7 +98,9 @@ void wasm_sleep_end(void);           // port/vm_abort.c: sleep checks (any time.
 static char _code_path[256];
 static bool _waking;
 static bool _rerun;               // supervisor.reload(): run _code_path again
-static bool _has_run;             // a program has run on this VM (so the next one gets a fresh VM)
+static bool _has_run;             // a program or the REPL has used a VM (so the next program gets a fresh one)
+static bool _vm_ran_program;      // a program has run on this VM (so the REPL after it gets a fresh one)
+extern uint32_t wasm_frames_wanted_until_ms;    // port/main.c
 static bool _boot_pending = true; // the chip has (re)started: boot.py runs before the first program
 
 // VM pause/resume bookkeeping (port/vm_abort.c).
@@ -323,6 +326,7 @@ static void vm_restart(void) {
     }
     port_mem.vm_flags &= ~VM_FLAG_INITIALIZED;
     core_init();
+    _vm_ran_program = false;
 }
 
 // ── A reset: a board's RESET button (the host's cp_hard_reset), or microcontroller.reset() ──
@@ -597,6 +601,7 @@ static uint32_t step_code(void) {
                 mp_code_state_t *boot = cp_compile_file("/boot.py");
                 if (boot != NULL) {
                     _has_run = true;
+                    _vm_ran_program = true;
                     start_resumable(boot);
                     port_mem.state.sub_phase = SUB_BOOT_PY;
                     return RC_YIELD;
@@ -605,6 +610,7 @@ static uint32_t step_code(void) {
             boot_output_end();
         }
         _has_run = true;
+        _vm_ran_program = true;
         _code_state = (_code_path[0] != '\0')
             ? cp_compile_file(_code_path)
             : NULL;
@@ -754,6 +760,18 @@ static uint32_t step_code(void) {
     case SUB_CLEANUP:
         _code_state = NULL;
         wasm_vm_set_top(NULL);
+        #if CIRCUITPY_DISPLAYIO
+        // The displays go back to the terminal, as CircuitPython's cleanup_after_vm puts them
+        // (reset_displays): a screen that redraws by itself (a TFT, the generic board's
+        // framebuffer) shows the console again, with what the program printed.  An e-paper
+        // display is given the terminal too but isn't refreshed, so its glass keeps the
+        // program's last picture.  (The VM used to be kept with the program's picture up.)
+        reset_displays();
+        // The terminal is drawn by the display's next refreshes, which happen in frames: the
+        // board is idle from here, and an idle board asks its host for no frames, so ask for
+        // them a moment longer (port/main.c).
+        wasm_frames_wanted_until_ms = mp_hal_ticks_ms() + 500;
+        #endif
         // code.py has ended (or stopped with an error): its pins are reset now,
         // as CircuitPython's cleanup_after_vm resets them before "Code done
         // running." (a lit LED goes off); never-reset and held pins keep theirs.
@@ -795,6 +813,14 @@ static uint32_t step_code(void) {
 static uint32_t step_repl(void) {
     if (!_repl_initialized) {
         cleanup_between_runs();
+        // The REPL after a program starts with a fresh VM, as on a board (which ends the VM when
+        // the program ends and starts another for the REPL): the prompt doesn't see the
+        // program's variables, and what it left open is closed.  The REPL then uses the VM, so
+        // the next program gets a fresh one too.
+        if (_vm_ran_program) {
+            vm_restart();
+        }
+        _has_run = true;
         #if MICROPY_ENABLE_PYSTACK
         // Nothing runs now, so nothing on the Python stack is in use: the frames of a program or
         // a statement that was dropped while paused (a soft reboot) go.

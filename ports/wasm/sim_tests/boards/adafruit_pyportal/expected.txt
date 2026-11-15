@@ -5,3 +5,4 @@ t04_esp32_offline|status 0 firmware 1.7.7;MAC 56:34:12:C4:0A:24;connect: ('No su
 t05_mixer|mixing True True True;one voice False True;stopped False
 t06_display_keeps_group|Group 1 Group 1 TileGrid;refreshed
 t07_status_bar|console True display True;console False display False;console True display True
+t08_display_after_end|red;[display] red at 16 of 16 points while the program ran, at 0 of 16 after it ended

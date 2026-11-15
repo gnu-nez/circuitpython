@@ -8,7 +8,13 @@ export function setup(bus, { program }) {
     dev = attachBoard(bus, { display: { width: 480, height: 320 }, adt7410: false });
     if (testName(program) === 't01_display_touch') bus.addPinDevice(new At(300, () => dev.touchscreen.touch(400 / 479, 280 / 319), bus));
 }
-export function report(bus, { program }) {
+// The screen is looked at while the program runs (when it prints its last line): once it has ended
+// the display is back at the terminal, as on a board.
+let seen = '[display] not seen while the program ran';
+export function onOutput(text) {
     const d = dev.display;
-    return [`[display] ${d.width}x${d.height} on ${d.on} madctl 0x${d.madctl.toString(16)} pixels ${[[0, 0], [479, 0], [240, 160], [479, 319]].map(([x, y]) => d.rgb(x, y).join(',')).join(' ')}`];
+    if (/touch/.test(text)) seen = `[display] ${d.width}x${d.height} on ${d.on} madctl 0x${d.madctl.toString(16)} pixels ${[[0, 0], [479, 0], [240, 160], [479, 319]].map(([x, y]) => d.rgb(x, y).join(',')).join(' ')}`;
+}
+export function report() {
+    return [seen];
 }

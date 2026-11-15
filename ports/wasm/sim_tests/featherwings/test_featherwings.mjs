@@ -16,7 +16,9 @@ let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const LIBS = ['adafruit_hx8357.py', 'adafruit_tsc2007.py', 'adafruit_ssd1683.py', 'adafruit_si7021', 'adafruit_max1704x.py', 'adafruit_stcc4.py', 'adafruit_seesaw', 'adafruit_register'];
 
-async function run(code, attach) {
+// snap(parts): looked at once the program has printed "drawn", while it still runs (when a program
+// ends, a display that redraws goes back to the terminal, as on a board).
+async function run(code, attach, snap = null) {
     const drive = await mkdtemp(path.join(os.tmpdir(), 'wing-'));
     await mkdir(path.join(drive, 'lib'));
     for (const l of LIBS) await cp(path.join(B, l), path.join(drive, 'lib', l), { recursive: true });
@@ -25,10 +27,15 @@ async function run(code, attach) {
     await sim.start();
     const parts = attach(sim.bus);
     sim.runFile('/code.py');
+    let seen = null;
+    if (snap) {
+        await sim.waitFor({ timeoutMs: 30000, until: () => /drawn/.test(sim.log) || sim.state().phase !== 'code' });
+        seen = snap(parts);
+    }
     await sim.waitFor({ timeoutMs: 30000, until: () => sim.state().phase !== 'code' });
     const out = sim.readConsole({ all: true });
     sim.close();
-    return { out, parts };
+    return { out, parts, seen };
 }
 
 // The TFT FeatherWing: a red square and white text, and a touch.
@@ -37,12 +44,11 @@ const tft = await run(['import time, board, displayio, terminalio, adafruit_hx83
     'bus = FourWire(board.SPI(), command=board.D10, chip_select=board.D9)',
     'display = adafruit_hx8357.HX8357(bus, width=480, height=320)',
     'g = displayio.Group()', 'p = displayio.Palette(1)', 'p[0] = 0xFF0000', 'g.append(displayio.TileGrid(displayio.Bitmap(40, 40, 1), pixel_shader=p, x=20, y=20))',
-    'g.append(label.Label(terminalio.FONT, text="Wing", color=0xFFFFFF, x=200, y=160, scale=3))', 'display.root_group = g', 'display.refresh()',
-    'ts = adafruit_tsc2007.TSC2007(board.STEMMA_I2C())', 'time.sleep(0.2)', 'print("touched", ts.touched, ts.touch["x"] > 2000, ts.touch["y"] < 2000)'],
-    (bus) => { const w = attachWing(bus, 'tft35', { cs: PINS.d9, dc: PINS.d10, clock: PINS.sck, scl: PINS.scl }); w.touch.touch(0.75, 0.25); return w; });
-const d = tft.parts.display;
-const white = (() => { let n = 0; for (let y = 140; y < 180; y++) for (let x = 190; x < 280; x++) if (d.rgb(x, y).every((v) => v > 200)) n++; return n; })();
-check(d.rgb(30, 30).join() === '255,0,0' && white > 50, `the 3.5" TFT FeatherWing (adafruit_hx8357): red square ${d.rgb(30, 30).join()}, ${white} white text pixels`);
+    'g.append(label.Label(terminalio.FONT, text="Wing", color=0xFFFFFF, x=200, y=160, scale=3))', 'display.root_group = g', 'display.refresh()', 'print("drawn")',
+    'ts = adafruit_tsc2007.TSC2007(board.STEMMA_I2C())', 'time.sleep(0.5)', 'print("touched", ts.touched, ts.touch["x"] > 2000, ts.touch["y"] < 2000)'],
+    (bus) => { const w = attachWing(bus, 'tft35', { cs: PINS.d9, dc: PINS.d10, clock: PINS.sck, scl: PINS.scl }); w.touch.touch(0.75, 0.25); return w; },
+    ({ display: d }) => ({ red: d.rgb(30, 30).join(), white: (() => { let n = 0; for (let y = 140; y < 180; y++) for (let x = 190; x < 280; x++) if (d.rgb(x, y).every((v) => v > 200)) n++; return n; })() }));
+check(tft.seen.red === '255,0,0' && tft.seen.white > 50, `the 3.5" TFT FeatherWing (adafruit_hx8357), while the program runs: red square ${tft.seen.red}, ${tft.seen.white} white text pixels`);
 check(/touched True True True/.test(tft.out), `its TSC2007 (adafruit_tsc2007) reports the touch: ${(tft.out.match(/touched .*/) || [tft.out.slice(-200)])[0]}`);
 
 // The 4.2" e-ink: black text and a red bar, after a refresh.

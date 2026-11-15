@@ -243,5 +243,33 @@ sim.close();
     const two = (await early((ex) => startFile(ex, '/code.py'), dice)).match(/random [\d ]+/)?.[0];
     check(one && two && one !== two, `random differs from one power-on to the next (${one} / ${two})`);
 }
+// The REPL starts with a fresh VM, as on a board, and so does a program after it (review finding
+// R43).  The VM used to be kept when a program ended, so the prompt saw the program's globals; and
+// a program started after the REPL had been used at power-on ran in the REPL's VM.
+{
+    const d2 = await mkdtemp(path.join(os.tmpdir(), 'repl-vm-'));
+    await writeFile(path.join(d2, 'code.py'), 'secret = 42\nprint("program: repl_value seen", "repl_value" in globals())\n');
+    const s2 = new Simulator({ board: 'generic', drive: d2, driveImage: d2 + '.img', ...(wasm ? { wasm } : {}) });
+    await s2.start();
+    const ask = async (line) => {
+        const from = s2.log.length;
+        s2.replLine(line);
+        await s2.waitFor({ timeoutMs: 4000, pattern: /\n>>> $/, from });
+        return s2.log.slice(from).replace(/\r/g, '').split('\n').slice(-2)[0].trim();     // the line before the new prompt: what it printed
+    };
+    // The REPL first, at power-on; then the program; then the REPL again.
+    await ask('repl_value = 7');
+    const kept = await ask('repl_value + 1');
+    s2.softReboot();
+    s2.runFile('/code.py');
+    await s2.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(s2.log) });
+    const program = (s2.log.match(/program: repl_value seen (\w+)/) || [])[1];
+    const secret = await ask('"secret" in globals()');
+    const own = await ask('"repl_value" in globals()');
+    check(kept === '8' && program === 'False' && secret === 'False' && own === 'False',
+        `a fresh VM for the REPL and for a program after it: the REPL keeps its own variable from line to line (${kept}); the program sees the REPL's (${program}); the REPL after it sees the program's (${secret}) and its earlier own (${own})`);
+    s2.close();
+    await rm(d2, { recursive: true, force: true });
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);
