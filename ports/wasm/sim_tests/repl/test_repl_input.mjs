@@ -216,9 +216,9 @@ sim.close();
     const { HardwareBus } = await import('../../js/bus.mjs');
     const file = path.resolve(wasm || new URL('../../build-standard-sdk34/circuitpython.wasm', import.meta.url).pathname);
     const module = await WebAssembly.compile(await readFile(file));
-    const early = async (ask) => {
+    const early = async (ask, code = 'print("ran before the first frame")\n') => {
         const root = await mkdtemp(path.join(os.tmpdir(), 'early-'));
-        await writeFile(path.join(root, 'code.py'), 'print("ran before the first frame")\n');
+        await writeFile(path.join(root, 'code.py'), code);
         const { ex } = await bootBuild(module, { root, bus: new HardwareBus(), jspi: false });
         const drain = serialDrain(ex);
         let out = '';
@@ -232,6 +232,12 @@ sim.close();
     const prompt = await early((ex) => ex.cp_start_repl());
     check(/ran before the first frame\n/.test(ran) && />>> $/.test(prompt) && !/\[/.test(ran + prompt),
         `asked before the first frame: a program runs (${JSON.stringify(ran.trim().slice(-40))}), the REPL gives its prompt (${JSON.stringify(prompt.slice(-30))})`);
+    // Two boards powered on: their random numbers differ (review finding R7: random was seeded from
+    // /dev/random, which no host has, so with 0: the same numbers at every power-on).
+    const dice = 'import random\nprint("random", random.getrandbits(30), random.getrandbits(30), random.randint(0, 10 ** 9))\n';
+    const one = (await early((ex) => startFile(ex, '/code.py'), dice)).match(/random [\d ]+/)?.[0];
+    const two = (await early((ex) => startFile(ex, '/code.py'), dice)).match(/random [\d ]+/)?.[0];
+    check(one && two && one !== two, `random differs from one power-on to the next (${one} / ${two})`);
 }
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

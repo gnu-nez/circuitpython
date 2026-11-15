@@ -17,16 +17,21 @@
 
 #include "py/runtime.h"
 #include "shared-bindings/os/__init__.h"
+#include "port/constants.h"         // the chip's chip.h
+
+// os.urandom(): the chip's hardware random source, which is the host's here (port/wasi_mphal.c).
+// A chip without one (WASM_CHIP_NO_TRNG in its chips/<chip>/chip.h: the SAMD21) has none here
+// either: os.urandom() raises NotImplementedError, as on that board.
+bool wasm_host_random(uint8_t *buf, size_t n);
 
 bool common_hal_os_urandom(uint8_t *buffer, mp_uint_t length) {
-    int fd = open("/dev/urandom", O_RDONLY);
-    if (fd < 0) {
-        memset(buffer, 0, length);
-        return false;
-    }
-    ssize_t n = read(fd, buffer, length);
-    close(fd);
-    return n == (ssize_t)length;
+    #ifdef WASM_CHIP_NO_TRNG
+    (void)buffer;
+    (void)length;
+    return false;
+    #else
+    return wasm_host_random(buffer, length);
+    #endif
 }
 
 // ---- Stubs for functions that need FatFS or settings.toml ----

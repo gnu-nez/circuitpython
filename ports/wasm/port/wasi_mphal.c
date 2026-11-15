@@ -171,13 +171,28 @@ void port_interrupt_after_ticks(uint32_t ticks) {
 
 // ── Random ──
 
+// The host's random source (WASI's random_get, which the Node and the browser hosts both
+// provide), through getentropy(), which takes up to 256 bytes a call.  It was /dev/random, a
+// file no host has: every byte was 0, so the random module started from the same seed at each
+// boot.
+bool wasm_host_random(uint8_t *buf, size_t n) {
+    while (n > 0) {
+        size_t chunk = n > 256 ? 256 : n;
+        if (getentropy(buf, chunk) != 0) {
+            return false;
+        }
+        buf += chunk;
+        n -= chunk;
+    }
+    return true;
+}
+
 void mp_hal_get_random(size_t n, void *buf) {
-    int fd = open("/dev/random", O_RDONLY);
-    if (fd >= 0) {
-        read(fd, buf, n);
-        close(fd);
-    } else {
-        // Fallback: zero-fill if /dev/random unavailable
-        memset(buf, 0, n);
+    if (!wasm_host_random(buf, n)) {
+        // No random source: the time since power-on, as a board without one seeds from.
+        uint64_t ticks = port_get_raw_ticks(NULL);
+        for (size_t i = 0; i < n; i++) {
+            ((uint8_t *)buf)[i] = (uint8_t)(ticks >> (8 * (i % 8)));
+        }
     }
 }
