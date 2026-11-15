@@ -1301,6 +1301,42 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     await client.close();
 }
 
+// 42. The page's own host code (js/board.mjs, js/display.mjs, js/wasi.js, js/env.mjs): review
+// findings R36.
+{
+    const runProgram = async (code, until, ms = 20000) => {
+        await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
+        await page.click('#run');
+        await waitFor(until, null, ms).catch(() => {});
+        return page.evaluate(() => document.getElementById('console').textContent);
+    };
+    const ready = () => waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const done = () => waitFor(() => /Code done/.test(document.getElementById('console').textContent), null, 10000).catch(() => {});
+    const both = (seen, f) => `${f(seen.worker)} in the worker mode, ${f(seen['worker=0'])} on the page's own thread`;
+    const seen = {};
+    for (const mode of ['worker', 'worker=0']) {
+        await page.goto(`${base}/board.html?board=generic&${mode}`);
+        await ready();
+        const s = seen[mode] = {};
+        // The generic board's canvas has the framebuffer's size (review finding R36: it was a new
+        // canvas's 300x150, so only the top-left corner of the 480x360 display showed, stretched).
+        await runProgram('import board, displayio, time\ng = displayio.Group()\np = displayio.Palette(1)\np[0] = 0x00FF00\ng.append(displayio.TileGrid(displayio.Bitmap(480, 360, 1), pixel_shader=p))\nboard.DISPLAY.root_group = g\nboard.DISPLAY.refresh()\nprint("green")\ntime.sleep(1.5)\n',
+            () => /green/.test(document.getElementById('console').textContent));
+        await page.waitForTimeout(700);
+        s.canvas = await page.evaluate(async () => {
+            const b = await createImageBitmap(document.querySelector('canvas'));
+            const probe = Object.assign(document.createElement('canvas'), { width: b.width, height: b.height });
+            const ctx = probe.getContext('2d');
+            ctx.drawImage(b, 0, 0);
+            return { size: `${b.width}x${b.height}`, last: b.width >= 480 && b.height >= 360 ? [...ctx.getImageData(479, 359, 1, 1).data.slice(0, 3)].join(',') : 'outside the canvas' };
+        });
+        await done();
+        await page.evaluate(() => localStorage.clear());
+    }
+    check(['worker', 'worker=0'].every((m) => seen[m].canvas.size === '480x360' && seen[m].canvas.last === '0,252,0'),
+        `the generic board's canvas: ${both(seen, (s) => `${s.canvas.size}, the display's last pixel ${s.canvas.last}`)}`);
+}
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

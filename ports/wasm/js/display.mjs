@@ -23,6 +23,14 @@ export class Display {
         this._fbHeight = exports.wasm_display_fb_height();
         this._cursorInfoAddr = exports.wasm_cursor_info_addr();
 
+        // The canvas's own bitmap takes the framebuffer's size (the page's canvas, or the worker
+        // mode's OffscreenCanvas).  Left at a new canvas's 300x150, only the display's top-left
+        // corner was drawn, and the page's CSS stretched it.
+        if (canvas && this._fbWidth && this._fbHeight) {
+            canvas.width = this._fbWidth;
+            canvas.height = this._fbHeight;
+        }
+
         this._imageData = this._ctx
             ? this._ctx.createImageData(this._fbWidth, this._fbHeight)
             : null;
