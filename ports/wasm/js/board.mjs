@@ -212,7 +212,11 @@ export class CircuitPython {
         if (!this._exports) return;
         if (this._waitingForKey) this._enterRepl();
         const len = this._writeInputBuf(code);
-        this._exports.cp_exec(CP_EXEC_STRING, len);
+        // The build doesn't run strings (cp_exec answers -2): say so, as execFile's callers are told,
+        // instead of doing nothing.  (Write the code to a file and execFile it, as MCP does.)
+        if (this._exports.cp_exec(CP_EXEC_STRING, len) !== 0) {
+            throw new Error("this build can't run a string of code: write it to a file on the drive and run that (execFile)");
+        }
         this._ctx0IsCode = false;
         this._kick();
     }

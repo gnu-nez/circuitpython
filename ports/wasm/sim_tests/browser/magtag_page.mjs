@@ -1302,7 +1302,7 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 }
 
 // 42. The page's own host code (js/board.mjs, js/display.mjs, js/wasi.js, js/env.mjs): review
-// findings R36, R37, R38, R39, R40, R41.
+// findings R36, R37, R38, R39, R40, R41, R11.
 {
     const runProgram = async (code, until, ms = 20000) => {
         await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
@@ -1397,6 +1397,14 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     check(/no-such-file\.wasm couldn't be loaded \(404: not found\)/.test(missing), `a build file that isn't there: ${JSON.stringify(missing.slice(0, 160))}`);
     errors.splice(0, errors.length, ...errors.filter((e) => !/couldn't be loaded/.test(e)));   // the errors this check made
     probes404 += 2;
+
+    // board.exec() of a string of code says the build can't run one (review finding R11: the build
+    // answered -2 and exec() did nothing, silently).  On the page's own thread, where the board is
+    // the page's own object.
+    await page.goto(`${base}/board.html?board=generic&worker=0`);
+    await ready();
+    const execSaid = await page.evaluate(() => { try { window.sim.board.exec('print("from a string")'); return 'nothing'; } catch (e) { return String(e.message || e); } });
+    check(/can't run a string of code/.test(execSaid), `board.exec() of a string of code: ${execSaid}`);
 }
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
