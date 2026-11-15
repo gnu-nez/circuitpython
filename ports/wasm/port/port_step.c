@@ -7,27 +7,17 @@
 //
 // port/port_step.c — Port lifecycle state machine.
 //
-// Two execution models, selected by build flag:
-//
-//   MICROPY_VM_YIELD_ENABLED (Option 1):
-//     Carried forward from ports/wasm.  The VM yields by returning
-//     MP_VM_RETURN_SUSPEND — a clean C stack unwind.  Resume enters
-//     at the innermost code_state via mp_vm_yield_state.  Requires
-//     upstream py/vm.c modifications (already in our fork).
-//     Handles imports, constructors, nested calls correctly.
-//
-//   MICROPY_ENABLE_VM_ABORT (Option 3):
+// The execution model (MICROPY_ENABLE_VM_ABORT, the design's "Option 3"):
 //     abort-resume via nlr_jump_abort.  Budget enforcement is deferred
 //     until the first HOOK_LOOP (backwards branch).  Setup/import code
 //     runs to completion on the first frame.  Once the main loop starts,
 //     ip/sp saved by HOOK_LOOP are always current.
 //
-// Both share: core_init(), cleanup_between_runs(), step_repl(), and
-// the frame loop structure in main.c.  The VM is long-lived (Option B):
-// initialized once, persists across code/REPL transitions.
+// (The import's other model, "Option 1", a VM that yields by returning, needed a changed
+// py/vm.c this tree never had; its file and its blocks here are gone.)
 //
 // Design refs:
-//   ports/wasm/supervisor/supervisor.c     (_core_init, wasm_frame, vm_yield_step)
+//   ports/wasm/supervisor/supervisor.c     (_core_init, wasm_frame)
 //   ports/wasm/design/abort-resume.md      (halt/resume comparison)
 //   design/behavior/04-script-execution.md (boot, code, REPL sequence)
 //   design/behavior/05-vm-lifecycle.md     (cleanup_after_vm, start_mp)
@@ -87,17 +77,6 @@ bool wasm_drive_shared(void);
 #include "extmod/vfs_posix.h"
 #endif
 
-// ── vm_yield forward declarations (Option 1) ──
-
-#if MICROPY_VM_YIELD_ENABLED
-extern void vm_yield_set_frame_start(void);
-extern void vm_yield_start(mp_code_state_t *cs);
-extern int  vm_yield_step(void);
-extern void vm_yield_stop(void);
-extern bool vm_yield_code_running(void);
-extern int  vm_yield_delay_active(void);
-#endif
-
 #include "supervisor/filesystem.h"
 #include "lib/oofatfs/ff.h"
 void wasm_fat_seed(void);             // port/fat_seed.c
@@ -133,7 +112,7 @@ extern void wasm_vm_set_top(mp_code_state_t *cs);
 extern mp_code_state_t *wasm_vm_take_resume(void);
 extern mp_obj_t wasm_vm_interrupt_pause(void);
 
-// Only used in Option 3 (abort-resume).  Option 1 uses vm_yield's state.
+// The running program's top frame.
 #if MICROPY_ENABLE_VM_ABORT
 static mp_code_state_t *_code_state = NULL;
 #endif
@@ -198,9 +177,6 @@ void port_step_go_idle(void) {
 void port_step_soft_reboot(void) {
     drop_resumable();
     reset_run_pins();
-    #if MICROPY_VM_YIELD_ENABLED
-    vm_yield_stop();
-    #endif
     #if MICROPY_ENABLE_VM_ABORT
     _code_state = NULL;
     wasm_vm_set_top(NULL);
@@ -631,52 +607,6 @@ static uint32_t step_boot(void) {
     }
 }
 
-// ── step_code: Option 1 (vm_yield) ──
-
-#if MICROPY_VM_YIELD_ENABLED
-
-static uint32_t step_code(void) {
-    switch (port_mem.state.sub_phase) {
-    case SUB_START_MP:
-        cleanup_between_runs();
-        {
-            char *path = port_input_buf();
-            mp_code_state_t *cs = (path[0] != '\0')
-                ? cp_compile_file(path)
-                : NULL;
-            if (!cs) {
-                port_step_go_idle();
-                return RC_DONE;
-            }
-            vm_yield_start(cs);
-        }
-        port_mem.state.sub_phase = SUB_EXECUTE;
-        return RC_YIELD;
-
-    case SUB_EXECUTE: {
-        vm_yield_set_frame_start();
-        int ret = vm_yield_step();
-        if (ret == 0 || ret == 2) {
-            // Completed or exception
-            port_mem.state.sub_phase = SUB_CLEANUP;
-            return RC_YIELD;
-        }
-        // Yielded — call again next frame
-        return RC_YIELD;
-    }
-
-    case SUB_CLEANUP:
-        port_step_go_idle();
-        return RC_DONE;
-
-    default:
-        port_step_go_idle();
-        return RC_DONE;
-    }
-}
-
-#endif // MICROPY_VM_YIELD_ENABLED
-
 // ── step_code: Option 3 (abort-resume) ──
 
 #if MICROPY_ENABLE_VM_ABORT
@@ -924,10 +854,6 @@ static uint32_t step_repl(void) {
         pyexec_event_repl_init();
         _repl_initialized = true;
     }
-
-    #if MICROPY_VM_YIELD_ENABLED
-    vm_yield_set_frame_start();
-    #endif
 
     // A statement running (MICROPY_PORT_REPL_EXECUTE): carry it on.  What's
     // typed meanwhile waits in the serial input, for its input() or the

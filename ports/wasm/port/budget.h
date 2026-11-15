@@ -29,7 +29,7 @@
 // Default deadlines
 #define BUDGET_SOFT_US   8000   // 8ms — start wrapping up
 #define BUDGET_FIRM_US  10000   // 10ms — must return to JS
-#define BUDGET_SOFT_MS   (BUDGET_SOFT_US / 1000)  // 8ms for vm_yield
+#define BUDGET_SOFT_MS   (BUDGET_SOFT_US / 1000)  // 8ms
 
 // Start tracking a frame's budget.
 // Call at the top of the frame function.

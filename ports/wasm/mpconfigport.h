@@ -191,13 +191,6 @@ typedef long mp_off_t;
 #define MICROPY_STACKLESS_STRICT    (0)
 #endif
 
-// Implementation of the machine module.
-#ifdef __wasi__
-#define MICROPY_PY_MACHINE_INCLUDEFILE "ports/wasm-tmp/modmachine.c"
-#define MICROPY_MACHINE_MEM_GET_READ_ADDR   mod_machine_mem_get_addr
-#define MICROPY_MACHINE_MEM_GET_WRITE_ADDR  mod_machine_mem_get_addr
-#endif
-
 // CIRCUITPY is FAT: CircuitPython's own FatFs settings and block
 // size (py/circuitpy_mpconfig.h, which this port doesn't include as a whole).
 #define MICROPY_FATFS_ENABLE_LFN       (1)
