@@ -5,7 +5,8 @@
 //   node sim_tests/run_py.mjs [options] build-standard-sdk34/circuitpython.wasm sim_tests/t1.py [budget-us]
 //
 //   --devices M.mjs  a module exporting setup(bus, {program}) that wires the board's device models
-//                    (and optionally runFor(), onOutput(text, now), report(bus, {program}))
+//                    (and optionally runFor(), onOutput(text, now), atEnd(bus, {program}) when the
+//                    program has just ended, report(bus, {program}))
 //   --root DIR       the folder seen as "/" (a CIRCUITPY drive, filled from it at power-on); the
 //                    program's path is then relative to it
 //   --stage DIR      without --root: another folder (from the current one) put on the drive
@@ -86,6 +87,9 @@ while (performance.now() - start < limit) {
     if (st !== 0) sawRunning = true;
     if (runFor === null && sawRunning && st === 0) break;
 }
+// The program has just ended: a devices module that wants its devices as the program left them (an
+// e-paper display, before the board refreshes it to the terminal) looks now.
+if (runFor === null && devices?.atEnd) devices.atEnd(sim.bus, { program: programFile });
 // Spilled serial output keeps arriving for a few frames after the program ends.
 for (let quiet = 0, n = out.length; quiet < 3;) {
     await frame();

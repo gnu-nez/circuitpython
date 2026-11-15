@@ -238,7 +238,9 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     // fully idle — JS maintains the 60fps cadence via rAF.
     // Keep frames coming while spilled serial output is still waiting.
     serial_tx_flush_pending();
-    bool frames_wanted = (int32_t)(wasm_frames_wanted_until_ms - (uint32_t)mp_hal_ticks_ms()) > 0;
+    extern bool wasm_epaper_wants_frames(void);     // port/port_step.c
+    bool frames_wanted = (int32_t)(wasm_frames_wanted_until_ms - (uint32_t)mp_hal_ticks_ms()) > 0
+        || wasm_epaper_wants_frames();
     ffi_request_frame((st->phase == PHASE_IDLE && !serial_tx_pending() && !frames_wanted) ? 0xFFFFFFFF : 0);
 
     return result;

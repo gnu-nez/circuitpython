@@ -63,6 +63,9 @@ bool wasm_drive_shared(void);
 #include "shared-bindings/displayio/__init__.h"
 #include "shared-module/displayio/__init__.h"     // reset_displays
 #endif
+#if CIRCUITPY_EPAPERDISPLAY
+#include "shared-module/epaperdisplay/EPaperDisplay.h"
+#endif
 
 #if CIRCUITPY_STATUS_BAR
 #include "supervisor/shared/status_bar.h"
@@ -101,6 +104,11 @@ static bool _rerun;               // supervisor.reload(): run _code_path again
 static bool _has_run;             // a program or the REPL has used a VM (so the next program gets a fresh one)
 static bool _vm_ran_program;      // a program has run on this VM (so the REPL after it gets a fresh one)
 extern uint32_t wasm_frames_wanted_until_ms;    // port/main.c
+#if CIRCUITPY_EPAPERDISPLAY
+// A program has ended without a deep sleep: its e-paper display, given the terminal at the end,
+// is refreshed to show it once its time between refreshes has passed (step_idle).
+static bool _epaper_refresh_due;
+#endif
 static bool _boot_pending = true; // the chip has (re)started: boot.py runs before the first program
 
 // VM pause/resume bookkeeping (port/vm_abort.c).
@@ -327,6 +335,9 @@ static void vm_restart(void) {
     port_mem.vm_flags &= ~VM_FLAG_INITIALIZED;
     core_init();
     _vm_ran_program = false;
+    #if CIRCUITPY_EPAPERDISPLAY
+    _epaper_refresh_due = false;        // the display was made anew
+    #endif
 }
 
 // ── A reset: a board's RESET button (the host's cp_hard_reset), or microcontroller.reset() ──
@@ -394,7 +405,39 @@ static uint32_t step_init(void) {
 }
 
 static uint32_t step_idle(void) {
+    #if CIRCUITPY_EPAPERDISPLAY
+    // As CircuitPython's main.c does while it waits after a program that ended without a deep
+    // sleep (maybe_refresh_epaperdisplay): the e-paper display is refreshed to the terminal, so
+    // what the program printed, an error among it, can be read on the glass.  Once: when the
+    // display's time between refreshes has passed.  Not after a deep sleep (the picture stays),
+    // and not once another run, the REPL or a reset has begun (they clear it).
+    if (_epaper_refresh_due) {
+        // Nothing runs, so a Ctrl-C left waiting has nothing to stop, and would only cut the
+        // refresh's waits for the panel short.
+        MP_STATE_THREAD(mp_pending_exception) = MP_OBJ_NULL;
+        if (maybe_refresh_epaperdisplay() == 0) {
+            _epaper_refresh_due = false;
+        }
+    }
+    #endif
     return RC_DONE;
+}
+
+// Frames go on with the board idle while an e-paper display has a refresh to make or to finish
+// (its stop sequence is sent from a background task once the panel is no longer busy).
+bool wasm_epaper_wants_frames(void) {
+    #if CIRCUITPY_EPAPERDISPLAY
+    if (_epaper_refresh_due) {
+        return true;
+    }
+    for (uint8_t i = 0; i < CIRCUITPY_DISPLAY_LIMIT; i++) {
+        if (displays[i].epaper_display.base.type == &epaperdisplay_epaperdisplay_type
+            && displays[i].epaper_display.refreshing) {
+            return true;
+        }
+    }
+    #endif
+    return false;
 }
 
 // ── boot_out.txt ──
@@ -567,6 +610,9 @@ bool port_python_running(void) {
 static uint32_t step_code(void) {
     switch (port_mem.state.sub_phase) {
     case SUB_START_MP:
+        #if CIRCUITPY_EPAPERDISPLAY
+        _epaper_refresh_due = false;    // a run begins: the last one's terminal isn't shown now
+        #endif
         wasm_fat_program_starts();      // who has the drive (port/fat_drive.c)
         // Targeted cleanup + compile OUTSIDE the abort boundary.
         // Compilation is synchronous C code that runs to completion.
@@ -764,9 +810,13 @@ static uint32_t step_code(void) {
         // The displays go back to the terminal, as CircuitPython's cleanup_after_vm puts them
         // (reset_displays): a screen that redraws by itself (a TFT, the generic board's
         // framebuffer) shows the console again, with what the program printed.  An e-paper
-        // display is given the terminal too but isn't refreshed, so its glass keeps the
-        // program's last picture.  (The VM used to be kept with the program's picture up.)
+        // display is given the terminal too, and refreshed to it once its time between
+        // refreshes has passed (step_idle).  (The VM used to be kept with the program's
+        // picture up.)
         reset_displays();
+        #if CIRCUITPY_EPAPERDISPLAY
+        _epaper_refresh_due = true;
+        #endif
         // The terminal is drawn by the display's next refreshes, which happen in frames: the
         // board is idle from here, and an idle board asks its host for no frames, so ask for
         // them a moment longer (port/main.c).
@@ -812,6 +862,9 @@ static uint32_t step_code(void) {
 
 static uint32_t step_repl(void) {
     if (!_repl_initialized) {
+        #if CIRCUITPY_EPAPERDISPLAY
+        _epaper_refresh_due = false;    // as on a board, whose wait after the program is over
+        #endif
         cleanup_between_runs();
         // The REPL after a program starts with a fresh VM, as on a board (which ends the VM when
         // the program ends and starts another for the REPL): the prompt doesn't see the

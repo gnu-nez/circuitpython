@@ -29,7 +29,8 @@ const SCENARIOS = {
 // Tests that keep running (deep sleep) are stopped after this long.
 // t14: B at 6 s refreshes again; the IL0373's refresh takes its tables' 2.04 s, so it ends after 8 s.
 // t08/t09: three boots with a refresh each (the IL0373's take 2.04 s), so on a busy machine more than 9 s.
-const RUN_FOR = { t08_guide_wake_on_flip: 11000, t09_guide_wake_on_button: 11000, t14_layout_check: 9000 };
+// t22: the display's 5 s between refreshes, then the refresh to the terminal, after the program's end.
+const RUN_FOR = { t08_guide_wake_on_flip: 11000, t09_guide_wake_on_button: 11000, t14_layout_check: 9000, t22_terminal_after_end: 11000 };
 
 const testName = (program) => path.basename(program) === 'code.py'
     ? path.basename(path.dirname(program)) : path.basename(program, '.py');
@@ -40,7 +41,20 @@ export function runFor({ program }) { return RUN_FOR[testName(program)]; }
 // ms after the program prints text for the n-th time, so a slow start or a busy
 // machine doesn't move it relative to what the program does.
 let scenario = null;
-export function onOutput(text, now) { scenario?.output(text, now); }
+let blackAtPrint = null;      // t22: the glass when the program printed "black"
+const allBlack = () => panel.landscape().levels.every((v) => v === 0);
+export function onOutput(text, now) {
+    scenario?.output(text, now);
+    if (/black/.test(text) && blackAtPrint === null) blackAtPrint = { black: allBlack(), refreshes: panel.refreshCount };
+}
+
+// The glass as the program left it: looked at when the program ends (run_py.mjs calls atEnd then),
+// before the board, as a real one does, refreshes the e-paper to the terminal.  (A program that
+// went into deep sleep keeps its picture; those tests run for a set time and are looked at then.)
+let atProgramEnd = null;
+export function atEnd() {
+    atProgramEnd = { view: panel.landscape(), refreshCount: panel.refreshCount, history: panel.history.slice() };
+}
 
 class Scenario {
     constructor(events, start) { this.events = events.slice(); this.start = start; this.seen = ''; this.when = new Map(); this.log = []; }
@@ -153,10 +167,13 @@ function bbox(img, level) {
 
 export function report(bus, { program }) {
     const lines = [];
-    const view = panel.landscape();
-    lines.push(`[panel] ${panel.detectedBy || 'User ID never read'}`);
-    lines.push(`[panel] refreshes ${panel.refreshCount}`);
     const name = testName(program);
+    const { view, refreshCount, history } = atProgramEnd || { view: panel.landscape(), refreshCount: panel.refreshCount, history: panel.history };
+    lines.push(`[panel] ${panel.detectedBy || 'User ID never read'}`);
+    lines.push(`[panel] refreshes ${refreshCount}`);
+    if (name === 't22_terminal_after_end') {
+        lines.push(`[panel] when the program printed "black": all black ${blackAtPrint?.black}, refreshes ${blackAtPrint?.refreshes}; some seconds after it ended: all black ${allBlack()}`);
+    }
     if (process.env.SIM_DUMP_DIR) {
         mkdirSync(process.env.SIM_DUMP_DIR, { recursive: true });
         png(path.join(process.env.SIM_DUMP_DIR, `${name}.png`), view);
@@ -179,7 +196,7 @@ export function report(bus, { program }) {
         // What each refresh put on the glass, compared with the guide's images.
         const images = path.join(path.dirname(program), 'images');
         const known = ['clean', 'dirty'].map((n) => [n, bmpLevels(path.join(images, `${n}.bmp`))]);
-        panel.history.forEach((glass, i) => {
+        history.forEach((glass, i) => {
             const view = panel.landscape(glass).levels;
             let what = 'something else';
             for (const [n, img] of known) {
