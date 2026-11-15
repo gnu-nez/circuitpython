@@ -72,5 +72,14 @@ mcu_reset_reason_t common_hal_mcu_processor_get_reset_reason(void) {
         return MCU_RESET_REASON_DEEP_SLEEP_ALARM;
     }
     #endif
-    return MCU_RESET_REASON_POWER_ON;
+    // What restarted the chip last (port/port_step.c), as a board reports it.
+    extern uint8_t wasm_reset_cause(void);
+    switch (wasm_reset_cause()) {
+        case 1:
+            return MCU_RESET_REASON_SOFTWARE;       // microcontroller.reset()
+        case 2:
+            return MCU_RESET_REASON_RESET_PIN;      // the RESET button
+        default:
+            return MCU_RESET_REASON_POWER_ON;
+    }
 }

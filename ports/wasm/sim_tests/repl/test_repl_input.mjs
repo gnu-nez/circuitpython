@@ -202,6 +202,10 @@ check(/42\n>>>/.test(sim.readConsole()), 'paste mode (Ctrl-E ... Ctrl-D) runs th
     const afterReset = await within(/sleeping\n/, from, 3000);
     type('\x03'); await within(/Name\? $/, from); type('\x03');
     await sim.waitFor({ timeoutMs: 3000, until: () => sim._ex.cp_state() === 0 });
+    from = sim.log.length;
+    sim.replLine('import microcontroller; print(microcontroller.cpu.reset_reason)');
+    const reason = (await within(/ResetReason\.\w+\n>>> $/, from)) !== null && sim.log.slice(from).match(/ResetReason\.(\w+)/)[1];
+    check(reason === 'RESET_PIN', `after the Reset button, cpu.reset_reason is RESET_PIN (${reason}; review finding R32: it stayed POWER_ON)`);
     check(atSleep !== null && atInput !== null && atPrompt !== null && afterReset !== null,
         `Ctrl-C ends a 30 s sleep in code.py (${atSleep} ms, caught by the try around it), an input() (${atInput} ms) and a sleep at the prompt (${atPrompt} ms); Reset restarts a sleeping board (${afterReset} ms)`);
     sim.readConsole();

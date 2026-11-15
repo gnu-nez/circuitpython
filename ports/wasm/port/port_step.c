@@ -364,9 +364,16 @@ static void vm_restart(void) {
 // again before the next program, and the drive's code.py starts, as a board's does.
 void wasm_alarm_sleep_memory_clear(void);   // common-hal/alarm/SleepMemory.c
 static bool _reset_pending = false;
+// What the chip's last reset was, for microcontroller.cpu.reset_reason (0: power-on,
+// 1: microcontroller.reset(), 2: the RESET button): common-hal/microcontroller/Processor.c.
+static uint8_t _reset_asked, _reset_cause;
+uint8_t wasm_reset_cause(void) {
+    return _reset_cause;
+}
 
-static void schedule_reset(void) {
+static void schedule_reset(uint8_t cause) {
     _reset_pending = true;
+    _reset_asked = cause;
     if (port_mem.state.phase == PHASE_CODE) {
         mp_sched_exception(mp_obj_new_exception(&mp_type_SystemExit));
     }
@@ -381,6 +388,7 @@ static void hard_reset(void) {
     wasm_alarm_sleep_memory_clear();
     #endif
     wasm_drive_reset_owner();           // boot.py decides again who has the drive
+    _reset_cause = _reset_asked;
     _boot_pending = true;
     _waking = false;
     port_step_go_idle();
@@ -394,12 +402,12 @@ bool wasm_reset_pending(void) {
 
 // microcontroller.reset(): common-hal/microcontroller.
 void wasm_mcu_reset_request(void) {
-    schedule_reset();
+    schedule_reset(1);
 }
 
 __attribute__((export_name("cp_hard_reset")))
 void cp_hard_reset(void) {
-    schedule_reset();
+    schedule_reset(2);
 }
 
 // ── Frame dispatch ──
