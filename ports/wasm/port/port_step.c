@@ -131,6 +131,7 @@ static bool _boot_pending = true; // the chip has (re)started: boot.py runs befo
 extern bool wasm_vm_pause_ready(void);
 extern void wasm_vm_set_top(mp_code_state_t *cs);
 extern mp_code_state_t *wasm_vm_take_resume(void);
+extern mp_obj_t wasm_vm_interrupt_pause(void);
 
 // Only used in Option 3 (abort-resume).  Option 1 uses vm_yield's state.
 #if MICROPY_ENABLE_VM_ABORT
@@ -501,12 +502,16 @@ static void start_resumable(mp_code_state_t *cs) {
 
 static bool run_resumable(mp_obj_t *exc) {
     *exc = MP_OBJ_NULL;
-    if (port_mem.wakeup_ms > 0 && mp_hal_ticks_ms() < port_mem.wakeup_ms) {
-        return false;
-    }
-    port_mem.wakeup_ms = 0;
-    if (!wasm_vm_pause_ready()) {
-        return false;
+    // Ctrl-C or a reset ends a paused sleep or input() at once (it's raised there).
+    mp_obj_t interrupt = wasm_vm_interrupt_pause();
+    if (interrupt == MP_OBJ_NULL) {
+        if (port_mem.wakeup_ms > 0 && mp_hal_ticks_ms() < port_mem.wakeup_ms) {
+            return false;
+        }
+        port_mem.wakeup_ms = 0;
+        if (!wasm_vm_pause_ready()) {
+            return false;
+        }
     }
     wasm_sleep_end();
     mp_code_state_t *top = _resumable_cs;
@@ -515,7 +520,7 @@ static bool run_resumable(mp_obj_t *exc) {
         cs = top;
     }
     mp_globals_set(cs->fun_bc->context->module.globals);
-    mp_vm_return_kind_t kind = mp_execute_bytecode(cs, MP_OBJ_NULL);
+    mp_vm_return_kind_t kind = mp_execute_bytecode(cs, interrupt);
     if (kind == MP_VM_RETURN_EXCEPTION) {
         *exc = top->state[0];
     }
@@ -702,17 +707,22 @@ static uint32_t step_code(void) {
 
     case SUB_EXECUTE:
         wasm_fat_watch_remount();       // storage.remount() outside boot.py (port/fat_drive.c)
-        // If sleeping (WFE abort set a deadline), skip the VM until
-        // the deadline passes.  HAL and background callbacks still run.
-        if (port_mem.wakeup_ms > 0 &&
-            mp_hal_ticks_ms() < port_mem.wakeup_ms) {
-            return RC_YIELD;
-        }
-        port_mem.wakeup_ms = 0;
-        // A paused call that waits for something (light sleep) resumes only
-        // once it has its result.
-        if (!wasm_vm_pause_ready()) {
-            return RC_YIELD;
+        // Ctrl-C or a reset ends a paused sleep, input() or light sleep at once, as on a board
+        // (it's raised at that call).  It used to wait for the sleep's time or the typed line.
+        mp_obj_t interrupt = wasm_vm_interrupt_pause();
+        if (interrupt == MP_OBJ_NULL) {
+            // If sleeping (WFE abort set a deadline), skip the VM until
+            // the deadline passes.  HAL and background callbacks still run.
+            if (port_mem.wakeup_ms > 0 &&
+                mp_hal_ticks_ms() < port_mem.wakeup_ms) {
+                return RC_YIELD;
+            }
+            port_mem.wakeup_ms = 0;
+            // A paused call that waits for something (light sleep) resumes only
+            // once it has its result.
+            if (!wasm_vm_pause_ready()) {
+                return RC_YIELD;
+            }
         }
         wasm_sleep_end();                   // a paused time.sleep() is over (sleep checks)
 
@@ -728,7 +738,7 @@ static uint32_t step_code(void) {
                 cs = _code_state;
             }
             mp_globals_set(cs->fun_bc->context->module.globals);
-            mp_vm_return_kind_t kind = mp_execute_bytecode(cs, MP_OBJ_NULL);
+            mp_vm_return_kind_t kind = mp_execute_bytecode(cs, interrupt);
             if (kind == MP_VM_RETURN_EXCEPTION) {
                 // The VM leaves the exception in the top frame's state[0].
                 mp_obj_t exc = _code_state->state[0];

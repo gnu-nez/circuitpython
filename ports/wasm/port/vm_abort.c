@@ -88,6 +88,7 @@ static mp_code_state_t *resume_cs;   // innermost frame to resume, NULL = none
 static mp_obj_t resume_value;        // stored in the paused call's result slot on resume
 static mp_obj_t (*pause_poll)(void); // while set: resume only once it returns a value
 static bool suspend_pending;         // a deferred pause (WFE/idle) is waiting for a safe point
+static bool paused_at_call;          // resume_cs is paused at a call (a sleep, an input()), not at a loop's jump
 static int background_depth;         // >0 while background callbacks run
 
 void wasm_vm_set_top(mp_code_state_t *cs) {
@@ -96,6 +97,7 @@ void wasm_vm_set_top(mp_code_state_t *cs) {
     resume_value = MP_OBJ_NULL;
     pause_poll = NULL;
     suspend_pending = false;
+    paused_at_call = false;
     wasm_call_site.code_state = NULL;
     wasm_call_site.sp = NULL;
 }
@@ -107,6 +109,7 @@ mp_code_state_t *wasm_vm_take_resume(void) {
     }
     resume_cs = NULL;
     resume_value = MP_OBJ_NULL;
+    paused_at_call = false;
     return cs;
 }
 
@@ -229,6 +232,7 @@ void wasm_vm_hook_loop(void *p) {
     }
     resume_cs = cs;
     resume_value = MP_OBJ_NULL;
+    paused_at_call = false;
     uint32_t reason = suspend_pending ? VM_ABORT_WFE : VM_ABORT_BUDGET;
     suspend_pending = false;
     request_abort(reason);
@@ -293,6 +297,7 @@ static bool pause_at_call(mp_obj_t callee) {
     cs->sp = sp;
     cs->exc_sp_idx = wasm_call_site.exc_sp_idx;
     resume_cs = cs;
+    paused_at_call = true;
     suspend_pending = false;
     request_abort(VM_ABORT_WFE);
     mp_handle_pending(true);    // jumps to the abort landing in port_frame
@@ -373,6 +378,28 @@ void wasm_sleep_end(void) {
             sleep_acct.worst_late_ms = got - want;
         }
     }
+}
+
+// An exception is waiting (Ctrl-C's KeyboardInterrupt, a reset's SystemExit, a reload) while the
+// VM is paused: the pause ends now, as a board's sleep or input() ends at Ctrl-C, not when the
+// sleep's time is up or a line has been typed.  Called by port_step before it resumes.  Returns
+// the exception when the pause is at a call, for port_step to raise there (the call doesn't
+// return a value: it raises, and a try around it catches it); MP_OBJ_NULL when nothing is
+// waiting, or when the pause is at a loop's jump, where the VM raises it itself as it goes on.
+mp_obj_t wasm_vm_interrupt_pause(void) {
+    mp_obj_t exc = MP_STATE_THREAD(mp_pending_exception);
+    if (exc == MP_OBJ_NULL) {
+        return MP_OBJ_NULL;
+    }
+    port_mem.wakeup_ms = 0;
+    sleep_acct.open = 0;                // interrupted, not a sleep that ended early
+    if (resume_cs == NULL || !paused_at_call) {
+        return MP_OBJ_NULL;
+    }
+    MP_STATE_THREAD(mp_pending_exception) = MP_OBJ_NULL;
+    pause_poll = NULL;
+    resume_value = MP_OBJ_NULL;
+    return exc;
 }
 
 // 0: sleeps finished, 1: ended early, 2: ended late, 3: the worst early (ms),

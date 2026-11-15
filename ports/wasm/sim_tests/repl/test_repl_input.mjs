@@ -177,6 +177,35 @@ check(/42\n>>>/.test(sim.readConsole()), 'paste mode (Ctrl-E ... Ctrl-D) runs th
     check(afterCtrlD && reset && afterReset && ran && afterRun && !/the dropped statement went on|opcode|<function>/.test(log),
         `a REPL statement asleep at Ctrl-D, at Reset and at Run is dropped: the prompt answers at once (${afterCtrlD}, ${afterReset}, ${afterRun}) and the statement doesn't carry on (${!/the dropped statement went on|opcode|<function>/.test(log)})`);
 }
+// Ctrl-C and Reset end a paused sleep or input() at once, as on a board, where the sleep stops
+// and input() raises KeyboardInterrupt (review finding R28: they waited for the sleep's time to
+// be up, or for a line to be typed).  The exception is raised at the paused call.
+{
+    await sim.writeDriveFile('code.py', 'import time\nprint("sleeping")\ntry:\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    print("interrupted at the sleep")\nname = input("Name? ")\nprint("not reached", name)\n');
+    const within = async (pattern, from, ms = 1500) => { const t = Date.now(); return (await sim.waitFor({ timeoutMs: ms, from, pattern })) ? Date.now() - t : null; };
+    let from = sim.log.length;
+    sim.runFile('/code.py');
+    await sim.waitFor({ timeoutMs: 5000, from, pattern: /sleeping\n/ }); await wait(300);
+    type('\x03');
+    const atSleep = await within(/interrupted at the sleep\nName\? $/, from); await wait(300);
+    type('\x03');
+    const atInput = await within(/File "\/code.py", line 7, in <module>\nKeyboardInterrupt: \n[\s\S]*Code done/, from);
+    from = sim.log.length;
+    sim.replLine('import time; time.sleep(30)'); await wait(300);
+    type('\x03');
+    const atPrompt = await within(/KeyboardInterrupt: \n>>> $/, from);
+    from = sim.log.length;
+    sim.runFile('/code.py');
+    await sim.waitFor({ timeoutMs: 5000, from, pattern: /sleeping\n/ }); await wait(300);
+    from = sim.log.length;
+    sim._ex.cp_hard_reset();                        // Reset, in the 30 s sleep: the board starts again
+    const afterReset = await within(/sleeping\n/, from, 3000);
+    type('\x03'); await within(/Name\? $/, from); type('\x03');
+    await sim.waitFor({ timeoutMs: 3000, until: () => sim._ex.cp_state() === 0 });
+    check(atSleep !== null && atInput !== null && atPrompt !== null && afterReset !== null,
+        `Ctrl-C ends a 30 s sleep in code.py (${atSleep} ms, caught by the try around it), an input() (${atInput} ms) and a sleep at the prompt (${atPrompt} ms); Reset restarts a sleeping board (${afterReset} ms)`);
+    sim.readConsole();
+}
 sim.close();
 
 // What the host asks before a build's first frame (a page that starts its program as soon as the
