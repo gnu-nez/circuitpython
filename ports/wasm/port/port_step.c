@@ -506,6 +506,12 @@ static bool run_resumable(mp_obj_t *exc) {
     }
     _resumable_cs = NULL;
     wasm_vm_set_top(NULL);
+    #if MICROPY_ENABLE_PYSTACK
+    // The run is over: its top frame comes off the Python stack (cp_compile_* put it there, and
+    // nothing takes it off as a function's caller would).  Left there, a REPL session's
+    // statements filled the stack.
+    mp_pystack_free(top);
+    #endif
     return true;
 }
 

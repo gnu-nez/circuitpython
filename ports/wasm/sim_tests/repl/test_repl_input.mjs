@@ -129,6 +129,23 @@ check(/0\n1\n2\n>>>/.test(compound) && /ZeroDivisionError: division by zero\n>>>
 type('\x05'); await wait(100); type('a = 6\rprint(a * 7)\r'); await wait(100); type('\x04');
 await sim.waitFor({ timeoutMs: 3000, pattern: /42\s*\n>>> $/ });
 check(/42\n>>>/.test(sim.readConsole()), 'paste mode (Ctrl-E ... Ctrl-D) runs the pasted lines');
+// A long session: each statement's frame comes off the Python stack when it ends (review finding
+// R26: they stayed, and after about 256 statements the 8 KiB stack was full: the prompt gave
+// SyntaxError or "name too long" for anything typed, then stopped answering).
+{
+    let n = 0, bad = '';
+    for (; n < 400 && !bad; n++) {
+        const from = sim.log.length;
+        sim.replLine(`a = ${n}`);
+        if (!(await sim.waitFor({ timeoutMs: 3000, from, pattern: /\n>>> $/ }))) bad = 'no prompt';
+        else if (/Error/.test(sim.log.slice(from))) bad = sim.log.slice(from).trim().split('\n').slice(-2, -1)[0];
+    }
+    const from = sim.log.length;
+    sim.replLine('print("a is", a)');
+    await sim.waitFor({ timeoutMs: 3000, from, pattern: /a is \d+\n>>> $/ });
+    check(!bad && /a is 399\n>>> $/.test(sim.log.slice(from)), `400 statements at the prompt all run${bad ? ` (statement ${n} failed: ${bad})` : ''}`);
+    sim.readConsole();
+}
 sim.close();
 
 // What the host asks before a build's first frame (a page that starts its program as soon as the
