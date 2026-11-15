@@ -1313,6 +1313,15 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     check(shown && !w.error && editor === code && waiting.json?.met && done.json?.met && /hello Ada/.test(pageConsole)
         && shot.image && JSON.parse(shot.text).width === 296 && /code\.py/.test(files.text) && /isn't available for a board on a page/.test(notHere.error || ''),
         `MCP attached to the page: it shows "Controlled from MCP"; write_file put code.py in the editor, run_file ran it, button A and send_line got it to "hello Ada" on the page's console; display gave the ${JSON.parse(shot.text || '{}').width}x${JSON.parse(shot.text || '{}').height} glass; list_files saw code.py; pose said it isn't available`);
+    // The page is detached (its card's Disconnect) before the test's MCP server goes.  Left attached
+    // it goes on posting its console to the server's address every 200 ms, and the browser logs
+    // each refused request as an error: "no page errors" then failed now and then, on /page/push
+    // (once the server had gone and before the next section's page had loaded).
+    const detachSent = page.waitForResponse((res) => /\/page\/push/.test(res.url()) && /"detached"/.test(res.request().postData() || ''), { timeout: 5000 }).then(() => true, () => false);
+    await page.click('#mcpDisconnect');
+    const detached = await detachSent && !(await call('state', { target: 'tab' })).json?.connected
+        && await page.evaluate(() => !/Controlled from MCP/.test(document.body.textContent));
+    check(detached, `MCP attached to the page: Disconnect on its card detached it (the server was told, and sees no page)`);
     await client.close();
 }
 
