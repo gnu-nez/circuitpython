@@ -7,8 +7,9 @@
 //
 // port/constants.h — Shared constants for C/JS FFI.
 //
-// This is the CANONICAL source.  The JS mirror (js/constants.mjs)
-// must match exactly.  When adding constants, update both files.
+// This is the canonical source.  (The host's JavaScript has the few values it needs written
+// out where it uses them, in js/bus.mjs; the mirror file js/constants.mjs, which nothing
+// imported, is gone.)
 //
 // Convention: all constants are plain #defines (no enums) so the
 // values are trivially portable to JS.
@@ -72,8 +73,8 @@
 #define RING_HEADER_SIZE    8   // sizeof(event_ring_header_t)
 
 // ── GPIO slot layout (12 bytes per pin) ──
-// 32 pins total (0-31).  definition.json provides aliases and bus
-// defaults; this layer only supplies the index/position.
+// GPIO_MAX_PINS pins (the chip's: chips/<chip>/chip.h); this layer only supplies the
+// index/position.
 // See design/behavior/01-hardware-init.md.
 #define GPIO_SLOT_SIZE      12
 #include WASM_CHIP_H          // GPIO_MAX_PINS for the board's chip (chips/<chip>/chip.h)
