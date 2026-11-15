@@ -210,6 +210,16 @@ void wasm_vm_abort_landed(void) {
 void wasm_vm_hook_loop(void *p) {
     #if MICROPY_ENABLE_VM_ABORT
     mp_code_state_t *cs = p;
+    // An exception waiting to be raised (supervisor.reload() was just called, Ctrl-C was typed)
+    // is raised by the check this hook runs in front of, as on a board.  A pause asked for here
+    // would be taken first, and the program resumed past that check: it ran on to the next one,
+    // through the statement after reload() (review finding R51).  A wait that was to pause
+    // here (wasm_wfe) is over too.
+    if (MP_STATE_THREAD(mp_pending_exception) != MP_OBJ_NULL) {
+        suspend_pending = false;
+        port_mem.wakeup_ms = 0;
+        return;
+    }
     if (top_cs == NULL) {
         // Legacy path (REPL / boot.py): unchanged behaviour.
         if (budget_soft_expired()) {
