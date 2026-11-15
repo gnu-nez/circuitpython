@@ -137,6 +137,20 @@ extern mp_code_state_t *wasm_vm_take_resume(void);
 static mp_code_state_t *_code_state = NULL;
 #endif
 
+// A resumable run (a REPL statement, boot.py: see run_resumable) that hasn't ended yet.
+static mp_code_state_t *_resumable_cs;
+static bool _repl_busy;                 // a REPL statement is running (run_resumable)
+
+// The board restarts (a soft reboot, a reset, a fresh VM for the next program) with a REPL
+// statement or boot.py still paused in a sleep or an input(): it goes with the rest.  Left
+// "busy", the prompt didn't answer until that sleep was over, and then carried the statement
+// on: after a reset or a new run, on a heap that no longer held it.
+static void drop_resumable(void) {
+    _resumable_cs = NULL;
+    _repl_busy = false;
+    port_mem.wakeup_ms = 0;
+}
+
 // ── Phase transitions ──
 
 void port_step_start_boot(void) {
@@ -161,6 +175,7 @@ void port_step_go_idle(void) {
 }
 
 void port_step_soft_reboot(void) {
+    drop_resumable();
     reset_all_pins();
     release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
     #if MICROPY_VM_YIELD_ENABLED
@@ -309,6 +324,8 @@ static void vm_restart(void) {
     // As CircuitPython's stop_mp, before the heap goes: queued callbacks that are on it, or whose
     // data is, are dropped (the others stay queued).
     background_callback_reset();
+    drop_resumable();                  // nothing paused outlives the heap
+    wasm_vm_set_top(NULL);
     port_mem.vm_flags &= ~VM_FLAG_INITIALIZED;
     core_init();
 }
@@ -477,8 +494,6 @@ static void boot_output_end(void) {
 // it returns true when the program has finished, with *exc the exception it
 // raised (or MP_OBJ_NULL).  When the VM aborts (its budget is spent, or a
 // call paused), it doesn't return: the next frame calls it again.
-static mp_code_state_t *_resumable_cs;
-
 static void start_resumable(mp_code_state_t *cs) {
     _resumable_cs = cs;
     wasm_vm_set_top(cs);                // frames chained to this one may pause
@@ -514,8 +529,6 @@ static bool run_resumable(mp_obj_t *exc) {
     #endif
     return true;
 }
-
-static bool _repl_busy;                 // a REPL statement is running (run_resumable)
 
 // MICROPY_PORT_REPL_EXECUTE (shared/runtime/pyexec.c): take a finished REPL
 // statement and run it across frames (step_repl).  False if it doesn't
@@ -854,6 +867,11 @@ static uint32_t step_code(void) {
 static uint32_t step_repl(void) {
     if (!_repl_initialized) {
         cleanup_between_runs();
+        #if MICROPY_ENABLE_PYSTACK
+        // Nothing runs now, so nothing on the Python stack is in use: the frames of a program or
+        // a statement that was dropped while paused (a soft reboot) go.
+        mp_pystack_init(port_pystack(0), port_pystack_end(0));
+        #endif
         pyexec_event_repl_init();
         _repl_initialized = true;
     }

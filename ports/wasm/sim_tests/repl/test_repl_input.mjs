@@ -146,6 +146,37 @@ check(/42\n>>>/.test(sim.readConsole()), 'paste mode (Ctrl-E ... Ctrl-D) runs th
     check(!bad && /a is 399\n>>> $/.test(sim.log.slice(from)), `400 statements at the prompt all run${bad ? ` (statement ${n} failed: ${bad})` : ''}`);
     sim.readConsole();
 }
+// A statement paused in a sleep when the board restarts goes with the rest (review finding R27:
+// it stayed "busy", so the prompt didn't answer until its sleep was over, and then it carried
+// on; after a reset or a new run, on a heap that no longer held it).
+{
+    const dropped = 'import time; time.sleep(2); print("the dropped statement " + "went on")';
+    const answers = async (what) => {
+        const from = sim.log.length;
+        sim.replLine(`print("after ${what}", 6 * 7)`);
+        return sim.waitFor({ timeoutMs: 1000, from, pattern: new RegExp(`after ${what} 42\\n>>> $`) });
+    };
+    const ended = async (from) => sim.waitFor({ timeoutMs: 5000, until: () => /boot_value seen/.test(sim.log.slice(from)) && sim._ex.cp_state() === 0 });
+    const t2 = Date.now();
+    sim.replLine(dropped); await wait(300);
+    sim.softReboot();                               // Ctrl-D from the host
+    await wait(100);
+    const afterCtrlD = await answers('Ctrl-D');
+    sim.replLine(dropped); await wait(300);
+    let from = sim.log.length;
+    sim._ex.cp_hard_reset();                        // the Reset button: boot.py, then code.py
+    const reset = await ended(from);
+    const afterReset = await answers('Reset');
+    sim.replLine(dropped); await wait(300);
+    from = sim.log.length;
+    sim.runFile('/code.py');                        // Run, with the statement still asleep
+    const ran = await ended(from);
+    const afterRun = await answers('Run');
+    await wait(Math.max(0, 2600 - (Date.now() - t2) % 2600) + 2600);   // past every dropped sleep's end
+    const log = sim.readConsole({ all: true });
+    check(afterCtrlD && reset && afterReset && ran && afterRun && !/the dropped statement went on|opcode|<function>/.test(log),
+        `a REPL statement asleep at Ctrl-D, at Reset and at Run is dropped: the prompt answers at once (${afterCtrlD}, ${afterReset}, ${afterRun}) and the statement doesn't carry on (${!/the dropped statement went on|opcode|<function>/.test(log)})`);
+}
 sim.close();
 
 // What the host asks before a build's first frame (a page that starts its program as soon as the
