@@ -805,14 +805,24 @@ async function start() {
     const driveKey = customBoard ? `drive:custom:${customBoard.name}` : `drive:${entry.id}`;   // a custom board keeps its own drive
     const storedDrive = await loadImage(driveKey);
     const useWorker = params.get('worker') !== '0' && typeof Worker === 'function';
+    // ?wasm=: another build of this board (its debug-info build, another build folder), from this
+    // site only.  A build runs with the page's imports, so a link naming another site's file
+    // would run that site's code here (js/board.mjs refuses it too): it is ignored, and said.
+    let ownWasm = null;
+    if (params.get('wasm')) {
+        let u = null;
+        try { u = new URL(params.get('wasm'), location.href); } catch { /* not a URL */ }
+        if (u && u.origin !== 'null' && u.origin === location.origin) ownWasm = u.href;
+        else writeConsole(`[page] ?wasm= ignored: only this site's own builds are loaded (not ${params.get('wasm').slice(0, 120)}). The board's own build is used.\n`);
+    }
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
-        board = await createRemoteBoard({ wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
+        board = await createRemoteBoard({ wasmUrl: ownWasm || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
             onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl) });
         audioBus = board.bus;
         if (board.network) network = board.network;     // the Network card configures the worker's bridge
     } else board = await CircuitPython.create({
-        wasmUrl: params.get('wasm') || debugUrl || await firstAvailable(entry.wasm),
+        wasmUrl: ownWasm || debugUrl || await firstAvailable(entry.wasm),
         canvas,
         fatImage: storedDrive,
         persist: false,

@@ -732,6 +732,18 @@ export class CircuitPython {
         // Compile + instantiate WASM
         if (this._statusEl) this._statusEl.textContent = 'Compiling...';
 
+        // Only this site's own builds.  A build is handed the page's imports (the hardware bus,
+        // the file system, and until review finding R4's removal the JavaScript FFI, which
+        // reaches the page's globals), so another site's wasm would be that site's code running
+        // here: a link with ?wasm=https://elsewhere/x.wasm was enough.  The page and its
+        // worker both load through here.
+        if (typeof location !== 'undefined') {
+            let origin = null;
+            try { origin = new URL(options.wasmUrl, location.href).origin; } catch { /* not a URL */ }
+            if (origin === null || origin === 'null' || origin !== location.origin) {
+                throw new Error(`the build isn't loaded: ${String(options.wasmUrl).slice(0, 200)} is not on this page's origin (${location.origin})`);
+            }
+        }
         const bytes = await env.loadFile(options.wasmUrl);
         const module = await WebAssembly.compile(bytes);
 

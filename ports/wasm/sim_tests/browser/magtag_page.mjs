@@ -977,6 +977,41 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         `the build with C debug information runs through ?wasm= (${ran}); debug information: release ${sections.release ? 'has it' : 'none'}, debuginfo build ${sections.debuginfo ? 'has it' : 'none'}`);
 }
 
+// 36b. ?wasm= takes only this site's own files (review finding R20).  A build gets the page's
+// imports, so a link naming another site's wasm would run that site's code here.  Another origin
+// (a second server, which allows the request as any site could) is offered: the page must not
+// fetch it, must say so and load the board's own build; and js/board.mjs, which the worker uses
+// too, must refuse it by itself.
+{
+    let foreignHits = 0;
+    const foreign = http.createServer((req, res) => {
+        foreignHits++;
+        res.writeHead(200, { 'Content-Type': 'application/wasm', 'Access-Control-Allow-Origin': '*' });
+        res.end(readFileSync(path.join(root, 'build-browser-sdk34/circuitpython.wasm')));
+    });
+    await new Promise((r) => foreign.listen(0, '127.0.0.1', r));
+    const other = `http://127.0.0.1:${foreign.address().port}/circuitpython.wasm`;
+    const seen = {};
+    for (const mode of ['worker', 'worker=0']) {
+        const before = foreignHits;
+        await page.goto(`${base}/board.html?board=generic&${mode}&wasm=${encodeURIComponent(other)}`);
+        await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
+        const said = await page.evaluate(() => /\?wasm= ignored/.test(document.getElementById('console').textContent));   // (Run clears the console)
+        await page.evaluate(() => { document.getElementById('code').value = 'print("own build", 6 * 7)\n'; });
+        await page.click('#run').catch(() => {});
+        await waitFor(() => /own build 42/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+        seen[mode] = { said, ran: await page.evaluate(() => /own build 42/.test(document.getElementById('console').textContent)), hits: foreignHits - before };
+    }
+    const direct = await page.evaluate(async (url) => {
+        const { CircuitPython } = await import('./js/board.mjs');
+        try { await CircuitPython.create({ wasmUrl: url, persist: false, autoLifecycle: false }); return 'loaded'; } catch (e) { return String(e.message || e); }
+    }, other);
+    const directHits = foreignHits - seen.worker.hits - seen['worker=0'].hits;
+    foreign.close();
+    check(['worker', 'worker=0'].every((m) => seen[m].hits === 0 && seen[m].said && seen[m].ran) && /origin/.test(direct) && directHits === 0,
+        `?wasm= with another site's file: not fetched (requests: worker mode ${seen.worker.hits}, page mode ${seen['worker=0'].hits}, js/board.mjs itself ${directHits}), the page says so (${seen.worker.said}, ${seen['worker=0'].said}) and runs the board's own build (${seen.worker.ran}, ${seen['worker=0'].ran}); js/board.mjs: "${direct.slice(0, 70)}"`);
+}
+
 // 37. Syntax colouring (js/ui/highlight.mjs): a layer behind the editor shows the same text
 // coloured, the editor's own text transparent; set by a script or typed, it repaints; it scrolls
 // with the editor; a drive file opened with Edit gets its own language (TOML).
