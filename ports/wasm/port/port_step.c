@@ -344,6 +344,14 @@ static void vm_restart(void) {
     background_callback_reset();
     drop_resumable();                  // nothing paused outlives the heap
     wasm_vm_set_top(NULL);
+    // The heap ends as CircuitPython's stop_mp ends it (gc_deinit): its finalisers run, so a file
+    // the program left open is closed and what it wrote is kept, and the areas the heap grew by
+    // are given back.  Starting a new heap over the old one (gc_init alone) did neither: the
+    // areas stayed allocated and counted, run after run, until the heap could grow no more.
+    if (gc_alloc_possible()) {
+        gc_deinit();
+        filesystem_flush();
+    }
     port_mem.vm_flags &= ~VM_FLAG_INITIALIZED;
     core_init();
 }
