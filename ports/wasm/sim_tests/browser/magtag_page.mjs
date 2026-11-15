@@ -1302,7 +1302,7 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 }
 
 // 42. The page's own host code (js/board.mjs, js/display.mjs, js/wasi.js, js/env.mjs): review
-// findings R36, R37, R38, R39.
+// findings R36, R37, R38, R39, R40.
 {
     const runProgram = async (code, until, ms = 20000) => {
         await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
@@ -1371,6 +1371,23 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     check(['worker', 'worker=0'].every((m) => seen[m].delay >= 190 && seen[m].delay < 600), `microcontroller.delay_us(200000) takes ${both(seen, (s) => `${s.delay} ms`)}`);
     check(['worker', 'worker=0'].every((m) => seen[m].typed === "'caf\u00e9 \u20ac5'"), `a typed "caf\u00e9 \u20ac5" reaches input() as ${both(seen, (s) => s.typed)}`);
     check(['worker', 'worker=0'].every((m) => seen[m].reset === 'code.py ran, then "Code done running."'), `Reset on a drive from the browser's storage: ${both(seen, (s) => s.reset)}`);
+
+    // A frame that throws (a device model's bug, a trap in the build) stops the board for good: the
+    // console says so, and Reset reloads the page (review finding R40: it stopped silently, the
+    // buttons doing nothing).  On the page's own thread, where a test can add a device.
+    await page.goto(`${base}/board.html?board=generic&worker=0`);
+    await ready();
+    await page.evaluate(() => { window.sim.board._bus.addPinDevice({ onPinChanged(pin) { if (pin === 13) throw new Error('a device model threw'); } }); });
+    const stopped = await runProgram('import board, digitalio\nled = digitalio.DigitalInOut(board.LED)\nled.switch_to_output(True)\nprint("not reached")\n',
+        () => /stopped|not reached/.test(document.getElementById('console').textContent), 6000);
+    const said = /\[sim\] The board stopped/.test(stopped) && /a device model threw/.test(stopped);
+    await page.evaluate(() => { window.__marker = 1; });
+    await page.click('#reset').catch(() => {});
+    await waitFor(() => !window.__marker && window.sim && /Ready/.test(document.getElementById('status').textContent), null, 30000).catch(() => {});
+    const reloaded = await page.evaluate(() => !window.__marker);
+    const again = reloaded ? await runProgram('print("runs again", 6 * 7)\n', () => /runs again 42/.test(document.getElementById('console').textContent), 10000) : '';
+    check(said && reloaded && /runs again 42/.test(again), `a frame that throws: the console says the board stopped and why (${said}), Reset reloads the page (${reloaded}), and a program runs again (${/runs again 42/.test(again)})`);
+    errors.splice(0, errors.length, ...errors.filter((e) => !/a device model threw/.test(e)));   // the error this check made
 }
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);

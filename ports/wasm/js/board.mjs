@@ -221,6 +221,10 @@ export class CircuitPython {
      *  @param {string} path — e.g. '/code.py'
      *  @returns {number} 0=started, -1=busy, -2=compile error */
     execFile(path) {
+        if (this._crashed) {
+            this._handleStdout('\r\n[sim] The board has stopped: press Reset (the page reloads), then run again.\r\n');
+            return -1;
+        }
         const len = this._writeInputBuf(path);
         const r = this._exports.cp_exec(CP_EXEC_FILE, len);
         if (r === 0) {
@@ -390,7 +394,7 @@ export class CircuitPython {
     /** Restart the board as its RESET button does (port/port_step.c): the program stops, boot.py
      *  runs again, then the drive's code.py; the drive's files stay.  False on an older build. */
     hardReset() {
-        if (!this._exports?.cp_hard_reset) return false;
+        if (!this._exports?.cp_hard_reset || this._crashed) return false;   // (a stopped build: the page reloads)
         this._exports.cp_hard_reset();
         // "Code done running." when the drive's code.py ends: is there one?  On the drive itself (a
         // FAT build's), not the page's own copy of the files, which is empty when the drive came
@@ -490,6 +494,7 @@ export class CircuitPython {
 
     get state() {
         if (!this._exports) return 'loading';
+        if (this._crashed) return 'stopped';        // a frame threw (_frameFailed)
         const s = this._exports.cp_state();
         if (s === 1) return 'executing';
         if (s === 2) return 'suspended';
@@ -1223,19 +1228,38 @@ export class CircuitPython {
     // hal change_count).  JS reads these and decides what to update.
 
     _loop() {
+        this._raf = null;                    // this frame's request has fired
         // A frame suspended inside (JSPI) finishes by itself, and C asks for the next then.
-        if (this._frameInFlight) { this._raf = null; return; }
+        if (this._frameInFlight || this._crashed) return;
         const nowUs = (performance.now() * 1000) | 0;
-        this._bus.tick(performance.now());   // device models catch up first
+        try {
+            this._bus.tick(performance.now());   // device models catch up first
 
-        // Step 1: C does all port + supervisor + VM work
-        if (this._frameAsync) {
-            this._frameInFlight = true;
-            this._frameAsync(nowUs, this.budgetUs || 0).then((r) => { this._frameInFlight = false; this._afterFrame(r); },
-                (e) => { this._frameInFlight = false; console.error('[board] frame failed:', e); });
-            return;
+            // Step 1: C does all port + supervisor + VM work
+            if (this._frameAsync) {
+                this._frameInFlight = true;
+                this._frameAsync(nowUs, this.budgetUs || 0).then((r) => { this._frameInFlight = false; this._afterFrame(r); },
+                    (e) => { this._frameInFlight = false; this._frameFailed(e); });
+                return;
+            }
+            this._afterFrame(this._exports.chassis_frame(nowUs, this.budgetUs || 0));   // 0: the default; less: the board speed setting
+        } catch (e) {
+            this._frameFailed(e);
         }
-        this._afterFrame(this._exports.chassis_frame(nowUs, this.budgetUs || 0));   // 0: the default; less: the board speed setting
+    }
+
+    /** A frame threw: a trap in the build (abort(), a bad memory access), or an exception from the
+     *  host's side of a call the build made (a device model's bug).  Either way the build's C
+     *  state was left mid-call and can't be trusted again, so the board stops for good, and says
+     *  so where the user reads it.  (It used to stop silently: no more frames, the page's buttons
+     *  doing nothing, the state still "executing".)  Reset then reloads the page. */
+    _frameFailed(e) {
+        if (this._crashed) return;
+        this._crashed = true;
+        console.error('[board] frame failed:', e);
+        try {
+            this._handleStdout(`\r\n[sim] The board stopped: ${e?.message || e}. It can't go on from here: press Reset (the page reloads; the drive's files stay), or reload the page.\r\n`);
+        } catch { /* the console itself failed */ }
     }
 
     // Step 2 on: what C changed in the frame.
@@ -1322,7 +1346,7 @@ export class CircuitPython {
      * If the loop is already scheduled, this is a no-op.
      */
     _kick() {
-        if (!this._raf && !this._destroyed) {
+        if (!this._raf && !this._destroyed && !this._crashed) {
             this._raf = env.requestFrame(() => this._loop());
         }
     }
