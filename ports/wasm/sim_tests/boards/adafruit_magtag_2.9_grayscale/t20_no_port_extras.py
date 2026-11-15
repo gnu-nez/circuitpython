@@ -1,5 +1,5 @@
-# A board's firmware has only its own modules: the port's jsffi (the generic builds' JavaScript
-# bridge) and the generic builds' frozen argparse aren't built into a board at all (so not
+# A board's firmware has only its own modules: jsffi (a JavaScript bridge the port once had,
+# removed) and the generic builds' frozen argparse aren't built into a board at all (so not
 # importable and not in help("modules")), as on the board; and os is CircuitPython's own
 # (no ilistdir; uname names the chip).
 import os

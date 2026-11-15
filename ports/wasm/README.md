@@ -205,7 +205,7 @@ The host's side:
   `5c06c20`), imported unchanged as its first commit and credited to him: the
   frame-budgeted VM that pauses and resumes, the supervisor, the
   `common-hal` modules on memory-mapped state, the JavaScript host
-  (`js/board.mjs`, the WASI filesystem, the display, `jsffi`), the variants
+  (`js/board.mjs`, the WASI filesystem, the display, and `jsffi`, since removed), the variants
   and the design notes.  His two fixes to CircuitPython's core (the REPL's
   `parse_compile_execute` call, `terminalio`'s nested function) come first in
   the series too.

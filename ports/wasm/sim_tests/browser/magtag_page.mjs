@@ -1407,6 +1407,22 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     check(/can't run a string of code/.test(execSaid), `board.exec() of a string of code: ${execSaid}`);
 }
 
+// 43. No build has the JavaScript FFI (review finding R4: removed; and finding R20: every build
+// the page loaded was handed its imports, the page's globals).  The generic browser build imports
+// nothing from "jsffi" and exports no proxy_c_* function, and the page's own import object has no
+// "jsffi" module to give.
+{
+    const wasm = new WebAssembly.Module(readFileSync(path.join(root, 'build-browser-sdk34/circuitpython.wasm')));
+    const ffiImports = WebAssembly.Module.imports(wasm).filter((x) => x.module === 'jsffi').length;
+    const ffiExports = WebAssembly.Module.exports(wasm).filter((x) => /^proxy_c_/.test(x.name)).length;
+    await page.goto(`${base}/board.html?board=generic&worker=0`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const given = await page.evaluate(() => Object.keys(window.sim.board._wasi.getImports()).concat(typeof window.sim.board._jsffi === 'undefined' ? [] : ['_jsffi']).join(' '));
+    const fileThere = await page.evaluate(async () => (await fetch('js/ffi.js', { method: 'HEAD' })).ok);
+    probes404++;
+    check(ffiImports === 0 && ffiExports === 0 && !fileThere, `no JavaScript FFI: the generic browser build imports ${ffiImports} functions from "jsffi" and exports ${ffiExports} proxy_c_* functions; js/ffi.js is ${fileThere ? 'still served' : 'gone'} (the page's WASI imports: ${given})`);
+}
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();

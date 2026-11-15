@@ -39,9 +39,6 @@ endif
 
 include ../../py/mkenv.mk
 -include mpconfigport.mk
-ifneq ($(BOARD),)
-CFLAGS += -DWASM_BOARD_BUILD=1
-endif
 
 # DEBUGGER=1: the debug build (breakpoints and stepping for the VS Code
 # debugger, port/debugger.c; DECISIONS.md D6).  Its own build folder.
@@ -230,9 +227,6 @@ SRC_C += \
 	supervisor/tick.c \
 	gccollect.c \
 	mpthreadport.c \
-	ffi/proxy_c.c \
-	ffi/objjsproxy.c \
-	ffi/modjsffi.c \
 	shared-bindings/os/__init__.c \
 	shared-module/os/__init__.c \
 	supervisor/shared/translate/translate.c \
@@ -415,11 +409,6 @@ $(BUILD)/port/%.o: port/%.c | $(BUILD)/port
 $(BUILD)/port:
 	mkdir -p $(BUILD)/port
 
-$(BUILD)/ffi/%.o: ffi/%.c | $(BUILD)/ffi
-	$(call compile_c)
-
-$(BUILD)/ffi:
-	mkdir -p $(BUILD)/ffi
 
 $(BUILD)/supervisor/%.o: supervisor/%.c | $(BUILD)/supervisor
 	$(call compile_c)

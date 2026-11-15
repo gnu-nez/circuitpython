@@ -77,6 +77,3 @@
 #undef CIRCUITPY_BITMAPTOOLS
 #define CIRCUITPY_BITMAPTOOLS       (1)
 
-// ── jsffi (JavaScript FFI via WASM imports) ──
-#undef MICROPY_PY_JSFFI
-#define MICROPY_PY_JSFFI            (1)

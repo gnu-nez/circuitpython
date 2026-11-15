@@ -20,7 +20,6 @@
  */
 
 import { WasiMemfs, IdbBackend, seedDrive } from './wasi.js';
-import { getJsffiImports, jsffi_init } from './ffi.js';
 import { env } from './env.mjs';
 import { Fwip } from './fwip.js';
 import { Display } from './display.mjs';
@@ -763,9 +762,9 @@ export class CircuitPython {
         const bytes = await env.loadFile(options.wasmUrl);
         const module = await WebAssembly.compile(bytes);
 
-        // Merge WASI + jsffi + port imports
+        // WASI + port imports.  (A build is handed nothing of the page's own: the JavaScript FFI,
+        // which gave every build the page's globals, is gone.  Review findings R4 and R20.)
         const imports = this._wasi.getImports();
-        imports.jsffi = getJsffiImports();
 
         // Port imports — C calls these to request scheduling.
         // requestFrame(hint_ms): C tells JS when to call wasm_frame() next.
@@ -890,7 +889,6 @@ export class CircuitPython {
 
         const instance = await WebAssembly.instantiate(module, imports);
         this._wasi.setInstance(instance);
-        jsffi_init(instance);
         this._exports = instance.exports;
         // A FAT build given its stored drive (options.fatImage: the page's, from the browser's own
         // storage): it is the drive, loaded before the first frame mounts it; the page's files

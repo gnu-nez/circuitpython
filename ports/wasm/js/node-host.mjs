@@ -57,7 +57,6 @@ export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing
             registerPinListener: () => {}, unregisterPinListener: () => {},
         },
         memfs: { register: (pathPtr, pathLen, dataPtr, dataSize) => regions.push({ pathPtr, pathLen, dataPtr, dataSize }) },
-        jsffi: new Proxy({}, { get: () => () => 0 }),     // stubs; only the browser variant imports these
     };
     const instance = await WebAssembly.instantiate(module, imports);
     ex = susp.active ? { ...instance.exports, chassis_frame: susp.wrapFrame(instance.exports.chassis_frame) } : instance.exports;

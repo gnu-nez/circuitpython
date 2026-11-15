@@ -4,6 +4,11 @@
 **Source**: `ports/wasm/design/port-consolidation.md` + related design docs
 **Method**: Incremental migration with review at each chunk
 
+**Note, November 2026**: this plan is kept as it was written. Since then the code review
+(`REVIEW-FINDINGS.md`) removed some of what it lists: the JavaScript FFI (`ffi/`, `js/ffi.js`,
+the `jsffi` module: finding R4), and files no build compiled (`port/vm_yield.c`, `modmachine.c`,
+`port/macros.h`, `variants/minimal/`: finding R16).
+
 ## Principles
 
 1. **Review-first**: Each chunk lands in `wasm-tmp/`, user reviews with

@@ -76,6 +76,10 @@ that proxy to JS.
 
 ## jsffi as Coprocessor Interface
 
+(The `jsffi` module, `ffi/` and `js/ffi.js` were removed in November 2026: no build had the
+module, and its imports gave every build the page's globals. `REVIEW-FINDINGS.md`, R4 and R20.
+What follows is the design as it was.)
+
 Under this lens, the jsffi module isn't an "escape hatch to JS" —
 it's the coprocessor communication interface:
 
