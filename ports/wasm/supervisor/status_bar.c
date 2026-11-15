@@ -22,6 +22,8 @@
 #include "supervisor/background_callback.h"
 #include "supervisor/shared/serial.h"
 #include "supervisor/shared/status_bar.h"
+#include "shared-bindings/supervisor/__init__.h"
+#include "shared-bindings/supervisor/StatusBar.h"
 
 static background_callback_t status_bar_background_cb;
 static bool _forced_dirty = false;
@@ -31,14 +33,33 @@ static bool _suspended = false;
 /* Status bar rendering                                                */
 /* ------------------------------------------------------------------ */
 
-void supervisor_status_bar_clear(void) {
-    if (!_suspended) {
-        serial_write("\x1b" "]0;" "\x1b" "\\");
-    }
-}
-
 /* supervisor_execution_status() — provided by supervisor.c */
 extern void supervisor_execution_status(void);
+
+// supervisor.status_bar.console and .display, as CircuitPython's own status bar honours them
+// (supervisor/shared/status_bar.c): the title goes only where the program has left it on.
+static void status_bar_write(bool with_text) {
+    bool was_console = serial_console_write_disable(
+        !shared_module_supervisor_status_bar_get_console(&shared_module_supervisor_status_bar_obj));
+    bool was_display = serial_display_write_disable(
+        !shared_module_supervisor_status_bar_get_display(&shared_module_supervisor_status_bar_obj));
+    /* OSC title sequence: ESC ] 0 ; <text> ESC \ */
+    serial_write("\x1b" "]0;");
+    if (with_text) {
+        supervisor_execution_status();
+        serial_write(" | ");
+        serial_write(MICROPY_GIT_TAG);
+    }
+    serial_write("\x1b" "\\");
+    serial_console_write_disable(was_console);
+    serial_display_write_disable(was_display);
+}
+
+void supervisor_status_bar_clear(void) {
+    if (!_suspended) {
+        status_bar_write(false);
+    }
+}
 
 void supervisor_status_bar_update(void) {
     if (_suspended) {
@@ -46,15 +67,7 @@ void supervisor_status_bar_update(void) {
         return;
     }
     _forced_dirty = false;
-
-    /* OSC title sequence: ESC ] 0 ; <text> ESC \ */
-    serial_write("\x1b" "]0;");
-
-    supervisor_execution_status();
-    serial_write(" | ");
-    serial_write(MICROPY_GIT_TAG);
-
-    serial_write("\x1b" "\\");
+    status_bar_write(true);
 }
 
 /* ------------------------------------------------------------------ */
@@ -98,4 +111,11 @@ void supervisor_status_bar_resume(void) {
 void supervisor_status_bar_init(void) {
     status_bar_background_cb.fun = status_bar_background;
     status_bar_background_cb.data = NULL;
+    // supervisor.status_bar: console and display on, as a board starts.  Once, at power-on: this
+    // runs again with every fresh VM, and what boot.py set must reach code.py, as on a board.
+    static bool set_up;
+    if (!set_up) {
+        set_up = true;
+        shared_module_supervisor_status_bar_init(&shared_module_supervisor_status_bar_obj);
+    }
 }

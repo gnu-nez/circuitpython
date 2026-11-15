@@ -4,3 +4,4 @@ t03_touch|before None;touched (240, 60)
 t04_esp32_offline|status 0 firmware 1.7.7;MAC 56:34:12:C4:0A:24;connect: ('No such ssid', b'my-network');connected False
 t05_mixer|mixing True True True;one voice False True;stopped False
 t06_display_keeps_group|Group 1 Group 1 TileGrid;refreshed
+t07_status_bar|console True display True;console False display False;console True display True
