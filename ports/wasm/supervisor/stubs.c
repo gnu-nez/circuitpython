@@ -63,6 +63,16 @@ bool stack_ok(void) {
 
 void assert_heap_ok(void) {}
 
+// ── board_deinit ──
+// WHO: port/port_step.c (vm_restart)
+// WHAT: A board with built-in devices releases them here before a restart
+//   (boards/<name>/board.c: the MagTag's).  The default: nothing to release.
+
+#include "py/mpconfig.h"
+
+MP_WEAK void board_deinit(void) {
+}
+
 // ── Supervisor execution status ──
 // WHO: supervisor/status_bar.c
 // WHAT: Renders the current execution state into the status bar

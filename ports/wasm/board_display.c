@@ -22,13 +22,10 @@
 #include "shared-module/displayio/__init__.h"
 #include "supervisor/shared/display.h"
 
-// The default board's built-in display.  Boards with their own board.c
-// (boards/<name>/board.c) replace this.
-// Boards with built-in devices release them here before a restart.
-MP_WEAK void board_deinit(void) {
-}
-
-MP_WEAK void board_init(void) {
+// The default board's built-in display, for a board without a board.c of its
+// own (variants/browser/mpconfigvariant.mk).  (board_deinit's default is in
+// supervisor/stubs.c.)
+void board_init(void) {
     // 1. Initialize the framebuffer singleton (clears buffer to black)
     wasm_framebuffer_init();
 

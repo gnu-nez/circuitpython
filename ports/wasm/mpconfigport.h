@@ -294,6 +294,12 @@ extern void wasm_vm_hook_loop(void *code_state);
 #define WASM_DEBUGGER (0)
 #endif
 
+// The generic board's framebuffer display is in the build (variants/browser/mpconfigvariant.mk:
+// a board without a board.c of its own).
+#ifndef WASM_GENERIC_DISPLAY
+#define WASM_GENERIC_DISPLAY (0)
+#endif
+
 
 // CircuitPython's errno numbers (ENOENT 2, not WASI's 44): MicroPython's own MP_E*, which
 // the FAT drive's errors map to (extmod/vfs_fat.c).

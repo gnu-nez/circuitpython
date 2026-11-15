@@ -151,10 +151,11 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     // Phase 4: Background tasks (displayio refresh, tick callbacks)
     background_callback_run_all();
 
-    // Phase 4b: Update cursor info for JS-side rendering.
+    // Phase 4b: Update cursor info for JS-side rendering (the generic
+    // board's display, wasm_framebuffer.c).
     // Must run after displayio refresh (Phase 4) so cursor position
     // reflects any terminal scrolling that just happened.
-    #if CIRCUITPY_DISPLAYIO
+    #if WASM_GENERIC_DISPLAY
     extern void wasm_cursor_info_update(void);
     wasm_cursor_info_update();
     #endif

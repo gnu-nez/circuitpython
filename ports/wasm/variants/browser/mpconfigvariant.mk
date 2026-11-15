@@ -79,11 +79,21 @@ SRC_C += $(SRC_DISPLAYIO)
 
 # ── Port-specific display files ──
 SRC_C += \
-	wasm_framebuffer.c \
-	board_display.c \
 	supervisor/display.c \
 	supervisor/status_bar.c \
 	common-hal/displayio/__init__.c
+
+# The generic board's display, a framebuffer the page draws (board_display.c's
+# board_init): for a board without a board.c of its own.  A board with one has
+# its own displays, or none; built with these it also carried the 345 KiB
+# buffer and its exports, which made a board with no screen look to the hosts
+# as if it had the generic one.
+ifeq ($(wildcard $(BOARD_DIR)/board.c),)
+CFLAGS += -DWASM_GENERIC_DISPLAY=1
+SRC_C += \
+	wasm_framebuffer.c \
+	board_display.c
+endif
 
 # ── Display utility modules (browser only) ──
 CFLAGS += -DCIRCUITPY_VECTORIO=1

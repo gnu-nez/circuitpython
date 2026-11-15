@@ -325,6 +325,10 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     check(!rx.error && !tx.error && running.json?.length >= 2 && running.json.find((b) => b.name === 'tx')?.selected
         && /got bytearray\(b'over mcp'\)/.test(rxConsole.text + JSON.stringify(got.json || {})),
         `two boards at once: "rx" and "tx" running (tx selected), tx's LoRa packet in rx's console (target=rx): ${(String(rxConsole.text).match(/got .*/) || ['?'])[0]}${/over mcp/.test(rxConsole.text) ? '' : ' | tx: ' + String(txConsole.text).slice(-300)}`);
+    // A board with no screen says so (review finding R17: every board's build carried the generic
+    // board's framebuffer and its exports, so display returned a black 480x360 picture here).
+    const noScreen = await call('display', { target: 'rx' });
+    check(noScreen.error && /this board has no display/.test(noScreen.text || ''), `display on a board with no screen (the Feather RP2040 RFM): ${noScreen.error ? noScreen.text : 'a picture: ' + (noScreen.text || '').slice(0, 80)}`);
     const radio = await call('radio', { target: 'rx', loss: 0, rssi: -80 });
     check(radio.json?.radio?.received === 1 && radio.json.air.rssi === -80 && radio.json.air.radios >= 2, `radio: rx received ${radio.json?.radio?.received} packet, the air's RSSI set to ${radio.json?.air?.rssi} dBm, ${radio.json?.air?.radios} radios on it`);
     await call('radio', { rssi: -60 });
