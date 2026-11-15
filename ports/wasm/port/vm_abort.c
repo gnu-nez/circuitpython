@@ -423,7 +423,13 @@ void mp_hal_delay_ms(mp_uint_t ms) {
         sleep_begin(ms);
     }
     if (top_cs == NULL) {
-        wasm_wfe((int)ms);      // legacy path (REPL / boot.py): unchanged
+        // No program is running: the board is starting or idle, or a background task runs
+        // between two programs (a display's start-up or stop sequence).  There is nothing to
+        // pause, so no pause is asked for.  One asked for here (as it was) stayed waiting and
+        // was taken by the next program at its first check, in the middle of whatever that
+        // was: an import of a Python library came apart, "KeyError: __main__" (review finding
+        // R53).  The delay itself isn't waited out, as before.
+        sleep_acct.open = 0;    // not a program's sleep
         return;
     }
     if (try_pause_for_sleep(ms)) {

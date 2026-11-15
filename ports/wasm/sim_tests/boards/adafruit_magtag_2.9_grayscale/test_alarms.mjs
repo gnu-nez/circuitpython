@@ -104,5 +104,27 @@ for (const power of ['usb', 'battery']) {
         `Ctrl-C while the display's background task sends its stop sequence: ${crash ? `the build stopped (${String(crash.message || crash).slice(0, 60)})` : 'no crash'}, the program ends with KeyboardInterrupt (${/KeyboardInterrupt/.test(out)})`);
     try { sim.close(); } catch { /* a crashed build */ }
 }
+// A program run again while the e-paper display is still refreshing (the page's Run pressed twice,
+// a save soon after a run).  The restart waits for the panel, and the display's stop sequence,
+// sent from a background task meanwhile, makes its delays with no program running.  Such a
+// delay used to ask the VM for a pause; nothing could take it then, so the next program took it
+// at its first check, which in an import of a Python library is in the middle of the import:
+// "KeyError: __main__" (review finding R53).
+{
+    const drive = await mkdtemp(path.join(os.tmpdir(), 'magtag-rerun-'));
+    await writeFile(path.join(drive, 'code.py'), 'import board, displayio\nd = board.DISPLAY\nd.root_group = displayio.Group()\nd.refresh()\nprint("refreshing, and ending")\n');
+    await writeFile(path.join(drive, 'two.py'), 'import neopixel\nprint("second run: imported")\n');
+    const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive });
+    await sim.start();
+    sim.runFile('/code.py');
+    await sim.waitFor({ timeoutMs: 15000, until: () => /refreshing, and ending/.test(sim.log) && sim.state().phase !== 'code' });
+    await new Promise((r) => setTimeout(r, 200));
+    const from = sim.log.length;
+    sim.runFile('/two.py');
+    await sim.waitFor({ timeoutMs: 15000, until: () => sim.log.length > from && sim.state().phase !== 'code' });
+    const out = sim.log.slice(from).replace(/\r/g, '').trim().split('\n').filter((l) => l && !/Code done|Press any/.test(l)).join(' | ');
+    check(/second run: imported/.test(out) && !/Error/.test(out), `a program run again while the display still refreshes imports its library: ${out.slice(0, 120)}`);
+    sim.close();
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);
