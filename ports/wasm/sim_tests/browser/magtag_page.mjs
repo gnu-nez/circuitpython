@@ -1302,7 +1302,7 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 }
 
 // 42. The page's own host code (js/board.mjs, js/display.mjs, js/wasi.js, js/env.mjs): review
-// findings R36, R37, R38, R39, R40.
+// findings R36, R37, R38, R39, R40, R41.
 {
     const runProgram = async (code, until, ms = 20000) => {
         await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
@@ -1388,6 +1388,15 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     const again = reloaded ? await runProgram('print("runs again", 6 * 7)\n', () => /runs again 42/.test(document.getElementById('console').textContent), 10000) : '';
     check(said && reloaded && /runs again 42/.test(again), `a frame that throws: the console says the board stopped and why (${said}), Reset reloads the page (${reloaded}), and a program runs again (${/runs again 42/.test(again)})`);
     errors.splice(0, errors.length, ...errors.filter((e) => !/a device model threw/.test(e)));   // the error this check made
+
+    // A build file that isn't there says so (review finding R41: the 404's body went on to
+    // WebAssembly.compile, which complained of the bytes).
+    await page.goto(`${base}/board.html?board=generic&wasm=build-browser-sdk34/no-such-file.wasm`);
+    await waitFor(() => /Failed to start/.test(document.getElementById('status').textContent), null, 15000).catch(() => {});
+    const missing = await page.evaluate(() => document.getElementById('status').textContent);
+    check(/no-such-file\.wasm couldn't be loaded \(404: not found\)/.test(missing), `a build file that isn't there: ${JSON.stringify(missing.slice(0, 160))}`);
+    errors.splice(0, errors.length, ...errors.filter((e) => !/couldn't be loaded/.test(e)));   // the errors this check made
+    probes404 += 2;
 }
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);

@@ -62,6 +62,13 @@ function now() {
 async function loadFile(urlOrPath) {
     if (typeof fetch === 'function' && !isNode) {
         const resp = await fetch(urlOrPath);
+        // A file that isn't there says so (its 404 page, or nothing, used to go on to
+        // WebAssembly.compile, which complained of the bytes).  And the answer must come from
+        // where it was asked: a redirect to another site isn't followed into (review finding R20).
+        if (!resp.ok) throw new Error(`${urlOrPath} couldn't be loaded (${resp.status}${resp.status === 404 ? ': not found' : ''})`);
+        if (typeof location !== 'undefined' && resp.url && new URL(resp.url).origin !== new URL(urlOrPath, location.href).origin) {
+            throw new Error(`${urlOrPath} couldn't be loaded: it redirects to another site (${new URL(resp.url).origin})`);
+        }
         return resp.arrayBuffer();
     }
     // Node.js: dynamic import to avoid bundler issues
