@@ -473,7 +473,33 @@ export class WasiMemfs {
                 },
 
                 sched_yield() { return ERRNO.SUCCESS; },
-                poll_oneoff() { return ERRNO.SUCCESS; },
+                // What wasi-libc's nanosleep() and usleep() call: microcontroller.delay_us() and the
+                // drivers' microsecond delays (mp_hal_delay_us).  A clock subscription is waited out
+                // here, as a board's delay_us waits (it holds this thread: the worker's, or in the
+                // page mode the page's), then reported.  It used to return at once, with no event.
+                poll_oneoff(in_ptr, out_ptr, nsubscriptions, nevents_ptr) {
+                    let view = self._view();
+                    let first = -1, until = Infinity;
+                    for (let i = 0; i < nsubscriptions; i++) {
+                        const sub = in_ptr + i * 48;
+                        if (view.getUint8(sub + 8) !== 0) continue;            // only clocks
+                        const timeoutMs = Number(view.getBigUint64(sub + 24, true)) / 1e6;
+                        const absolute = (view.getUint16(sub + 40, true) & 1) !== 0;
+                        const end = absolute ? timeoutMs : performance.now() + timeoutMs;
+                        if (end < until) { until = end; first = i; }
+                    }
+                    if (first < 0) {
+                        view.setUint32(nevents_ptr, 0, true);
+                        return ERRNO.NOSYS;
+                    }
+                    while (performance.now() < until) { /* wait */ }
+                    view = self._view();
+                    view.setBigUint64(out_ptr, view.getBigUint64(in_ptr + first * 48, true), true);   // userdata
+                    view.setUint16(out_ptr + 8, 0, true);                      // no error
+                    view.setUint8(out_ptr + 10, 0);                            // a clock event
+                    view.setUint32(nevents_ptr, 1, true);
+                    return ERRNO.SUCCESS;
+                },
                 // os.rmdir(): an empty directory only.
                 path_remove_directory(dirfd, path_ptr, path_len) {
                     const dirEntry = self.fds.get(dirfd);

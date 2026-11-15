@@ -1302,7 +1302,7 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 }
 
 // 42. The page's own host code (js/board.mjs, js/display.mjs, js/wasi.js, js/env.mjs): review
-// findings R36.
+// findings R36, R37.
 {
     const runProgram = async (code, until, ms = 20000) => {
         await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
@@ -1331,10 +1331,16 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
             return { size: `${b.width}x${b.height}`, last: b.width >= 480 && b.height >= 360 ? [...ctx.getImageData(479, 359, 1, 1).data.slice(0, 3)].join(',') : 'outside the canvas' };
         });
         await done();
+        // microcontroller.delay_us() waits (review finding R37: the browser's poll_oneoff, which
+        // wasi-libc's nanosleep calls, did nothing, so it returned at once).
+        s.delay = Number((await runProgram('import microcontroller, time\nt = time.monotonic_ns()\nmicrocontroller.delay_us(200000)\nprint("delay_us took", (time.monotonic_ns() - t) // 1000000, "ms")\n',
+            () => /delay_us took \d+ ms/.test(document.getElementById('console').textContent))).match(/delay_us took (\d+) ms/)?.[1] ?? -1);
+        await done();
         await page.evaluate(() => localStorage.clear());
     }
     check(['worker', 'worker=0'].every((m) => seen[m].canvas.size === '480x360' && seen[m].canvas.last === '0,252,0'),
         `the generic board's canvas: ${both(seen, (s) => `${s.canvas.size}, the display's last pixel ${s.canvas.last}`)}`);
+    check(['worker', 'worker=0'].every((m) => seen[m].delay >= 190 && seen[m].delay < 600), `microcontroller.delay_us(200000) takes ${both(seen, (s) => `${s.delay} ms`)}`);
 }
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
