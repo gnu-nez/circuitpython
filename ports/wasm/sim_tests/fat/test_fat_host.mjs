@@ -106,5 +106,24 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
         `with the heap full (the program holds it), the host lists the drive (${names.join(' ') || 'nothing'}) and reads a file${threw ? ': ' + threw : ''}`);
     sim.close();
 }
+// Before the board's first frame: the host's drive calls answer from the drive, not "no such
+// file" (review finding R42: the drive is mounted when the VM starts, at the first frame, so a
+// page that read code.py as soon as the board existed got nothing: its editor came up empty on
+// a stored drive, and Save + Run would then have written that over the stored program).
+{
+    const { readFileSync } = await import('node:fs');
+    const { bootBuild } = await import('../../js/node-host.mjs');
+    const { HardwareBus } = await import('../../js/bus.mjs');
+    const root = await mkdtemp(path.join(os.tmpdir(), 'fat-early-'));
+    await writeFile(path.join(root, 'code.py'), 'print("on the drive")\n');
+    const wasm = new URL('../../build-standard-sdk34/circuitpython.wasm', import.meta.url).pathname;
+    const { ex } = await bootBuild(await WebAssembly.compile(readFileSync(wasm)), { root, bus: new HardwareBus(), jspi: false });
+    const fat = fatHost(ex, ex.memory);
+    const names = (fat.list('/') || []).map((f) => f.name), text = fat.readText('/code.py');
+    const wrote = fat.write('/early.txt', 'written before the first frame');
+    for (let i = 0; i < 3; i++) ex.chassis_frame((performance.now() * 1000) | 0, 0);
+    check(names.includes('code.py') && text === 'print("on the drive")\n' && wrote === 0 && fat.readText('/early.txt') === 'written before the first frame',
+        `before the board's first frame the host lists the drive (${names.join(' ') || 'nothing'}), reads code.py (${JSON.stringify(text)}) and writes a file (${wrote})`);
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

@@ -148,7 +148,14 @@ __attribute__((export_name("cp_fat_set_seed"))) void cp_fat_set_seed(int on) { s
 // saves it.
 __attribute__((export_name("cp_fat_flush"))) void cp_fat_flush(void) { filesystem_flush(); }
 
+// The drive is mounted when the VM starts, which is at the first frame: a host that asks for a
+// file as soon as the board exists (the page's editor, for the stored drive's code.py) got "no
+// such file" for one that's there.  So the host's drive calls start the VM first if it hasn't
+// started (port/port_step.c), as the first frame would.
+void wasm_vm_ensure_started(void);
+
 static FATFS *fat_fs(void) {
+    wasm_vm_ensure_started();
     fs_user_mount_t *vfs = filesystem_circuitpy();
     return vfs ? &vfs->fatfs : NULL;
 }
@@ -230,6 +237,7 @@ int32_t cp_fat_read(const char *path) {
 static int32_t locked_write(const char *path, const uint8_t *data, uint32_t len);
 __attribute__((export_name("cp_fat_write")))
 int32_t cp_fat_write(const char *path, const uint8_t *data, uint32_t len) {
+    wasm_vm_ensure_started();
     fs_user_mount_t *vfs = filesystem_circuitpy();
     if (!vfs || !filesystem_lock(vfs)) {
         return -1;
@@ -268,6 +276,7 @@ static int32_t locked_write(const char *path, const uint8_t *data, uint32_t len)
 // Remove a file or an empty directory: 0, or a FatFs error.
 __attribute__((export_name("cp_fat_remove")))
 int32_t cp_fat_remove(const char *path) {
+    wasm_vm_ensure_started();
     fs_user_mount_t *vfs = filesystem_circuitpy();
     if (!vfs || !filesystem_lock(vfs)) {
         return -1;
