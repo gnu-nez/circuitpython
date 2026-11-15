@@ -817,7 +817,10 @@ static uint32_t step_code(void) {
         // picture up.)
         reset_displays();
         #if CIRCUITPY_EPAPERDISPLAY
-        _epaper_refresh_due = true;
+        // (Not after one of the host's own helper programs, whose names start with "/." or
+        // "/__": MCP's exec, the board speed's measuring.  They aren't the board's program,
+        // and a refresh after them would hold up the program the host runs next.)
+        _epaper_refresh_due = strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0;
         #endif
         // The terminal is drawn by the display's next refreshes, which happen in frames: the
         // board is idle from here, and an idle board asks its host for no frames, so ask for
