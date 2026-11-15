@@ -12,6 +12,7 @@
 //   LED does nothing) until a DigitalInOut on it is deinitialised, which
 //   resets it (the status LED is pulled down: off); on battery the chip
 //   reset, so the hold is gone and the LED can be written.
+// And, with the display: Ctrl-C while its background task finishes a refresh (at the end).
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,6 +76,33 @@ for (const power of ['usb', 'battery']) {
             : 'battery: after the wake the chip has reset, so the LED is no longer held and can be written');
     check(!ledAfter, `${power}: deinitialising the LED's DigitalInOut resets it (the status LED is pulled down): off (${ledAfter})`);
     sim.close();
+}
+// Ctrl-C (the page's Stop; a Reset is delivered the same way) arriving while the e-paper display
+// finishes a refresh in a background task: the display's stop sequence waits between commands, and
+// that wait used to raise the waiting KeyboardInterrupt right there, where nothing can catch it:
+// "FATAL: uncaught NLR", then abort(), the board dead (review finding R33).  The interrupt is
+// delivered here from the stop sequence's own first transfer, so it arrives at exactly that moment.
+{
+    const drive = await mkdtemp(path.join(os.tmpdir(), 'magtag-stop-'));
+    await writeFile(path.join(drive, 'code.py'), 'import board, displayio, time\nd = board.DISPLAY\nd.root_group = displayio.Group()\ntime.sleep(d.time_to_refresh + 0.05)\nd.refresh()\nprint("refresh started")\nwhile True:\n    time.sleep(0.05)\n');
+    const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive });
+    let crash = null, sent = false, armed = false;
+    const onCrash = (e) => { crash = crash || e; };
+    process.on('uncaughtException', onCrash);
+    process.on('unhandledRejection', onCrash);
+    await sim.start();
+    const tap = sim.bus.tap;
+    sim.bus.tap = (e) => { tap?.(e); if (armed && !sent && e.kind === 'spi') { sent = true; sim.interrupt(); } };
+    sim.runFile('/code.py');
+    await sim.waitFor({ timeoutMs: 15000, until: () => /refresh started/.test(sim.log) });
+    armed = true;                                   // from here on, the display's transfers are its background task's
+    await sim.waitFor({ timeoutMs: 15000, until: () => crash !== null || (sent && sim.state().phase !== 'code') });
+    process.off('uncaughtException', onCrash);
+    process.off('unhandledRejection', onCrash);
+    const out = sim.readConsole({ all: true });
+    check(sent && crash === null && /KeyboardInterrupt/.test(out) && sim.state().phase !== 'code',
+        `Ctrl-C while the display's background task sends its stop sequence: ${crash ? `the build stopped (${String(crash.message || crash).slice(0, 60)})` : 'no crash'}, the program ends with KeyboardInterrupt (${/KeyboardInterrupt/.test(out)})`);
+    try { sim.close(); } catch { /* a crashed build */ }
 }
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);

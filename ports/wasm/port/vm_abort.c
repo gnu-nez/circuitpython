@@ -437,7 +437,18 @@ void mp_hal_delay_ms(mp_uint_t ms) {
             budget_frame_start();
         }
         RUN_BACKGROUND_TASKS;
-        mp_handle_pending(true);    // lets Ctrl-C raise KeyboardInterrupt
+        if (background_depth > 0 || MP_STATE_THREAD(nlr_top) == NULL) {
+            // A delay inside a background task (a display's refresh sequence), or outside the VM:
+            // nothing here can catch an exception, so one that's waiting (Ctrl-C, a reset) stays
+            // for the VM to raise, and ends this delay, as CircuitPython's own mp_hal_delay_ms
+            // ends when interrupted.  Raised here it had no handler: "uncaught NLR", abort().
+            if (mp_hal_is_interrupted()) {
+                sleep_acct.open = 0;    // interrupted, not a sleep that ended early
+                break;
+            }
+        } else {
+            mp_handle_pending(true);    // lets Ctrl-C raise KeyboardInterrupt
+        }
     }
     wasm_sleep_end();
 }
