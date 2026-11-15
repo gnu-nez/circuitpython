@@ -57,6 +57,7 @@ bool wasm_drive_shared(void);
 #include "py/mphal.h"
 #include "py/cstack.h"
 #include "supervisor/compile.h"
+#include "supervisor/background_callback.h"
 #include "supervisor/shared/serial.h"
 #include "shared/runtime/pyexec.h"
 #include "common-hal/microcontroller/Pin.h"
@@ -305,6 +306,9 @@ static void vm_restart(void) {
     #endif
     reset_all_pins();
     release_unclaimed_pin_roles();     // never-reset pins (a display, its backlight) keep theirs
+    // As CircuitPython's stop_mp, before the heap goes: queued callbacks that are on it, or whose
+    // data is, are dropped (the others stay queued).
+    background_callback_reset();
     port_mem.vm_flags &= ~VM_FLAG_INITIALIZED;
     core_init();
 }

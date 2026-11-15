@@ -32,6 +32,7 @@
 #include "py/obj.h"
 
 #include "shared/runtime/gchelper.h"
+#include "supervisor/background_callback.h"
 
 #if CIRCUITPY_ALARM
 #include "shared-bindings/alarm/__init__.h"
@@ -70,6 +71,7 @@ static void collect_now(bool scan_stack) {
     // The collector scans the VM's roots, not the displays: a root group, a framebuffer, a bus's
     // SPI object or an e-paper display's sequences that the program kept no name for would be
     // freed while the display went on using them.
+    background_callback_gc_collect();   // a queued callback's data
     #if CIRCUITPY_ALARM
     common_hal_alarm_gc_collect();
     #endif
