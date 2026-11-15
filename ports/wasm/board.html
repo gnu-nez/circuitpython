@@ -827,6 +827,7 @@ async function start() {
         fatImage: storedDrive,
         persist: false,
         autoLifecycle: false,
+        keyboard: false,                       // keys pressed on the page aren't typed into the board: the serial input line is (as in the worker mode)
         jspi: params.get('jspi') !== '0',      // ?jspi=0: never suspend the whole stack (as before JSPI)
         onStdout: writeConsole,
         onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },

@@ -148,6 +148,8 @@ export class CircuitPython {
      * @param {boolean} [options.persist] — enable IndexedDB persistence
      * @param {object} [options.files] — additional files to seed: { path: content }
      * @param {function} [options.onCodeDone] — called when code.py finishes (before REPL)
+     * @param {boolean} [options.keyboard] — false: don't type the page's key presses into the
+     *   serial console (board.html: its input goes through the serial input line, in both modes)
      * @returns {Promise<CircuitPython>}
      */
     static async create(options = {}) {
@@ -972,7 +974,10 @@ export class CircuitPython {
         });
 
         // DOM event listeners (browser only)
-        if (env.hasDOM) {
+        // The page's key presses typed into the serial console: not on board.html, which passes
+        // keyboard: false (review finding R12).  It takes every key pressed outside a text field,
+        // Tab, Enter and Ctrl+C among them, and the worker mode, with no document, never had it.
+        if (env.hasDOM && options.keyboard !== false) {
             this._keyHandler = (e) => {
                 // Don't capture keys when the user is typing in an input,
                 // textarea, or contenteditable element (e.g., the code editor).
@@ -993,7 +998,8 @@ export class CircuitPython {
                 }
             };
             document.addEventListener('keydown', this._keyHandler);
-
+        }
+        if (env.hasDOM) {
             // Tab visibility — notify managers + pause/resume loop
             this._visibilityHandler = () => {
                 if (document.hidden) {

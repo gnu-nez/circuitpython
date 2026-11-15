@@ -1447,6 +1447,40 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     check(ffiImports === 0 && ffiExports === 0 && !fileThere, `no JavaScript FFI: the generic browser build imports ${ffiImports} functions from "jsffi" and exports ${ffiExports} proxy_c_* functions; js/ffi.js is ${fileThere ? 'still served' : 'gone'} (the page's WASI imports: ${given})`);
 }
 
+// 44. Keys pressed on the page aren't typed into the board (review finding R12).  On the page's
+// own thread (?worker=0) js/board.mjs's document keydown handler took every key pressed outside
+// a text field and queued it for the board: Tab and Enter on a button did nothing, the bytes
+// turned up in a later input(), and Ctrl+C was taken from the browser (no copying the console's
+// text).  A worker has no document, so the worker mode never did.  Both modes now take input
+// from the serial input line only.
+{
+    const seen = {};
+    for (const mode of ['worker', 'worker=0']) {
+        await page.goto(`${base}/board.html?board=generic&${mode}`);
+        await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+        await page.focus('#stop');
+        for (const key of ['x', 'y', 'Tab']) await page.keyboard.press(key);
+        const s = seen[mode] = {};
+        s.focusMoved = await page.evaluate(() => document.activeElement?.id !== 'stop');
+        s.ctrlCTaken = await page.evaluate(() => {
+            const e = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true });
+            document.body.dispatchEvent(e);
+            return e.defaultPrevented;
+        });
+        await page.evaluate(() => { document.getElementById('code').value = 'print("got", repr(input("? ")))\n'; });
+        await page.click('#run');
+        await waitFor(() => /\? $/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+        await page.fill('#serialIn', 'ok');
+        await page.press('#serialIn', 'Enter');
+        await waitFor(() => /got /.test(document.getElementById('console').textContent), null, 10000).catch(() => {});
+        s.got = (await page.evaluate(() => document.getElementById('console').textContent)).match(/got (.*)/)?.[1] ?? 'nothing';
+    }
+    const ok = (s) => s.got === "'ok'" && s.focusMoved && !s.ctrlCTaken;
+    const says = (s) => `input() got ${s.got}, Tab ${s.focusMoved ? 'moved the focus' : 'did nothing'}, Ctrl+C was ${s.ctrlCTaken ? 'taken from the browser' : 'left to the browser'}`;
+    check(ok(seen.worker) && ok(seen['worker=0']),
+        `keys pressed on the page (x, y and Tab on a button) aren't typed into the board, and "ok" is then sent on the serial input line: in the worker mode ${says(seen.worker)}; on the page's own thread ${says(seen['worker=0'])}`);
+}
+
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
 await app.close();
 server.close();
