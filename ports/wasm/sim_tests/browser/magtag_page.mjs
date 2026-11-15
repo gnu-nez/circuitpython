@@ -854,24 +854,39 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 
 // 33. Pausing where the VM can't (Python called from C), with JSPI: on the page's own
 // thread (?worker=0), a time.sleep() inside a generator a for loop drives used to freeze the
-// page for the whole sleep; with JSPI (Chrome/Edge 137+, or Chromium with its flag) the page
-// keeps drawing.  Without JSPI the program still runs right, as before.
+// page for the whole sleep; with JSPI (Chrome/Edge 137+, or Chromium with its flag) the page's
+// thread stays free.  Without JSPI the program still runs right, as before.
+// What's judged is the page's own longest task (the Long Tasks API: how long its thread was
+// held at a stretch), not the longest gap between animation frames: the browser can leave
+// frames undelivered for 200 ms and more with the page's thread idle (review finding R3: under
+// xvfb on two cores, more often with a used browser profile), which says nothing of the page.
+// The gap is still printed.  A 300 ms loop first shows the measure sees a held thread.
 {
     await page.goto(`${base}/board.html?board=generic&worker=0`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const hasJspi = await page.evaluate(() => typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function');
     await page.evaluate(() => {
         document.getElementById('code').value = 'import time\ndef slow():\n    for i in range(3):\n        time.sleep(0.6)\n        yield i\nt0 = time.monotonic()\nfor i in slow():\n    print("gen", i, round(time.monotonic() - t0, 1))\nprint("nested done")\n';
+        window.__longTask = 0;
+        new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__longTask = Math.max(window.__longTask, e.duration); }).observe({ type: 'longtask' });
+    });
+    await page.evaluate(() => { setTimeout(() => { const t = performance.now(); while (performance.now() - t < 300) { /* hold the thread */ } }, 0); });   // a task of the page's own
+    await waitFor(() => window.__longTask > 0, null, 5000).catch(() => {});
+    const probe = await page.evaluate(() => {
+        const seen = Math.round(window.__longTask);
+        window.__longTask = 0;
         window.__rafs = 0; window.__rafGap = 0; let last = performance.now();
         const tick = (t) => { window.__rafs++; window.__rafGap = Math.max(window.__rafGap, t - last); last = t; if (!window.__stopRaf) requestAnimationFrame(tick); };
         requestAnimationFrame(tick);
+        return seen;
     });
     await page.click('#run');
     await waitFor(() => /nested done/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
-    const r = await page.evaluate(() => { window.__stopRaf = true; return { text: document.getElementById('console').textContent, rafs: window.__rafs, gap: Math.round(window.__rafGap) }; });
+    await page.waitForTimeout(500);                 // long tasks are reported a little after they end
+    const r = await page.evaluate(() => { window.__stopRaf = true; return { text: document.getElementById('console').textContent, rafs: window.__rafs, gap: Math.round(window.__rafGap), task: Math.round(window.__longTask) }; });
     const right = /gen 0 0\.6/.test(r.text) && /gen 2 1\.8/.test(r.text) && /nested done/.test(r.text);
-    check(right && (!hasJspi || r.gap < 200),
-        `a sleep inside a generator on the page's own thread: right (${right}); ${hasJspi ? `with JSPI the page kept drawing (longest gap between frames ${r.gap} ms, ${r.rafs} frames)` : `no JSPI in this browser: as before (longest gap ${r.gap} ms)`}`);
+    check(right && probe >= 250 && (!hasJspi || r.task < 200),
+        `a sleep inside a generator on the page's own thread: right (${right}); ${hasJspi ? `with JSPI the page's thread stayed free (its longest task ${r.task} ms` : `no JSPI in this browser: as before (its longest task ${r.task} ms`}; a 300 ms loop was seen as ${probe} ms; longest gap between frames ${r.gap} ms, ${r.rafs} frames)`);
 }
 
 // 34. The Drive card with a program of one's own (the interval timer for the Galactic Unicorn:
