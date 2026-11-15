@@ -1,14 +1,10 @@
 /*
- * mpconfigboard.h — WASI "board" configuration
+ * mpconfigboard.h — the port's defaults for the CIRCUITPY_* switches
  *
- * This is the single source of truth for what this CircuitPython port
- * supports. circuitpy_mpconfig.h reads these CIRCUITPY_* flags to
- * enable/disable modules and features. Both variants (standard and
- * browser) share this file.
- *
- * Design principle: enable everything that's pure software. Disable
- * only what requires hardware we can't provide (GPIO, audio, display,
- * BLE, USB, flash block devices).
+ * Both variants (standard and browser) share this file.  A board's own
+ * mpconfigboard.h (boards/<board>/, force-included first) and the make
+ * files (-D on the compiler's line) come before it, so each default here
+ * is under #ifndef where a board or a make file sets the switch.
  */
 #pragma once
 
@@ -33,10 +29,8 @@
 #endif
 
 // ---- Filesystem ----
-// No flash filesystem — we use VFS POSIX over WASI fd_* syscalls.
-// MEMFS (wasi-memfs.js) provides the filesystem; IndexedDB optionally
-// persists /CIRCUITPY/ across page reloads.  The supervisor doesn't manage it.
-#define DISABLE_FILESYSTEM          (0)
+// CIRCUITPY is CircuitPython's own FAT filesystem on a RAM flash
+// (port/ram_flash.c); the Makefile turns FAT on.
 #define CIRCUITPY_INTERNAL_NVM_SIZE (0)
 #ifndef MICROPY_VFS_FAT   // the Makefile sets it (CIRCUITPY is FAT); this is only a default
 #define MICROPY_VFS_FAT             (0)
@@ -54,9 +48,9 @@
 #define CIRCUITPY_PORT_SERIAL       (1)
 
 // ---- Hardware peripherals ----
-// Always enabled — both standard and browser variants have the same
-// common-hal backed by MEMFS endpoints (/hal/*).  The only difference
-// between variants is whether the display pipeline is included.
+// Both variants have the same common-hal, which talks to the host's device
+// models (port/hw_imports.h).  The only difference between the variants is
+// whether the display pipeline is included.
 #ifndef CIRCUITPY_MICROCONTROLLER   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_MICROCONTROLLER   (1)
 #endif
@@ -129,7 +123,7 @@
 #define CIRCUITPY_DISPLAY_AREA_BUFFER_SIZE (512)
 #endif
 
-// Bus display drivers disabled everywhere (no SPI/I2C/parallel hardware)
+// Bus display drivers: off unless a board has one (its mpconfigboard.h)
 #ifndef CIRCUITPY_BUSDISPLAY
 #define CIRCUITPY_BUSDISPLAY        (0)
 #endif
@@ -144,7 +138,7 @@
 #define CIRCUITPY_PARALLELDISPLAYBUS (0)
 #endif
 
-// Optional displayio sub-features disabled everywhere
+// Optional displayio sub-features
 #ifndef CIRCUITPY_VECTORIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_VECTORIO          (0)
 #endif
@@ -155,9 +149,6 @@
 #endif
 #define CIRCUITPY_LVFONTIO          (0)
 #define CIRCUITPY_TILEPALETTEMAPPER (0)
-#ifndef CIRCUITPY_ONDISKBITMAP
-#define CIRCUITPY_ONDISKBITMAP      (0)
-#endif
 
 // ---- Status bar (displayed on terminal) ----
 #ifndef CIRCUITPY_STATUS_BAR   // the make files set it (circuitpy_mpconfig.mk); this is the default
@@ -211,14 +202,6 @@
 #define CIRCUITPY_PIXELBUF          (1)
 #endif
 
-// Display utilities — pure shared-module, no common-hal needed
-#ifndef CIRCUITPY_VECTORIO
-#define CIRCUITPY_VECTORIO          (0)
-#endif
-#ifndef CIRCUITPY_BITMAPTOOLS
-#define CIRCUITPY_BITMAPTOOLS       (0)
-#endif
-
 // storage — CIRCUITPY drive access (mount/getmount/remount)
 #ifndef CIRCUITPY_STORAGE   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_STORAGE            (1)
@@ -230,7 +213,4 @@
 // Skip GCC version check (we use clang via wasi-sdk)
 #define CIRCUITPY_MIN_GCC_VERSION   (0)
 
-// ---- WASI critical section (no hardware interrupts) ----
-extern void wasi_critical_begin(void);
-extern void wasi_critical_end(void);
 // (CALLBACK_CRITICAL_BEGIN/END: supervisor/background_callback.c, their only user, defines them.)

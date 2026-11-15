@@ -26,9 +26,8 @@
 
 // This file enables and configures features common to all variants.
 
-// Send raise KeyboardInterrupt directly from the signal handler rather than
-// scheduling it into the VM.
-#define MICROPY_ASYNC_KBD_INTR         (1)
+// No signals here: Ctrl-C is scheduled into the VM (the host's cp_ctrl_c).
+#define MICROPY_ASYNC_KBD_INTR         (0)
 
 // Enable helpers for printing debugging information.
 #ifndef MICROPY_DEBUG_PRINTERS
@@ -59,7 +58,6 @@
 // REPL conveniences.
 #define MICROPY_REPL_EMACS_WORDS_MOVE  (1)
 #define MICROPY_REPL_EMACS_EXTRA_WORDS_MOVE (1)
-#define MICROPY_USE_READLINE_HISTORY   (1)
 #ifndef MICROPY_READLINE_HISTORY_SIZE
 #define MICROPY_READLINE_HISTORY_SIZE  (50)
 #endif
@@ -105,14 +103,9 @@
 // CircuitPython's time module uses common_hal_time_* from shared-module/time.
 #define CIRCUITPY_TIME                 (1)
 
-#if MICROPY_PY_SSL
-#define MICROPY_PY_HASHLIB_MD5         (1)
-#define MICROPY_PY_HASHLIB_SHA1        (1)
-#define MICROPY_PY_CRYPTOLIB           (1)
-#endif
-
 // The "select" module is enabled by default, but disable select.select().
-#define MICROPY_PY_SELECT_POSIX_OPTIMISATIONS (1)
+// (WASI's poll constants don't match MP_STREAM_POLL_*: no POSIX optimisations.)
+#define MICROPY_PY_SELECT_POSIX_OPTIMISATIONS (0)
 #define MICROPY_PY_SELECT_SELECT       (0)
 
 // Enable the "websocket" module.

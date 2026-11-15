@@ -12,8 +12,9 @@
 // C writes to /hal/serial/tx (output), JS reads.
 //
 // These are the low-level ring operations.  The supervisor serial
-// layer (Phase 4.5) provides the higher-level routing: display path
-// (terminalio), console path (stdout), and input multiplexing.
+// layer (supervisor/shared/serial.c, through port/port_serial.c) provides
+// the higher-level routing: display path (terminalio), console path
+// (stdout), and input multiplexing.
 //
 // Design refs:
 //   design/behavior/02-serial-and-stack.md  (serial architecture)

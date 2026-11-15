@@ -5,22 +5,12 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// PWMOut.c — Virtual PWM via direct memory access.
+// PWMOut.c — PWM whose output the host's device models see.
 //
-// PWM state is stored in the GPIO slot for the pin.  The GPIO slot's
-// role field is set to ROLE_PWM; the actual duty/frequency are stored
-// in a port_mem-backed PWM region.  For now, we reuse the GPIO slot
-// with duty/frequency packed into the reserved bytes and a separate
-// per-pin struct in the PWMOut object.
-//
-// Slot layout concept (8 bytes per pin):
-//   [0]   enabled       (uint8)
-//   [1]   variable_freq (uint8)
-//   [2-3] duty_cycle    (uint16 LE)
-//   [4-7] frequency     (uint32 LE)
-//
-// Since PWM doesn't have its own MEMFS region yet, we store
-// duty/frequency in the object and push to GPIO slot metadata.
+// The pin's GPIO slot gets the role ROLE_PWM; the duty cycle and the
+// frequency are kept in the PWMOut object and told to the host at each
+// change (hw.pwm_set, port/hw_imports.h), for the devices that listen
+// (a piezo, a servo, a backlight).
 
 #include "port/hw_imports.h"
 #include "common-hal/pwmio/PWMOut.h"

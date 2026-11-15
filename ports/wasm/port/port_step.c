@@ -32,7 +32,6 @@
 
 #include "port/port_step.h"
 #include "port/port_memory.h"
-#include "extmod/vfs_posix.h"
 mp_obj_t wasm_circuitpy_vfs(void);   // common-hal/storage
 void wasm_drive_reset_owner(void);
 bool wasm_drive_code_owns(void);
@@ -70,11 +69,6 @@ bool wasm_drive_shared(void);
 
 #if MICROPY_ENABLE_PYSTACK
 #include "py/pystack.h"
-#endif
-
-#if MICROPY_VFS_POSIX
-#include "extmod/vfs.h"
-#include "extmod/vfs_posix.h"
 #endif
 
 #include "supervisor/filesystem.h"

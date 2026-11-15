@@ -34,20 +34,5 @@ bool common_hal_os_urandom(uint8_t *buffer, mp_uint_t length) {
     #endif
 }
 
-// ---- Stubs for functions that need FatFS or settings.toml ----
-
-// disk_ioctl is called by os.sync() for FAT block devices.
-// We use VFS POSIX (no block device), so this is a no-op.
-#include "lib/oofatfs/ff.h"
-#include "lib/oofatfs/diskio.h"
-
-// settings.toml is read by supervisor/shared/settings.c (CIRCUITPY_SETTINGS_TOML), from the
-// FAT drive.  Without it, nothing is found.
-#if !CIRCUITPY_SETTINGS_TOML
-#include "supervisor/shared/settings.h"
-settings_err_t settings_get_raw_vstr(const char *key, vstr_t *vstr) {
-    (void)key;
-    (void)vstr;
-    return SETTINGS_ERR_NOT_FOUND;
-}
-#endif
+// (os.getenv() reads settings.toml from the FAT drive: supervisor/shared/settings.c, in every
+// build.)

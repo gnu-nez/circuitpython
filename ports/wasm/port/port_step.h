@@ -52,7 +52,7 @@
 // Run one frame of the lifecycle state machine.
 // Returns RC_DONE, RC_YIELD or RC_ERROR.
 //
-// Called from the frame function (port/main.c, Phase 1.10).
+// Called from the frame function (port/main.c).
 // Internally dispatches based on current phase:
 //   IDLE:  return DONE
 //   CODE/REPL: run the lifecycle step, return YIELD if the VM is active

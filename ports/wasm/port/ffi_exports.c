@@ -140,8 +140,8 @@ int cp_exec(int kind, int len) {
         port_step_start_code();
         return 0;
     }
-    // CP_EXEC_STRING: not yet supported in wasm-tmp
-    // (would need pyexec_str or similar)
+    // CP_EXEC_STRING: not supported (it would need the string compiled as
+    // a file is; a host writes the code to a file and runs that)
     return -2;
 }
 

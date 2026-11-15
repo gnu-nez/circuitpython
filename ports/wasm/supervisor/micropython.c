@@ -34,10 +34,9 @@
 /* stdin — hook-aware blocking read                                    */
 /*                                                                     */
 /* Pattern from supervisor/shared/micropython.c:26-37.                 */
-/* The MICROPY_VM_HOOK_LOOP fires background tasks + budget check.     */
-/* In browser mode, if budget expires with no input, the VM yields     */
-/* back to JS via MP_VM_RETURN_YIELD.  The REPL suspends mid-call;     */
-/* next cp_step() resumes where it left off.                           */
+/* The hook checks the frame's budget.  At the REPL's prompt nothing   */
+/* waits here: port/port_step.c feeds the REPL one character at a      */
+/* time.  A running program's input() pauses at the call (below).      */
 /* ------------------------------------------------------------------ */
 
 /* Runtime mode flag — lives in port_mem. */

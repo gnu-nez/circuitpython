@@ -5,11 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// UART.h — Virtual UART backed by MEMFS ring files.
-//
-// TX/RX data flows through /hal/uart/{port}/tx and /hal/uart/{port}/rx.
-// User code writes to TX; the worker or JS writes incoming data to RX.
-// This enables serial device simulation (GPS, BLE modules, etc.).
+// UART.h — a UART whose other end is the host's device models (UART.c).
 #pragma once
 
 #include "common-hal/microcontroller/Pin.h"

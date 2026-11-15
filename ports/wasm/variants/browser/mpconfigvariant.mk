@@ -70,7 +70,6 @@ $(AUTOGEN_DISPLAY): ../../tools/gen_display_resources.py $(TOP)/locale/$(TRANSLA
 		--output_c_file $@
 
 # displayio.OnDiskBitmap: the real module, reading files from the FAT drive.
-CFLAGS += -DCIRCUITPY_ONDISKBITMAP=1
 SRC_DISPLAYIO += \
 	shared-bindings/displayio/OnDiskBitmap.c \
 	shared-module/displayio/OnDiskBitmap.c

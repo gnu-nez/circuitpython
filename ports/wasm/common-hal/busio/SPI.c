@@ -5,12 +5,10 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// SPI.c — Virtual SPI backed by MEMFS transfer files.
+// SPI.c — SPI whose other end is the host's device models.
 //
-// SPI is simpler than I2C: full-duplex byte transfers. We use a
-// transfer file at /hal/spi/xfer. Write puts data there; read pulls
-// from it. A sensor simulator writes response bytes before the
-// driver reads.
+// Each transfer goes to the host (hw.spi_transfer, port/hw_imports.h), where
+// the device whose chip select is low answers it (js/bus.mjs).
 
 #include "common-hal/busio/SPI.h"
 #include "shared-bindings/busio/SPI.h"

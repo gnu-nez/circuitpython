@@ -1,4 +1,4 @@
-# ports/wasm-tmp Makefile — adapted from ports/wasm/Makefile
+# ports/wasm Makefile
 #
 # Both variants (standard + browser) share the same common-hal hardware
 # modules.  The only difference is whether the display pipeline is included.
@@ -468,6 +468,4 @@ test-all: build-standard/.release build-browser/.release
 # usb_connected() (supervisor/port.c) returns true.  The USB stack isn't built.
 $(BUILD)/shared-bindings/supervisor/Runtime.o: CFLAGS += -UCIRCUITPY_USB_DEVICE -DCIRCUITPY_USB_DEVICE=1
 
-# sys.stdin/stdout/stderr come from shared/runtime/sys_stdio_mphal.c (through
-# the HAL); the POSIX VFS's own stdio objects are renamed out of the way.
-$(BUILD)/extmod/vfs_posix_file.o: CFLAGS += -Dmp_sys_stdin_obj=mp_vfs_posix_stdin_obj -Dmp_sys_stdout_obj=mp_vfs_posix_stdout_obj -Dmp_sys_stderr_obj=mp_vfs_posix_stderr_obj
+# (sys.stdin/stdout/stderr come from shared/runtime/sys_stdio_mphal.c, through the HAL.)

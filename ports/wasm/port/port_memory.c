@@ -13,7 +13,7 @@
 //   design/behavior/01-hardware-init.md     (GPIO init, pin reset)
 
 #include "port/port_memory.h"
-#include "port/memfs_imports.h"  // TODO(Phase 1.9): memfs_register declaration
+#include "port/memfs_imports.h"
 
 // ── Instances ──
 

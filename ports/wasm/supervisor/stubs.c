@@ -96,7 +96,6 @@ void supervisor_execution_status(void) {
 // WHAT: Checks if autoreload has been triggered and is ready to execute
 // WHY STUB: Running the program again when a file changes is the
 //   host's to do.  The C side doesn't need to poll for it.
-// TODO(Phase 4.6): implement if the supervisor lifecycle needs it
 
 bool autoreload_ready(void) { return false; }
 

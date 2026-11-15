@@ -12,31 +12,14 @@
 #pragma once
 
 // Options to control how MicroPython is built for this port, overriding
-// defaults in py/mpconfig.h. This file is mostly about configuring the
-// features to work on Unix-like systems, see mpconfigvariant.h (and
-// mpconfigvariant_common.h) for feature enabling.
+// defaults in py/mpconfig.h.  The file began as the Unix port's; see
+// mpconfigvariant.h (and mpconfigvariant_common.h) for feature enabling.
 
 // For size_t and ssize_t
 #include <unistd.h>
 
 // Variant-specific definitions.
 #include "mpconfigvariant.h"
-
-// ── WASI overrides ──
-// The variant header (via mpconfigvariant_common.h) enables features
-// that don't work on WASI. Override them here after the include.
-#ifdef __wasi__
-// No POSIX signals — interrupt via MEMFS rx buffer
-#undef MICROPY_ASYNC_KBD_INTR
-#define MICROPY_ASYNC_KBD_INTR      (0)
-
-// WASI poll constants don't match MP_STREAM_POLL_* values
-#undef MICROPY_PY_SELECT_POSIX_OPTIMISATIONS
-#define MICROPY_PY_SELECT_POSIX_OPTIMISATIONS (0)
-
-// No os.system() on WASI
-#undef MICROPY_PY_OS_SYSTEM
-#define MICROPY_PY_OS_SYSTEM        (0)
 
 struct _mp_obj_type_t;
 // CIRCUITPY is FAT: a file is VfsFat's, as py/circuitpy_mpconfig.h has it (displayio.OnDiskBitmap,
@@ -56,14 +39,9 @@ extern const struct _mp_obj_type_t mp_type_vfs_fat_textio;
 // sys.stdin / sys.stdout / sys.stderr, as every CircuitPython board has:
 // shared/runtime/sys_stdio_mphal.c's objects, which (and print()) go
 // through mp_hal_stdout_tx_strn (HAL), so all output still flows through our
-// routing in supervisor/micropython.c.  (The POSIX VFS's own stdio objects are
-// renamed out of the way in the Makefile.)
+// routing in supervisor/micropython.c.
 #undef MICROPY_PY_SYS_STDFILES
 #define MICROPY_PY_SYS_STDFILES     (1)
-
-// No /dev/mem on WASI
-#undef MICROPY_PLAT_DEV_MEM
-#define MICROPY_PLAT_DEV_MEM        (0)
 
 // Platform string: a board sets the real chip's (WASM_SYS_PLATFORM in its
 // mpconfigboard.h, e.g. "Atmel SAMD21", "Espressif"), which libraries such
@@ -73,7 +51,6 @@ extern const struct _mp_obj_type_t mp_type_vfs_fat_textio;
 #define MICROPY_PY_SYS_PLATFORM     WASM_SYS_PLATFORM
 #else
 #define MICROPY_PY_SYS_PLATFORM     "wasi"
-#endif
 #endif
 
 // Console UART printf — upstream's diagnostic channel.
@@ -105,41 +82,11 @@ int console_uart_printf(const char *fmt, ...);
 #define MICROPY_CONFIG_ROM_LEVEL (MICROPY_CONFIG_ROM_LEVEL_CORE_FEATURES)
 #endif
 
-#ifndef MICROPY_PY_SYS_PLATFORM
-#if defined(__APPLE__) && defined(__MACH__)
-    #define MICROPY_PY_SYS_PLATFORM  "darwin"
-#else
-    #define MICROPY_PY_SYS_PLATFORM  "linux"
-#endif
-#endif
-
-#ifndef MICROPY_PY_SYS_PATH_DEFAULT
-#ifdef __wasi__
-#define MICROPY_PY_SYS_PATH_DEFAULT ".frozen"
-#else
-#define MICROPY_PY_SYS_PATH_DEFAULT ".frozen:~/.micropython/lib:/usr/lib/micropython"
-#endif
-#endif
+// (sys.path is set as CircuitPython's main.c sets it, in port/port_step.c.)
 
 #define MP_STATE_PORT MP_STATE_VM
 
-// Configure which emitter to use for this target.
-// WASM has no native emitters — bytecode interpreter IS wasm.
-#if !defined(__wasm__)
-#if !defined(MICROPY_EMIT_X64) && defined(__x86_64__)
-    #define MICROPY_EMIT_X64        (1)
-#endif
-#if !defined(MICROPY_EMIT_X86) && defined(__i386__)
-    #define MICROPY_EMIT_X86        (1)
-#endif
-#if !defined(MICROPY_EMIT_THUMB) && defined(__thumb2__)
-    #define MICROPY_EMIT_THUMB      (1)
-    #define MICROPY_MAKE_POINTER_CALLABLE(p) ((void *)((mp_uint_t)(p) | 1))
-#endif
-#if !defined(MICROPY_EMIT_ARM) && defined(__arm__) && !defined(__thumb2__)
-    #define MICROPY_EMIT_ARM        (1)
-#endif
-#endif
+// (No native emitter: the bytecode interpreter is the WebAssembly.)
 
 // mp_int_t / mp_uint_t: defined by py/mpconfig.h since MicroPython v1.27
 // (intptr_t / size_t), so the port no longer defines them.
@@ -152,13 +99,7 @@ typedef long mp_off_t;
 #endif
 
 // We need to provide a declaration/definition of alloca()
-#if !defined(MICROPY_NO_ALLOCA) || MICROPY_NO_ALLOCA == 0
-#if defined(__FreeBSD__) || defined(__NetBSD__)
-#include <stdlib.h>
-#else
 #include <alloca.h>
-#endif
-#endif
 
 // Always enable GC.
 #define MICROPY_ENABLE_GC           (1)
@@ -168,7 +109,7 @@ typedef long mp_off_t;
 #define MICROPY_GCREGS_SETJMP (1)
 #endif
 
-// Enable the VFS, and enable the posix "filesystem".
+// The VFS (CIRCUITPY is its FAT filesystem), with finalisers for open files.
 #define MICROPY_ENABLE_FINALISER    (1)
 #define MICROPY_VFS                 (1)
 // The port's own file reader (port/file_reader.c), as MicroPython lets a port have: every module
@@ -179,12 +120,7 @@ typedef long mp_off_t;
 // A FAT CIRCUITPY only, as on a board: no POSIX VFS (nor its hooks) at all.
 #define MICROPY_VFS_POSIX           (0)
 #define MICROPY_READER_POSIX        (0)
-#ifndef MICROPY_TRACKED_ALLOC
-#define MICROPY_TRACKED_ALLOC       (MICROPY_PY_FFI || MICROPY_BLUETOOTH_BTSTACK)
-#endif
-
 #define MICROPY_EPOCH_IS_1970       (1)
-#define MICROPY_SELECT_REMAINING_TIME (1)
 
 #ifndef MICROPY_STACKLESS
 #define MICROPY_STACKLESS           (0)
@@ -224,32 +160,7 @@ static inline unsigned long mp_random_seed_init(void) {
 }
 #endif
 
-#ifndef _DIRENT_HAVE_D_TYPE
-#define _DIRENT_HAVE_D_TYPE (1)
-#endif
-#ifndef _DIRENT_HAVE_D_INO
-#define _DIRENT_HAVE_D_INO (1)
-#endif
-
-#ifndef __APPLE__
 #include <stdio.h>
-#endif
-
-// Configure the implementation of machine.idle().
-#ifdef __wasi__
-#define MICROPY_UNIX_MACHINE_IDLE
-#else
-#include <sched.h>
-#define MICROPY_UNIX_MACHINE_IDLE sched_yield();
-#endif
-
-#ifndef MICROPY_PY_BLUETOOTH_ENABLE_CENTRAL_MODE
-#define MICROPY_PY_BLUETOOTH_ENABLE_CENTRAL_MODE (1)
-#endif
-
-#ifndef MICROPY_PY_BLUETOOTH_ENABLE_L2CAP_CHANNELS
-#define MICROPY_PY_BLUETOOTH_ENABLE_L2CAP_CHANNELS (MICROPY_BLUETOOTH_NIMBLE)
-#endif
 
 // ── Abort-resume protocol ──
 // The frame loop halts the VM via mp_sched_vm_abort() and resumes by
