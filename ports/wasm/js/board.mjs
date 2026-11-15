@@ -392,7 +392,12 @@ export class CircuitPython {
     hardReset() {
         if (!this._exports?.cp_hard_reset) return false;
         this._exports.cp_hard_reset();
-        this._ctx0IsCode = Boolean(this._wasi?.readFile('/code.py'));   // "Code done running." when it ends
+        // "Code done running." when the drive's code.py ends: is there one?  On the drive itself (a
+        // FAT build's), not the page's own copy of the files, which is empty when the drive came
+        // from the browser's storage.
+        const fat = this._fatFor('/code.py');
+        this._ctx0IsCode = fat ? (fat.list('/') || []).some((f) => !f.dir && f.name.toLowerCase() === 'code.py')
+            : Boolean(this._wasi?.readFile('/code.py'));
         this._kick();
         return true;
     }

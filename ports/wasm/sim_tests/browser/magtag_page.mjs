@@ -1302,7 +1302,7 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 }
 
 // 42. The page's own host code (js/board.mjs, js/display.mjs, js/wasi.js, js/env.mjs): review
-// findings R36, R37, R38.
+// findings R36, R37, R38, R39.
 {
     const runProgram = async (code, until, ms = 20000) => {
         await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
@@ -1346,12 +1346,31 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
         s.typed = (await page.evaluate(() => document.getElementById('console').textContent)).match(/GOT (.*)/)?.[1] ?? 'input() did not return';
         await page.evaluate(() => window.sim.board.ctrlC?.());
         await page.waitForTimeout(300);
-        await page.evaluate(() => localStorage.clear());
+        // After a reload, when the drive comes back from the browser's storage, Reset runs the
+        // drive's code.py and "Code done running." follows (review finding R39: the page looked
+        // for code.py in its own copy of the files, which is empty then, and said nothing).
+        await page.goto(`${base}/board.html?board=generic&${mode}&demo=__drive__`);     // the drive's own code.py, kept by the page
+        await ready();
+        await page.evaluate(() => window.sim.board.writeFile('/code.py', 'print("hello from the drive")\n'));   // as the Drive card writes it
+        await page.waitForTimeout(3000);                 // the drive is saved to the browser's storage
+        await page.reload();
+        await ready();
+        await page.click('#reset');
+        await waitFor(() => /hello from the drive/.test(document.getElementById('console').textContent), null, 8000).catch(() => {});
+        await waitFor(() => /Code done running/.test(document.getElementById('console').textContent), null, 3000).catch(() => {});
+        const afterReset = await page.evaluate(() => document.getElementById('console').textContent);
+        s.reset = !/hello from the drive/.test(afterReset) ? 'code.py did not run' : /hello from the drive[\s\S]*Code done running/.test(afterReset) ? 'code.py ran, then "Code done running."' : 'code.py ran, no "Code done running."';
+        // Start fresh: the stored drive goes (the page reloads), so what follows starts as on a first visit.
+        const accept = (d) => d.accept();
+        page.on('dialog', accept);
+        await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.click('#startFresh')]).catch(() => {});
+        page.off('dialog', accept);
     }
     check(['worker', 'worker=0'].every((m) => seen[m].canvas.size === '480x360' && seen[m].canvas.last === '0,252,0'),
         `the generic board's canvas: ${both(seen, (s) => `${s.canvas.size}, the display's last pixel ${s.canvas.last}`)}`);
     check(['worker', 'worker=0'].every((m) => seen[m].delay >= 190 && seen[m].delay < 600), `microcontroller.delay_us(200000) takes ${both(seen, (s) => `${s.delay} ms`)}`);
     check(['worker', 'worker=0'].every((m) => seen[m].typed === "'caf\u00e9 \u20ac5'"), `a typed "caf\u00e9 \u20ac5" reaches input() as ${both(seen, (s) => s.typed)}`);
+    check(['worker', 'worker=0'].every((m) => seen[m].reset === 'code.py ran, then "Code done running."'), `Reset on a drive from the browser's storage: ${both(seen, (s) => s.reset)}`);
 }
 
 check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
