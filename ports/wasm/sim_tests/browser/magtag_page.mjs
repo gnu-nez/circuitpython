@@ -1336,7 +1336,10 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // 41. The logic analyzer's directives and filter: a program's comments set CH1 to SDA (without
 // starting), a filter (reads from 0x19) and a span, start before an I2C read, mark after it, write
 // to 0x42 (no device) and stop; a misplaced directive warns in the console.  > goes to the match
-// ("1 of 1"); the list shows it, and with no filter 0x42's NACK too.
+// ("1 of 1"); the list shows it, and with no filter 0x42's NACK too.  The mark is looked for in the
+// whole recording (its summary), not in the window shown: it's stamped when its line runs, on the
+// simulator's clock, and a frame ending between the read and the mark puts it past the 2 ms the
+// program shows (once in 15 runs in Electron 33).
 {
     await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
@@ -1347,8 +1350,13 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
     await page.click('#run');
     await waitFor(() => /done 0x33/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
-    let st = null;
-    for (let i = 0; i < 40; i++) { st = await page.evaluate(() => sim.analyzer.state()); if (!st.running && st.marks.length) break; await page.waitForTimeout(150); }
+    let st = null, markLine = null;
+    for (let i = 0; i < 40; i++) {
+        st = await page.evaluate(() => sim.analyzer.state());
+        markLine = (await page.evaluate(async () => (await sim.board.analyzer('summary')) || [])).find((l) => /— mark: /.test(l)) || null;
+        if (!st.running && markLine) break;
+        await page.waitForTimeout(150);
+    }
     const con = await page.evaluate(() => document.getElementById('console').textContent);
     // The program's # logic: trigger = filter fired at the filter's (only) match.
     const trigAt = await page.evaluate(async () => { const s = sim.analyzer.state(); const m = await sim.board.analyzer('matching', s.filter); return { ok: s.triggered !== null && m.length === 1 && Math.abs(s.triggered - m[0].t0) < 1e-6, at: s.triggered, kind: s.trigger?.kind }; });
@@ -1363,10 +1371,10 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await page.selectOption('.la-dev', '');
     await page.waitForTimeout(500);
     const all = await page.evaluate(() => [...document.querySelectorAll('.la-list tbody tr')].map((tr) => tr.textContent.replace(/\s+/g, ' ').trim()));
-    check(st && !st.running && st.probes[0] === 33 && st.filter?.address === 0x19 && st.filter?.rw === 'r' && st.marks.includes('who am i')
+    check(st && !st.running && st.probes[0] === 33 && st.filter?.address === 0x19 && st.filter?.rw === 'r' && /— mark: who am i \(code\.py:12\)/.test(markLine || '')
         && /\[logic\] code\.py:19: a directive after a block's ':'/.test(con) && /1 of 1 match/.test(afterJump.count) && trigAt.ok
         && listed.length === 1 && /0x19/.test(listed[0]) && /0x0F/.test(listed[0]) && all.some((r) => /0x42/.test(r) && /NACK/.test(r)),
-        `directives and the filter: CH1 ${st?.probes?.[0]}, filter 0x${st?.filter?.address?.toString(16)} ${st?.filter?.rw}, a trigger on its match fired there (${trigAt.ok}, ${trigAt.kind}), mark "${st?.marks?.[0]}", stopped by the program; the warning in the console; > gives "${afterJump.count}"; the list ${listed.length} row (${listed[0]?.slice(0, 40)}), unfiltered ${all.length} (0x42's NACK)`);
+        `directives and the filter: CH1 ${st?.probes?.[0]}, filter 0x${st?.filter?.address?.toString(16)} ${st?.filter?.rw}, a trigger on its match fired there (${trigAt.ok}, ${trigAt.kind}), mark "${markLine?.trim()}", stopped by the program; the warning in the console; > gives "${afterJump.count}"; the list ${listed.length} row (${listed[0]?.slice(0, 40)}), unfiltered ${all.length} (0x42's NACK)`);
 }
 
 // 30. Every board's wiring view (with its legend), the Drive card's rows
