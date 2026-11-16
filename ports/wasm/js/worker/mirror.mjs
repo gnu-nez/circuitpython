@@ -22,7 +22,7 @@
 // snapshot brings the worker's state either way.
 
 export const SKIP = new Set(['_bus', 'bus', 'air', 'airs', 'links', 'onLog', 'onAnnounce', 'onSend', 'onChange', '_memory', '_exports',
-    'context', '_net', 'network', 'audio', '_aud', '_audioFor', 'hostHandlers', 'i2cFallback', '_held']);
+    'context', '_net', 'network', 'audio', '_aud', '_audioFor', 'hostHandlers', 'i2cFallback', '_held', '_hold']);
 
 const isTyped = (v) => ArrayBuffer.isView(v) || v instanceof ArrayBuffer;
 

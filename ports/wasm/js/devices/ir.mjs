@@ -129,13 +129,28 @@ export class IRReceiver {
         if (!p) throw new Error(`unknown IR protocol ${protocol}: nec, samsung, sony, rc5`);
         this.queue.push(...p);
     }
-    /** Press and hold: the code, then a repeat every 108 ms until release() (browser and Node timers). */
+    /** Press and hold: the code, then a repeat for every 108 ms of the hold until release(), by the
+     *  device's own clock, as a remote sends them: a timer tick that comes late (the host busy)
+     *  sends the repeats due by then, and release() those due before it.  (One repeat a tick lost
+     *  one for each late tick: review finding R25.)  lastHold: the last hold's { ms, repeats }. */
     hold(bytes) {
         this.release();
         this.sendNec(bytes);
-        this._held = setInterval(() => this.sendRepeat(), NEC_REPEAT_MS);
+        this._hold = { start: performance.now(), repeats: 0 };
+        this._held = setInterval(() => this._sendDue(performance.now()), NEC_REPEAT_MS);
     }
-    release() { if (this._held) { clearInterval(this._held); this._held = null; } }
+    _sendDue(now) {
+        const due = Math.floor((now - this._hold.start) / NEC_REPEAT_MS);
+        while (this._hold.repeats < due) { this.sendRepeat(); this._hold.repeats++; }
+    }
+    release() {
+        if (this._held) { clearInterval(this._held); this._held = null; }
+        if (!this._hold) return;
+        const now = performance.now();
+        this._sendDue(now);
+        this.lastHold = { ms: Math.round(now - this._hold.start), repeats: this._hold.repeats };
+        this._hold = null;
+    }
     takePulses(pin, max) { return pin === this.pin ? this.queue.splice(0, max) : null; }
 }
 
