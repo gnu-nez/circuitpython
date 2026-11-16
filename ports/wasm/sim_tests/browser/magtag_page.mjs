@@ -876,6 +876,18 @@ const icon = await page.evaluate(() => document.getElementById('console').textCo
 check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\); print\(6 \* 7\)\n42\n>>> $/.test(icon),
     'the page\'s serial input: code.py\'s input() gets the typed line; afterwards a line goes to the REPL, where time.sleep() pauses and the prompt comes back');
 
+// 28b. A line longer than the board's serial input holds (4087 bytes) pasted into the serial
+// input line, for input() (review finding R48): the page keeps what doesn't fit and pushes it on
+// the next frames.  It used to drop it, the Enter with it, and input() waited for good.
+await page.evaluate(() => { document.getElementById('code').value = 's = input("Long? ")\nprint("got", len(s), s[:3], s[-3:])\n'; });
+await page.click('#run');
+await waitFor(() => /Long\? /.test(document.getElementById('console').textContent), null, 20000);
+await page.fill('#serialIn', 'abc' + 'x'.repeat(9994) + 'xyz');
+await page.press('#serialIn', 'Enter');
+await waitFor(() => /got \d+/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+const longGot = await page.evaluate(() => (document.getElementById('console').textContent.match(/got \d+ \S+ \S+/) || ['(no line)'])[0]);
+check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page's serial input reaches input() whole: ${longGot}`);
+
 // 31. The drive as on a board, on the page: a boot.py that remounts CIRCUITPY gives it
 // to code, which can then write, rename (the page's file layer now has rename and rmdir) and
 // remove; Run again can't write code.py and says why.

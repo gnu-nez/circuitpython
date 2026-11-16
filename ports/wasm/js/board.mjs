@@ -169,6 +169,7 @@ export class CircuitPython {
 
     constructor() {
         this._exports = null;
+        this._serialQueue = [];          // serial input waiting to go in (_serialIn)
         this._wasi = null;
         this._display = null;
         this._fwip = null;
@@ -447,10 +448,25 @@ export class CircuitPython {
         if (!this._exports) return;
         // As UTF-8, which is what the board's serial input is: a character's UTF-16 units cut to
         // a byte each made "é" one wrong byte, and input() never got its line.
-        for (const b of new TextEncoder().encode(text)) {
-            this._exports.cp_serial_push(b);
-        }
+        this._serialIn(new TextEncoder().encode(text));
+    }
+
+    /** Bytes for the board's serial input, in order.  It holds 4087 bytes: what doesn't fit
+     *  waits here and goes in on the next frames, as the board takes what's there (a USB host
+     *  waits for the board the same way).  They were dropped, a long paste's Enter with them
+     *  (review finding R48). */
+    _serialIn(bytes) {
+        for (const b of bytes) this._serialQueue.push(b);
+        this._pushSerial();
         this._kick();
+    }
+
+    _pushSerial() {
+        const q = this._serialQueue;
+        let n = 0;
+        // (A build whose cp_serial_push returns nothing took every byte.)
+        while (n < q.length && this._exports.cp_serial_push(q[n]) !== 0) n++;
+        if (n) q.splice(0, n);
     }
 
     /** Clear the displayio terminal (ESC[2J). */
@@ -784,8 +800,9 @@ export class CircuitPython {
                     this._raf = null;
                 }
 
-                if (hintMs === 0xFFFFFFFF) {
-                    // Fully idle — don't schedule. _kick() restarts on event.
+                if (hintMs === 0xFFFFFFFF && !this._serialQueue.length) {
+                    // Fully idle — don't schedule. _kick() restarts on event.  (Not while serial
+                    // input waits to go in: the board takes it as it reads.)
                     this._lastFrameMs = undefined;   // the next frame's budget: one frame's share, not the idle time
                     return;
                 }
@@ -896,6 +913,7 @@ export class CircuitPython {
         const instance = await WebAssembly.instantiate(module, imports);
         this._wasi.setInstance(instance);
         this._exports = instance.exports;
+        this._serialQueue = [];          // a new board: nothing typed into the last one is waiting
         // A FAT build given its stored drive (options.fatImage: the page's, from the browser's own
         // storage): it is the drive, loaded before the first frame mounts it; the page's files
         // aren't copied in.
@@ -1039,7 +1057,7 @@ export class CircuitPython {
                     } else if (byte === 4) {  // Ctrl-D
                         this.ctrlD();
                     } else {
-                        this._exports.cp_serial_push(byte);
+                        this._serialIn([byte]);
                     }
                 }
                 this._kick();
@@ -1196,15 +1214,14 @@ export class CircuitPython {
             if (key.length === 1) {
                 const code = key.toLowerCase().charCodeAt(0);
                 if (code >= 97 && code <= 122) {
-                    this._exports.cp_serial_push(code - 96);
-                    this._kick();
+                    this._serialIn([code - 96]);
                     return true;
                 }
             }
             return false;
         }
 
-        const push = (c) => this._exports.cp_serial_push(c);
+        const push = (c) => this._serialIn([c]);
         switch (key) {
             case 'Enter':      push(0x0D); break;
             case 'Backspace':  push(0x7F); break;
@@ -1249,6 +1266,7 @@ export class CircuitPython {
         this._lastFrameMs = nowMs;
         try {
             this._bus.tick(performance.now());   // device models catch up first
+            if (this._serialQueue.length) this._pushSerial();   // serial input that didn't fit before
 
             // Step 1: C does all port + supervisor + VM work
             if (this._frameAsync) {

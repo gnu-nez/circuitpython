@@ -108,17 +108,20 @@ uint32_t cp_serial_tx_size(void) {
 // port_serial_read() in port/port_serial.c.
 #include "port/serial.h"
 
+// 1: the byte was taken; 0: the serial input is full (4087 bytes waiting), and the host keeps
+// the byte and pushes it again on a later frame, as a USB host waits for the board (review
+// finding R48: the byte was dropped, a long line's Enter with it).
 __attribute__((export_name("cp_serial_push")))
-void cp_serial_push(int c) {
+int cp_serial_push(int c) {
     uint8_t byte = (uint8_t)c;
     // Ctrl-C while Python runs (code.py, boot.py, a REPL statement) interrupts
     // it, as on a board; at the prompt it goes to the REPL (cancel the line).
     extern bool port_python_running(void);
     if (byte == 3 && port_python_running()) {
         mp_sched_keyboard_interrupt();
-        return;
+        return 1;
     }
-    serial_rx_write(&byte, 1);
+    return serial_rx_write(&byte, 1) == 1;
 }
 
 // ── High-level API ──

@@ -20,6 +20,7 @@
 
 #include "port/serial.h"
 #include "py/builtin.h"
+#include <stdlib.h>
 #include <string.h>
 
 #include "py/mpconfig.h"
@@ -48,37 +49,56 @@
 // then returns it, with the echo a board's readline would show.  Backspace
 // edits it.  (Only input() called straight from Python on the main chain;
 // anything else that reads stdin there still can't wait.)
+//
+// The line so far is taken out of the serial input as it arrives, as a board's
+// readline takes each character: a line longer than the serial input holds
+// (4087 bytes, a long paste) fills it with no Enter in it, and waiting for the
+// Enter there waited for good (review finding R48).  Kept in C memory, not the
+// heap: it outlives the frames the call is paused across.
+static char *input_partial;
+static size_t input_partial_len, input_partial_cap;
+
+static void input_partial_add(uint8_t c) {
+    if (c == 8 || c == 127) {
+        if (input_partial_len > 0) {
+            input_partial_len--;
+        }
+        return;
+    }
+    if (c < 32 && c != '\t') {
+        return;
+    }
+    if (input_partial_len == input_partial_cap) {
+        size_t cap = input_partial_cap ? input_partial_cap * 2 : 256;
+        char *grown = realloc(input_partial, cap);
+        if (grown == NULL) {
+            return;                          // the C heap is full: the byte is lost
+        }
+        input_partial = grown;
+        input_partial_cap = cap;
+    }
+    input_partial[input_partial_len++] = (char)c;
+}
+
 static mp_obj_t input_line_poll(void) {
-    size_t n = serial_rx_available();
-    size_t end = 0;
-    while (end < n) {
-        int c = serial_rx_peek(end);
+    uint8_t c;
+    for (;;) {
+        if (serial_rx_peek(0) < 0) {
+            return MP_OBJ_NULL;              // no whole line yet (what came is kept)
+        }
+        serial_rx_read(&c, 1);
         if (c == '\r' || c == '\n') {
             break;
         }
-        end++;
+        input_partial_add(c);
     }
-    if (end == n) {
-        return MP_OBJ_NULL;                  // no whole line yet
+    if (c == '\r' && serial_rx_peek(0) == '\n') {
+        serial_rx_read(&c, 1);               // and the LF of a CR LF
     }
     vstr_t line;
-    vstr_init(&line, end + 1);
-    for (size_t i = 0; i < end; i++) {
-        uint8_t c;
-        serial_rx_read(&c, 1);
-        if (c == 8 || c == 127) {
-            if (line.len > 0) {
-                line.len--;
-            }
-        } else if (c >= 32 || c == '\t') {
-            vstr_add_byte(&line, c);
-        }
-    }
-    uint8_t nl;
-    serial_rx_read(&nl, 1);                  // the CR or LF
-    if (nl == '\r' && serial_rx_peek(0) == '\n') {
-        serial_rx_read(&nl, 1);              // and the LF of a CR LF
-    }
+    vstr_init(&line, input_partial_len + 1);
+    vstr_add_strn(&line, input_partial, input_partial_len);
+    input_partial_len = 0;
     mp_hal_stdout_tx_strn(line.buf, line.len);
     mp_hal_stdout_tx_str("\r\n");
     return mp_obj_new_str_from_vstr(&line);
@@ -105,6 +125,7 @@ int mp_hal_stdin_rx_chr(void) {
     extern bool wasm_vm_pause_call(mp_obj_t callee, mp_obj_t (*poll)(void));
     if (wasm_vm_code_running() && !line_typed()
         && wasm_vm_called_from_python(MP_OBJ_FROM_PTR(&mp_builtin_input_obj))) {
+        input_partial_len = 0;               // a new line (an input() ended by Ctrl-C left part of one)
         wasm_vm_pause_call(MP_OBJ_FROM_PTR(&mp_builtin_input_obj), input_line_poll);
     }
     #endif

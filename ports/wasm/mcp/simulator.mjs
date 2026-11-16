@@ -152,6 +152,7 @@ export class Simulator {
             wasiOptions: { returnOnExit: true, stdin: devNull, stdout: 2, stderr: 2 },
             onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
         this._ex = ex;
+        this._serialQueue = [];            // a new board: nothing typed into the last one waits
         if (!this.seed) ex.cp_fat_set_seed?.(0);      // (before the first frame mounts the drive)
         this._loadDriveImage();            // a FAT build given an image: it's the drive (before the first frame mounts it)
         this._jspi = jspi;
@@ -284,6 +285,7 @@ export class Simulator {
         // The board speed setting's share of this frame: by the time since the last one (js/speed.mjs).
         const budgetUs = frameBudget(this.budgetUs || 8000, this._lastFrameMs === undefined ? FRAME_MS : now - this._lastFrameMs);
         this._lastFrameMs = now;
+        if (this._serialQueue.length) this._pushSerial();     // serial input that didn't fit before
         const r = this._ex.chassis_frame(Math.floor(now * 1000), budgetUs);   // less than 8000: the board speed setting
         if (r && typeof r.then === 'function') {
             this._inFrame = r.then((v) => { this._inFrame = null; this._afterFrame(v); }, (e) => { this._inFrame = null; throw e; });
@@ -421,12 +423,27 @@ export class Simulator {
      *  input(), or the REPL (entered first if nothing runs). */
     sendLine(line) {
         if (this._ex.cp_state() === 0) this._ex.cp_start_repl();
-        for (const b of new TextEncoder().encode(line + '\r')) this._ex.cp_serial_push(b);
+        this.typeInput(line + '\r');
     }
 
     replLine(line) {
         if (this.state().phase !== 'repl') this._ex.cp_start_repl();
-        for (const b of new TextEncoder().encode(line + '\r')) this._ex.cp_serial_push(b);
+        this.typeInput(line + '\r');
+    }
+
+    /** Text for the board's serial input (UTF-8), in order.  It holds 4087 bytes: what doesn't
+     *  fit waits and goes in at the next frames, as the board takes what's there (review finding
+     *  R48: it was dropped, a long line's Enter with it). */
+    typeInput(text) {
+        for (const b of new TextEncoder().encode(text)) this._serialQueue.push(b);
+        this._pushSerial();
+    }
+
+    _pushSerial() {
+        const q = this._serialQueue;
+        let n = 0;
+        while (n < q.length && this._ex.cp_serial_push(q[n]) !== 0) n++;    // (a build whose push returns nothing took all)
+        if (n) q.splice(0, n);
     }
 
     // ── state ──

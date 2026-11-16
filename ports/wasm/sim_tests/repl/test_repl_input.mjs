@@ -271,5 +271,26 @@ sim.close();
     s2.close();
     await rm(d2, { recursive: true, force: true });
 }
+// A line longer than the serial input holds (4087 bytes), pasted into input() (review finding
+// R48): the bytes past the first 4087 were dropped, the Enter with them, and input() waited for
+// good.  Now the host keeps what doesn't fit and pushes it as the board takes what's there, and
+// input() takes the line out of the serial input as it arrives.  Then a short line, as before.
+{
+    const d3 = await mkdtemp(path.join(os.tmpdir(), 'repl-long-'));
+    await writeFile(path.join(d3, 'code.py'), 's = input("Long? ")\nprint("got", len(s), s[:3], s[-3:])\nt = input("Short? ")\nprint("then", t)\n');
+    const s3 = new Simulator({ board: 'generic', drive: d3, driveImage: d3 + '.img', ...(wasm ? { wasm } : {}) });
+    await s3.start();
+    s3.runFile('/code.py');
+    await s3.waitFor({ timeoutMs: 5000, until: () => /Long\? /.test(s3.log) });
+    s3.sendLine('abc' + 'x'.repeat(9994) + 'xyz');
+    await s3.waitFor({ timeoutMs: 10000, until: () => /Short\? /.test(s3.log) }).catch(() => {});
+    s3.sendLine('ok');
+    await s3.waitFor({ timeoutMs: 5000, until: () => /Code done/.test(s3.log) }).catch(() => {});
+    const got = (s3.log.match(/got \d+ \S+ \S+/) || ['(no line)'])[0], then = (s3.log.match(/then \S+/) || ['(none)'])[0];
+    check(got === 'got 10000 abc xyz' && then === 'then ok',
+        `a 10,000-byte line pasted into input() arrives whole (${got}), and the next input() gets its own line (${then})`);
+    s3.close();
+    await rm(d3, { recursive: true, force: true });
+}
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);
