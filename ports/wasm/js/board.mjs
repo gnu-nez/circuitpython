@@ -474,19 +474,33 @@ export class CircuitPython {
         this.print('\x1b[2J');
     }
 
-    /** Pause the frame loop (e.g. tab hidden). */
+    /** Pause the frame loop. */
     pause() {
         if (this._raf) {
-            env.cancelFrame(this._raf);
+            this._cancelFrameRequest(this._raf);
             this._raf = null;
         }
     }
 
-    /** Resume the frame loop (e.g. tab visible). */
+    /** Resume the frame loop. */
     resume() {
         if (!this._raf) {
-            this._raf = env.requestFrame(() => this._loop());
+            this._raf = this._frameRequest();
         }
+    }
+
+    /** The next frame: an animation frame while the page shows; a timer while it's hidden,
+     *  where the browser gives no animation frames (and lets a timer run about once a second),
+     *  so the board keeps running, as a real one does when nobody looks at it (review finding
+     *  R50: the loop stopped, and a program saw one long sleep).  The worker mode's frames come
+     *  from the worker, which keeps going by itself.  Node: env.requestFrame's timer. */
+    _frameRequest() {
+        if (env.hasDOM && document.hidden) return { timer: setTimeout(() => this._loop(), 16) };
+        return { frame: env.requestFrame(() => this._loop()) };
+    }
+
+    _cancelFrameRequest(r) {
+        if (r.timer !== undefined) clearTimeout(r.timer); else env.cancelFrame(r.frame);
     }
 
     /** Clean up all resources. */
@@ -796,7 +810,7 @@ export class CircuitPython {
                 // JS when to call again.  JS always uses rAF for vsync —
                 // the hint is informational (0=ASAP, 0xFFFFFFFF=idle).
                 if (this._raf) {
-                    env.cancelFrame(this._raf);
+                    this._cancelFrameRequest(this._raf);
                     this._raf = null;
                 }
 
@@ -807,7 +821,7 @@ export class CircuitPython {
                     return;
                 }
                 // Active — schedule via rAF (steady 60fps)
-                this._raf = env.requestFrame(() => this._loop());
+                this._raf = this._frameRequest();
             },
 
             // ── Synchronous data callouts ──
@@ -1022,18 +1036,15 @@ export class CircuitPython {
             document.addEventListener('keydown', this._keyHandler);
         }
         if (env.hasDOM) {
-            // Tab visibility — notify managers + pause/resume loop
+            // Tab visibility: the managers are told, and a frame waiting is asked for again in
+            // the kind the page now gets (_frameRequest): the board runs on while hidden.
             this._visibilityHandler = () => {
-                if (document.hidden) {
-                    if (this._managers) {
-                        for (const mgr of this._managers) mgr.onHidden();
-                    }
-                    this.pause();
-                } else {
-                    if (this._managers) {
-                        for (const mgr of this._managers) mgr.onVisible();
-                    }
-                    this.resume();
+                if (this._managers) {
+                    for (const mgr of this._managers) document.hidden ? mgr.onHidden() : mgr.onVisible();
+                }
+                if (this._raf) {
+                    this._cancelFrameRequest(this._raf);
+                    this._raf = this._frameRequest();
                 }
             };
             document.addEventListener('visibilitychange', this._visibilityHandler);
@@ -1076,7 +1087,7 @@ export class CircuitPython {
         this._managers = [this._displayCtx, this._hwCtx, this._ioCtx];
 
         // Start frame loop
-        this._raf = env.requestFrame(() => this._loop());
+        this._raf = this._frameRequest();
 
         // Kick off the traditional board lifecycle (banner → boot → code → REPL).
         // Fire-and-forget: _loop advances ctx0 each frame; runBoardLifecycle
@@ -1391,7 +1402,7 @@ export class CircuitPython {
      */
     _kick() {
         if (!this._raf && !this._destroyed && !this._crashed) {
-            this._raf = env.requestFrame(() => this._loop());
+            this._raf = this._frameRequest();
         }
     }
 }

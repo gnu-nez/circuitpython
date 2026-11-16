@@ -750,6 +750,39 @@ await page.evaluate(() => sim.board.ctrlC());
 check(snapBefore.ok && snapThrew.ok && snapLost.ok && snapSaid.length === 1,
     `the worker mode's snapshots: the view follows the program (${snapBefore.text}); after a snapshot that threw, said once (${JSON.stringify(snapSaid)}): ${snapThrew.text}; after a reply that was lost: ${snapLost.text}`);
 
+// 23c. A hidden tab, in the page mode (review finding R50): the board runs on, as a real one
+// does when nobody looks at it.  The page stopped its loop when the tab was hidden, and a
+// program saw one long sleep.  Hidden as a browser hides it: document.hidden, the
+// visibilitychange event, and no animation frames delivered (held here until it shows again).
+await page.goto(`${base}/board.html?board=generic&worker=0`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+await page.evaluate(() => { document.getElementById('code').value = 'import time\nt0 = time.monotonic()\ni = 0\nwhile True:\n    i += 1\n    print("tick", i, round(time.monotonic() - t0, 1))\n    time.sleep(0.2)\n'; });
+await page.click('#run');
+await waitFor(() => /tick 3 /.test(document.getElementById('console').textContent), null, 20000);
+const lastTick = () => page.evaluate(() => { const m = [...document.getElementById('console').textContent.matchAll(/tick (\d+) ([\d.]+)/g)].pop(); return m ? { n: Number(m[1]), t: Number(m[2]) } : { n: 0, t: 0 }; });
+await page.evaluate(() => {
+    window.__heldFrames = [];
+    window.__realRaf = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => { window.__heldFrames.push(cb); return 0; };
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+});
+const hidAt = await lastTick();
+await page.waitForTimeout(2000);
+const hiddenEnd = await lastTick();
+await page.evaluate(() => {
+    delete document.hidden; delete document.visibilityState;
+    window.requestAnimationFrame = window.__realRaf;
+    document.dispatchEvent(new Event('visibilitychange'));
+    for (const cb of window.__heldFrames.splice(0)) requestAnimationFrame(cb);
+});
+await page.waitForTimeout(1000);
+const shownEnd = await lastTick();
+await page.evaluate(() => sim.board.ctrlC());
+check(hiddenEnd.n - hidAt.n >= 5 && hiddenEnd.t - hidAt.t >= 1.5 && shownEnd.n - hiddenEnd.n >= 3,
+    `a hidden tab (page mode): the program runs on, ticks ${hidAt.n} -> ${hiddenEnd.n} in 2 s hidden (its clock ${hidAt.t} -> ${hiddenEnd.t} s), and on after it shows again (-> ${shownEnd.n})`);
+
 // 24. The cards' frame (js/ui/cards.mjs): fold a card (kept after a reload),
 // drag one beside the code, pop one out (a synced duplicate: a click in its
 // window acts on the page, and the window shows the result), reset.
