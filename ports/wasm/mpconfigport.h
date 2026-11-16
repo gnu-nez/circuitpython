@@ -243,9 +243,19 @@ extern wasm_call_site_t wasm_call_site;
     wasm_call_site.sp = sp; \
     wasm_call_site.exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp);
 
-extern void background_callback_run_all(void);
-#define RUN_BACKGROUND_TASKS    (background_callback_run_all())
+// Background callbacks: CircuitPython's own queue (supervisor/shared/background_callback.c), run
+// through the port's wasm_background_run_all (port/vm_abort.c), which lets the pause code know
+// that callbacks are running: a delay inside one must wait in place, never pause the program.
+extern void wasm_background_run_all(void);
+#define RUN_BACKGROUND_TASKS    (wasm_background_run_all())
 #define MICROPY_VM_HOOK_RETURN  RUN_BACKGROUND_TASKS;
+
+// The queue's critical sections are the port's atomic section (mpthreadport.c), which has
+// nothing to do: one thread, no interrupts.
+void mp_thread_begin_atomic_section(void);
+void mp_thread_end_atomic_section(void);
+#define CALLBACK_CRITICAL_BEGIN (mp_thread_begin_atomic_section())
+#define CALLBACK_CRITICAL_END   (mp_thread_end_atomic_section())
 
 // mp_hal_delay_ms is implemented in port/vm_abort.c (pauses a direct
 // time.sleep() call, blocks otherwise); py/mphal.h declares it.  It can't be

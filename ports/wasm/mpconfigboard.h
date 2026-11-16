@@ -214,4 +214,4 @@
 // Skip GCC version check (we use clang via wasi-sdk)
 #define CIRCUITPY_MIN_GCC_VERSION   (0)
 
-// (CALLBACK_CRITICAL_BEGIN/END: supervisor/background_callback.c, their only user, defines them.)
+// (CALLBACK_CRITICAL_BEGIN/END, for supervisor/shared/background_callback.c: mpconfigport.h.)

@@ -37,6 +37,7 @@
 #include "py/bc.h"
 #include "py/objfun.h"
 #include "py/objmodule.h"
+#include "supervisor/background_callback.h"
 
 // ── Where it is safe to pause ──
 //
@@ -132,11 +133,12 @@ bool wasm_vm_code_running(void) {
     return top_cs != NULL;
 }
 
-void wasm_vm_background_enter(void) {
+// Background callbacks are run through here (RUN_BACKGROUND_TASKS in mpconfigport.h, and the
+// frame's own call in port/main.c), so the pause logic knows when they are running: a delay
+// inside one must wait in place, never pause the program or raise in it.
+void wasm_background_run_all(void) {
     background_depth++;
-}
-
-void wasm_vm_background_exit(void) {
+    background_callback_run_all();
     background_depth--;
 }
 

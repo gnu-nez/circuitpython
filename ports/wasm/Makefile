@@ -223,7 +223,7 @@ SRC_C += \
 	supervisor/shared/serial.c \
 	supervisor/shared/lock.c \
 	supervisor/micropython.c \
-	supervisor/background_callback.c \
+	supervisor/shared/background_callback.c \
 	supervisor/tick.c \
 	gccollect.c \
 	mpthreadport.c \

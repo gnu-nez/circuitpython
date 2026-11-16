@@ -153,7 +153,7 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     #endif
 
     // Phase 4: Background tasks (displayio refresh, tick callbacks)
-    background_callback_run_all();
+    wasm_background_run_all();
 
     // Phase 4b: Update cursor info for JS-side rendering (the generic
     // board's display, wasm_framebuffer.c).
