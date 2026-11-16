@@ -26,6 +26,7 @@ import { Display } from './display.mjs';
 import { HardwareState, I2CDevice } from './hardware.mjs';
 import { HardwareBus } from './bus.mjs';
 import { suspender } from './jspi.mjs';
+import { frameBudget, FRAME_MS } from './speed.mjs';
 import { fatHost } from './fat-host.mjs';
 import { HardwareTarget, WebUSBTarget, WebSerialTarget, TeeTarget } from './targets.mjs';
 
@@ -366,7 +367,8 @@ export class CircuitPython {
     /** The board's power: true over USB (CircuitPython pretends to deep sleep), false on battery (it really sleeps). */
     setPower(usb) { this._exports?.wasm_set_power?.(usb ? 1 : 0); return Boolean(usb); }
 
-    /** The VM's share of each frame in microseconds (the board speed setting; 0 or 8000: full speed). */
+    /** The VM's microseconds for each 1/60 s (the board speed setting; 0 or 8000: full speed); each
+     *  frame gets its part by the time since the last one (js/speed.mjs frameBudget). */
     setBudget(us) { this.budgetUs = us; return us; }
 
     /** The sleep checks (port/vm_abort.c): sleeps finished, ended early, ended late, the worst of each (ms). */
@@ -783,6 +785,7 @@ export class CircuitPython {
 
                 if (hintMs === 0xFFFFFFFF) {
                     // Fully idle — don't schedule. _kick() restarts on event.
+                    this._lastFrameMs = undefined;   // the next frame's budget: one frame's share, not the idle time
                     return;
                 }
                 // Active — schedule via rAF (steady 60fps)
@@ -1239,18 +1242,21 @@ export class CircuitPython {
         this._raf = null;                    // this frame's request has fired
         // A frame suspended inside (JSPI) finishes by itself, and C asks for the next then.
         if (this._frameInFlight || this._crashed) return;
-        const nowUs = (performance.now() * 1000) | 0;
+        const nowMs = performance.now(), nowUs = (nowMs * 1000) | 0;
+        // The board speed setting's share of this frame: by the time since the last one.
+        const budgetUs = frameBudget(this.budgetUs || 0, this._lastFrameMs === undefined ? FRAME_MS : nowMs - this._lastFrameMs);
+        this._lastFrameMs = nowMs;
         try {
             this._bus.tick(performance.now());   // device models catch up first
 
             // Step 1: C does all port + supervisor + VM work
             if (this._frameAsync) {
                 this._frameInFlight = true;
-                this._frameAsync(nowUs, this.budgetUs || 0).then((r) => { this._frameInFlight = false; this._afterFrame(r); },
+                this._frameAsync(nowUs, budgetUs).then((r) => { this._frameInFlight = false; this._afterFrame(r); },
                     (e) => { this._frameInFlight = false; this._frameFailed(e); });
                 return;
             }
-            this._afterFrame(this._exports.chassis_frame(nowUs, this.budgetUs || 0));   // 0: the default; less: the board speed setting
+            this._afterFrame(this._exports.chassis_frame(nowUs, budgetUs));   // 0: the default; less: the board speed setting
         } catch (e) {
             this._frameFailed(e);
         }

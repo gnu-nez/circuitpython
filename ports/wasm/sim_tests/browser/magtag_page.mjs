@@ -765,18 +765,36 @@ check(kept.code && kept.note && reverted && driveBefore.includes('/code.py') && 
 
 // 26. The board speed: "about the real board" on the CPX measures this
 // computer (hidden from the console) and runs a loop at about the real
-// SAMD21's speed (~80k iterations a second: anything from 40k to 160k
-// passes, the estimate being within a factor of two).
+// SAMD21's speed (~80k iterations a second), judged against what this
+// computer can do (review finding R2): the same loop at full speed, right
+// after.  A computer at least twice as fast as the chip must be brought to
+// within a factor of two of it (the speed table's own accuracy); a slower one
+// isn't slowed at all (the budget left at full speed); in between, neither
+// far slower than it can run nor far faster than the chip.
 await page.goto(`${base}/board.html?board=circuitplayground_express`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
-await page.selectOption('#speed', 'board');
-await page.evaluate(() => { document.getElementById('code').value = 'import time\nt = time.monotonic_ns()\nfor i in range(40000):\n    pass\nprint("loops per second", 40000 * 1000000000 // max(1, time.monotonic_ns() - t))\n'; });
-await page.click('#run');
-await waitFor(() => /loops per second \d+/.test(document.getElementById('console').textContent), null, 60000);
-const lps = await page.evaluate(() => Number(document.getElementById('console').textContent.match(/loops per second (\d+)/)[1]));
-const hidden = await page.evaluate(() => !/\u0002speed/.test(document.getElementById('console').textContent));
-await page.evaluate(() => localStorage.clear());
-check(lps > 40000 && lps < 160000 && hidden, `board speed "about the real board" on the CPX: a loop at ${lps} iterations a second (the SAMD21's estimated ~80k), the measuring hidden from the console`);
+{
+    const loopFor = (label, n) => `import time\nt = time.monotonic_ns()\nfor i in range(${n}):\n    pass\nprint("${label}", ${n} * 1000000000 // max(1, time.monotonic_ns() - t))\n`;
+    const loopRate = async (label, n) => {
+        await page.evaluate((c) => { document.getElementById('code').value = c; }, loopFor(label, n));
+        await page.click('#run');
+        await waitFor((l) => new RegExp(`${l} \\d+`).test(document.getElementById('console').textContent), label, 60000);
+        return page.evaluate((l) => Number(document.getElementById('console').textContent.match(new RegExp(`${l} (\\d+)`))[1]), label);
+    };
+    await page.selectOption('#speed', 'board');
+    const lps = await loopRate('loops per second', 40000);
+    const hidden = await page.evaluate(() => !/\u0002speed/.test(document.getElementById('console').textContent));
+    const cal = await page.evaluate(() => sim.speed);
+    await page.selectOption('#speed', 'full');
+    const full = await loopRate('at full speed', 300000);
+    await page.evaluate(() => localStorage.clear());
+    const target = cal?.target || 80000;
+    const judged = full >= 2 * target ? lps > target / 2 && lps < target * 2
+        : full < target ? cal?.budgetUs === 8000 && lps > full / 2
+            : lps > Math.min(target, full) / 2 && lps < target * 2;
+    check(judged && hidden && cal,
+        `board speed "about the real board" on the CPX: a loop at ${lps} iterations a second (the SAMD21's estimated ~${target / 1000}k; this computer at full speed ${full}; calibration ${cal?.rounds?.map((r) => `${r.budgetUs} µs: ${r.measured}`).join(', ')}), the measuring hidden from the console`);
+}
 
 // 27. The MagTag on battery, a touch alarm on D10: the status line says what
 // the sleep waits for (from the hidden escape), nothing is printed while it

@@ -6,11 +6,19 @@
 // faster than a microcontroller, so code whose timing depends on the board
 // being slow (a busy loop as a delay, animation that assumes a frame rate)
 // can behave differently.  "About the real board" runs the VM for only a
-// share of each frame (the frame budget, port/main.c), chosen so a simple
+// share of the time (the frame budget, port/main.c), chosen so a simple
 // loop runs at about the real chip's speed.  The share is measured, not
-// computed: it depends on the computer and on how often frames come (about
-// 60 a second on a page, many more in Node), so it's set by running a loop
-// and adjusting (calibrate).
+// computed: it depends on the computer, so it's set by running a loop and
+// adjusting (calibrate).
+//
+// The budget is the VM's microseconds for each 1/60 s of real time, and each
+// frame gets its part of it by how long it's been since the last frame
+// (frameBudget).  Frames don't come at a steady rate: a browser gives a page
+// 60 a second or 120 (the screen's rate), fewer when it's busy, a hidden tab
+// about one; the Node hosts many more.  A fixed share of each frame made the
+// board's speed follow the frame rate: under xvfb, which delivers between 30
+// and 60 a second, "about the real board" came out anywhere from 35k to 200k
+// loops a second on the same computer (review finding R2).
 //
 // The real chips' speeds are estimates of `for i in range(n): pass`
 // iterations per second on CircuitPython: the RP2040's taken as about 350k,
@@ -37,6 +45,22 @@ export const BOARD_CHIP = {
 };
 
 export const FULL_BUDGET_US = 8000;        // the VM's default share of a frame (port/budget.h)
+export const FRAME_MS = 1000 / 60;         // the time a budget is for
+
+/**
+ * The VM's share of one frame: the board speed's budget (microseconds for each 1/60 s), scaled by the
+ * time since the last frame (ms).  The default (0) and full speed stay as they are; the result is
+ * at most the full frame budget.  A gap counts for MAX_GAP_MS at most: frames stop while the board
+ * is idle (and a host can stall), and the first frame after that isn't owed the whole gap (it ran a
+ * short program's loop in one burst); frame rates down to 20 a second keep the board's speed.
+ */
+export const MAX_GAP_MS = 50;
+export function frameBudget(budgetUs, sinceMs) {
+    if (!budgetUs || budgetUs >= FULL_BUDGET_US) return budgetUs;
+    const us = Math.round(budgetUs * Math.min(MAX_GAP_MS, Math.max(0, sinceMs)) / FRAME_MS);
+    return Math.max(1, Math.min(FULL_BUDGET_US, us));
+}
+
 export const MARK = '\u0002speed';         // the calibration program's output line: hidden from the console
 
 /** The real board's estimated speed (loops per second), or null (the generic board). */
@@ -64,23 +88,36 @@ export function nextBudget(budgetUs, measured, target) {
 }
 
 /**
- * Bring a board to a speed by measuring and adjusting (three rounds at most).
+ * Bring a board to a speed by measuring and adjusting (five rounds at most).
  * run(code) runs a program and resolves with its console output; setBudget(us) sets the frame budget.
- * target: loops per second.  Returns { budgetUs, measured }.
+ * target: loops per second.  Returns { budgetUs, measured, rounds }: rounds lists each
+ * measurement with the budget it ran at.
+ *
+ * The first measurement is at a share (START_BUDGET_US), not at full speed: full speed is a whole
+ * frame's budget however often frames come, and its long frames come less often, so a loop at
+ * full speed says little about a share (scaling from it overshot the target about twofold).  Each
+ * round loops for about half a second: shorter ones were too noisy to adjust by.
  */
+export const START_BUDGET_US = 2000;
 export async function calibrate({ run, setBudget, target }) {
-    let budgetUs = FULL_BUDGET_US, measured = null, n = 300000;
+    let budgetUs = START_BUDGET_US, measured = null, n = 150000;
+    const rounds = [];
+    setBudget(FULL_BUDGET_US);
+    // A first run warms up the interpreter, not measured: long enough for the browser to finish
+    // optimizing the build's code (after 50,000 loops, the first round still ran on slower code
+    // and the next overshot by a third more).
+    await run(calibrationProgram(600000));
     setBudget(budgetUs);
-    await run(calibrationProgram(50000));               // a first run warms up the interpreter: not measured
     for (let round = 0; round < 5; round++) {
         measured = parseCalibration(await run(calibrationProgram(n)));
+        rounds.push({ budgetUs, measured });
         if (!measured || Math.abs(measured - target) / target < 0.15) break;
         const next = nextBudget(budgetUs, measured, target);
         if (next === budgetUs) break;                    // already at the limit (full speed, or the smallest share)
         const expected = measured * next / budgetUs;
         budgetUs = next;
         setBudget(budgetUs);
-        n = Math.min(2000000, expected * 0.3);           // about 0.3 s of looping at the new speed
+        n = Math.min(2000000, expected * 0.5);           // about 0.5 s of looping at the new speed
     }
-    return { budgetUs, measured };
+    return { budgetUs, measured, rounds };
 }

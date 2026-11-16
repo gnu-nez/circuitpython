@@ -509,9 +509,9 @@ async function loadDemo(name) {
 }
 
 // "About the real board": measure how fast a loop runs here and give the VM
-// the share of each frame that makes it about the real chip's speed (once
-// per page; js/speed.mjs).
-let speedSet = null;
+// the share of the time that makes it about the real chip's speed (once per
+// page; js/speed.mjs).
+let speedSet = null, speedResult = null;   // speedResult: the last calibration (sim.speed)
 async function applySpeed() {
     const want = $('speed').value;
     if (want === speedSet) return;
@@ -530,6 +530,7 @@ async function applySpeed() {
     };
     const r = await calibrate({ run: runHidden, setBudget: (us) => board.setBudget(us), target: realSpeed(entry.id) });
     speedSet = want;
+    speedResult = { ...r, target: realSpeed(entry.id) };
     $('speed').title = `about the real board: ~${Math.round((r.measured || 0) / 1000)}k simple loop iterations a second (the real board's estimated at ~${Math.round(realSpeed(entry.id) / 1000)}k)`;
 }
 
@@ -884,6 +885,7 @@ async function start() {
     window.sim = window.magtag = {       // for automated tests and the console
         board, devices: dev, log, pose, entry, network, audio, worker: Boolean(board.remote), cards,
         get analyzer() { return analyzerUi; },
+        get speed() { return speedResult; },   // the board speed's last calibration: { budgetUs, measured, rounds, target }
         state: () => ({ board: entry.id, status: status(), ...ui.state() }),
         ...ui.api,
         debug: debugCard?.api || null,

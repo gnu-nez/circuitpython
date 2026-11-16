@@ -25,6 +25,7 @@ import { NetworkBridge, nodeBackend, offlineBackend } from '../js/net/bridge.mjs
 import { relayBackend } from '../js/net/relay-client.mjs';
 import { fetchBackend } from '../js/net/fetch-http.mjs';
 import { AudioSink } from '../js/audio/sink.mjs';
+import { frameBudget, FRAME_MS } from '../js/speed.mjs';
 
 export const PORT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -280,7 +281,10 @@ export class Simulator {
         const now = performance.now();
         this.pose.tick(now);
         this.bus.tick(now);
-        const r = this._ex.chassis_frame(Math.floor(now * 1000), this.budgetUs || 8000);   // less than 8000: the board speed setting
+        // The board speed setting's share of this frame: by the time since the last one (js/speed.mjs).
+        const budgetUs = frameBudget(this.budgetUs || 8000, this._lastFrameMs === undefined ? FRAME_MS : now - this._lastFrameMs);
+        this._lastFrameMs = now;
+        const r = this._ex.chassis_frame(Math.floor(now * 1000), budgetUs);   // less than 8000: the board speed setting
         if (r && typeof r.then === 'function') {
             this._inFrame = r.then(() => { this._inFrame = null; this._afterFrame(); }, (e) => { this._inFrame = null; throw e; });
             return this._inFrame;
