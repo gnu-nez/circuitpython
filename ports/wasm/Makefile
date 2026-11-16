@@ -423,23 +423,27 @@ NODE ?= $(shell which node)
 # ── wasm-opt ──
 #
 # The GC no longer needs binaryen's --spill-pointers (which made pointers in
-# WebAssembly locals visible to its scan, at about 30% of the speed):
+# WebAssembly locals visible to its scan, at a third to nearly half of the speed):
 # collections run only at safe points, where no C code holds objects in its
 # locals (gccollect.c).  wasm-opt now just optimizes (-O2: smaller, and a
 # little faster); WASM_OPT=none skips it.
 #
-# SPILL_POINTERS=1 makes the other build: --spill-pointers, and a collector
-# that runs wherever it is asked and scans the whole C stack
-# (WASM_GC_COLLECT_ANYWHERE, gccollect.c).  It collects inside a long call
-# that runs Python from C (a generator under sum(), sorted() with a key
-# function), where the usual build can't and its heap grows to its limit
-# (review finding R23); it runs about 30% more slowly (much more while the
-# heap is nearly full of live objects) and is about one and a half times the size.
-# Give it a build folder of its own (BUILD=...).
+# SPILL_POINTERS=1 makes the other build: optimized as the usual one, then
+# --spill-pointers (in that order: the pointers are spilled in the optimized
+# code, and nothing is run after), and a collector that runs wherever it is
+# asked and scans the whole C stack (WASM_GC_COLLECT_ANYWHERE, gccollect.c).
+# It collects inside a long call that runs Python from C (a generator under
+# sum(), sorted() with a key function), where the usual build can't and its
+# heap grows to its limit (review finding R23).  What it costs (the standard
+# variant, 2026-11-16): the file is 900 KB for the usual 584 KB; bytecode
+# takes 1.5 to 1.9 times as long (sim_tests/bench.py), a program that spends
+# its time in C calls about 1.3 times; and far longer while the heap is nearly
+# full of live objects (a collection every few allocations).  Give it a build
+# folder of its own (BUILD=...).
 WASM_OPT ?= $(shell command -v wasm-opt 2>/dev/null)
 SPILL_POINTERS ?= 0
 ifeq ($(SPILL_POINTERS),1)
-WASM_OPT_FLAGS ?= --spill-pointers
+WASM_OPT_FLAGS ?= -O2 --spill-pointers
 CFLAGS += -DWASM_GC_COLLECT_ANYWHERE=1
 else
 WASM_OPT_FLAGS ?= -O2

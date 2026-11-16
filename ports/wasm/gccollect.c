@@ -9,8 +9,8 @@
 // memory: an object referenced only from a local could be freed while still
 // in use (sim_tests/t17_gc_pressure.py).  Rather than copy every pointer
 // local to the C stack around every call (binaryen's --spill-pointers, which
-// cost about 30% of the speed), collections run only where no C code holds
-// objects in its locals:
+// costs a third to nearly half of the speed), collections run only where no C
+// code holds objects in its locals:
 //   - at the start of each frame (port_gc_safe_point, port/main.c): the VM
 //     has unwound to JavaScript, so the C stack is empty and every live object
 //     is reachable from the VM's state, the Python stacks and the root
@@ -32,9 +32,10 @@
 // The way round: make SPILL_POINTERS=1.  wasm-opt's --spill-pointers copies
 // every pointer local to the C stack around every call, where a scan sees it,
 // and with WASM_GC_COLLECT_ANYWHERE the collector then runs wherever it is
-// asked, scanning the whole C stack, as on a board.  It runs about 30% more
-// slowly, and much more so while the heap is nearly full of live objects
-// (a collection at every few allocations, as on a board with a full heap).
+// asked, scanning the whole C stack, as on a board.  Bytecode then takes 1.5
+// to 1.9 times as long (sim_tests/bench.py), and far longer while the heap is
+// nearly full of live objects (a collection at every few allocations, as on
+// a board with a full heap); the file is about one and a half times the size.
 
 #include <stdint.h>
 #include <stdio.h>
