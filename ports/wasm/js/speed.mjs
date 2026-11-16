@@ -50,11 +50,14 @@ export const FRAME_MS = 1000 / 60;         // the time a budget is for
 /**
  * The VM's share of one frame: the board speed's budget (microseconds for each 1/60 s), scaled by the
  * time since the last frame (ms).  The default (0) and full speed stay as they are; the result is
- * at most the full frame budget.  A gap counts for MAX_GAP_MS at most: frames stop while the board
- * is idle (and a host can stall), and the first frame after that isn't owed the whole gap (it ran a
- * short program's loop in one burst); frame rates down to 20 a second keep the board's speed.
+ * at most the full frame budget.  A gap counts for MAX_GAP_MS at most: the browser leaves frames
+ * undelivered for 150 to 250 ms now and then (under xvfb, several times in a few seconds: counted
+ * for 50 ms at most, they cost a half-second loop up to a third of its speed), and a real board
+ * would have run meanwhile; a longer gap is a stall, not owed in full.  (Frames stop while the
+ * board is idle: the host starts again from one frame's share, so the first frame of a program
+ * doesn't run a short loop in one burst.)
  */
-export const MAX_GAP_MS = 50;
+export const MAX_GAP_MS = 250;
 export function frameBudget(budgetUs, sinceMs) {
     if (!budgetUs || budgetUs >= FULL_BUDGET_US) return budgetUs;
     const us = Math.round(budgetUs * Math.min(MAX_GAP_MS, Math.max(0, sinceMs)) / FRAME_MS);

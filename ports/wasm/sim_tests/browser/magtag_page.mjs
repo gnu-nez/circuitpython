@@ -788,7 +788,7 @@ await waitFor(() => window.sim && /Ready/.test(document.getElementById('status')
         return page.evaluate((l) => Number(document.getElementById('console').textContent.match(new RegExp(`${l} (\\d+)`))[1]), label);
     };
     await page.selectOption('#speed', 'board');
-    const lps = await loopRate('loops per second', 40000);
+    const lps = await loopRate('loops per second', 160000);    // about 2 s: a shorter loop shows more of the host's unevenness
     const hidden = await page.evaluate(() => !/\u0002speed/.test(document.getElementById('console').textContent));
     const cal = await page.evaluate(() => sim.speed);
     await page.selectOption('#speed', 'full');
