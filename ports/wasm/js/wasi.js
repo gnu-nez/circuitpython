@@ -32,8 +32,10 @@
  */
 
 const ERRNO = {
-    SUCCESS: 0, BADF: 8, INVAL: 28, NOENT: 44, NOSYS: 52, ISDIR: 31, NOTEMPTY: 55, EXIST: 20,
+    SUCCESS: 0, BADF: 8, INVAL: 28, NOENT: 44, NOSYS: 52, ISDIR: 31, NOTEMPTY: 55, EXIST: 20, NOTDIR: 54,
 };
+// path_open's oflags and fdflags (WASI).
+const O_CREAT = 1, O_DIRECTORY = 2, O_EXCL = 4, O_TRUNC = 8, FDFLAG_APPEND = 1;
 
 export class WasiMemfs {
     constructor(options = {}) {
@@ -135,6 +137,19 @@ export class WasiMemfs {
         return '/' + out.join('/');
     }
 
+    // Why a path that doesn't exist can't be made: a folder on the way is a file (ENOTDIR) or
+    // isn't there (ENOENT); 0 if its folder is there.  As WASI answers (review finding R49:
+    // the folders were made, and a file treated as one).
+    _parentError(fullPath) {
+        const parts = fullPath.split('/').filter(Boolean);
+        for (let i = 1; i < parts.length; i++) {
+            const dir = '/' + parts.slice(0, i).join('/');
+            if (this.files.has(dir)) return ERRNO.NOTDIR;
+            if (!this.dirs.has(dir)) return ERRNO.NOENT;
+        }
+        return ERRNO.SUCCESS;
+    }
+
     // A directory's entries: [{name, type}] (WASI file types: 3 directory, 4 file).
     _children(dir) {
         const prefix = dir === '/' ? '/' : dir + '/';
@@ -197,9 +212,9 @@ export class WasiMemfs {
                     const entry = self.fds.get(fd);
                     if (!entry || entry.type !== 'file') return ERRNO.BADF;
 
-                    // Write to in-memory file
+                    // Write to in-memory file (opened to append: at its end, whatever the offset)
                     const existing = self.files.get(entry.path) || new Uint8Array(0);
-                    const offset = entry.offset || 0;
+                    const offset = entry.append ? existing.length : (entry.offset || 0);
                     const needed = offset + data.length;
                     let buf = existing;
                     if (needed > existing.length) {
@@ -265,6 +280,7 @@ export class WasiMemfs {
                 fd_close(fd) {
                     if (fd <= 3) return ERRNO.SUCCESS;
                     const entry = self.fds.get(fd);
+                    if (!entry) return ERRNO.BADF;      // (it answered 0: R49)
                     if (entry && entry.type === 'file') {
                         // Persist to IndexedDB if applicable
                         if (self.idb && self.idb.shouldPersist(entry.path)) {
@@ -305,11 +321,17 @@ export class WasiMemfs {
                     const fileData = self.files.get(entry.path);
                     const size = fileData ? fileData.length : 0;
 
+                    let to;
                     switch (whence) {
-                        case 0: entry.offset = offset; break;      // SET
-                        case 1: entry.offset = (entry.offset || 0) + offset; break; // CUR
-                        case 2: entry.offset = size + offset; break; // END
+                        case 0: to = offset; break;                         // SET
+                        case 1: to = (entry.offset || 0) + offset; break;   // CUR
+                        case 2: to = size + offset; break;                  // END
+                        default: return ERRNO.INVAL;
                     }
+                    // Before the start: EINVAL, the offset unchanged (R49: it was set, and read
+                    // back as 18446744073709551611; a write there threw).
+                    if (to < 0) return ERRNO.INVAL;
+                    entry.offset = to;
 
                     const view = self._view();
                     view.setBigUint64(newoffset, BigInt(entry.offset || 0), true);
@@ -319,6 +341,7 @@ export class WasiMemfs {
                 fd_fdstat_get(fd, stat) {
                     const view = self._view();
                     const entry = self.fds.get(fd);
+                    if (fd > 2 && !entry) return ERRNO.BADF;     // (it answered as for a file: R49)
                     const filetype = (entry && entry.type === 'dir') ? 3 : 4;
                     view.setUint8(stat, filetype);
                     view.setUint16(stat + 2, 0, true); // flags
@@ -355,29 +378,27 @@ export class WasiMemfs {
                     if (!dirEntry) return ERRNO.BADF;
 
                     const fullPath = self._full(dirEntry.path, path);
+                    const create = oflags & O_CREAT, trunc = oflags & O_TRUNC;
+                    const isDir = self.dirs.has(fullPath), isFile = self.files.has(fullPath);
+
+                    // What WASI refuses (review finding R49): O_EXCL on what exists, O_DIRECTORY
+                    // on a file, a path through a file or into a folder that isn't there.
+                    if ((oflags & O_EXCL) && create && (isDir || isFile)) return ERRNO.EXIST;
+                    if ((oflags & O_DIRECTORY) && isFile) return ERRNO.NOTDIR;
 
                     // Check if it's a directory
-                    if (self.dirs.has(fullPath)) {
+                    if (isDir) {
                         const fd = self.nextFd++;
                         self.fds.set(fd, { type: 'dir', path: fullPath });
                         self._view().setUint32(fd_ptr, fd, true);
                         return ERRNO.SUCCESS;
                     }
 
-                    const create = oflags & 1;
-                    const trunc = oflags & 8;
-
-                    if (!self.files.has(fullPath) && !create) {
-                        return ERRNO.NOENT;
-                    }
-
-                    if (create && !self.files.has(fullPath)) {
+                    if (!isFile) {
+                        const why = self._parentError(fullPath);
+                        if (why) return why;
+                        if (!create || (oflags & O_DIRECTORY)) return ERRNO.NOENT;
                         self.files.set(fullPath, new Uint8Array(0));
-                        // Ensure parent dirs
-                        const parts = fullPath.split('/');
-                        for (let i = 1; i < parts.length; i++) {
-                            self.dirs.add(parts.slice(0, i).join('/') || '/');
-                        }
                     }
 
                     if (trunc) {
@@ -385,7 +406,7 @@ export class WasiMemfs {
                     }
 
                     const fd = self.nextFd++;
-                    self.fds.set(fd, { type: 'file', path: fullPath, offset: 0 });
+                    self.fds.set(fd, { type: 'file', path: fullPath, offset: 0, append: Boolean(fdflags & FDFLAG_APPEND) });
                     self._view().setUint32(fd_ptr, fd, true);
                     return ERRNO.SUCCESS;
                 },
@@ -422,6 +443,11 @@ export class WasiMemfs {
                     const dirEntry = self.fds.get(dirfd);
                     if (!dirEntry) return ERRNO.BADF;
                     const fullPath = self._full(dirEntry.path, path);
+                    // Over what exists: EEXIST; in a folder that isn't there, or through a file:
+                    // ENOENT, ENOTDIR (R49: it was made over anything).
+                    if (self.dirs.has(fullPath) || self.files.has(fullPath)) return ERRNO.EXIST;
+                    const why = self._parentError(fullPath);
+                    if (why) return why;
                     self.dirs.add(fullPath);
                     return ERRNO.SUCCESS;
                 },
