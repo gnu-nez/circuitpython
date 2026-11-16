@@ -75,7 +75,6 @@ void hal_release_pin(uint8_t pin) {
         hw_analog_out(pin, 0);
     }
     bool was_output = slot[GPIO_DIRECTION] != HAL_DIR_INPUT;
-    uint8_t old_value = slot[GPIO_VALUE];
     uint64_t bit = (uint64_t)1 << pin;
     uint8_t pull = (WASM_RESET_PULL_DOWN_PINS & bit) ? RESET_PULL_DOWN
         : (WASM_RESET_NO_PULL_PINS & bit) ? RESET_PULL_NONE
@@ -89,10 +88,14 @@ void hal_release_pin(uint8_t pin) {
     slot[GPIO_DIRECTION] = HAL_DIR_INPUT;
     slot[GPIO_LATCHED] = slot[GPIO_VALUE];
     slot[GPIO_CATEGORY] = category;  // category survives reset
-    // An output that stops driving: the device models watching it (an LED, a
-    // chip select) learn its new level, as they would see on the board.
-    if (was_output && slot[GPIO_VALUE] != old_value) {
-        ffi_notify(NOTIFY_PIN_CHANGED, pin, slot[GPIO_VALUE], 0);
+    // An output that stops driving: the device models watching it (an LED, a chip select) are
+    // told, with the level it reads now, as they would see on the board (an LED goes dark even
+    // where the level is the one it drove: review finding R44).  An input's pull is back to the
+    // reset one: a device driving the pin still wins (js/bus.mjs).
+    if (was_output) {
+        ffi_notify(NOTIFY_PIN_CHANGED, pin, slot[GPIO_VALUE], NOTIFY_RELEASED);
+    } else {
+        ffi_notify(NOTIFY_PIN_INPUT, pin, slot[GPIO_VALUE], 0);
     }
 }
 

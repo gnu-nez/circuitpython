@@ -83,6 +83,12 @@
 
 // ── C→JS notification types (ffi.notify) ──
 // Lightweight notifications from C to JS during a frame.
-#define NOTIFY_PIN_CHANGED   1   // C wrote a pin value
+#define NOTIFY_PIN_CHANGED   1   // C wrote a pin value (data: NOTIFY_DRIVEN, or NOTIFY_RELEASED: the
+                                 // MCU stopped driving it, and the value is what the pin reads now)
+#define NOTIFY_PIN_INPUT     2   // C made a pin an input, or changed its pull, without having driven
+                                 // it: the value is its pull's level (or what it had), and a device
+                                 // driving it wins (js/bus.mjs)
+#define NOTIFY_DRIVEN        0
+#define NOTIFY_RELEASED      1
 
 #endif // PORT_CONSTANTS_H

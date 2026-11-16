@@ -54,6 +54,7 @@ digitalinout_result_t common_hal_digitalio_digitalinout_construct(
         slot[GPIO_CATEGORY] = category;
         slot[GPIO_ENABLED] = HAL_ENABLED_YES;
         slot[GPIO_ROLE] = ROLE_DIGITAL_IN;
+        ffi_notify(NOTIFY_PIN_INPUT, pin->number, 0, 0);   // a device driving it wins
     }
 
     return DIGITALINOUT_OK;
@@ -79,22 +80,39 @@ digitalio_direction_t common_hal_digitalio_digitalinout_get_direction(
         ? DIRECTION_INPUT : DIRECTION_OUTPUT;
 }
 
+// What an input reads, as on a board: what a device on the pin drives, else its pull's level,
+// else (no pull, nothing driving it) the level it last had, as a pin's own charge holds it for a
+// while after it was driven (software touchio counts that charge running out through a pad's
+// pull-down resistor, and finds no resistor when it doesn't).  C writes the pull's level and tells
+// the bus, which writes a driving device's level over it (js/bus.mjs).  An output that becomes an
+// input stops driving the pin, and the devices on it are told: an LED goes dark.  (It used to tell
+// them nothing, so an LED stayed lit, and the input read the level the pin had last driven even
+// with a device holding it the other way; a pull beat a device too: review finding R44.)
+static void input_reads(digitalio_digitalinout_obj_t *self, digitalio_pull_t pull, bool was_output) {
+    uint8_t *slot = gpio_slot(self->pin->number);
+    slot[GPIO_PULL] = (uint8_t)pull;
+    if (pull == PULL_UP) {
+        slot[GPIO_VALUE] = 1;
+    } else if (pull == PULL_DOWN) {
+        slot[GPIO_VALUE] = 0;
+    }
+    if (was_output) {
+        ffi_notify(NOTIFY_PIN_CHANGED, self->pin->number, slot[GPIO_VALUE], NOTIFY_RELEASED);
+    } else {
+        ffi_notify(NOTIFY_PIN_INPUT, self->pin->number, slot[GPIO_VALUE], 0);
+    }
+}
+
 digitalinout_result_t common_hal_digitalio_digitalinout_switch_to_input(
     digitalio_digitalinout_obj_t *self, digitalio_pull_t pull) {
     if (held(self)) {
         return DIGITALINOUT_OK;
     }
     uint8_t *slot = gpio_slot(self->pin->number);
+    bool was_output = slot[GPIO_DIRECTION] != HAL_DIR_INPUT;
     slot[GPIO_DIRECTION] = HAL_DIR_INPUT;
-    slot[GPIO_PULL] = (uint8_t)pull;
-    // Simulate pull resistor: pull-up reads HIGH, pull-down reads LOW
-    // until an external source (JS setInputValue) drives it otherwise.
-    if (pull == PULL_UP) {
-        slot[GPIO_VALUE] = 1;
-    } else if (pull == PULL_DOWN) {
-        slot[GPIO_VALUE] = 0;
-    }
     slot[GPIO_ROLE] = ROLE_DIGITAL_IN;
+    input_reads(self, pull, was_output);
     return DIGITALINOUT_OK;
 }
 
@@ -109,7 +127,7 @@ digitalinout_result_t common_hal_digitalio_digitalinout_switch_to_output(
         ? HAL_DIR_OUTPUT_OPEN_DRAIN : HAL_DIR_OUTPUT;
     slot[GPIO_VALUE] = value ? 1 : 0;
     slot[GPIO_ROLE] = ROLE_DIGITAL_OUT;
-    ffi_notify(NOTIFY_PIN_CHANGED, self->pin->number, slot[GPIO_VALUE], 0);
+    ffi_notify(NOTIFY_PIN_CHANGED, self->pin->number, slot[GPIO_VALUE], NOTIFY_DRIVEN);
     return DIGITALINOUT_OK;
 }
 
@@ -150,7 +168,7 @@ void common_hal_digitalio_digitalinout_set_value(digitalio_digitalinout_obj_t *s
     if (changed) {
         // Tell the JS device models now, so they see pin changes in the
         // same order as bus traffic (bit-banged protocols, chip selects).
-        ffi_notify(NOTIFY_PIN_CHANGED, self->pin->number, v, 0);
+        ffi_notify(NOTIFY_PIN_CHANGED, self->pin->number, v, NOTIFY_DRIVEN);
     }
 }
 
@@ -165,13 +183,7 @@ digitalinout_result_t common_hal_digitalio_digitalinout_set_pull(
     if (held(self)) {
         return DIGITALINOUT_OK;
     }
-    uint8_t *slot = gpio_slot(self->pin->number);
-    slot[GPIO_PULL] = (uint8_t)pull;
-    if (pull == PULL_UP) {
-        slot[GPIO_VALUE] = 1;
-    } else if (pull == PULL_DOWN) {
-        slot[GPIO_VALUE] = 0;
-    }
+    input_reads(self, pull, false);         // (only an input has a pull: shared-bindings checks)
     return DIGITALINOUT_OK;
 }
 

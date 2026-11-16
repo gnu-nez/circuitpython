@@ -15,9 +15,11 @@ export class LED {
 
     attach(bus) { this.on = (bus.readPin(this.pin) === 1) !== this.activeLow; }
 
-    onPinChanged(pin, value) {
+    // Lit while the MCU drives its pin to the LED's on level; dark when the pin isn't driven (an
+    // input, or reset), whatever it reads then (review finding R44: it stayed lit).
+    onPinChanged(pin, value, bus, released = false) {
         if (pin !== this.pin) return;
-        const on = (value === 1) !== this.activeLow;
+        const on = !released && (value === 1) !== this.activeLow;
         if (on !== this.on) { this.on = on; this.changes++; }
     }
 }

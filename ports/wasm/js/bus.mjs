@@ -22,8 +22,13 @@
 //   analog   /hal/analog slots: devices set MCU analog inputs (driveAnalog).
 //   DAC      hw.analog_out -> devices with onAnalogOut(pin, value) (analogio.AnalogOut).
 //
-// Devices may also implement onPinChanged(pin, value), tick(nowMs) (called
-// once per frame by the host) and attach(bus).
+// Devices may also implement onPinChanged(pin, value, bus, released), tick(nowMs)
+// (called once per frame by the host) and attach(bus).  released: the MCU has
+// stopped driving the pin (an output became an input, or was reset), and value
+// is what it reads now.
+//
+// A pin the MCU doesn't drive reads what a device drives it at (drivePin, which
+// the bus remembers), else its pull, else the level it had (port: DigitalInOut.c).
 // Older register-file devices (js/hardware.mjs I2CDevice: registers,
 // onWrite, onRead) are adapted automatically.
 
@@ -34,7 +39,9 @@ const GPIO_VALUE = 2;
 const GPIO_FLAGS = 5;
 const GPIO_LATCHED = 7;
 const GF_JS_WROTE = 0x01;
-const NOTIFY_PIN_CHANGED = 1;
+const NOTIFY_PIN_CHANGED = 1;      // C wrote a pin (data: 1 when the MCU stopped driving it)
+const NOTIFY_PIN_INPUT = 2;        // C made a pin an input or changed its pull (port/constants.h)
+const NOTIFY_RELEASED = 1;
 
 const MP_ENODEV = 19;
 
@@ -58,6 +65,8 @@ export class HardwareBus {
         this.tickers = [];               // devices that want tick(nowMs) once per frame
         this.pixelDevices = [];          // devices with dataPin and pixelData()
         this.readListeners = [];         // devices with onPinRead(pin)
+        this.driven = new Map();         // pin -> the level a device drives it at (drivePin)
+        this._wire = new Map();          // pin -> its last level the tap reported (out or in)
         this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
         this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
         this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
@@ -245,27 +254,46 @@ export class HardwareBus {
         return s ? s[GPIO_VALUE] : 0;
     }
 
-    /** Drive an MCU input from outside (button, interrupt line, BUSY). */
+    /** Drive an MCU input from outside (button, interrupt line, BUSY): it stays driven at that level
+     *  (an input the program makes of the pin later, or whose pull it changes, reads it). */
     drivePin(pin, level) {
+        const v = level ? 1 : 0;
+        this.driven.set(pin, v);
+        this._writeIn(pin, v);
+    }
+
+    _writeIn(pin, v) {
         const s = this._slot(pin);
         if (!s) return;
-        const v = level ? 1 : 0;
         if (s[GPIO_VALUE] === v && s[GPIO_LATCHED] === v) return;
         s[GPIO_VALUE] = v;
         s[GPIO_LATCHED] = v;   // visible to C immediately, not just next frame
         s[GPIO_FLAGS] |= GF_JS_WROTE;
+        this._wire.set(pin, v);
         if (this.tap) this.tap({ kind: 'in', pin, level: v });
     }
 
-    onPinChanged(pin, value) {
-        if (this.tap) this.tap({ kind: 'out', pin, level: value ? 1 : 0 });
-        for (const d of this.pinDevices) d.onPinChanged(pin, value, this);
+    // The MCU doesn't drive the pin (C has written its pull's level, or left the level it had): a
+    // device driving it wins.  (C used to keep the level the pin last drove, or the pull's, whatever
+    // a device drove: review finding R44.)
+    _inputReads(pin) {
+        if (this.driven.has(pin)) this._writeIn(pin, this.driven.get(pin));
+    }
+
+    onPinChanged(pin, value, released = false) {
+        const level = value ? 1 : 0;
+        // (A pin let go of at the level it had makes no edge: the logic analyzer isn't told.)
+        if (this.tap && !(released && this._wire.get(pin) === level)) this.tap({ kind: 'out', pin, level });
+        this._wire.set(pin, level);
+        for (const d of this.pinDevices) d.onPinChanged(pin, value, this, released);
+        if (released) this._inputReads(pin);
     }
 
     // ── ffi.notify hook ──
 
-    notify(type, pin, arg) {
-        if (type === NOTIFY_PIN_CHANGED) this.onPinChanged(pin, arg);
+    notify(type, pin, arg, data) {
+        if (type === NOTIFY_PIN_CHANGED) this.onPinChanged(pin, arg, data === NOTIFY_RELEASED);
+        else if (type === NOTIFY_PIN_INPUT) this._inputReads(pin);
     }
 
     // ── WASM imports (module "hw") ──
