@@ -214,8 +214,15 @@ static void core_init(void) {
     // WebAssembly frames, with pointers spilled to the shadow stack
     // (wasm-opt --spill-pointers), are bigger than a board's native ones, so
     // importing a chain of 8 .py libraries (adafruit_rsa's) ran out.
+    // Measured from the top of the WebAssembly stack (the linker's __stack_high, where every call
+    // from the host starts), as a board measures from its linker's stack top (main.c,
+    // port_stack_get_top).  It was a local here, wherever this ran: a host's drive call that
+    // starts the VM before the first frame (port/fat_seed.c) runs it deeper than a frame's own
+    // code, which then measured a negative depth, a huge one to the unsigned check: printing a
+    // program's KeyboardInterrupt raised "maximum recursion depth exceeded".
+    extern char __stack_high;
     mp_uint_t stack_size = 256 * 1024;
-    mp_cstack_init_with_sp_here(stack_size);
+    mp_cstack_init_with_top(&__stack_high, stack_size);
 
     gc_init(port_gc_heap(), port_gc_heap() + port_gc_heap_size());
     extern void port_gc_vm_started(void);       // gccollect.c

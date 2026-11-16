@@ -74,8 +74,8 @@ static bool limit_reached;           // the heap could grow no further, since th
 static bool limit_noted;             // the console has said so, in this VM
 
 // scan_stack: also scan the C stack (an explicit gc.collect(), with the VM's
-// frames under it).  At a frame's start there's nothing on it to scan, and
-// the stack top recorded when the VM started can be below where we are.
+// frames under it), up to its top (the linker's __stack_high, port/port_step.c core_init).
+// At a frame's start there's nothing on it to scan.
 static void collect_now(bool scan_stack) {
     gc_pending = false;
     gc_collect_start();
