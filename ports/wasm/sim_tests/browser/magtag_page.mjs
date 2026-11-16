@@ -711,6 +711,42 @@ const worst = await page.evaluate(async () => {
 check(wk.worker && wk.pixel.join() === '0,50,0' && mtRefresh >= 1 && worst < 250,
     `the worker mode: the CPX program sees button A and lights its NeoPixels (${wk.pixel}); the MagTag refreshes (${mtRefresh}); during a long computation the page's timers are at most ${worst} ms late (on the page's own thread it stalls for seconds)`);
 
+// 23b. The worker mode's snapshots (review finding R56): the page asks for one at a time, and a
+// snapshot that failed in the worker (a model's data throwing) got no reply, so the page never
+// asked again: its view of the board froze while the program ran on.  A part whose snapshot
+// throws once (sim_tests/browser/flaky_part.mjs); then a reply lost on the way (dropped here):
+// each time the page's view keeps following the program (the frame count, a NeoPixel it cycles).
+await page.goto(`${base}/board.html?board=circuitplayground_express&worker`);
+await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+await page.evaluate(() => { document.getElementById('code').value = 'import time, board, neopixel\np = neopixel.NeoPixel(board.NEOPIXEL, 10, auto_write=True)\ni = 0\nprint("cycling")\nwhile True:\n    i = (i + 1) % 200\n    p[0] = (i + 20, 0, 0)\n    time.sleep(0.05)\n'; });
+await page.click('#run');
+await waitFor(() => /cycling/.test(document.getElementById('console').textContent), null, 15000);
+const viewMoves = async () => {
+    const at = () => page.evaluate(() => ({ frames: sim.board.frameCount, red: sim.devices.pixels.shown()[0][0] }));
+    const a = await at();
+    await page.waitForTimeout(1500);
+    const b = await at();
+    return { ok: b.frames > a.frames && b.red !== a.red, text: `frames ${a.frames} -> ${b.frames}, NeoPixel 0's red ${a.red} -> ${b.red}` };
+};
+const snapBefore = await viewMoves();
+await page.evaluate(async () => {
+    const url = new URL('/sim_tests/browser/flaky_part.mjs', location.href).href;
+    sim.board.attach(url, 'attachFlaky', await import(url));
+});
+await waitFor(() => /flaky part failed its snapshot/.test(document.getElementById('console').textContent), null, 10000).catch(() => {});
+const snapThrew = await viewMoves();
+const snapSaid = await page.evaluate(() => (document.getElementById('console').textContent.match(/.*flaky part failed its snapshot.*/g) || []));
+await page.evaluate(() => {        // the next snapshot reply is lost
+    const w = sim.board.worker, handler = w.onmessage;
+    let dropped = false;
+    w.onmessage = (e) => { if (!dropped && e.data?.t === 'snap') { dropped = true; return; } handler(e); };
+});
+await page.waitForTimeout(300);
+const snapLost = await viewMoves();
+await page.evaluate(() => sim.board.ctrlC());
+check(snapBefore.ok && snapThrew.ok && snapLost.ok && snapSaid.length === 1,
+    `the worker mode's snapshots: the view follows the program (${snapBefore.text}); after a snapshot that threw, said once (${JSON.stringify(snapSaid)}): ${snapThrew.text}; after a reply that was lost: ${snapLost.text}`);
+
 // 24. The cards' frame (js/ui/cards.mjs): fold a card (kept after a reload),
 // drag one beside the code, pop one out (a synced duplicate: a click in its
 // window acts on the page, and the window shows the result), reset.

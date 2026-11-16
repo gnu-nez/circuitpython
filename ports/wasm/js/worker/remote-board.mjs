@@ -20,6 +20,8 @@
 import { HardwareBus } from '../bus.mjs';
 import { apply, collectClasses, wrap } from './mirror.mjs';
 
+const SNAP_GIVE_UP_MS = 1000;           // a snapshot request with no answer for this long is asked again
+
 const DEVICE_MODULES = ['ble', 'button', 'crickit', 'encoder', 'esp32spi', 'featherwings', 'galactic_unicorn', 'il0373', 'ili9341', 'ir', 'led',
     'lis3dh', 'microphone', 'neopixel', 'rfm69', 'sensors', 'ssd1680', 'switch', 'sx1276', 'touchpad', 'touchscreen', 'adt7410', 'analog'];
 
@@ -52,7 +54,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
     const call = (m) => new Promise((resolve, reject) => { const id = ctx.nextId++; pending.set(id, { resolve, reject }); worker.postMessage({ ...m, id }); });
     const audioIds = new Map();     // the worker's sound ids -> the page's
     const parts = new Map();        // attach ids -> the twin part
-    let state = 'idle', frames = 0, snapWaiting = false;
+    let state = 'idle', frames = 0, snapWaiting = false, snapAskedAt = 0;
     const bleState = { radio: null, others: [], names: {}, events: [] };
     let dbgState = { stopped: false, state: null };
 
@@ -66,6 +68,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
             if (p) { pending.delete(m.id); if (m.error) p.reject(new Error(m.error)); else p.resolve(m.value); }
         } else if (m.t === 'snap') {
             snapWaiting = false;
+            if (m.error) return;            // it failed in the worker (said on the console there): the next frame asks again
             ctx.reading = true;
             try {
                 apply(rawDevices, m.devices, classes);
@@ -113,8 +116,17 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         bus: twinBus,
         get state() { return state; },
         get frameCount() { return frames; },
-        /** Ask for a snapshot (the page does each animation frame); one at a time. */
-        sync() { if (!snapWaiting) { snapWaiting = true; worker.postMessage({ t: 'snap' }); } },
+        /** Ask for a snapshot (the page does each animation frame); one at a time.  A request with
+         *  no answer for SNAP_GIVE_UP_MS is let go and asked again: waiting for good froze the
+         *  page's view of the board while the program ran on (review finding R56).  (A worker busy
+         *  in a long frame answers the requests in turn once it's free.) */
+        sync() {
+            const now = performance.now();
+            if (snapWaiting && now - snapAskedAt < SNAP_GIVE_UP_MS) return;
+            snapWaiting = true;
+            snapAskedAt = now;
+            worker.postMessage({ t: 'snap' });
+        },
         /** The views' update() reads the twins: nothing it does goes to the worker. */
         reading(fn) { ctx.reading = true; try { return fn(); } finally { ctx.reading = false; } },
         writeFile: (path, data) => { worker.postMessage({ t: 'board', method: 'writeFile', args: [path, data] }); },

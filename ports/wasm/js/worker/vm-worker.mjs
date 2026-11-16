@@ -105,6 +105,26 @@ async function init(m) {
 
 function reply(id, value, error) { if (id !== undefined && id !== null) post({ t: 'reply', id, value, error }); }
 
+let snapFailed = null;               // the last snapshot's error, said once (null: the last one worked)
+
+/** The models' data, the parts', the pin levels and the board's state, for the page's twins. */
+function makeSnapshot() {
+    // Models that compute what they show from the VM's memory (the Unicorn's
+    // matrix) do it now, so the snapshot carries it.
+    for (const d of Object.values(devices)) { try { d?.beforeSnapshot?.(); } catch { /* a model mid-update */ } }
+    const parts = {};
+    for (const id of attached) parts[id] = snapshot(results.get(id));
+    const snap = { t: 'snap', devices: snapshot(devices), parts, pins: pins(), state: board.state, frames: board.frameCount };
+    if (dbg) { const stopped = dbg.stopped(); snap.debug = { stopped, state: stopped ? dbg.state() : null }; }
+    if (ble) {
+        const names = {};
+        for (const r of ble.air.others(ble.phone.id)) names[r.id] = r.name;
+        snap.ble = { radio: snapshot(ble.radio), others: ble.air.others(ble.radio.id).map((r) => ({ id: r.id, name: r.name, advertising: Boolean(r.advertising) })),
+            names, phoneEvents: ble.phone.queue.splice(0) };
+    }
+    return snap;
+}
+
 function pins() {
     const bus = board?.bus;
     if (!bus) return null;
@@ -187,20 +207,20 @@ self.onmessage = async (e) => {
             break;
         }
         case 'snap': {
-            // Models that compute what they show from the VM's memory (the Unicorn's
-            // matrix) do it now, so the snapshot carries it.
-            for (const d of Object.values(devices)) { try { d?.beforeSnapshot?.(); } catch { /* a model mid-update */ } }
-            const parts = {};
-            for (const id of attached) parts[id] = snapshot(results.get(id));
-            const snap = { t: 'snap', devices: snapshot(devices), parts, pins: pins(), state: board.state, frames: board.frameCount };
-            if (dbg) { const stopped = dbg.stopped(); snap.debug = { stopped, state: stopped ? dbg.state() : null }; }
-            if (ble) {
-                const names = {};
-                for (const r of ble.air.others(ble.phone.id)) names[r.id] = r.name;
-                snap.ble = { radio: snapshot(ble.radio), others: ble.air.others(ble.radio.id).map((r) => ({ id: r.id, name: r.name, advertising: Boolean(r.advertising) })),
-                    names, phoneEvents: ble.phone.queue.splice(0) };
+            // Always answered: the page asks for one snapshot at a time and waits for the answer,
+            // so a snapshot that failed (a model's data throwing) and went unanswered froze the
+            // page's view of the board while the program ran on (review finding R56).  A failure
+            // is answered with its error, and said on the console once until a snapshot works.
+            // (Posting it is inside: a value that can't be cloned fails there.)
+            try {
+                post(makeSnapshot());
+                snapFailed = null;
+            } catch (err) {
+                const why = String(err?.message || err);
+                if (why !== snapFailed) post({ t: 'out', text: `[worker] snap: ${why}\n` });
+                snapFailed = why;
+                post({ t: 'snap', error: why });
             }
-            post(snap);
             break;
         }
         }
