@@ -9,6 +9,7 @@
 // Run from ports/wasm after building BOARD=adafruit_magtag_2.9_grayscale.
 
 import http from 'node:http';
+import { watchWorkerLines } from './worker_lines.mjs';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -67,6 +68,7 @@ function identify(levels) {
 const app = await electron.launch({ executablePath: electronPath, args: ['--no-sandbox', '--disable-gpu',
     path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
+const workerLines = await watchWorkerLines(app);   // the worker's own messages, printed under a failing check
 const T0 = Date.now();
 const errors = [];
 // Each error with the page it happened on (and where), to find it again.
@@ -85,7 +87,7 @@ page.on('response', (r) => {
 const mcpStreamCut = (e) => /ERR_INCOMPLETE_CHUNKED_ENCODING/.test(e) && /\/page\/events/.test(e);
 const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/^Failed to load resource.*404/.test(e) && skip-- > 0) && !mcpStreamCut(e)); };
 let failed = 0;
-const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; workerLines.report(); } };
 const waitFor = (fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
 const shot = async (name) => { if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, name) }); } };
 const glass = () => page.evaluate(() => Array.from(magtag.devices.panel.landscape().levels));
@@ -729,6 +731,7 @@ const viewMoves = async () => {
     return { ok: b.frames > a.frames && b.red !== a.red, text: `frames ${a.frames} -> ${b.frames}, NeoPixel 0's red ${a.red} -> ${b.red}` };
 };
 const snapBefore = await viewMoves();
+workerLines.expect(/the flaky part failed its snapshot/);     // this check's own: not printed under a later failure
 await page.evaluate(async () => {
     const url = new URL('/sim_tests/browser/flaky_part.mjs', location.href).href;
     sim.board.attach(url, 'attachFlaky', await import(url));

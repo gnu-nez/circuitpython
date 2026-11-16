@@ -10,6 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 // The page, served from the port's folder on a free port (as magtag_page.mjs serves it).
 import http from 'node:http';
+import { watchWorkerLines } from './worker_lines.mjs';
 import { readFileSync as readServed } from 'node:fs';
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',
     '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -25,9 +26,10 @@ const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(ro
 const { _electron: electron } = require('playwright-core');
 const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
+const workerLines = await watchWorkerLines(app);   // the worker's own messages, printed under a failing check
 await page.setViewportSize({ width: 1300, height: 1000 });
 let failed = 0;
-const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; workerLines.report(); } };
 const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
 const checkText = () => page.evaluate(() => document.querySelector('#cbCheck').textContent.replace(/\s+/g, ' ').trim());
 
