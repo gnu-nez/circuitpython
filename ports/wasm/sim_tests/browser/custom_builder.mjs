@@ -123,10 +123,12 @@ for (const mode of ['', '&worker=0']) {
     await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
     await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.75); await page.mouse.down();
-    await page.waitForFunction(() => window.sim.devices.custom.wing.touch.point !== null, null, { timeout: 3000 }).catch(() => {});
+    // (10 s for the touch and for the release to arrive: in the worker mode they cross to the worker
+    // and back, and on a loaded machine 3 s wasn't always enough: "touched at nothing", once.)
+    await page.waitForFunction(() => window.sim.devices.custom.wing.touch.point !== null, null, { timeout: 10000 }).catch(() => {});
     const point = await page.evaluate(() => window.sim.devices.custom.wing.touch.point);
     await page.mouse.up();
-    await page.waitForFunction(() => window.sim.devices.custom.wing.touch.point === null, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => window.sim.devices.custom.wing.touch.point === null, null, { timeout: 10000 }).catch(() => {});
     const released = await page.evaluate(() => window.sim.devices.custom.wing.touch.point === null);
     check(centre === '255,0,0' && point && Math.abs(point.x - 0.25) < 0.02 && Math.abs(point.y - 0.75) < 0.02 && released,
         `a FeatherWing's screen (${mode ? 'page' : 'worker'} mode): drawn red (${centre}), touched at ${point ? `${point.x.toFixed(2)}, ${point.y.toFixed(2)}` : 'nothing'}, ${released ? 'released' : 'NOT released'}`);
