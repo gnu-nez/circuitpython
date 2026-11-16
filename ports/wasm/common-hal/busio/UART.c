@@ -111,6 +111,9 @@ bool common_hal_busio_uart_deinited(busio_uart_obj_t *self) {
 
 size_t common_hal_busio_uart_read(busio_uart_obj_t *self,
     uint8_t *data, size_t len, int *errcode) {
+    if (self->rx == NULL) {             // as the other ports say it (review finding R45)
+        mp_raise_ValueError_varg(MP_ERROR_TEXT("No %q pin"), MP_QSTR_rx);
+    }
     size_t total = 0;
     // The timeout runs from the start and again from each byte received, as on the other
     // ports (ports/raspberrypi/common-hal/busio/UART.c).
@@ -156,6 +159,9 @@ size_t common_hal_busio_uart_read(busio_uart_obj_t *self,
 
 size_t common_hal_busio_uart_write(busio_uart_obj_t *self,
     const uint8_t *data, size_t len, int *errcode) {
+    if (self->tx == NULL) {             // as the other ports say it (review finding R45)
+        mp_raise_ValueError_varg(MP_ERROR_TEXT("No %q pin"), MP_QSTR_tx);
+    }
     return (size_t)hw_uart_write(self->port_id, data, len);
 }
 

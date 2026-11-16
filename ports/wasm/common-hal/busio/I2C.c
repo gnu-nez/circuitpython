@@ -28,6 +28,11 @@
 void common_hal_busio_i2c_construct(busio_i2c_obj_t *self,
     const mcu_pin_obj_t *scl, const mcu_pin_obj_t *sda,
     uint32_t frequency, uint32_t timeout_ms) {
+    // One pin can't be both lines: a board's pin functions refuse it ("Invalid pins",
+    // ports/raspberrypi/common-hal/busio/I2C.c), and so does the simulator (review finding R45).
+    if (scl == sda) {
+        raise_ValueError_invalid_pins();
+    }
     self->scl = scl;
     self->sda = sda;
     self->frequency = frequency;

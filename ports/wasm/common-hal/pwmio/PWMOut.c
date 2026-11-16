@@ -26,6 +26,11 @@
 pwmout_result_t common_hal_pwmio_pwmout_construct(pwmio_pwmout_obj_t *self,
     const mcu_pin_obj_t *pin, uint16_t duty, uint32_t frequency,
     bool variable_frequency) {
+    // 0 Hz is refused, as the other ports refuse it ("Invalid frequency", from the shared
+    // bindings; review finding R45).  The setter's check is the shared bindings' own.
+    if (frequency == 0) {
+        return PWMOUT_INVALID_FREQUENCY;
+    }
     self->pin = pin;
     self->variable_freq = variable_frequency;
     self->duty_cycle = duty;

@@ -31,6 +31,11 @@ static void spi_announce(busio_spi_obj_t *self) {
 void common_hal_busio_spi_construct(busio_spi_obj_t *self,
     const mcu_pin_obj_t *clock, const mcu_pin_obj_t *mosi,
     const mcu_pin_obj_t *miso, bool half_duplex) {
+    // Each line its own pin, as a board's pin functions require ("Invalid pins",
+    // ports/raspberrypi/common-hal/busio/SPI.c; review finding R45).
+    if (clock == mosi || clock == miso || (mosi != NULL && mosi == miso)) {
+        raise_ValueError_invalid_pins();
+    }
     self->clock = clock;
     self->mosi = mosi;
     self->miso = miso;
