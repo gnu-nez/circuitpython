@@ -299,10 +299,31 @@ const reps = await page.evaluate(() => Number(document.getElementById('console')
 const held = await page.evaluate(() => sim.devices.irReceiver.lastHold);
 check(held && reps === held.repeats && reps === Math.floor(held.ms / 108) && reps >= 3,
     `CPX IR remote: holding Vol- about 0.65 s sends the code and ${held?.repeats} NEC repeat codes (the remote timed the hold at ${held?.ms} ms), and the program gets ${reps}`);
+// "use my microphone", given a known signal: the browser's microphone is replaced (in this page
+// only) by a 440 Hz sine of amplitude 0.25 made with WebAudio, so the check measures the page,
+// not Chromium's fake device (its beep's loudness went from 0.00 to 1.00 between runs).  The
+// page shows 4 x the RMS of what it hears: 4 x 0.25 / sqrt(2) = 0.71.  The median of ten
+// readings, as an audio buffer now and then comes in short.
+await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+        const ctx = new AudioContext();
+        await ctx.resume();
+        const osc = ctx.createOscillator(), gain = ctx.createGain(), dest = ctx.createMediaStreamDestination();
+        osc.frequency.value = 440;
+        gain.gain.value = 0.25;
+        osc.connect(gain); gain.connect(dest); osc.start();
+        return dest.stream;
+    };
+});
 await page.check('#realMic');
-let level = 0;          // Chromium's fake microphone beeps once a second
-for (let i = 0; i < 40 && level <= 0.05; i++) { await page.waitForTimeout(100); level = Math.max(level, await page.evaluate(() => sim.state().sound)); }
-check(level > 0.05, `CPX "use my microphone": the (fake) microphone's beep sets the level to ${level.toFixed(2)}`);
+await waitFor(() => sim.state().sound > 0.3, null, 5000).catch(() => {});
+const micLevels = [];
+for (let i = 0; i < 10; i++) { await page.waitForTimeout(100); micLevels.push(await page.evaluate(() => sim.state().sound)); }
+const micLevel = [...micLevels].sort((x, y) => x - y)[5];
+const micShown = await page.evaluate(() => document.getElementById('micLevelVal').textContent);
+await page.uncheck('#realMic');
+check(micLevel > 0.66 && micLevel < 0.76 && /^(6[6-9]|7[0-6])% \(your microphone\)$/.test(micShown),
+    `CPX "use my microphone", given a 440 Hz sine of amplitude 0.25 for a microphone: the level is ${micLevel.toFixed(3)} (4 x its RMS: 0.707), shown as "${micShown}"`);
 
 // 9. The PyPortal: its display on the page, and the touchscreen.
 await page.goto(`${base}/board.html?board=adafruit_pyportal&demo=hello&autorun`);
