@@ -80,4 +80,8 @@ sim.close();
     check(early === 'set' && long === 'refused', `breakpoints before the first frame: ${early}; a file name of 300 bytes: ${long}`);
 }
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
-process.exit(failed ? 1 : 0);
+// The process ends by itself (the simulator is closed, nothing is left running): process.exit() here,
+// straight after the last check has compiled the build again, left Node 26.13.1 waiting for one of
+// its own threads about once in 85 runs on the PyPortal's debug build, the test's output complete
+// and the process never ending (review finding R54).
+process.exitCode = failed ? 1 : 0;
