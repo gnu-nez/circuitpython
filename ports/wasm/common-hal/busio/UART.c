@@ -171,6 +171,9 @@ uint32_t common_hal_busio_uart_get_baudrate(busio_uart_obj_t *self) {
 
 void common_hal_busio_uart_set_baudrate(busio_uart_obj_t *self, uint32_t baudrate) {
     self->baudrate = baudrate;
+    // The host's side takes it too: the devices on the UART, and the logic analyzer, which draws
+    // and decodes the bytes written from now on at this rate (review finding R46).
+    hw_uart_baudrate(self->port_id, baudrate);
 }
 
 mp_float_t common_hal_busio_uart_get_timeout(busio_uart_obj_t *self) {

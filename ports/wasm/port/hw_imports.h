@@ -148,7 +148,7 @@ int32_t hw_host_request(const char *chan, uint32_t chan_len, const uint8_t *data
 // ── UART (common-hal/busio/UART.c): to devices on its pins (js/bus.mjs) ──
 // uart_open(port, tx, rx, baud) (pins as numbers, 255 for none); uart_write;
 // uart_read (up to len bytes the devices sent to rx; returns how many);
-// uart_available; uart_close.
+// uart_available; uart_close; uart_baudrate(port, baud) (uart.baudrate set while it runs).
 __attribute__((import_module("hw"), import_name("uart_open")))
 int32_t hw_uart_open(uint32_t port, uint32_t tx, uint32_t rx, uint32_t baud);
 __attribute__((import_module("hw"), import_name("uart_write")))
@@ -159,6 +159,8 @@ __attribute__((import_module("hw"), import_name("uart_available")))
 int32_t hw_uart_available(uint32_t port);
 __attribute__((import_module("hw"), import_name("uart_close")))
 int32_t hw_uart_close(uint32_t port);
+__attribute__((import_module("hw"), import_name("uart_baudrate")))
+int32_t hw_uart_baudrate(uint32_t port, uint32_t baud);
 
 // pwm_set(pin, duty, frequency): a PWMOut's output changed (duty 0-65535,
 // frequency in Hz; both 0 when it's deinited), for devices that listen to it

@@ -15,13 +15,14 @@ import { LogicRecorder } from '../../js/analyzer/recorder.mjs';
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
-async function runOn(board, code, wasmPath) {
+async function runOn(board, code, wasmPath, setup) {
     const drive = mkdtempSync(path.join(os.tmpdir(), 'la-'));
     writeFileSync(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board, drive, wasmPath });
     await sim.start();
     const rec = new LogicRecorder(sim.bus);
     rec.start();
+    setup?.(sim.bus);
     sim.runFile('/code.py');
     const t0 = performance.now();
     while (!/done/.test(sim.log) && performance.now() - t0 < 15000) await new Promise((r) => setTimeout(r, 50));
@@ -138,6 +139,34 @@ print("done")
     const period = rises.length > 1 ? (rises[rises.length - 1] - rises[0]) / (rises.length - 1) : 0;
     const highs = w ? w.edges.map((e, i) => (e[1] === 1 && w.edges[i + 1] ? w.edges[i + 1][0] - e[0] : null)).filter((x) => x !== null) : [];
     check(Math.abs(period - 1) < 1e-6 && highs.length && Math.abs(highs[0] - 0.25) < 1e-3, `PWM: ${period.toFixed(3)} ms period, ${highs[0]?.toFixed(3)} ms high (25%)`);
+}
+
+// ── a UART's baud rate changed while it runs (review finding R46) ──
+// The bus, the logic analyzer and the devices take the new rate: the bytes written after it are
+// drawn and decoded at it, those before at the old one.
+{
+    const told = [];
+    const { rec, log } = await runOn('generic', `import busio, time, microcontroller as mc
+uart = busio.UART(mc.pin.GPIO4, mc.pin.GPIO5, baudrate=9600)
+uart.write(b"Hi")
+uart.baudrate = 115200
+uart.write(b"Yo")
+print("baudrate", uart.baudrate)
+time.sleep(0.05)
+print("done")
+`, 'build-standard-sdk34/circuitpython.wasm', (bus) => bus.addPinDevice({
+        onUartOpen(port, tx, rx, baud) { told.push(`open ${baud}`); },
+        onUartBaudrate(port, baud) { told.push(`baudrate ${baud}`); },
+    }));
+    const [hi, yo] = rec.events.filter((e) => e.kind === 'uart' && e.pin === 4);
+    const text = (e) => (e ? rec.decode(4, e.t, e.t1).map((d) => d.text).join(' ') : '-');
+    const ms = (e) => (e ? (e.t1 - e.t).toFixed(3) : '-');
+    check(/baudrate 115200/.test(log) && hi && text(hi) === "'H' 'i'" && hi.baud === 9600 && Math.abs((hi.t1 - hi.t) - 20 / 9.6) < 0.01,
+        `before the change: ${text(hi)} at ${hi?.baud} baud, ${ms(hi)} ms for 20 bits`);
+    check(yo && text(yo) === "'Y' 'o'" && yo.baud === 115200 && Math.abs((yo.t1 - yo.t) - 20 / 115.2) < 0.001,
+        `after the change: ${text(yo)} at ${yo?.baud} baud, ${ms(yo)} ms for 20 bits (${(20 / 115.2).toFixed(3)} at 115200)`);
+    check(rec.role(4).baud === 115200 && /at 115200 baud/.test(rec.notes(4).join(' ')), `the analyzer's notes give the new rate: ${rec.notes(4)[0]}`);
+    check(told.join(', ') === 'open 9600, baudrate 115200', `the device on the UART was told: ${told.join(', ')}`);
 }
 
 // ── the IR carrier (the CPX's IR_TX) ──

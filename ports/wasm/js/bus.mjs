@@ -73,7 +73,7 @@ export class HardwareBus {
         this.micDevices = [];            // microphones (record)
         this.hostHandlers = {};          // _simhost channels: name -> (bytes, bus) => bytes | string
         this.uarts = new Map();          // UART port -> { tx, rx, baud, rxq }
-        this.uartDevices = [];           // devices on UARTs (onUartWrite / onUartOpen)
+        this.uartDevices = [];           // devices on UARTs (onUartWrite / onUartOpen / onUartBaudrate)
         this.pwmDevices = [];            // devices listening to PWM outputs (onPwm)
         this.analogOutDevices = [];      // devices listening to DAC outputs (onAnalogOut)
         this.i2cBuses = new Map();       // SCL pin -> { sda, frequency } (hw.i2c_bus)
@@ -220,7 +220,7 @@ export class HardwareBus {
         if (device.onParallel && !this.parallelDevices.includes(device)) this.parallelDevices.push(device);
         if (device.onPio && !this.pioDevices.includes(device)) this.pioDevices.push(device);
         if (device.record && !this.micDevices.includes(device)) this.micDevices.push(device);
-        if ((device.onUartWrite || device.onUartOpen) && !this.uartDevices.includes(device)) this.uartDevices.push(device);
+        if ((device.onUartWrite || device.onUartOpen || device.onUartBaudrate) && !this.uartDevices.includes(device)) this.uartDevices.push(device);
         if (device.onPwm && !this.pwmDevices.includes(device)) this.pwmDevices.push(device);
         if (device.onAnalogOut && !this.analogOutDevices.includes(device)) this.analogOutDevices.push(device);
         if (device.attach) device.attach(this);
@@ -352,7 +352,8 @@ export class HardwareBus {
                 return 0;
             },
             // UARTs (common-hal/busio/UART.c): to devices with onUartWrite(txPin, bytes, bus)
-            // or onUartOpen(port, tx, rx, baud, bus); devices send with bus.uartFeed(rxPin, bytes).
+            // or onUartOpen(port, tx, rx, baud, bus), and onUartBaudrate(port, baud, bus) when the
+            // program sets uart.baudrate; devices send with bus.uartFeed(rxPin, bytes).
             uart_open: (port, tx, rx, baud) => {
                 this.uarts.set(port, { tx, rx, baud, rxq: [] });
                 for (const d of this.uartDevices) d.onUartOpen?.(port, tx, rx, baud, this);
@@ -376,6 +377,14 @@ export class HardwareBus {
             },
             uart_available: (port) => this.uarts.get(port)?.rxq.length || 0,
             uart_close: (port) => { this.uarts.delete(port); return 0; },
+            // uart.baudrate set: what's written and fed from now on is at the new rate (the logic
+            // analyzer's drawing and decoding, and its notes, take it from here).
+            uart_baudrate: (port, baud) => {
+                const u = this.uarts.get(port);
+                if (u) u.baud = baud;
+                for (const d of this.uartDevices) d.onUartBaudrate?.(port, baud, this);
+                return 0;
+            },
             // _simhost.request(channel, data): the host's handler for the channel
             // (bus.hostHandlers[channel](bytes) -> bytes | string | null).
             host_request: (chanPtr, chanLen, ptr, len, outPtr, cap) => {
