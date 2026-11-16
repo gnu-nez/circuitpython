@@ -1144,13 +1144,16 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 
 // 37. Syntax colouring (js/ui/highlight.mjs): a layer behind the editor shows the same text
 // coloured, the editor's own text transparent; set by a script or typed, it repaints; it scrolls
-// with the editor; a drive file opened with Edit gets its own language (TOML).
+// with the editor; a drive file opened with Edit gets its own language (TOML).  The layer
+// repaints on the next animation frame after the text changes, and under xvfb a frame can be
+// 150 to 250 ms late: each step waits for the layer to match the editor, not for a fixed time.
 {
+    const layerMatches = () => waitFor(() => { const l = document.querySelector('.hl-layer'); return l && l.textContent === document.getElementById('code').value + '\n'; }, null, 5000).catch(() => {});
     await page.goto(`${base}/board.html?board=generic`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const code = '@property\ndef blink(self, n=3):\n    """Blink."""  # a comment\n    for i in range(n):\n        print(f"on {i}", 0.5)\n';
     await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
-    await page.waitForTimeout(150);
+    await layerMatches();
     const a = await page.evaluate(() => {
         const ta = document.getElementById('code'), layer = document.querySelector('.hl-layer');
         const cls = (c) => [...layer.querySelectorAll('.hl-' + c)].map((e) => e.textContent);
@@ -1159,11 +1162,11 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await page.click('#code');
     await page.keyboard.press('Control+End');
     await page.keyboard.type('while True:\n    pass\n');
-    await page.waitForTimeout(150);
+    await layerMatches();
     const typed = await page.evaluate(() => { const l = document.querySelector('.hl-layer'); return l.textContent === document.getElementById('code').value + '\n' && [...l.querySelectorAll('.hl-kw')].some((e) => e.textContent === 'while'); });
     await shot('37-syntax-colouring.png');
     await page.evaluate(() => { const ta = document.getElementById('code'); ta.value = Array.from({ length: 300 }, (_, i) => `x${i} = ${i}  # line ${i}`).join('\n'); });
-    await page.waitForTimeout(150);
+    await layerMatches();
     const scrolled = await page.evaluate(async () => { const ta = document.getElementById('code'); ta.scrollTop = 600; ta.dispatchEvent(new Event('scroll')); await new Promise((r) => setTimeout(r, 50)); return [ta.scrollTop, document.querySelector('.hl-layer').scrollTop]; });
     check(a.same && a.transparent === 'rgba(0, 0, 0, 0)' && a.kw.includes('def') && a.kw.includes('for') && a.fn.includes('blink') && a.str.length === 2 && a.com.length === 1
         && a.num.includes('0.5') && a.dec.includes('@property') && a.bi.includes('range') && typed && scrolled[0] > 0 && scrolled[0] === scrolled[1],
@@ -1171,9 +1174,11 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     // A drive file opened with Edit: TOML.
     const fx = new URL('./fixtures/drive/timer.toml', import.meta.url).pathname;
     await page.setInputFiles('#driveAdd', [fx]);
-    await page.waitForTimeout(600);
+    await waitFor(() => [...document.querySelectorAll('#driveList .drive-row')].some((r) => /timer\.toml/.test(r.textContent)), null, 10000);
     await page.evaluate(() => [...document.querySelectorAll('#driveList .drive-row')].find((r) => /timer\.toml/.test(r.textContent)).querySelector('[data-a="edit"]').click());
-    await page.waitForTimeout(300);
+    // (The file's text comes from the drive, after the click: its keys coloured, then the layer whole.)
+    await waitFor(() => document.querySelector('.hl-layer .hl-key'), null, 5000).catch(() => {});
+    await layerMatches();
     const toml = await page.evaluate(() => ({ keys: document.querySelectorAll('.hl-layer .hl-key').length, nums: document.querySelectorAll('.hl-layer .hl-num').length, py: document.querySelectorAll('.hl-layer .hl-kw').length }));
     check(toml.keys >= 5 && toml.nums >= 5, `a TOML file opened with Edit is coloured as TOML: ${toml.keys} keys, ${toml.nums} numbers`);
 }
