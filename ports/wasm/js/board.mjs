@@ -40,6 +40,7 @@ function unpackFrameResult(r) {
 const WASM_SUP_CTX_DONE = 2;
 const WASM_VM_SLEEPING  = 2;
 const WASM_VM_COMPLETED = 3;
+const WASM_VM_STOPPED   = 5;   // an error that nothing handled stopped the board (port/main.c stop_board)
 
 const ANSI_RE = /\x1b\[[0-9;]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b\[[\?]?[0-9;]*[hlm]/g;
 
@@ -1269,10 +1270,17 @@ export class CircuitPython {
      *  doing nothing, the state still "executing".)  Reset then reloads the page. */
     _frameFailed(e) {
         if (this._crashed) return;
-        this._crashed = true;
         console.error('[board] frame failed:', e);
+        this._stopped(e?.message || e);
+    }
+
+    /** The board stops for good (a frame that threw, or an error that nothing handled, which the
+     *  build prints before it says "stopped": port/main.c stop_board, review finding R35). */
+    _stopped(why) {
+        if (this._crashed) return;
+        this._crashed = true;
         try {
-            this._handleStdout(`\r\n[sim] The board stopped: ${e?.message || e}. It can't go on from here: press Reset (the page reloads; the drive's files stay), or reload the page.\r\n`);
+            this._handleStdout(`\r\n[sim] The board stopped: ${why}. It can't go on from here: press Reset (the page reloads; the drive's files stay), or reload the page.\r\n`);
         } catch { /* the console itself failed */ }
     }
 
@@ -1282,6 +1290,10 @@ export class CircuitPython {
 
         // Step 2: Apply outbound packet — update JS from what C changed
         this._applyFrameResult(port, sup, vm);
+        if (vm === WASM_VM_STOPPED) {       // what it printed is out (above): no frames after this
+            this._stopped('an error that nothing handles (above)');
+            return;
+        }
 
         // A program run with execFile has ended (not into a deep sleep, which
         // keeps the VM's phase "code"): what CircuitPython prints then.

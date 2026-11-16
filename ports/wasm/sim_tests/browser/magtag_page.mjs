@@ -1444,6 +1444,26 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     check(said && reloaded && /runs again 42/.test(again), `a frame that throws: the console says the board stopped and why (${said}), Reset reloads the page (${reloaded}), and a program runs again (${/runs again 42/.test(again)})`);
     errors.splice(0, errors.length, ...errors.filter((e) => !/a device model threw/.test(e)));   // the error this check made
 
+    // An error that nothing handles (printing a traceback raises: the exception's argument's
+    // __repr__ does) stops the board for good, as a board restarts into safe mode: the build
+    // prints it, the page says the board stopped, and Reset reloads the page (review finding R35:
+    // the build took it for a pause and ran the finished program again).  In both modes.
+    const nothingHandles = {};
+    for (const mode of ['worker', 'worker=0']) {
+        await page.goto(`${base}/board.html?board=generic&${mode}`);
+        await ready();
+        const text = await runProgram('class Bad:\n    def __repr__(self):\n        raise ValueError("bad repr")\nprint("before")\nraise Exception(Bad())\n',
+            () => /board stopped|exceptions must derive|Code done/.test(document.getElementById('console').textContent), 10000);
+        const st = await page.evaluate(() => window.sim.board.state);
+        await page.evaluate(() => { window.__marker = 1; });
+        await page.click('#reset').catch(() => {});
+        await waitFor(() => !window.__marker && window.sim && /Ready/.test(document.getElementById('status').textContent), null, 30000).catch(() => {});
+        nothingHandles[mode] = { said: /An error that nothing handles/.test(text) && /ValueError: bad repr/.test(text) && /\[sim\] The board stopped: an error that nothing handles/.test(text)
+            && !/exceptions must derive|Code done/.test(text), state: st, reloaded: await page.evaluate(() => !window.__marker) };
+    }
+    check(['worker', 'worker=0'].every((m) => nothingHandles[m].said && nothingHandles[m].state === 'stopped' && nothingHandles[m].reloaded),
+        `an error that nothing handles: printed, the board stopped, Reset reloads the page: ${both(nothingHandles, (s) => JSON.stringify(s))}`);
+
     // A build file that isn't there says so (review finding R41: the 404's body went on to
     // WebAssembly.compile, which complained of the bytes).
     await page.goto(`${base}/board.html?board=generic&wasm=build-browser-sdk34/no-such-file.wasm`);

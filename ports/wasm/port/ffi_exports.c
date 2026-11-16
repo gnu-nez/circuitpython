@@ -129,10 +129,13 @@ void cp_serial_push(int c) {
 #define CP_EXEC_STRING 0
 #define CP_EXEC_FILE   1
 
+// 0: started; -2: not a file, or the path too long; -3: the board has stopped (an error that
+// nothing handled, port/main.c).
 __attribute__((export_name("cp_exec")))
 int cp_exec(int kind, int len) {
     char *buf = port_input_buf();
     if (len <= 0 || (size_t)len >= port_input_buf_size()) return -2;
+    if (wasm_board_stopped()) return -3;    // stopped by an error that nothing handled (port/main.c)
     buf[len] = '\0';
 
     if (kind == CP_EXEC_FILE) {

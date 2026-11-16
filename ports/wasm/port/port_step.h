@@ -21,6 +21,7 @@
 #ifndef PORT_STEP_H
 #define PORT_STEP_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 // ── Lifecycle phases ──
@@ -35,6 +36,8 @@
 #define PHASE_IDLE       2  // ready, waiting for user action
 #define PHASE_CODE       4  // running code.py (and boot.py before it)
 #define PHASE_REPL       5  // running REPL
+#define PHASE_SAFE_MODE  6  // stopped for good by an error that nothing handled (port/main.c): a
+                            // board restarts into safe mode then
 
 // ── Sub-phases ──
 // Within a lifecycle phase, track finer-grained state.
@@ -75,5 +78,8 @@ void port_step_soft_reboot(void);
 
 // Get current phase
 uint32_t port_step_phase(void);
+
+// Has an error that nothing handled stopped the board (port/main.c)?  Then no phase changes.
+bool wasm_board_stopped(void);
 
 #endif // PORT_STEP_H

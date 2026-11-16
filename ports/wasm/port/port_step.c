@@ -158,23 +158,37 @@ static void reset_run_pins(void) {
 
 // ── Phase transitions ──
 
+// (Once an error that nothing handled has stopped the board, port/main.c, nothing changes its
+// phase: no program, REPL or reset starts.)
 void port_step_start_code(void) {
+    if (wasm_board_stopped()) {
+        return;
+    }
     port_mem.state.phase = PHASE_CODE;
     port_mem.state.sub_phase = SUB_START_MP;
 }
 
 void port_step_start_repl(void) {
+    if (wasm_board_stopped()) {
+        return;
+    }
     port_mem.state.phase = PHASE_REPL;
     port_mem.state.sub_phase = 0;
     _repl_initialized = false;
 }
 
 void port_step_go_idle(void) {
+    if (wasm_board_stopped()) {
+        return;
+    }
     port_mem.state.phase = PHASE_IDLE;
     port_mem.state.sub_phase = 0;
 }
 
 void port_step_soft_reboot(void) {
+    if (wasm_board_stopped()) {
+        return;
+    }
     drop_resumable();
     reset_run_pins();
     #if MICROPY_ENABLE_VM_ABORT
@@ -358,6 +372,9 @@ uint8_t wasm_reset_cause(void) {
 }
 
 static void schedule_reset(uint8_t cause) {
+    if (wasm_board_stopped()) {
+        return;
+    }
     _reset_pending = true;
     _reset_asked = cause;
     if (port_mem.state.phase == PHASE_CODE) {

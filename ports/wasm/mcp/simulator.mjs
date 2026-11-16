@@ -286,16 +286,23 @@ export class Simulator {
         this._lastFrameMs = now;
         const r = this._ex.chassis_frame(Math.floor(now * 1000), budgetUs);   // less than 8000: the board speed setting
         if (r && typeof r.then === 'function') {
-            this._inFrame = r.then(() => { this._inFrame = null; this._afterFrame(); }, (e) => { this._inFrame = null; throw e; });
+            this._inFrame = r.then((v) => { this._inFrame = null; this._afterFrame(v); }, (e) => { this._inFrame = null; throw e; });
             return this._inFrame;
         }
-        this._afterFrame();
+        this._afterFrame(r);
         return null;
     }
 
-    _afterFrame() {
+    _afterFrame(result = 0) {
         this.frames++;
         this._drain();
+        // An error that nothing handled has stopped the board (port/main.c stop_board, review
+        // finding R35): the build has printed it; it runs nothing more.
+        if (((result >> 16) & 0xFF) === 5 && !this.stopped) {
+            this.stopped = true;
+            this._announceEnd = false;      // the program didn't end: no "Code done running."
+            this._write("\n[sim] The board stopped: an error that nothing handles (above). It can't go on from here: launch the board again.\n");
+        }
         // A program run as a board runs code.py has ended: what CircuitPython
         // prints then (not after a deep sleep starts, nor for exec's snippets).
         if (this._announceEnd && this._ex.cp_state() === 0 && this.state().phase !== 'code') {
@@ -383,6 +390,7 @@ export class Simulator {
     runFile(file = '/code.py', { announceEnd = true } = {}) {
         const r = this._ex.cp_exec(CP_EXEC_FILE, this._input(file));
         if (r === -1) throw new Error('busy: stop the running program first');
+        if (r === -3) throw new Error("the board has stopped (an error that nothing handles: see the console); launch it again");
         if (r === -2) throw new Error(`could not compile ${file} (see the console)`);
         this._announceEnd = announceEnd;
         return r;

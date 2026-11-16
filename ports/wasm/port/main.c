@@ -94,8 +94,76 @@ void port_gc_safe_point(void);       // gccollect.c
 // program's end, for the displays to draw the terminal they were put back to (port/port_step.c).
 uint32_t wasm_frames_wanted_until_ms;
 
+// The frame's result codes, packed as port | sup << 8 | vm << 16 (port_frame's phase 5).
+// Port layer result codes (bits 0-7):
+#define WASM_PORT_QUIET         0
+// (1 was "events", from the event ring: gone)
+#define WASM_PORT_BG_PENDING    2
+#define WASM_PORT_HW_CHANGED    3
+// Supervisor layer (bits 8-15):
+#define WASM_SUP_IDLE           0
+#define WASM_SUP_SCHEDULED      1
+#define WASM_SUP_CTX_DONE       2
+#define WASM_SUP_ALL_SLEEPING   3
+// VM layer (bits 16-23):
+#define WASM_VM_NOT_RUN         0
+#define WASM_VM_YIELDED         1
+#define WASM_VM_SLEEPING        2
+#define WASM_VM_COMPLETED       3
+#define WASM_VM_EXCEPTION       4
+#define WASM_VM_STOPPED         5   // an error that nothing handled stopped the board (stop_board)
+
+// ── An error that nothing handles ──
+//
+// An exception that reaches the frame's landing (port_frame's nlr_push, where the VM's pauses
+// land with NULL, nlr_jump_abort) was raised outside the handlers of the program (the VM's own)
+// and of the port's steps.  A board has nothing to catch it either: nlr_jump_fail, and a restart
+// into safe mode ("NLR jump failed", supervisor/shared/safe_mode.c).  A program gets here when
+// printing its own traceback raises: an exception whose argument's __repr__ raises
+// (CircuitPython prints an uncaught exception unprotected, shared/runtime/pyexec.c, and so does
+// port_step.c).  The landing took it for a pause, and the next frame ran the same step again: a
+// finished program's bytecode (a bogus "TypeError: exceptions must derive from BaseException"),
+// a finished REPL statement, a prompt that mixed up what was typed next (review finding R35).
+// The port's steps were left part-done, so the board stops for good, as one whose frame traps
+// does (js/board.mjs, review finding R40): the exception is printed, the frames say "stopped",
+// no step runs again and nothing changes the phase (port_step.c); the host starts it afresh.
+static bool board_stopped;
+
+bool wasm_board_stopped(void) {
+    return board_stopped;
+}
+
+#if MICROPY_ENABLE_VM_ABORT
+static void stop_board(mp_obj_t exc) {
+    board_stopped = true;
+    port_mem.state.phase = PHASE_SAFE_MODE;
+    port_mem.state.sub_phase = 0;
+    // Printing it can run Python (an argument's __repr__): no pause may land here meanwhile.
+    nlr_set_abort(NULL);
+    mp_printf(&mp_plat_print, "\n[sim] An error that nothing handles (on a board: a restart into safe mode, \"NLR jump failed\"):\n");
+    nlr_buf_t nlr;
+    if (nlr_push(&nlr) == 0) {
+        mp_obj_print_exception(&mp_plat_print, exc);
+        nlr_pop();
+    } else {
+        mp_printf(&mp_plat_print, "\n%s (printing it raised another error)\n", mp_obj_get_type_str(exc));
+    }
+}
+#endif
+
 uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     port_state_t *st = port_state();
+
+    // Stopped by an error that nothing handled (stop_board): no step runs again; what it printed
+    // still goes out.
+    if (board_stopped) {
+        st->now_us = now_us;
+        st->frame_count++;
+        serial_tx_flush_pending();
+        st->status = WASM_VM_STOPPED << 16;
+        ffi_request_frame(serial_tx_pending() ? 0 : 0xFFFFFFFF);
+        return st->status;
+    }
 
     // Record frame metadata
     st->now_us = now_us;
@@ -142,18 +210,24 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
         rc = port_step();
         #endif
         nlr_pop();
-    } else {
-        // Landed here via nlr_jump_abort (budget, WFE, or idle)
+    } else if (nlr_abort_buf.ret_val == NULL) {
+        // Landed here via nlr_jump_abort (budget, WFE, or idle): a pause
         extern void wasm_vm_abort_landed(void);
         wasm_vm_abort_landed();
         rc = RC_YIELD;
+    } else {
+        // An exception that nothing handled (stop_board, above)
+        stop_board(MP_OBJ_FROM_PTR(nlr_abort_buf.ret_val));
+        rc = RC_ERROR;
     }
     #else
     rc = port_step();
     #endif
 
-    // Phase 4: Background tasks (displayio refresh, tick callbacks)
-    wasm_background_run_all();
+    // Phase 4: Background tasks (displayio refresh, tick callbacks); none once stopped
+    if (!board_stopped) {
+        wasm_background_run_all();
+    }
 
     // Phase 4b: Update cursor info for JS-side rendering (the generic
     // board's display, wasm_framebuffer.c).
@@ -173,22 +247,7 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     //   - Throttle frames when VM is sleeping
     //   - Detect code completion (CTX_DONE) for UI transitions
     //
-    // Port layer result codes (bits 0-7):
-    #define WASM_PORT_QUIET         0
-    // (1 was "events", from the event ring: gone)
-    #define WASM_PORT_BG_PENDING    2
-    #define WASM_PORT_HW_CHANGED    3
-    // Supervisor layer (bits 8-15):
-    #define WASM_SUP_IDLE           0
-    #define WASM_SUP_SCHEDULED      1
-    #define WASM_SUP_CTX_DONE       2
-    #define WASM_SUP_ALL_SLEEPING   3
-    // VM layer (bits 16-23):
-    #define WASM_VM_NOT_RUN         0
-    #define WASM_VM_YIELDED         1
-    #define WASM_VM_SLEEPING        2
-    #define WASM_VM_COMPLETED       3
-    #define WASM_VM_EXCEPTION       4
+    // (The result codes are above port_frame.)
 
     st->elapsed_us = budget_elapsed_us();
 
@@ -223,6 +282,9 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
             vm_result = WASM_VM_EXCEPTION;
         }
     }
+    if (board_stopped) {
+        vm_result = WASM_VM_STOPPED;
+    }
     // After step_code completes, phase transitions to IDLE —
     // detect this as CTX_DONE for JS.
     if (sup_result == WASM_SUP_SCHEDULED && st->phase == PHASE_IDLE) {
@@ -241,7 +303,7 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     extern bool wasm_epaper_wants_frames(void);     // port/port_step.c
     bool frames_wanted = (int32_t)(wasm_frames_wanted_until_ms - (uint32_t)mp_hal_ticks_ms()) > 0
         || wasm_epaper_wants_frames();
-    ffi_request_frame((st->phase == PHASE_IDLE && !serial_tx_pending() && !frames_wanted) ? 0xFFFFFFFF : 0);
+    ffi_request_frame(((st->phase == PHASE_IDLE && !frames_wanted) || board_stopped) && !serial_tx_pending() ? 0xFFFFFFFF : 0);
 
     return result;
 }
