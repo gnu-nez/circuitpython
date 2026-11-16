@@ -885,12 +885,17 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
 // frames undelivered for 200 ms and more with the page's thread idle (review finding R3: under
 // xvfb on two cores, more often with a used browser profile), which says nothing of the page.
 // The gap is still printed.  A 300 ms loop first shows the measure sees a held thread.
+// Each sleep is timed on its own (review finding R34: a running total rounded to 0.1 s failed
+// when the host was 50 ms late anywhere): 0.6 s less at most 1 ms (a sleep is counted in whole
+// milliseconds, here as on a board, so it can end up to 1 ms short by a finer clock), and late by
+// no more than the longest gap between frames in the same run allows (a sleep ends at a frame),
+// plus 50 ms.
 {
     await page.goto(`${base}/board.html?board=generic&worker=0`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const hasJspi = await page.evaluate(() => typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function');
     await page.evaluate(() => {
-        document.getElementById('code').value = 'import time\ndef slow():\n    for i in range(3):\n        time.sleep(0.6)\n        yield i\nt0 = time.monotonic()\nfor i in slow():\n    print("gen", i, round(time.monotonic() - t0, 1))\nprint("nested done")\n';
+        document.getElementById('code').value = 'import time\ndef slow():\n    for i in range(3):\n        t = time.monotonic_ns()\n        time.sleep(0.6)\n        yield i, (time.monotonic_ns() - t) // 1000\nfor i, us in slow():\n    print("gen", i, us)\nprint("nested done")\n';
         window.__longTask = 0;
         new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__longTask = Math.max(window.__longTask, e.duration); }).observe({ type: 'longtask' });
     });
@@ -908,9 +913,11 @@ check(/Name\? Ada\nHello Ada/.test(icon) && />>> import time; time.sleep\(0\.5\)
     await waitFor(() => /nested done/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
     await page.waitForTimeout(500);                 // long tasks are reported a little after they end
     const r = await page.evaluate(() => { window.__stopRaf = true; return { text: document.getElementById('console').textContent, rafs: window.__rafs, gap: Math.round(window.__rafGap), task: Math.round(window.__longTask) }; });
-    const right = /gen 0 0\.6/.test(r.text) && /gen 2 1\.8/.test(r.text) && /nested done/.test(r.text);
+    const sleeps = [...r.text.matchAll(/gen (\d) (\d+)/g)].map((m) => ({ i: Number(m[1]), ms: Number(m[2]) / 1000 }));
+    const lateBy = Math.max(50, r.gap) + 50;
+    const right = sleeps.length === 3 && sleeps.every((s, k) => s.i === k && s.ms >= 599 && s.ms - 600 <= lateBy) && /nested done/.test(r.text);
     check(right && probe >= 250 && (!hasJspi || r.task < 200),
-        `a sleep inside a generator on the page's own thread: right (${right}); ${hasJspi ? `with JSPI the page's thread stayed free (its longest task ${r.task} ms` : `no JSPI in this browser: as before (its longest task ${r.task} ms`}; a 300 ms loop was seen as ${probe} ms; longest gap between frames ${r.gap} ms, ${r.rafs} frames)`);
+        `a sleep inside a generator on the page's own thread: right (${right}: sleeps of ${sleeps.map((s) => s.ms.toFixed(1)).join(', ')} ms, each to be 600 ms and up to ${lateBy} ms late); ${hasJspi ? `with JSPI the page's thread stayed free (its longest task ${r.task} ms` : `no JSPI in this browser: as before (its longest task ${r.task} ms`}; a 300 ms loop was seen as ${probe} ms; longest gap between frames ${r.gap} ms, ${r.rafs} frames)`);
 }
 
 // 34. The Drive card with a program of one's own (the interval timer for the Galactic Unicorn:
