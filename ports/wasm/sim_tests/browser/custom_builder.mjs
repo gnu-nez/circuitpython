@@ -110,7 +110,11 @@ for (const mode of ['', '&worker=0']) {
 }
 
 // A FeatherWing's screen on the Parts card (both modes): the 3.5" TFT on a Feather RP2040, filled red by
-// a program, drawn; pressed, its TSC2007 touched there; let go, released.
+// a program, drawn; pressed, its TSC2007 touched there, which the program reads over I2C and prints
+// (tft_code.py); let go, released, which it prints too.  The press is made robust: the canvas is
+// measured right before it, the test records that the canvas got the pointerdown, and presses once
+// more if it didn't.  (It failed twice in Electron 45 with the waits at 10 s, "touched at nothing",
+// though the worker's path works: the press had likely missed the canvas.)
 const tftLink = await encodeCustomBoard(JSON.parse(readText(path.join(root, 'sim_tests', 'custom', 'tft-wing.json'), 'utf8')));
 for (const mode of ['', '&worker=0']) {
     await page.goto(`${base}/board.html?custom=${tftLink}${mode}`); await ready();
@@ -121,17 +125,35 @@ for (const mode of ['', '&worker=0']) {
     await page.waitForFunction(() => { const c = document.querySelector('[data-part="wing"] canvas.part-display'); return c && c.getContext('2d').getImageData(240, 160, 1, 1).data[0] === 255; }, null, { timeout: 5000 }).catch(() => {});
     const centre = await canvas.evaluate((c) => Array.from(c.getContext('2d').getImageData(240, 160, 1, 1).data.slice(0, 3)).join(','));
     await canvas.scrollIntoViewIfNeeded();
-    const box = await canvas.boundingBox();
-    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.75); await page.mouse.down();
+    // Each pointerdown the canvas gets, where on it (fractions of its size).
+    await canvas.evaluate((c) => {
+        window.__wingDowns = [];
+        c.addEventListener('pointerdown', (e) => { const r = c.getBoundingClientRect(); window.__wingDowns.push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]); });
+    });
+    let presses = 0, downs = [];
+    for (; presses < 2 && downs.length === 0; presses++) {
+        if (presses) await page.mouse.up();
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));   // layout settled
+        const box = await canvas.boundingBox();                // measured right before the press
+        await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.75);
+        await page.mouse.down();
+        downs = await page.evaluate(() => window.__wingDowns);
+    }
     // (10 s for the touch and for the release to arrive: in the worker mode they cross to the worker
     // and back, and on a loaded machine 3 s wasn't always enough: "touched at nothing", once.)
     await page.waitForFunction(() => window.sim.devices.custom.wing.touch.point !== null, null, { timeout: 10000 }).catch(() => {});
     const point = await page.evaluate(() => window.sim.devices.custom.wing.touch.point);
+    await page.waitForFunction(() => /touched at/.test(document.getElementById('console').textContent), null, { timeout: 10000 }).catch(() => {});
     await page.mouse.up();
     await page.waitForFunction(() => window.sim.devices.custom.wing.touch.point === null, null, { timeout: 10000 }).catch(() => {});
     const released = await page.evaluate(() => window.sim.devices.custom.wing.touch.point === null);
-    check(centre === '255,0,0' && point && Math.abs(point.x - 0.25) < 0.02 && Math.abs(point.y - 0.75) < 0.02 && released,
-        `a FeatherWing's screen (${mode ? 'page' : 'worker'} mode): drawn red (${centre}), touched at ${point ? `${point.x.toFixed(2)}, ${point.y.toFixed(2)}` : 'nothing'}, ${released ? 'released' : 'NOT released'}`);
+    await page.waitForFunction(() => /released|no touch/.test(document.getElementById('console').textContent), null, { timeout: 10000 }).catch(() => {});
+    const out = await page.evaluate(() => document.getElementById('console').textContent);
+    const saw = out.match(/touched at ([\d.]+) ([\d.]+)/), sawRelease = /released/.test(out);
+    const near = (x, y) => Math.abs(x - 0.25) < 0.02 && Math.abs(y - 0.75) < 0.02;
+    check(centre === '255,0,0' && downs.length > 0 && near(...downs[0]) && point && near(point.x, point.y) && released
+        && saw && near(Number(saw[1]), Number(saw[2])) && sawRelease,
+        `a FeatherWing's screen (${mode ? 'page' : 'worker'} mode): drawn red (${centre}); the canvas got the press (${downs.length ? downs[0].map((v) => v.toFixed(2)).join(', ') : 'NOT'}, ${presses === 1 ? 'first press' : 'pressed again'}); the page's copy touched at ${point ? `${point.x.toFixed(2)}, ${point.y.toFixed(2)}` : 'nothing'}, ${released ? 'released' : 'NOT released'}; the program read ${saw ? `"${saw[0]}"` : 'no touch'}${sawRelease ? ' and the release' : ', NOT the release'}`);
 }
 
 await app.close();
