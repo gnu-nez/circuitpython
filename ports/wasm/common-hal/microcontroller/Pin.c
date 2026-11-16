@@ -7,7 +7,8 @@
 //
 // Pin.c — the chip's pins (chips/<chip>/pins.h; GPIO_MAX_PINS slots).
 //
-// Pin state lives in port_mem.hal_gpio (MEMFS-in-linear-memory).
+// A pin's level, direction and role live in port_mem.hal_gpio (MEMFS-in-linear-memory); whether
+// it's claimed or never reset, in the arrays below.
 
 #include "common-hal/microcontroller/Pin.h"
 #include "shared-bindings/microcontroller/Pin.h"
@@ -25,8 +26,6 @@
     const mcu_pin_obj_t pin_##name = { \
         .base = { .type = &mcu_pin_type }, \
         .number = (n), \
-        .claimed = false, \
-        .never_reset = false, \
     };
 #include WASM_CHIP_PINS
 #undef CHIP_PIN
@@ -41,6 +40,14 @@ static const mcu_pin_obj_t *const pin_table[GPIO_MAX_PINS] = {
 const mcu_pin_obj_t *mcu_pin_by_number(uint8_t number) {
     return number < GPIO_MAX_PINS ? pin_table[number] : NULL;
 }
+
+// Whether each pin is claimed, and whether it's kept through the resets after code.py, by pin
+// number, as CircuitPython's other ports keep them (ports/raspberrypi's gpio_bank0_pin_claimed
+// and never_reset_pins, ports/espressif's _in_use_pin_mask and _never_reset_pin_mask).  They
+// were fields of the pin objects, which are const: written through a cast, which a compiler
+// may assume never happens (review finding R47).
+static bool pin_claimed[GPIO_MAX_PINS];
+static bool pin_never_reset[GPIO_MAX_PINS];
 
 // ---- Pin management ----
 
@@ -76,9 +83,8 @@ void pin_release_holds(void) {
 
 void reset_all_pins(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
-        mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[i];
-        if (p != NULL && !p->never_reset) {
-            p->claimed = false;
+        if (pin_table[i] != NULL && !pin_never_reset[i]) {
+            pin_claimed[i] = false;
         }
     }
 }
@@ -88,8 +94,7 @@ void reset_all_pins(void) {
 // use across runs as on a board.
 void release_unclaimed_pin_roles(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
-        const mcu_pin_obj_t *p = pin_table[i];
-        if ((p == NULL || !p->claimed) && hal_pin_is_claimed(i) && !pin_number_is_held(i)) {
+        if ((pin_table[i] == NULL || !pin_claimed[i]) && hal_pin_is_claimed(i) && !pin_number_is_held(i)) {
             hal_release_pin(i);
         }
     }
@@ -99,9 +104,8 @@ void release_unclaimed_pin_roles(void) {
 // letting go of a hold on it first, as CircuitPython's reset_pin_number does.
 void reset_pin_number(uint8_t pin_number) {
     if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
-        mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[pin_number];
-        p->claimed = false;
-        p->never_reset = false;
+        pin_claimed[pin_number] = false;
+        pin_never_reset[pin_number] = false;
         _held_mask &= ~((uint64_t)1 << pin_number);
         hal_release_pin(pin_number);   // preserves the category
     }
@@ -109,8 +113,7 @@ void reset_pin_number(uint8_t pin_number) {
 
 void never_reset_pin_number(uint8_t pin_number) {
     if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
-        mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[pin_number];
-        p->never_reset = true;
+        pin_never_reset[pin_number] = true;
     }
 }
 
@@ -119,17 +122,17 @@ void never_reset_pin_number(uint8_t pin_number) {
 // do; never-reset pins (a display's, preserve_dios) keep theirs.
 void release_all_pins_for_sleep(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
-        mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin_table[i];
-        if (p != NULL && !p->never_reset && !pin_number_is_held(i)) {
-            p->claimed = false;
+        if (pin_table[i] != NULL && !pin_never_reset[i] && !pin_number_is_held(i)) {
+            pin_claimed[i] = false;
             hal_release_pin(i);
         }
     }
 }
 
 void claim_pin(const mcu_pin_obj_t *pin) {
-    mcu_pin_obj_t *p = (mcu_pin_obj_t *)pin;
-    p->claimed = true;
+    if (pin->number < GPIO_MAX_PINS) {     // (every pin object's is: they come from the table's list)
+        pin_claimed[pin->number] = true;
+    }
 }
 
 void common_hal_mcu_pin_claim(const mcu_pin_obj_t *pin) {
@@ -140,7 +143,7 @@ bool pin_number_is_free(uint8_t pin_number) {
     if (pin_number >= GPIO_MAX_PINS) {
         return false;
     }
-    return pin_table[pin_number] != NULL && !pin_table[pin_number]->claimed;
+    return pin_table[pin_number] != NULL && !pin_claimed[pin_number];
 }
 
 void common_hal_reset_pin(const mcu_pin_obj_t *pin) {

@@ -7,7 +7,8 @@
 //
 // Pin.h — the chip's pins (chips/<chip>/pins.h) for the WASM port.
 //
-// Pin state lives in port_mem.hal_gpio (MEMFS-in-linear-memory).
+// A pin's level, direction and role live in port_mem.hal_gpio (MEMFS-in-linear-memory); whether
+// it's claimed or never reset, in Pin.c's arrays by pin number (the pin objects are const).
 #pragma once
 
 #include "py/obj.h"
@@ -17,8 +18,6 @@
 typedef struct {
     mp_obj_base_t base;
     uint8_t number;
-    bool claimed;
-    bool never_reset;
 } mcu_pin_obj_t;
 
 // The chip's pins (chips/<chip>/pins.h)
