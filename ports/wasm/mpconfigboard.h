@@ -134,7 +134,9 @@
 #ifndef CIRCUITPY_EPAPERDISPLAY
 #define CIRCUITPY_EPAPERDISPLAY     (0)
 #endif
+#ifndef CIRCUITPY_I2CDISPLAYBUS     // (it alone had no #ifndef, so no board could have it)
 #define CIRCUITPY_I2CDISPLAYBUS     (0)
+#endif
 #ifndef CIRCUITPY_PARALLELDISPLAYBUS
 #define CIRCUITPY_PARALLELDISPLAYBUS (0)
 #endif
