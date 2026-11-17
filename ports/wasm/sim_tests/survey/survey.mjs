@@ -34,6 +34,8 @@ import { readdir, readFile, writeFile, mkdir, rm, cp, stat } from 'node:fs/promi
 import path from 'node:path';
 import { attachI2CPart, attachWing } from '../../js/devices/sensors.mjs';
 import { SSD1306 } from '../../js/devices/ssd1306.mjs';
+import { SSD1327 } from '../../js/devices/ssd1327.mjs';
+import { MCP2515 } from '../../js/devices/mcp2515.mjs';
 import { DS18B20 } from '../../js/devices/ds18b20.mjs';
 import { Simulator, BOARDS } from '../../mcp/simulator.mjs';
 import { encodePng, PANEL_PALETTES } from '../../mcp/png.mjs';
@@ -276,7 +278,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     // its parts answer on any bus (by address alone), so the guide's own bus finds them.
     const ownBus = /busio\.I2C\(\s*board\.(?!SCL\b|STEMMA)/.test(all);
     const partScl = ownBus ? undefined : scl;
-    for (const [lib, part] of [['adafruit_si7021', 'si7021'], ['adafruit_max1704x', 'max17048'], ['adafruit_stcc4', 'stcc4'], ['adafruit_ahtx0', 'aht20'], ['adafruit_mcp9808', 'mcp9808'], ['adafruit_pcf8523', 'pcf8523']]) {
+    for (const [lib, part] of [['adafruit_si7021', 'si7021'], ['adafruit_max1704x', 'max17048'], ['adafruit_stcc4', 'stcc4'], ['adafruit_ahtx0', 'aht20'], ['adafruit_mcp9808', 'mcp9808'], ['adafruit_pcf8523', 'pcf8523'], ['adafruit_aw9523', 'aw9523']]) {
         if (all.includes(lib)) { attachI2CPart(sim.bus, part, { scl: partScl }); made.push(`part: ${part}`); }
     }
     // An SSD1306 OLED (adafruit_displayio_ssd1306), at the address and height the code gives.
@@ -284,6 +286,28 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
         const address = Number((/device_address\s*=\s*(0x3[cCdD])/.exec(all) || [])[1] || 0x3C), height = Number((/SSD1306\([^)]*height\s*=\s*(\d+)/s.exec(all) || [])[1] || 64);
         sim.bus.addI2C(address, new SSD1306({ width: 128, height }), partScl === undefined ? {} : { bus: partScl });
         made.push(`part: SSD1306 128x${height} (0x${address.toString(16)})`);
+    }
+    // IS31FL3731 matrices (adafruit_is31fl3731): one at each address the code names, on each I2C bus it
+    // makes (by their SCL pins, named directly or through a name: I2C1_SCL = board.GP19), so the same
+    // addresses on two buses (Little Connection Machine's eight) don't meet.
+    if (all.includes('adafruit_is31fl3731')) {
+        const named = Object.fromEntries([...all.matchAll(/^\s*(\w+)\s*=\s*board\.GP(\d+)/gm)].map((m) => [m[1], Number(m[2])]));
+        const scls = [...new Set([...all.matchAll(/busio\.I2C\(\s*(?:board\.GP(\d+)|(\w+))/g)].map((m) => (m[1] ? Number(m[1]) : named[m[2]])).filter((n) => n !== undefined))];
+        const addrs = [...new Set([...all.matchAll(/address\s*=\s*(0x7[4-7])/g)].map((m) => Number(m[1])))];
+        for (const a of addrs.length ? addrs : [0x74]) for (const b of scls.length ? scls : [undefined]) attachI2CPart(sim.bus, 'is31fl3731', { scl: b, address: a });
+        made.push(`part: IS31FL3731 x${(addrs.length || 1) * (scls.length || 1)}`);
+    }
+    // An MCP2515 CAN controller (adafruit_mcp2515) on the chip select the code makes (cs = DigitalInOut(board.GPn)).
+    const can = /\bcs\s*=\s*DigitalInOut\(\s*board\.(?:GP)?(\d+)/.exec(all);
+    if (all.includes('adafruit_mcp2515') && can) {
+        const dev = new MCP2515({ cs: Number(can[1]) }); sim.bus.addSPI(dev); sim.bus.addPinDevice(dev);
+        made.push(`part: MCP2515 (CS GP${can[1]})`);
+    }
+    // An SSD1327 grayscale OLED (adafruit_ssd1327), at the address the code gives.
+    if (all.includes('adafruit_ssd1327')) {
+        const address = Number((/device_address\s*=\s*(0x3[cCdD])/.exec(all) || [])[1] || 0x3D);
+        sim.bus.addI2C(address, new SSD1327(), partScl === undefined ? {} : { bus: partScl });
+        made.push(`part: SSD1327 (0x${address.toString(16)})`);
     }
     // A DS18B20 on the pin the code's OneWireBus names (adafruit_ds18x20).
     const ow = /OneWireBus\(\s*board\.GP(\d+)/.exec(all);
