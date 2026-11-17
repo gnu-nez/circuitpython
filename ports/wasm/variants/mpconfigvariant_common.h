@@ -72,9 +72,12 @@
 // Allow loading of .mpy files.
 #define MICROPY_PERSISTENT_CODE_LOAD   (1)
 
-// Extra memory debugging.
-#define MICROPY_MALLOC_USES_ALLOCATED_SIZE (1)
-#define MICROPY_MEM_STATS              (1)
+// Memory accounting as CircuitPython's (py/mpconfig.h's defaults, which circuitpy_mpconfig.h keeps): both
+// were on here, from MicroPython's webassembly port ("extra memory debugging"), which made m_free take a
+// size (CircuitPython's lvfontio, written for the one-argument form, didn't build) and gave the
+// micropython module mem_total, mem_current and mem_peak, which a board hasn't.
+#define MICROPY_MALLOC_USES_ALLOCATED_SIZE (0)
+#define MICROPY_MEM_STATS              (0)
 
 // Enable a small performance boost for the VM.
 #define MICROPY_OPT_COMPUTED_GOTO      (1)
