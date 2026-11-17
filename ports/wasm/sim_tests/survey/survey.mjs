@@ -356,7 +356,7 @@ async function main() {
     await walk('');
     const only = args.only ? new RegExp(args.only, 'i') : null;
     // --list FILE: only the projects named in FILE (one folder, or folder/program.py, per line).
-    const listed = args.list ? new Set((await readFile(args.list, 'utf8')).split('\n').map((l) => l.trim()).filter(Boolean)) : null;
+    const listed = args.list ? new Set((await readFile(args.list, 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))) : null;   // (# lines: comments
     // A listed guide program other than code.py (folder/other.py) is run too.
     const extra = listed ? [...listed].filter((l) => l.endsWith('.py')) : [];
     const todo = [...projects.filter((p) => (!only || only.test(p)) && (!listed || listed.has(p))), ...extra].sort();
