@@ -180,12 +180,20 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     // Made-up settings: the usual Wi-Fi and Adafruit IO names, plus every
     // other name the code reads with os.getenv() (an API token, a location).
     try { await stat(path.join(drive, 'settings.toml')); } catch {
-        const extra = [...new Set([...all.matchAll(/getenv\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/g)].map((m) => m[1]))]
+        const extra = [...new Set([...all.matchAll(/getenv\(\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']/g)].map((m) => m[1]))]
             .filter((k) => !new RegExp(`^${k}\\s*=`, 'm').test(SETTINGS))
             .map((k) => `${k} = "survey-${k.toLowerCase()}"`);
         await writeFile(path.join(drive, 'settings.toml'), SETTINGS + extra.join('\n') + '\n');
     }
-    if (/\bsecrets\b/.test(all)) { try { await stat(path.join(drive, 'secrets.py')); } catch { await writeFile(path.join(drive, 'secrets.py'), SECRETS); } }
+    // secrets.py (the older guides): the usual names, plus every other key the code reads from it.
+    if (/\bsecrets\b/.test(all)) {
+        try { await stat(path.join(drive, 'secrets.py')); } catch {
+            const keys = [...new Set([...all.matchAll(/secrets(?:\[\s*|\.get\(\s*)["']([^"']+)["']/g)].map((m) => m[1]))]
+                .filter((k) => !new RegExp(`"${k}"\\s*:`).test(SECRETS));
+            const more = keys.length ? `secrets.update({${keys.map((k) => `"${k}": "survey-${k.toLowerCase()}"`).join(', ')}})\n` : '';
+            await writeFile(path.join(drive, 'secrets.py'), SECRETS + more);
+        }
+    }
     const index = await bundle();
     // A module the guide imports that's in neither its folder nor the bundle,
     // but in a folder beside it (the Spirit Board's Titano version uses the
