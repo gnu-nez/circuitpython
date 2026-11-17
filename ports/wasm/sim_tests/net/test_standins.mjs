@@ -114,5 +114,60 @@ check(/last: 22\.0/.test(out2), 'Adafruit IO: the value sent reads back (data/la
 check(/no key: True/.test(out2), 'Adafruit IO without its key: 401');
 check(/\bdone\b/.test(out2), 'the Adafruit IO program finished');
 if (!/\bdone\b/.test(out2) || failed) console.log(out2);
+
+// The ChatGPT guide's pieces: OpenAI's chat completions, streamed as the guide reads them (line by line
+// from iter_content, "data:" events, the tokens in choices[0].delta.content, [DONE]) and not, and
+// without a key; and an SSD1306 OLED on the Pico 2 W's STEMMA I2C, through i2cdisplaybus and
+// adafruit_displayio_ssd1306, read back pixel by pixel.
+const drive3 = await mkdtemp(path.join(os.tmpdir(), 'standins-ai-'));
+await mkdir(path.join(drive3, 'lib'));
+for (const l of ['adafruit_requests.py', 'adafruit_connection_manager.py', 'adafruit_displayio_ssd1306.py']) await cp(path.join(lib, l), path.join(drive3, 'lib', l));
+const ai = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive3, network: { backend: 'standins' },
+    custom: { format: 'cpwasm-custom-board/1', name: 'Pico 2 W with an OLED', base: 'raspberry_pi_pico2_w', parts: [{ id: 'oled', type: 'ssd1306' }] } });
+await ai.start();
+await ai.writeDriveFile('settings.toml', 'CIRCUITPY_WIFI_SSID = "simnet"\nCIRCUITPY_WIFI_PASSWORD = "simpassword"\n');
+await ai.writeDriveFile('t.py', [
+    'import os, json, board, displayio, i2cdisplaybus, wifi, socketpool, ssl, adafruit_requests, adafruit_displayio_ssd1306',
+    'displayio.release_displays()',
+    'display = adafruit_displayio_ssd1306.SSD1306(i2cdisplaybus.I2CDisplayBus(board.STEMMA_I2C(), device_address=0x3D, reset=board.GP9), width=128, height=64)',
+    'g = displayio.Group(); bm = displayio.Bitmap(64, 64, 2); pal = displayio.Palette(2); pal[1] = 0xFFFFFF; bm.fill(1)',
+    'g.append(displayio.TileGrid(bm, pixel_shader=pal)); display.root_group = g; display.refresh()',
+    'wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))',
+    'requests = adafruit_requests.Session(socketpool.SocketPool(wifi.radio), ssl.create_default_context())',
+    'url = "https://api.openai.com/v1/chat/completions"',
+    'ask = {"model": "gpt-3.5-turbo", "messages": [{"role": "user", "content": "Name a superpower"}]}',
+    'print("no key:", requests.post(url, json=ask).status_code)',
+    'key = {"Authorization": "Bearer k"}',
+    'print("whole:", requests.post(url, json=ask, headers=key).json()["choices"][0]["message"]["content"][:24])',
+    'ask["stream"] = True',
+    'tokens, line, done = [], b"", False',
+    'with requests.post(url, json=ask, headers=key) as r:',
+    '    for c in r.iter_content():',
+    '        if c != b"\\n":',
+    '            line += c',
+    '            continue',
+    '        t, line = line.decode(), b""',
+    '        if t.startswith("data: [DONE]"):',
+    '            done = True',
+    '            break',
+    '        if t.startswith("data:"):',
+    '            tokens.append(json.loads(t[5:])["choices"][0]["delta"].get("content", ""))',
+    'text = "".join(tokens)',
+    'print("streamed:", done, len(tokens) > 10, "Name a superpower" in text)',
+    'print("done")',
+].join('\n'));
+ai.runFile('/t.py');
+await ai.waitFor({ timeoutMs: 30000, minMs: 50, until: () => ai.state().phase !== 'code' });
+const out3 = ai.readConsole({ all: true });
+const oled = ai.devices.custom.oled;
+const lit = (x0, x1) => { let n = 0; for (let y = 0; y < 64; y++) for (let x = x0; x < x1; x++) n += oled.pixel(x, y) ? 1 : 0; return n; };
+const [left, right] = [lit(0, 64), lit(64, 128)];
+ai.close();
+check(left === 4096 && right === 0, `an SSD1306 on STEMMA I2C (0x3D), through i2cdisplaybus and adafruit_displayio_ssd1306: a white 64x64 square at the left, upright (lit: left ${left} of 4096, right ${right})`);
+check(/no key: 401/.test(out3), 'OpenAI without its key: 401');
+check(/whole: This is an offline answ/.test(out3), 'OpenAI, not streamed: one chat.completion, its message read');
+check(/streamed: True True True/.test(out3), 'OpenAI streamed: server-sent events read line by line, as the guide does: the tokens, the question quoted, [DONE]');
+check(/\bdone\b/.test(out3), 'the OpenAI and OLED program finished');
+if (!/\bdone\b/.test(out3) || !/streamed: True True True/.test(out3)) console.log(out3);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);
