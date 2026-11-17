@@ -874,6 +874,12 @@ async function start() {
     const bleCard = board.remote && board.ble ? bleUi.mountBleCard({ lower: $('lower'), params, backend: board.ble })
         : ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
     if (debugUi) debugCard = debugUi.mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: true, setStatus });
+    // Real pins over USB (js/ui/realpins-card.mjs): the board's pins, from the pin tables.
+    try {
+        const tables = await (await fetch('./js/boards/pin-tables.json')).json();
+        const pinsHere = tables.boards?.[customBoard?.base || entry.id]?.pins;
+        if (pinsHere) (await import('./js/ui/realpins-card.mjs')).mountRealPinsCard($('lower'), { board, pins: pinsHere });
+    } catch (e) { console.warn('real pins card:', e.message); }
     // Every card gets a bar: drag to move it, fold it up, pop it out (js/ui/cards.mjs).
     const { setupCards } = await import('./js/ui/cards.mjs');
     const cards = setupCards({ boardId: entry.id, containers: { left: $('leftColumn'), lower: $('lower'), right: $('rightColumn') },
