@@ -5,8 +5,12 @@
 # aren't frozen, as on the board: they go in the drive's lib/.
 include("$(PORT_DIR)/variants/browser/manifest.py")
 module("rp2pio.py", "../../modules/rp2pio_sim", opt=3)
-for name in ("audiocore", "audiomixer", "audiobusio", "audiomp3"):
+# audiopwmio too (the RP2350 build has it: PWM audio on any pin, as the MP3 guides use), with the
+# audio output it shares with audioio (_simaudioout); and sdcardio (a card whose files are the drive's
+# /.sdcard folder, as the PyPortal's), as the real board has it for an SD breakout or the Adalogger.
+for name in ("audiocore", "audiomixer", "audiobusio", "audiomp3", "audiopwmio", "_simaudioout"):
     module(name + ".py", "../../modules/audio_sim", opt=3)
+module("sdcardio.py", "../../modules/sdcard_sim", opt=3)
 module("pulseio.py", "../../modules/pulseio_sim", opt=3)
 module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
 for name in ("usb_hid", "usb_midi", "usb_cdc"):
