@@ -33,6 +33,30 @@ const QUOTES = [
 // The IoT hub the provisioning stand-in assigns devices to (and the hub stand-in answers as).
 export const AZURE_HUB = 'circuitpython-standin.azure-devices.net';
 
+// A picture as a BMP (bottom-up rows): a soft two-colour gradient with a frame, its colours from the
+// seed (a url), so different pictures differ.  16 bits: RGB565 with BI_BITFIELDS masks; 24 bits: BGR.
+export function standinBmp(w, h, bits, seed = '') {
+    let x = 2166136261;
+    for (const c of seed) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0;
+    const c1 = [64 + (x & 127), 64 + ((x >> 7) & 127), 96 + ((x >> 14) & 127)], c2 = [255 - c1[2], 200 - (c1[0] >> 1), 255 - c1[1]];
+    const rowBytes = Math.ceil((w * bits / 8) / 4) * 4, extra = bits === 16 ? 12 : 0;
+    const off = 14 + 40 + extra, size = off + rowBytes * h, buf = new Uint8Array(size), v = new DataView(buf.buffer);
+    buf[0] = 0x42; buf[1] = 0x4D; v.setUint32(2, size, true); v.setUint32(10, off, true);
+    v.setUint32(14, 40, true); v.setInt32(18, w, true); v.setInt32(22, h, true); v.setUint16(26, 1, true); v.setUint16(28, bits, true);
+    v.setUint32(30, bits === 16 ? 3 : 0, true); v.setUint32(34, rowBytes * h, true); v.setInt32(38, 2835, true); v.setInt32(42, 2835, true);
+    if (bits === 16) { v.setUint32(54, 0xF800, true); v.setUint32(58, 0x07E0, true); v.setUint32(62, 0x001F, true); }
+    for (let row = 0; row < h; row++) {
+        const y = h - 1 - row, base = off + row * rowBytes;
+        for (let col = 0; col < w; col++) {
+            const t = (col / Math.max(1, w - 1) + y / Math.max(1, h - 1)) / 2, edge = col < 3 || y < 3 || col >= w - 3 || y >= h - 3;
+            const [r, g, b] = edge ? [255, 255, 255] : c1.map((a, i) => Math.round(a + (c2[i] - a) * t));
+            if (bits === 16) v.setUint16(base + col * 2, ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3), true);
+            else { buf[base + col * 3] = b; buf[base + col * 3 + 1] = g; buf[base + col * 3 + 2] = r; }
+        }
+    }
+    return buf;
+}
+
 // Adafruit IO's time service: strftime (fmt, as the service's), seconds, struct; tz an IANA name.
 function ioTime(kind, q) {
     const tz = q.tz || 'Etc/UTC';
@@ -145,6 +169,10 @@ export const STANDINS = [
         // again, data sent reads back (data/last, data?limit=).  Data sent to a feed that doesn't
         // exist makes it, as the real service does.
         handle(req, state) {
+            if (req.path.split('?')[0] === '/api/v2/stats') {          // the service's public figures (PyPortal_AdafruitIO)
+                return json(200, { io_plus: { io_plus_subscriptions: 4821 }, users: { users_active_30_days: 23517, users_total: 412093 },
+                    data: { data_points_last_minute: 61234, data_points_total: 9876543210 } });
+            }
             const m = req.path.split('?')[0].match(/^\/api\/v2\/([^/]+)\/(.+)$/);
             if (!m) return null;
             const [, user, rest] = m;
@@ -166,6 +194,13 @@ export const STANDINS = [
             // The time service (adafruit_portalbase's get_local_time): the computer's own time, in the
             // time zone asked for (tz, an IANA name; the service's default UTC).
             if (parts[0] === 'integrations' && parts[1] === 'time') return ioTime(parts[2], req.query);
+            // The image formatter (adafruit_pyportal's image_converter_url): a BMP of the size asked for, at
+            // 16 bits (RGB565, BI_BITFIELDS, as OnDiskBitmap reads it) or 24; a picture made from the url.
+            if (parts[0] === 'integrations' && parts[1] === 'image-formatter') {
+                const w = Math.max(1, Math.min(480, Number(req.query.width) || 320)), h = Math.max(1, Math.min(480, Number(req.query.height) || 240));
+                const bits = /24/.test(req.query.output || '') ? 24 : 16;
+                return { status: 200, headers: { 'Content-Type': 'image/bmp' }, body: standinBmp(w, h, bits, String(req.query.url || '')) };
+            }
             if (parts[0] !== 'feeds') return json(404, { error: 'not found - API documentation can be found at https://io.adafruit.com/api/docs' });
             if (parts.length === 1) {
                 if (req.method === 'GET') return json(200, Object.values(u.feeds).map(feedJson));
@@ -491,6 +526,126 @@ export const STANDINS = [
                 projectDescription: `An open-source hardware project, number ${i} (a stand-in description).`, responsibleParty: 'Stand-in Maker', country: 'United States' }));
             if (one) { const it = items.find((x) => x.oshwaUid === one[1]); return it ? json(200, [it]) : json(404, { message: 'Project not found' }); }   // a list of the one, as the real API
             return json(200, { total: items.length, limit: Number(req.query.limit) || 300, offset: Number(req.query.offset) || 0, items: Number(req.query.offset) ? [] : items });
+        },
+    },
+    {
+        name: 'Open Notify (astronauts, the ISS)',
+        hosts: ['api.open-notify.org'],
+        guide: 'PyPortal_Astronauts, PyPortal_ISS_Tracker',
+        handle(req) {
+            const path = req.path.split('?')[0];
+            if (path === '/astros.json') {
+                const people = [['Stand-in Commander', 'ISS'], ['Stand-in Engineer', 'ISS'], ['Stand-in Scientist', 'ISS'], ['Stand-in Pilot', 'Tiangong'], ['Stand-in Specialist', 'Tiangong']];
+                return json(200, { message: 'success', number: people.length, people: people.map(([name, craft]) => ({ name, craft })) });
+            }
+            if (path === '/iss-now.json') {       // an orbit of about 92 minutes, as the real one
+                const t = Date.now() / 1000, a = (t % 5520) / 5520 * 2 * Math.PI;
+                return json(200, { message: 'success', timestamp: Math.floor(t), iss_position: { latitude: (51.6 * Math.sin(a)).toFixed(4), longitude: (((t / 5520 * 360 * 0.93) % 360) - 180).toFixed(4) } });
+            }
+            return null;
+        },
+    },
+    {
+        name: 'Hackster (a project\'s statistics)',
+        hosts: ['api.hackster.io'],
+        guide: 'PyPortal_Hackster, PyPortal_HacksterStream',
+        handle(req) {
+            const m = /^\/v2\/projects\/([^/?]+)$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            if (!req.query.client_id || req.query.client_id === 'None') return json(401, { error: 'invalid_client' });
+            return json(200, { id: 1234, name: m[1], url: `https://www.hackster.io/project/${m[1]}`, stats: { views: 15234, respects: 212, comments: 31, impressions: 98123 } });
+        },
+    },
+    {
+        name: 'NASA (the astronomy picture of the day)',
+        hosts: ['api.nasa.gov'],
+        guide: 'PyPortal_NASA',
+        handle(req) {
+            if (req.path.split('?')[0] !== '/planetary/apod') return null;
+            if (!req.query.api_key) return json(403, { error: { code: 'API_KEY_MISSING', message: 'No api_key was supplied.' } });
+            const date = new Date().toISOString().slice(0, 10);
+            return json(200, { date, title: 'A Stand-in Nebula', media_type: 'image', service_version: 'v1',
+                explanation: 'A picture of the day from the simulator\'s stand-in.', url: `https://apod.nasa.gov/apod/image/standin_${date}.jpg`, hdurl: `https://apod.nasa.gov/apod/image/standin_${date}_big.jpg` });
+        },
+    },
+    {
+        name: 'Cleveland Museum of Art (open access)',
+        hosts: ['openaccess-api.clevelandart.org'],
+        guide: 'PyPortal_CMA_Art_Frame',
+        handle(req) {
+            if (req.path.split('?')[0] !== '/api/artworks') return null;
+            const n = Number(req.query.skip) || 1;
+            return json(200, { info: { total: 30000, parameters: req.query }, data: [{ id: 100000 + n, accession_number: `1900.${n}`, title: `Stand-in Landscape No. ${n}`,
+                creation_date: '1880', culture: ['American'], type: 'Painting', url: `https://clevelandart.org/art/1900.${n}`,
+                creators: [{ id: 1, description: 'A Stand-in Painter (American, 1850-1920)', role: 'artist' }],
+                images: { web: { url: `https://openaccess-cdn.clevelandart.org/1900.${n}/1900.${n}_web.jpg`, width: '893', height: '670' } } }] });
+        },
+    },
+    {
+        name: 'shibe.online (pictures)',
+        hosts: ['shibe.online'],
+        guide: 'PyPortal_Cutefuzz',
+        handle(req) {
+            const m = /^\/api\/(shibes|cats|birds)$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const n = Math.min(Number(req.query.count) || 1, 10);
+            return json(200, [...Array(n).keys()].map((i) => `https://cdn.shibe.online/${m[1]}/standin${Date.now() % 1000}${i}.jpg`));
+        },
+    },
+    {
+        name: 'GitHub API (a repository)',
+        hosts: ['api.github.com'],
+        guide: 'PyPortal_GithubStars',
+        handle(req) {
+            const m = /^\/repos\/([^/]+)\/([^/]+)$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            return json(200, { id: 50000, name: m[2], full_name: `${m[1]}/${m[2]}`, html_url: `https://github.com/${m[1]}/${m[2]}`,
+                stargazers_count: 4321, watchers_count: 4321, forks_count: 1234, open_issues_count: 567, subscribers_count: 210 });
+        },
+    },
+    {
+        name: 'Thingiverse (a user\'s things)',
+        hosts: ['api.thingiverse.com'],
+        guide: 'PyPortal_Thingiverse',
+        handle(req) {
+            const m = /^\/users\/([^/]+)\/things$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            if (!req.query.access_token || req.query.access_token === 'None') return json(401, { error: 'Unauthorized' });
+            const n = Math.min(Number(req.query.per_page) || 3, 10);
+            return json(200, [...Array(n).keys()].map((i) => ({ id: 4000000 + i, name: `Stand-in Thing ${i + 1}`, public_url: `https://www.thingiverse.com/thing:${4000000 + i}`,
+                thumbnail: `https://cdn.thingiverse.com/assets/standin${i}/thumb.jpg`, creator: { name: m[1] } })));
+        },
+    },
+    {
+        name: 'Hackaday.io API (a project)',
+        hosts: ['api.hackaday.io'],
+        guide: 'PyPortal_HaDSkulls',
+        handle(req) {
+            const m = /^\/v1\/projects\/(\d+)$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            return json(200, { id: Number(m[1]), name: 'A Stand-in Project', skulls: 128, followers: 64, views: 9876, comments: 12 });
+        },
+    },
+    {
+        name: 'Twitter syndication (follower counts)',
+        hosts: ['cdn.syndication.twimg.com'],
+        guide: 'PyPortal_TwitterFollowers',
+        handle(req) {
+            if (req.path.split('?')[0] !== '/widgets/followbutton/info.json') return null;
+            return json(200, String(req.query.screen_names || 'adafruit').split(',').map((n, i) => ({ id: String(20731304 + i), screen_name: n, name: n, followers_count: 172345 + i, following: false })));
+        },
+    },
+    {
+        name: 'Shields.io (a Discord badge)',
+        hosts: ['img.shields.io'],
+        guide: 'PyPortal_Discord',
+        handle(req) {
+            const m = /^\/discord\/(\d+)\.svg$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const body = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="20" role="img" aria-label="chat: 2345 online"><title>chat: 2345 online</title>' +
+                '<g><rect width="33" height="20" fill="#555"/><rect x="33" width="87" height="20" fill="#7289da"/></g><g fill="#fff" font-size="110">' +
+                '<text x="175" y="140" transform="scale(.1)">chat</text><text x="755" y="140" transform="scale(.1)">2345 online</text></g></svg>';
+            return { status: 200, headers: { 'Content-Type': 'image/svg+xml;charset=utf-8' }, body };
         },
     },
 ];
