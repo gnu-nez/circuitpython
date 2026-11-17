@@ -160,6 +160,12 @@ on one of them.
 | standard | ~0.9 MB | No | Node.js CLI and tests |
 | browser | ~1.0 MB | framebufferio + terminalio | The page, boards with displays |
 
+## Real pins over USB
+
+A program's output pins can drive a real CircuitPython board's pins too, over USB serial (Chrome or
+Edge: Web Serial), with the page's **Real pins over USB** card: a simulated blink lights a real LED.
+How to use it, and how to test it on a board step by step: [REAL-PINS.md](REAL-PINS.md).
+
 ## Hardware simulation
 
 The C side is the chip: each board's own `board.c` and `pins.c` and
