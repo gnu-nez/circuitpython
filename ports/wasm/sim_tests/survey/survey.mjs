@@ -259,7 +259,11 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     }
     // The PyPortals: a card in the SD slot (the drive's .sdcard folder), as the guides that fetch pictures
     // ask for (adafruit_pyportal saves each to /sd; with no card it can't: "Insert an SD card").  --no-sd: none.
-    if (BOARD.startsWith('adafruit_pyportal') && !args['no-sd']) await mkdir(path.join(drive, '.sdcard'), { recursive: true });
+    // (And any board whose guide uses an SD card itself: sdcardio, adafruit_sdcard, as its hardware has one.)
+    if ((BOARD.startsWith('adafruit_pyportal') || /\bsdcardio\b|adafruit_sdcard/.test(all)) && !args['no-sd']) {
+        await mkdir(path.join(drive, '.sdcard'), { recursive: true });
+        await mkdir(path.join(drive, 'sd'), { recursive: true });      // (the mount point, which CircuitPython makes on a fresh drive)
+    }
     const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {},
         network: NET ? { backend: NET, ioFeedsExist: true, guideFile: (rel) => { try { return readFileSync(path.join(args.guides, rel)); } catch { return null; } } } : null });
     await sim.start();
@@ -272,7 +276,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     // its parts answer on any bus (by address alone), so the guide's own bus finds them.
     const ownBus = /busio\.I2C\(\s*board\.(?!SCL\b|STEMMA)/.test(all);
     const partScl = ownBus ? undefined : scl;
-    for (const [lib, part] of [['adafruit_si7021', 'si7021'], ['adafruit_max1704x', 'max17048'], ['adafruit_stcc4', 'stcc4'], ['adafruit_ahtx0', 'aht20']]) {
+    for (const [lib, part] of [['adafruit_si7021', 'si7021'], ['adafruit_max1704x', 'max17048'], ['adafruit_stcc4', 'stcc4'], ['adafruit_ahtx0', 'aht20'], ['adafruit_mcp9808', 'mcp9808'], ['adafruit_pcf8523', 'pcf8523']]) {
         if (all.includes(lib)) { attachI2CPart(sim.bus, part, { scl: partScl }); made.push(`part: ${part}`); }
     }
     // An SSD1306 OLED (adafruit_displayio_ssd1306), at the address and height the code gives.
