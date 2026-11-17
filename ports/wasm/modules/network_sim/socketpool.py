@@ -15,6 +15,7 @@ _ENOTCONN = getattr(errno, "ENOTCONN", 107)
 _ETIMEDOUT = getattr(errno, "ETIMEDOUT", 116)
 _EAGAIN = getattr(errno, "EAGAIN", 11)
 _POLL = 0.005
+_HTTP_METHODS = (b"GET", b"POST", b"PUT", b"DELETE", b"PATCH", b"HEAD", b"OPTIONS")
 
 
 def _online(pool):
@@ -40,6 +41,8 @@ class Socket:
     def __init__(self, pool, family, type_, proto):
         self._pool, self.family, self.type, self.proto = pool, family, type_, proto
         self._timeout = None
+        self._ahead = b""          # a reply's first bytes, read while send() waited for them (below)
+        self._request = b""        # what's been sent since the last whole HTTP request
         self._id = None
         self._tls = False
         self._server_hostname = None
@@ -84,7 +87,55 @@ class Socket:
         n = _simnet.send(self._id, data)
         if n < 0:
             raise OSError(-n)
+        if self.type == SocketPool.SOCK_STREAM and self._timeout != 0:
+            self._await_reply(bytes(memoryview(data)[:n]))
         return n
+
+    # A whole HTTP request sent: wait here for the reply's first bytes, and keep them for
+    # recv_into.  Here, called from the program's own code, the wait is a pause, and the host
+    # can bring the reply meanwhile.  adafruit_requests reads the reply in a constructor
+    # (Response.__init__), which runs from C, where without JSPI a wait can't pause: it
+    # busy-waited while the host, which brings the data, couldn't run, until the socket's
+    # timeout (60 s for adafruit_requests).  Only an HTTP request (a method, the blank line,
+    # all of its body) waits; other protocols (MQTT) send and read as before.
+    def _await_reply(self, sent):
+        req = self._request + sent
+        if len(req) > 65536:
+            req = b""
+        self._request = req
+        end = req.find(b"\r\n\r\n")
+        if end < 0:
+            return
+        if req[:req.find(b" ")] not in _HTTP_METHODS:
+            self._request = b""
+            return
+        length = 0
+        for line in req[:end].split(b"\r\n")[1:]:
+            name, _, value = line.partition(b":")
+            if name.strip().lower() == b"content-length":
+                try:
+                    length = int(value.strip())
+                except ValueError:
+                    length = 0
+        if len(req) < end + 4 + length:
+            return                  # the body isn't all sent yet
+        self._request = req[end + 4 + length:]
+        buf = bytearray(1024)
+
+        def check():
+            n = _simnet.recv_into(self._id, buf, len(buf))
+            if n > 0:
+                self._ahead += bytes(buf[:n])
+                return n
+            if n == 0:
+                return 0            # closed: recv_into says so in turn
+            if n == -_EAGAIN:
+                return None
+            raise OSError(-n)
+        try:
+            _wait(check, self._timeout)
+        except OSError:
+            pass                    # recv_into meets the timeout or the error again, as before
 
     def sendall(self, data):
         view = memoryview(data)
@@ -104,6 +155,11 @@ class Socket:
         if self._id is None:
             raise OSError(_ENOTCONN)
         nbytes = bufsize or len(buffer)
+        if self._ahead:             # the reply's first bytes, read while send() waited
+            n = min(nbytes, len(self._ahead))
+            buffer[:n] = self._ahead[:n]
+            self._ahead = self._ahead[n:]
+            return n
 
         def check():
             n = _simnet.recv_into(self._id, buffer, nbytes)
