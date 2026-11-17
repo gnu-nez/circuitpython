@@ -117,9 +117,30 @@ export const STANDINS = [
         hosts: ['api.openweathermap.org'],
         guide: 'Pico_W_CircuitPython_WiFi_Examples/Pico_W_JSON_Feed',
         handle(req) {
-            if (req.path.split('?')[0] !== '/data/2.5/weather') return null;
-            const q = req.query;
+            const path = req.path.split('?')[0], q = req.query;
+            if (!['/data/2.5/weather', '/data/2.5/forecast', '/data/2.5/onecall', '/data/3.0/onecall', '/geo/1.0/direct', '/geo/1.0/reverse'].includes(path)) return null;
             if (!q.appid) return json(401, { cod: 401, message: 'Invalid API key. Please see https://openweathermap.org/faq#error401 for more info.' });
+            const now = Math.floor(Date.now() / 1000), tz = -18000, lat = Number(q.lat) || 40.7834, lon = Number(q.lon) || -73.9663;
+            const icons = ['01d', '02d', '03d', '04d', '10d', '09d', '13d', '50d'], mains = ['Clear', 'Clouds', 'Clouds', 'Clouds', 'Rain', 'Rain', 'Snow', 'Mist'];
+            const sky = (i) => [{ id: 800 + i, main: mains[i % 8], description: mains[i % 8].toLowerCase(), icon: icons[i % 8] }];
+            // Geocoding: no true, false or null in it (the MagTag weather guides read it with eval()).
+            if (path === '/geo/1.0/direct') return json(200, [{ name: (q.q || 'New York').split(',')[0], lat: 40.7128, lon: -74.006, country: 'US', state: 'New York' }]);
+            if (path === '/geo/1.0/reverse') return json(200, [{ name: 'New York', lat, lon, country: 'US', state: 'New York' }]);
+            if (path === '/data/2.5/forecast') {      // five days in three-hour steps: cnt 40, as the guide checks
+                return json(200, { cod: '200', message: 0, cnt: 40, list: [...Array(40).keys()].map((i) => {
+                    const dt = Math.floor(now / 10800) * 10800 + (i + 1) * 10800, t = 283 + 4 * Math.sin(i * Math.PI / 4);
+                    return { dt, main: { temp: +t.toFixed(2), feels_like: +(t - 1).toFixed(2), temp_min: +(t - 1.5).toFixed(2), temp_max: +(t + 1.5).toFixed(2), pressure: 1016, humidity: 70 },
+                        weather: sky(Math.floor(i / 8)), clouds: { all: 40 }, wind: { speed: 4.1, deg: 250 }, dt_txt: new Date(dt * 1000).toISOString().slice(0, 19).replace('T', ' ') };
+                }), city: { id: 5128581, name: 'New York', coord: { lat, lon }, country: 'US', population: 8175133, timezone: tz, sunrise: now - 30000, sunset: now + 6000 } });
+            }
+            if (path.endsWith('/onecall')) {          // (2.5's One Call was retired for 3.0: both answered, as the guide asks 2.5)
+                const day = Math.floor((now + tz) / 86400) * 86400 - tz + 43200;
+                return json(200, { lat, lon, timezone: 'America/New_York', timezone_offset: tz,
+                    current: { dt: now, sunrise: day - 18000, sunset: day + 17000, temp: 285.4, feels_like: 284.6, pressure: 1016, humidity: 72, wind_speed: 4.6, weather: sky(1) },
+                    daily: [...Array(8).keys()].map((i) => ({ dt: day + i * 86400, sunrise: day + i * 86400 - 18000, sunset: day + i * 86400 + 17000,
+                        temp: { day: +(285 + 2 * Math.sin(i)).toFixed(2), min: 280.1, max: +(288 + Math.sin(i)).toFixed(2), night: 281.2, eve: 284.3, morn: 280.9 },
+                        humidity: 65, wind_speed: 5.2, wind_deg: 240, weather: sky(i), clouds: 40, pop: 0.2, uvi: 2.1 })) });
+            }
             const city = (q.q || 'Manhattan,US').split(',')[0].trim() || 'Manhattan';
             return json(200, {
                 coord: { lon: -73.9663, lat: 40.7834 },
@@ -129,8 +150,8 @@ export const STANDINS = [
                 visibility: 10000,
                 wind: { speed: 4.63, deg: 250 },
                 clouds: { all: 75 },
-                dt: 1763300000,
-                sys: { type: 2, id: 2039034, country: 'US', sunrise: 1763292000, sunset: 1763328000 },
+                dt: now,
+                sys: { type: 2, id: 2039034, country: 'US', sunrise: now - 30000, sunset: now + 6000 },
                 timezone: -18000,
                 id: 5125771,
                 name: city,
@@ -143,6 +164,12 @@ export const STANDINS = [
         hosts: ['api.twitter.com', 'api.x.com'],
         guide: 'Pico_W_CircuitPython_WiFi_Examples/Pico_W_Twitter_Feed',
         handle(req, state) {
+            if (req.path.split('?')[0] === '/1.1/statuses/user_timeline.json') {
+                // (Twitter's v1.1 API, which MagTag_Twitter calls, has been retired: answered as the guide expects.)
+                if (!/^Bearer \S+/.test(req.header('authorization') || '')) return json(401, { errors: [{ code: 89, message: 'Invalid or expired token.' }] });
+                const name = req.query.screen_name || 'adafruit', text = 'New Learn Guide! A stand-in tweet, from the simulator.';
+                return json(200, [{ created_at: new Date().toUTCString().replace(/,/, ''), id_str: '1790000000000000000', text, full_text: text, user: { name: 'Adafruit Industries', screen_name: name } }]);
+            }
             if (req.path.split('?')[0] !== '/2/tweets/search/recent') return null;
             const auth = req.header('authorization') || '';
             if (!/^Bearer \S+/.test(auth) || /Bearer None$/.test(auth)) {
@@ -391,9 +418,16 @@ export const STANDINS = [
         name: 'GitHub raw files (the guides\' data)',
         hosts: ['raw.githubusercontent.com'],
         guide: 'MagTag_Killed_By_Google, MagTag_Covid_Vaccination, MagTag_NYC_Positivity',
-        // The files these guides fetch, in their real formats, with stand-in data; any other: 404.
-        handle(req) {
+        // The files these guides fetch, in their real formats, with stand-in data; the Learning Guides
+        // repository's own files from a checkout when the backend has one (guideFile: the survey's);
+        // any other: 404.
+        handle(req, _state, all) {
             const path = decodeURIComponent(req.path.split('?')[0]);
+            const own = /^\/adafruit\/Adafruit_Learning_System_Guides\/(?:main|master)\/(.+)$/.exec(path);
+            if (own && all?.__guideFile) {
+                const bytes = all.__guideFile(own[1]);
+                if (bytes) return { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: bytes };
+            }
             const text = (body, type = 'text/plain; charset=utf-8') => ({ status: 200, headers: { 'Content-Type': type }, body });
             if (path === '/codyogden/killedbygoogle/main/graveyard.json') {
                 return json(200, [
@@ -835,6 +869,17 @@ export const STANDINS = [
             return json(200, { kind: 'calendar#events', summary: decodeURIComponent(m[1]), timeZone: 'UTC', items });
         },
     },
+    {
+        name: 'The COVID Tracking Project (ended)',
+        hosts: ['api.covidtracking.com'],
+        guide: 'MagTag_CovidTracking',
+        // (The project stopped collecting data in March 2021: its last figures, as the guide reads them.)
+        handle(req) {
+            if (req.path.split('?')[0] !== '/v1/us/current.json') return null;
+            return json(200, [{ date: 20210307, states: 56, positive: 28756489, positiveIncrease: 41835, hospitalizedCurrently: 40199,
+                hospitalizedIncrease: 726, death: 515151, deathIncrease: 842, dateChecked: '2021-03-07T24:00:00Z', lastModified: '2021-03-07T24:00:00Z' }]);
+        },
+    },
 ];
 
 /** The stand-in for a host name, if there is one. */
@@ -964,7 +1009,8 @@ function mqttSession(service, { ev, say, state, label }) {
  * The backend.  options: standins (the list, STANDINS by default), log(line) (each request), and
  * state (the stand-ins' memory across requests: the next quote, a feed's values; kept per backend).
  */
-export function standinsBackend({ standins = STANDINS, log = null, state = {} } = {}) {
+export function standinsBackend({ standins = STANDINS, log = null, state = {}, guideFile = null } = {}) {
+    if (guideFile) state.__guideFile = guideFile;     // (a Learning Guides checkout's files, for the GitHub stand-in)
     const say = (line) => { try { log?.(`[net] stand-in ${line}`); } catch { /* a log that throws */ } };
     const backend = {
         name: 'standins',
