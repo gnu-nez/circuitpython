@@ -10,7 +10,11 @@
 //
 //   node sim_tests/survey/survey.mjs --guides DIR --bundle LIBDIR --out OUT
 //        [--board adafruit_magtag_2.9_grayscale] [--panel ssd1680|il0373]
-//        [--seconds 20] [--only PATTERN] [--list FILE] [--redo]
+//        [--seconds 20] [--only PATTERN] [--list FILE] [--redo] [--net standins]
+//
+//   --net standins: the network on, answered by the stand-ins (js/net/standins.mjs): each result
+//           records the requests the stand-ins answered and the hosts it asked for that have none
+//           (no_standin), and the report ranks those hosts by how many guides need them.
 //
 //   DIR     a checkout of adafruit/Adafruit_Learning_System_Guides (the
 //           projects to run: every folder with a code.py, filtered by --only)
@@ -38,6 +42,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
 const GUIDES = path.resolve(args.guides), BUNDLE = path.resolve(args.bundle), OUT = path.resolve(args.out);
 const BOARD = args.board || 'adafruit_magtag_2.9_grayscale', PANEL = args.panel || 'ssd1680';
 const SECONDS = Number(args.seconds || 20);   // long enough for guides that sleep before their first slide
+const NET = typeof args.net === 'string' ? args.net : null;   // a network backend for the guides (standins)
 
 // CircuitPython modules that guides import and this port doesn't have yet.
 const NETWORK_MODULES = new Set(['wifi', 'socketpool', 'ssl', 'ipaddress', 'mdns', 'espnow', 'adafruit_requests', 'adafruit_ntp']);
@@ -226,7 +231,8 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
         await mkdir(path.join(drive, 'sd'), { recursive: true });
         await addStandIns(drive, ['.sdcard/standin-1.bmp', '.sdcard/standin-2.bmp', '.sdcard/images/standin-1.bmp', '.sdcard/images/standin-2.bmp', '.sdcard/standin-1.mp3', '.sdcard/standin-2.mp3'], made, display);
     }
-    const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {} });
+    const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {},
+        network: NET ? { backend: NET } : null });
     await sim.start();
     // External sensors a guide's code uses (D7: attach what it needs), on the
     // board's I2C bus: the STEMMA Soil Sensor, the MCP9600 thermocouple amplifier.
@@ -291,6 +297,10 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     const result = { project: rel, board: BOARD, panel: PANEL, seconds: SECONDS, libraries: [...libs].sort(),
         ...outcome, ...(made.length ? { standins: made } : {}), ...(sleeps ? { sleeps } : {}), refreshes: sim.devices.panel?.refreshCount ?? null,
         console_tail: consoleText.split('\n').slice(-25).join('\n') };
+    if (NET) {
+        result.requests = [...consoleText.matchAll(/\[net\] stand-in (GET|POST|PUT|PATCH|DELETE|HEAD) (\S+) -> (\d+)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]}`);
+        result.no_standin = [...new Set([...consoleText.matchAll(/\[net\] stand-in no stand-in for (\S+?):? it doesn't resolve/g)].map((m) => m[1]))];
+    }
     if (sim.devices.display?.frame && sim.devices.display.updates > 1) {      // a TFT (the PyPortal's ILI9341)
         const d = sim.devices.display;
         const img = `${rel.replace(/[\\/]/g, '__')}.png`;
@@ -357,6 +367,15 @@ async function report() {
     if (odd.length) {
         lines.push('', '| Project | sleeps | early (worst ms) | late (worst ms) |', '|---|---|---|---|');
         for (const r of odd) lines.push(`| ${r.project} | ${r.sleeps.count} | ${r.sleeps.early} (${r.sleeps.worstEarlyMs}) | ${r.sleeps.late} (${r.sleeps.worstLateMs}) |`);
+    }
+    if (NET) {
+        const need = new Map();
+        for (const r of results) for (const h of r.no_standin || []) need.set(h, [...(need.get(h) || []), r.project]);
+        lines.push('', `## Network (${NET})`, '', `${results.filter((r) => (r.requests || []).length).length} programs had requests answered; ${need.size} hosts have no stand-in yet:`, '');
+        lines.push('| Host | Programs |', '|---|---|');
+        for (const [h, ps] of [...need].sort((a, b) => b[1].length - a[1].length)) lines.push(`| ${h} | ${ps.length}: ${ps.join(', ')} |`);
+        lines.push('', '| Project | Requests answered |', '|---|---|');
+        for (const r of results) if ((r.requests || []).length) lines.push(`| ${r.project} | ${[...new Set(r.requests)].join('; ')} |`);
     }
     await writeFile(path.join(OUT, 'report.md'), lines.join('\n') + '\n');
     await writeFile(path.join(OUT, 'results.json'), JSON.stringify({ board: BOARD, panel: PANEL, seconds: SECONDS, counts, results }, null, 2));
