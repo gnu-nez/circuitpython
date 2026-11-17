@@ -782,6 +782,59 @@ export const STANDINS = [
             return json(200, { entities: [{ 'guide count': '2,468' }] });
         },
     },
+    {
+        name: 'Google OAuth 2.0 (tokens)',
+        hosts: ['oauth2.googleapis.com'],
+        guide: 'MagTag_Google_Calendar, PyPortal_Google_Calendar (adafruit_oauth2)',
+        // A refresh (grant_type=refresh_token: a new access token) and the limited-input device flow
+        // (device/code, then the device_code grant); the tokens issued are remembered (state.tokens),
+        // for the Google APIs' stand-in to accept.  Without a refresh token: 400 invalid_grant.
+        handle(req, state) {
+            const path = req.path.split('?')[0], q = req.query, scope = 'https://www.googleapis.com/auth/calendar.readonly';
+            const issue = () => { state.n = (state.n || 0) + 1; const t = `ya29.standin-${state.n}`; (state.tokens ??= []).push(t); return t; };
+            if (path === '/device/code') {
+                if (!q.client_id) return json(400, { error: 'invalid_client' });
+                return json(200, { device_code: 'standin-device-code', user_code: 'SIMU-LATE', verification_url: 'https://www.google.com/device', expires_in: 1800, interval: 5 });
+            }
+            if (path !== '/token' || req.method !== 'POST') return null;
+            if (!q.client_id || q.client_id === 'None') return json(401, { error: 'invalid_client', error_description: 'The OAuth client was not found.' });
+            if (q.grant_type === 'refresh_token') {
+                if (!q.refresh_token || q.refresh_token === 'None') return json(400, { error: 'invalid_grant', error_description: 'Bad Request' });
+                return json(200, { access_token: issue(), expires_in: 3599, scope, token_type: 'Bearer' });
+            }
+            if (/device_code$/.test(q.grant_type || '')) {
+                return json(200, { access_token: issue(), expires_in: 3599, refresh_token: '1//standin-refresh-token', scope, token_type: 'Bearer' });
+            }
+            return json(400, { error: 'unsupported_grant_type' });
+        },
+    },
+    {
+        name: 'Google Calendar API (events)',
+        hosts: ['www.googleapis.com'],
+        guide: 'MagTag_Google_Calendar, PyPortal_Google_Calendar',
+        // A calendar's events between timeMin and timeMax, for an access token the OAuth stand-in issued
+        // (401 otherwise, as Google): three, through the window, at its time zone's offset.
+        handle(req, _state, standins) {
+            const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const issued = standins?.['Google OAuth 2.0 (tokens)']?.tokens || [];
+            const token = (/^Bearer (\S+)$/.exec(req.header('authorization') || '') || [])[1];
+            if (!token || !issued.includes(token)) {
+                return json(401, { error: { code: 401, message: 'Request had invalid authentication credentials.', status: 'UNAUTHENTICATED' } });
+            }
+            const q = req.query, min = Date.parse(q.timeMin || '') || Date.now(), max = Date.parse(q.timeMax || '') || min + 86400e3;
+            const off = (/([+-]\d\d:\d\d|Z)$/.exec(q.timeMin || '') || ['Z'])[0];
+            const offMs = off === 'Z' ? 0 : (off[0] === '-' ? -1 : 1) * (Number(off.slice(1, 3)) * 60 + Number(off.slice(4, 6))) * 60e3;
+            const at = (t) => new Date(t + offMs).toISOString().slice(0, 19) + (off === 'Z' ? 'Z' : off);
+            const names = ['Stand-in stand-up meeting', 'Lunch with the simulator', 'Solder the stand-in board'];
+            const n = Math.min(Number(q.maxResults) || 3, names.length), span = max - min;
+            const items = names.slice(0, n).map((summary, i) => {
+                const start = min + span * (i + 1) / (n + 1) - ((min + span * (i + 1) / (n + 1)) % 1800e3);
+                return { kind: 'calendar#event', id: `standin${i}`, status: 'confirmed', summary, start: { dateTime: at(start) }, end: { dateTime: at(start + 3600e3) } };
+            });
+            return json(200, { kind: 'calendar#events', summary: decodeURIComponent(m[1]), timeZone: 'UTC', items });
+        },
+    },
 ];
 
 /** The stand-in for a host name, if there is one. */
@@ -950,7 +1003,7 @@ export function standinsBackend({ standins = STANDINS, log = null, state = {} } 
                 const hostName = (req.header('host') || serverName || host).replace(/:\d+$/, '');
                 let res;
                 try {
-                    res = service.handle(req, state[service.name] ??= {}) || json(404, { error: 'not found', path: req.path });
+                    res = service.handle(req, state[service.name] ??= {}, state) || json(404, { error: 'not found', path: req.path });
                 } catch (e) {
                     res = json(500, { error: String(e?.message || e) });
                 }
