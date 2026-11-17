@@ -189,9 +189,74 @@ export class NetworkBridge {
     close(id) {
         const h = this._handles.get(id);
         if (!h) return;
+        if (h.kind === 'listen') { this.log(`listen on port ${h.port}: closed`); this._handles.delete(id); return; }
         h.conn?.close();
-        if (h.state === STATE.OPEN) this.log(`connect ${h.serverName || h.host}:${h.port}: closed by the program (received ${h.rx} B, sent ${h.tx} B)`);
+        if (h.state === STATE.OPEN && !h.inbound) this.log(`connect ${h.serverName || h.host}:${h.port}: closed by the program (received ${h.rx} B, sent ${h.tx} B)`);
         this._handles.delete(id);
+    }
+
+    // ── The program's server: socketpool's listen and accept, and the host's visitors ──
+
+    /** A listening socket on port (a program's server); its connections come from visit(). */
+    listen(port) {
+        if (!this.enabled) return -E.HOSTUNREACH;
+        const id = this._next++;
+        this._handles.set(id, { kind: 'listen', port, state: STATE.OPEN, queue: [], inbox: [], rx: 0, tx: 0, conn: null });
+        this.log(`listen on port ${port}`);
+        return id;
+    }
+
+    /** The next connection waiting on a listening socket: its id, or -EAGAIN while none waits. */
+    accept(id) {
+        const h = this._handles.get(id);
+        if (!h || h.kind !== 'listen') return -E.NOTCONN;
+        const c = h.queue.shift();
+        return c === undefined ? -E.AGAIN : c;
+    }
+
+    /** The ports the program listens on. */
+    listening() { return [...this._handles.values()].filter((h) => h.kind === 'listen').map((h) => h.port); }
+
+    /**
+     * Connect to the program's server on port, as a browser or another device on its Wi-Fi network
+     * would (the page, MCP, a test): null if nothing listens there (refused).  The visitor sends
+     * (send(text or bytes)), reads what came back (text(), bytes()), and response(timeoutMs) waits
+     * until the program closes the connection, or an HTTP reply is complete by its Content-Length.
+     */
+    visit(port, { from = '192.168.4.10' } = {}) {
+        const listener = [...this._handles.values()].find((h) => h.kind === 'listen' && h.port === port);
+        if (!listener) { this.log(`visit port ${port}: refused (nothing listens there)`); return null; }
+        const id = this._next++, chunks = [];
+        let closed = false;
+        const h = { kind: 'tcp', host: from, port, inbound: true, state: STATE.OPEN, error: 0, inbox: [], rx: 0, tx: 0,
+            conn: { write: (bytes) => { chunks.push(bytes.slice()); }, close: () => { closed = true; } } };
+        this._handles.set(id, h);
+        listener.queue.push(id);
+        this.log(`visit port ${port} from ${from}`);
+        const bytes = () => { const n = chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out; };
+        const text = () => new TextDecoder().decode(bytes());
+        const complete = () => {
+            if (closed) return true;
+            const t = text(), end = t.indexOf('\r\n\r\n');
+            if (end < 0) return false;
+            const m = t.slice(0, end).match(/\r\ncontent-length:\s*(\d+)/i);
+            return Boolean(m) && new TextEncoder().encode(t.slice(end + 4)).length >= Number(m[1]);
+        };
+        return {
+            send: (data) => { const b = typeof data === 'string' ? new TextEncoder().encode(data) : data; h.inbox.push(b); h.rx += b.length; },
+            close: () => { if (h.state === STATE.OPEN) h.state = STATE.CLOSED; },
+            get closed() { return closed; },
+            bytes, text,
+            response: (timeoutMs = 10000) => new Promise((resolve, reject) => {
+                const t0 = Date.now();
+                const tick = () => {
+                    if (complete()) return resolve(text());
+                    if (Date.now() - t0 > timeoutMs) return reject(new Error(`no complete reply from port ${port} in ${timeoutMs} ms (received: ${JSON.stringify(text().slice(0, 120))})`));
+                    setTimeout(tick, 10);
+                };
+                tick();
+            }),
+        };
     }
 
     /** The hw.net_* imports for HardwareBus (bus.attachNetwork(bridge)). */
@@ -211,6 +276,8 @@ export class NetworkBridge {
             net_open: (udp, hostPtr, hostLen, port, tls, sniPtr, sniLen) =>
                 this.open(udp ? 'udp' : 'tcp', str(hostPtr, hostLen), port, Boolean(tls), sniLen ? str(sniPtr, sniLen) : null),
             net_state: (id) => this.state(id),
+            net_listen: (port) => this.listen(port),
+            net_accept: (id) => this.accept(id),
             net_send: (id, ptr, len, toPtr, toLen, toPort) =>
                 this.send(id, bus._bytes(ptr, len).slice(), toLen ? str(toPtr, toLen) : null, toPort),
             net_recv: (id, ptr, cap) => {

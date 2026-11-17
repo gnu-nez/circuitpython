@@ -89,6 +89,13 @@ __attribute__((import_module("hw"), import_name("net_recv")))
 int32_t hw_net_recv(int32_t id, uint8_t *buf, uint32_t cap);
 __attribute__((import_module("hw"), import_name("net_close")))
 int32_t hw_net_close(int32_t id);
+// The program's server (socketpool's listen and accept): net_listen(port) -> a listening id or
+// -errno; net_accept(id) -> a connection's id, -EAGAIN while none waits.  Connections come from
+// the host's visitors (js/net/bridge.mjs visit()): the page, MCP, a test.
+__attribute__((import_module("hw"), import_name("net_listen")))
+int32_t hw_net_listen(int32_t port);
+__attribute__((import_module("hw"), import_name("net_accept")))
+int32_t hw_net_accept(int32_t id);
 
 // ── audio out (js/audio/sink.mjs) ──
 // audio_play: PCM samples (bits 8 or 16, signed or not, 1-2 channels,

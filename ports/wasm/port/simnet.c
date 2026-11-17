@@ -111,6 +111,18 @@ static mp_obj_t simnet_close(mp_obj_t id_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(simnet_close_obj, simnet_close);
 
+// listen(port) -> a listening id | -errno; accept(id) -> a connection's id | None (none waiting) | -errno.
+static mp_obj_t simnet_listen(mp_obj_t port_in) {
+    return mp_obj_new_int(hw_net_listen(mp_obj_get_int(port_in)));
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(simnet_listen_obj, simnet_listen);
+
+static mp_obj_t simnet_accept(mp_obj_t id_in) {
+    int32_t n = hw_net_accept(mp_obj_get_int(id_in));
+    return n == -MP_EAGAIN ? mp_const_none : mp_obj_new_int(n);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(simnet_accept_obj, simnet_accept);
+
 static const mp_rom_map_elem_t simnet_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__simnet) },
     { MP_ROM_QSTR(MP_QSTR_enabled), MP_ROM_PTR(&simnet_enabled_obj) },
@@ -120,6 +132,8 @@ static const mp_rom_map_elem_t simnet_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_state), MP_ROM_PTR(&simnet_state_obj) },
     { MP_ROM_QSTR(MP_QSTR_send), MP_ROM_PTR(&simnet_send_obj) },
     { MP_ROM_QSTR(MP_QSTR_recv_into), MP_ROM_PTR(&simnet_recv_into_obj) },
+    { MP_ROM_QSTR(MP_QSTR_listen), MP_ROM_PTR(&simnet_listen_obj) },
+    { MP_ROM_QSTR(MP_QSTR_accept), MP_ROM_PTR(&simnet_accept_obj) },
     { MP_ROM_QSTR(MP_QSTR_close), MP_ROM_PTR(&simnet_close_obj) },
 };
 static MP_DEFINE_CONST_DICT(simnet_globals, simnet_globals_table);

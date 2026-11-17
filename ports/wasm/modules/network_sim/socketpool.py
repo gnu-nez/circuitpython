@@ -43,6 +43,8 @@ class Socket:
         self._timeout = None
         self._ahead = b""          # a reply's first bytes, read while send() waited for them (below)
         self._request = b""        # what's been sent since the last whole HTTP request
+        self._bound = None         # bind()'s address, for listen()
+        self._listening = None     # a listening socket's id (listen)
         self._id = None
         self._tls = False
         self._server_hostname = None
@@ -73,13 +75,37 @@ class Socket:
         self._open(*address[:2])
 
     def bind(self, address):
-        pass
+        self._bound = (str(address[0]), int(address[1]))
 
+    # A server: its connections come from the host's visitors (the page, MCP, a test: the network
+    # bridge's visit()), as from a browser on the board's Wi-Fi network.
     def listen(self, backlog=0):
-        raise OSError(getattr(errno, "EOPNOTSUPP", 95))
+        if self._bound is None:
+            raise OSError(getattr(errno, "EINVAL", 22))
+        if not _online(self._pool):
+            raise OSError(_EHOSTUNREACH)
+        n = _simnet.listen(self._bound[1])
+        if n < 0:
+            raise OSError(-n)
+        self._listening = n
 
     def accept(self):
-        raise OSError(_EAGAIN)
+        if self._listening is None:
+            raise OSError(getattr(errno, "EINVAL", 22))
+
+        def check():
+            n = _simnet.accept(self._listening)
+            if n is None:
+                if self._timeout == 0:
+                    raise OSError(_EAGAIN)
+                return None
+            if n < 0:
+                raise OSError(-n)
+            return n
+        cid = _wait(check, self._timeout)
+        conn = Socket(self._pool, self.family, self.type, self.proto)
+        conn._id = cid
+        return conn, ("192.168.4.10", 49152 + cid % 16384)
 
     def send(self, data):
         if self._id is None:
@@ -180,6 +206,9 @@ class Socket:
         return ("0.0.0.0", 0)
 
     def close(self):
+        if self._listening is not None:
+            _simnet.close(self._listening)
+            self._listening = None
         if self._id is not None:
             _simnet.close(self._id)
             self._id = None
