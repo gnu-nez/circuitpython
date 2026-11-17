@@ -26,6 +26,7 @@ import { SlideSwitch } from '../devices/switch.mjs';
 import { TouchPad } from '../devices/touchpad.mjs';
 import { LIS3DH, ORIENTATIONS } from '../devices/lis3dh.mjs';
 import { I2C_PARTS, WINGS, attachWing } from '../devices/sensors.mjs';
+import { SSD1306 } from '../devices/ssd1306.mjs';
 
 export const PARTS = {
     button: {
@@ -95,6 +96,16 @@ for (const [type, p] of Object.entries(I2C_PARTS)) {
     PARTS[type] = {
         title: p.title, bus: 'i2c', address: p.address, addresses: [p.address], pins: {}, options: {}, controls: SENSOR_CONTROLS[type] || [],
         attach: (bus, g, o, { address, scl }) => { const dev = p.make(o); bus.addI2C(address, dev, scl === null ? {} : { bus: scl }); return dev; },
+    };
+}
+
+// SSD1306 OLEDs on I2C (adafruit_displayio_ssd1306, through i2cdisplaybus): the screen on the Parts card.
+const OLED_SCREEN = { kind: 'display', size: (d) => [d.width, d.height], version: (d) => `${d.updates}:${d.on}:${d.inverse}:${d.contrast}`, paint: (d, rgba) => d.paint(rgba) };
+for (const [type, title, height, addresses] of [['ssd1306', 'SSD1306 OLED, 128x64 (I2C 0x3D, or 0x3C by its jumper)', 64, [0x3D, 0x3C]],
+    ['ssd1306_128x32', 'SSD1306 OLED, 128x32 (I2C 0x3C)', 32, [0x3C, 0x3D]]]) {
+    PARTS[type] = {
+        title, bus: 'i2c', address: addresses[0], addresses, pins: {}, options: {}, controls: [OLED_SCREEN],
+        attach: (bus, g, o, { address, scl }) => { const dev = new SSD1306({ width: 128, height }); bus.addI2C(address, dev, scl === null ? {} : { bus: scl }); return dev; },
     };
 }
 
