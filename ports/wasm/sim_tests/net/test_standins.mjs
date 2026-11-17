@@ -68,5 +68,51 @@ check(/\bdone\b/.test(out) && ms < 20000, `the program finished (in ${ms} ms: no
 const reqs = (out.match(/\[net\] stand-in (GET|POST) /g) || []).length;
 check(reqs === 5, `each request to a stand-in logged (${reqs} of 5; example.com has none)`);
 if (failed) console.log(out);
+
+// Adafruit IO, as the Pico W guide uses it (adafruit_io's IO_HTTP), on a Pico 2 W with an AHT20 on GP0
+// and GP1 (the custom board's parts catalog, read through adafruit_ahtx0): a feed that isn't there
+// (404, so the guide makes it), made, sent to, read back; and the key checked.
+const drive2 = await mkdtemp(path.join(os.tmpdir(), 'standins-io-'));
+await mkdir(path.join(drive2, 'lib'));
+for (const l of ['adafruit_requests.py', 'adafruit_connection_manager.py', 'adafruit_ahtx0.py', 'adafruit_io']) await cp(path.join(lib, l), path.join(drive2, 'lib', l), { recursive: true });
+for (const l of ['adafruit_minimqtt', 'adafruit_bus_device']) await cp(path.join(lib, l), path.join(drive2, 'lib', l), { recursive: true }).catch(() => {});
+const io = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive2, network: { backend: 'standins' },
+    custom: { format: 'cpwasm-custom-board/1', name: 'Pico 2 W with an AHT20', base: 'raspberry_pi_pico2_w',
+        parts: [{ id: 'aht20', type: 'aht20', i2c: { scl: 'GP1', sda: 'GP0' } }] } });
+await io.start();
+await io.writeDriveFile('settings.toml', 'CIRCUITPY_WIFI_SSID = "simnet"\nCIRCUITPY_WIFI_PASSWORD = "simpassword"\n');
+await io.writeDriveFile('t.py', [
+    'import os, board, busio, wifi, socketpool, ssl, adafruit_requests, adafruit_ahtx0',
+    'from adafruit_io.adafruit_io import IO_HTTP, AdafruitIO_RequestError',
+    'wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))',
+    'requests = adafruit_requests.Session(socketpool.SocketPool(wifi.radio), ssl.create_default_context())',
+    'aht = adafruit_ahtx0.AHTx0(busio.I2C(board.GP1, board.GP0))',
+    'print("aht20:", round(aht.temperature, 1), round(aht.relative_humidity, 1))',
+    'io = IO_HTTP("picow", "k", requests)',
+    'try:',
+    '    io.get_feed("pitemp")',
+    'except AdafruitIO_RequestError as e:',
+    '    print("no feed yet:", "404" in str(e))',
+    'feed = io.create_new_feed("pitemp")',
+    'print("made:", feed["key"], io.get_feed("pitemp")["name"])',
+    'io.send_data(feed["key"], round(aht.temperature, 1))',
+    'print("last:", io.receive_data(feed["key"])["value"])',
+    'try:',
+    '    IO_HTTP("picow", "", requests).get_feed("pitemp")',
+    'except AdafruitIO_RequestError as e:',
+    '    print("no key:", "401" in str(e))',
+    'print("done")',
+].join('\n'));
+io.runFile('/t.py');
+await io.waitFor({ timeoutMs: 30000, minMs: 50, until: () => io.state().phase !== 'code' });
+const out2 = io.readConsole({ all: true });
+io.close();
+check(/aht20: 22\.0 45\.0/.test(out2), 'an AHT20 on GP0 and GP1 (the parts catalog), read through adafruit_ahtx0');
+check(/no feed yet: True/.test(out2), 'Adafruit IO: a feed that isn\'t there is a 404 (AdafruitIO_RequestError, so the guide makes it)');
+check(/made: pitemp pitemp/.test(out2), 'Adafruit IO: the feed made, then found');
+check(/last: 22\.0/.test(out2), 'Adafruit IO: the value sent reads back (data/last)');
+check(/no key: True/.test(out2), 'Adafruit IO without its key: 401');
+check(/\bdone\b/.test(out2), 'the Adafruit IO program finished');
+if (!/\bdone\b/.test(out2) || failed) console.log(out2);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);
