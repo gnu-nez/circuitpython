@@ -33,6 +33,34 @@ const QUOTES = [
 // The IoT hub the provisioning stand-in assigns devices to (and the hub stand-in answers as).
 export const AZURE_HUB = 'circuitpython-standin.azure-devices.net';
 
+// Adafruit IO's time service: strftime (fmt, as the service's), seconds, struct; tz an IANA name.
+function ioTime(kind, q) {
+    const tz = q.tz || 'Etc/UTC';
+    let zoneOk = true;
+    try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { zoneOk = false; }
+    if (!zoneOk) return { status: 422, headers: { 'Content-Type': 'text/plain' }, body: `"${tz}" is not a valid time zone` };
+    const now = new Date();
+    const part = (opts) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', ...opts }).formatToParts(now).map((p) => [p.type, p.value]));
+    const p = part({ year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'long', timeZoneName: 'short' });
+    const local = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+    const offMin = Math.round((local - Math.floor(now.getTime() / 1000) * 1000) / 60000);
+    const pad = (n, w = 2) => String(n).padStart(w, '0');
+    const off = `${offMin < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offMin) / 60))}${pad(Math.abs(offMin) % 60)}`;
+    const yday = Math.floor((Date.UTC(+p.year, +p.month - 1, +p.day) - Date.UTC(+p.year, 0, 1)) / 86400000) + 1;
+    const wdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const wd = wdays.indexOf(p.weekday), hour = +p.hour;
+    const codes = { Y: p.year, y: p.year.slice(2), m: p.month, d: p.day, e: String(+p.day).padStart(2, ' '), H: p.hour, I: pad(hour % 12 || 12),
+        M: p.minute, S: p.second, L: pad(now.getMilliseconds(), 3), j: pad(yday, 3), u: String(wd === 0 ? 7 : wd), w: String(wd),
+        a: wdays[wd].slice(0, 3), A: wdays[wd], b: months[+p.month - 1].slice(0, 3), B: months[+p.month - 1], p: hour < 12 ? 'AM' : 'PM',
+        z: off, Z: p.timeZoneName, s: String(Math.floor(now.getTime() / 1000)), '%': '%' };
+    const text = (body) => ({ status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body });
+    if (kind === 'strftime') return text(String(q.fmt || '%Y-%m-%d %H:%M:%S %Z').replace(/%([A-Za-z%])/g, (m, c) => codes[c] ?? m));
+    if (kind === 'seconds') return text(codes.s);
+    if (kind === 'struct') return json(200, { year: +p.year, mon: +p.month, mday: +p.day, hour, min: +p.minute, sec: +p.second, wday: wd, yday, isdst: null });
+    return json(404, { error: 'not found - API documentation can be found at https://io.adafruit.com/api/docs' });
+}
+
 export const STANDINS = [
     {
         name: 'Adafruit quotes',
@@ -104,7 +132,8 @@ export const STANDINS = [
             const m = req.path.split('?')[0].match(/^\/api\/v2\/([^/]+)\/(.+)$/);
             if (!m) return null;
             const [, user, rest] = m;
-            if (!req.header('x-aio-key')) return json(401, { error: 'request failed - Missing API key: send the X-AIO-Key header' });
+            // The key, as the header or (adafruit_portalbase's time) the query's x-aio-key, as the real service takes it.
+            if (!req.header('x-aio-key') && !req.query['x-aio-key'] && !req.query['X-AIO-Key']) return json(401, { error: 'request failed - Missing API key: send the X-AIO-Key header' });
             const u = ((state.users ??= {})[user] ??= { feeds: {}, nextId: 1 });
             const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
             const keyOf = (name) => String(name).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
@@ -118,6 +147,9 @@ export const STANDINS = [
             const datum = (f, d) => ({ id: d.id, value: d.value, feed_id: f.id, feed_key: f.key, created_at: d.created_at, created_epoch: d.epoch, expiration: null, lat: null, lon: null, ele: null });
             const body = () => { try { return JSON.parse(req.text() || '{}'); } catch { return {}; } };
             let parts = rest.split('/');
+            // The time service (adafruit_portalbase's get_local_time): the computer's own time, in the
+            // time zone asked for (tz, an IANA name; the service's default UTC).
+            if (parts[0] === 'integrations' && parts[1] === 'time') return ioTime(parts[2], req.query);
             if (parts[0] !== 'feeds') return json(404, { error: 'not found - API documentation can be found at https://io.adafruit.com/api/docs' });
             if (parts.length === 1) {
                 if (req.method === 'GET') return json(200, Object.values(u.feeds).map(feedJson));
