@@ -171,5 +171,46 @@ check(/whole: This is an offline answ/.test(out3), 'OpenAI, not streamed: one ch
 check(/streamed: True True True/.test(out3), 'OpenAI streamed: server-sent events read line by line, as the guide does: the tokens, the question quoted, [DONE]');
 check(/\bdone\b/.test(out3), 'the OpenAI and OLED program finished');
 if (!/\bdone\b/.test(out3) || !/streamed: True True True/.test(out3)) console.log(out3);
+
+// NTP and Azure IoT (the Pico W Azure IoT Central guide's pieces): adafruit_ntp's datetime, a property
+// whose getter runs from C (its lookup and its UDP exchange answered at once by the stand-ins, so
+// they're there without JSPI too), setting the board's clock to the computer's; and adafruit_azureiot
+// with an ssl_context (the guide's fix: candidate issue I), provisioned over MQTT, connected to the
+// hub, its telemetry received and kept by the hub's stand-in.
+const drive4 = await mkdtemp(path.join(os.tmpdir(), 'standins-azure-'));
+await mkdir(path.join(drive4, 'lib'));
+for (const l of ['adafruit_ntp.py', 'adafruit_azureiot', 'adafruit_minimqtt', 'adafruit_logging.py', 'adafruit_ahtx0.py', 'adafruit_connection_manager.py', 'adafruit_ticks.py', 'adafruit_binascii.py']) {
+    await cp(path.join(lib, l), path.join(drive4, 'lib', l), { recursive: true }).catch(() => {});
+}
+const az = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive4, network: { backend: 'standins' },
+    custom: { format: 'cpwasm-custom-board/1', name: 'Pico 2 W with an AHT20', base: 'raspberry_pi_pico2_w', parts: [{ id: 'aht20', type: 'aht20', i2c: { scl: 'GP1', sda: 'GP0' } }] } });
+await az.start();
+await az.writeDriveFile('settings.toml', 'CIRCUITPY_WIFI_SSID = "simnet"\nCIRCUITPY_WIFI_PASSWORD = "simpassword"\n');
+await az.writeDriveFile('t.py', [
+    'import os, json, time, rtc, ssl, board, busio, wifi, socketpool, adafruit_ntp, adafruit_ahtx0',
+    'from adafruit_azureiot import IoTCentralDevice',
+    'wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))',
+    'pool = socketpool.SocketPool(wifi.radio)',
+    'rtc.RTC().datetime = adafruit_ntp.NTP(pool).datetime',
+    'print("year:", time.localtime().tm_year, "epoch:", time.time())',
+    'aht = adafruit_ahtx0.AHTx0(busio.I2C(board.GP1, board.GP0))',
+    'device = IoTCentralDevice(pool, ssl.create_default_context(), "0ne00ABCDEF", "picow", "c3RhbmQtaW4ga2V5IGZvciB0aGUgc2ltdWxhdG9yIQ==")',
+    'device.connect()',
+    'print("connected:", device.is_connected())',
+    'device.send_telemetry(json.dumps({"Temperature": round(aht.temperature, 1), "Humidity": round(aht.relative_humidity, 1)}))',
+    'print("done")',
+].join('\n'));
+az.runFile('/t.py');
+await az.waitFor({ timeoutMs: 40000, minMs: 50, until: () => az.state().phase !== 'code' });
+const out4 = az.readConsole({ all: true });
+const hub = az.network.backend.state['Azure IoT hub (MQTT)'] || {};
+az.close();
+const epoch = Number((out4.match(/epoch: (\d+)/) || [])[1]);
+check(Math.abs(epoch - Date.now() / 1000) < 120, `NTP through adafruit_ntp's datetime (a getter, run from C): the board's clock set to the computer's (epoch ${epoch}; ${out4.match(/year: \d+/)?.[0]})`);
+check(/\[net\] stand-in udp 0\.adafruit\.pool\.ntp\.org:123 -> 48 B/.test(out4), 'the NTP request and reply: 48 bytes each way, logged');
+check(/MQTT connect picow -> accepted[\s\S]*MQTT connect picow -> accepted/.test(out4) && /connected: True/.test(out4), 'Azure: provisioned over MQTT, then connected to the assigned hub');
+check((hub.telemetry || []).some((t) => t.device === 'picow' && /"Temperature": 22\.0/.test(t.payload) && /"Humidity": 45\.0/.test(t.payload)), `Azure: the AHT20's telemetry received and kept by the hub (${JSON.stringify((hub.telemetry || []).map((t) => t.payload))})`);
+check(/\bdone\b/.test(out4), 'the NTP and Azure program finished');
+if (!/\bdone\b/.test(out4) || failed) console.log(out4);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);
