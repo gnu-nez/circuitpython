@@ -67,10 +67,48 @@ export class MCP9600 {
 }
 
 /** External parts any board can have on its I2C bus (STEMMA QT / Qw/ST), by name. */
+/**
+ * An AHT20 temperature and humidity sensor (I2C, 0x38), for adafruit_ahtx0: a soft reset (0xBA), a
+ * calibration (0xBE 08 00, or the AHT10's 0xE1), a measurement (0xAC 33 00), and then six bytes
+ * (seven with the AHT20's CRC): the status (0x08 calibrated; never busy here), 20 bits of humidity
+ * (% x 2^20 / 100) and 20 of temperature ((C + 50) x 2^20 / 200).  A status read alone is the one byte.
+ */
+export class AHT20 {
+    constructor({ celsius = 22, humidity = 45 } = {}) {
+        this.celsius = celsius; this.humidity = humidity; this.calibrated = false; this.frame = null; this.measurements = 0;
+    }
+    _status() { return this.calibrated ? 0x1C : 0x10; }
+    _measure() {
+        const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+        const h = clamp(Math.round(clamp(this.humidity, 0, 100) / 100 * 0x100000), 0, 0xFFFFF);
+        const t = clamp(Math.round((clamp(this.celsius, -50, 150) + 50) / 200 * 0x100000), 0, 0xFFFFF);
+        const f = new Uint8Array([this._status(), h >> 12, (h >> 4) & 0xFF, ((h & 0xF) << 4) | (t >> 16), (t >> 8) & 0xFF, t & 0xFF, 0]);
+        let crc = 0xFF;                                     // CRC-8, polynomial 0x31, over the first six
+        for (let i = 0; i < 6; i++) { crc ^= f[i]; for (let b = 0; b < 8; b++) crc = crc & 0x80 ? ((crc << 1) ^ 0x31) & 0xFF : (crc << 1) & 0xFF; }
+        f[6] = crc;
+        this.measurements++;
+        return f;
+    }
+    i2cTransfer(out, inLen) {
+        if (out.length) {
+            const c = out[0];
+            if (c === 0xBA) { this.calibrated = false; this.frame = null; }
+            else if (c === 0xBE || c === 0xE1) this.calibrated = true;
+            else if (c === 0xAC) this.frame = this._measure();
+        }
+        if (!inLen) return new Uint8Array(0);
+        const r = new Uint8Array(inLen);
+        if (this.frame && inLen >= 6) { r.set(this.frame.subarray(0, Math.min(inLen, 7))); this.frame = null; }
+        else r[0] = this._status();
+        return r;
+    }
+}
+
 export const I2C_PARTS = {
     soil: { title: 'Adafruit STEMMA Soil Sensor (seesaw, 0x36)', address: 0x36, make: (o) => new SeesawSoilSensor(o) },
     mcp9600: { title: 'MCP9600 thermocouple amplifier (0x67)', address: 0x67, make: (o) => new MCP9600(o) },
     si7021: { title: 'Si7021 humidity and temperature (0x40)', address: 0x40, make: (o) => new Si7021(o) },
+    aht20: { title: 'AHT20 temperature and humidity (0x38)', address: 0x38, make: (o) => new AHT20(o) },
     max17048: { title: 'MAX17048 LiPo fuel gauge (0x36)', address: 0x36, make: (o) => new MAX17048(o) },
     stcc4: { title: 'Sensirion STCC4 CO2 sensor (0x64)', address: 0x64, make: (o) => new STCC4(o) },
     tsc2007: { title: 'TSC2007 resistive touch controller (0x48)', address: 0x48, make: (o) => new TSC2007(o) },

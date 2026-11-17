@@ -84,6 +84,7 @@ const SENSOR_CONTROLS = {
     soil: [{ kind: 'slider', label: 'Moisture', min: 200, max: 2000, step: 10, unit: '', value: (d) => d.moisture, set: (d, v) => d.setMoisture(v) }, field('Temperature', 'celsius', -10, 50, 0.5, '°C')],
     mcp9600: [field('Hot junction', 'celsius', -50, 500, 1, '°C'), field('Ambient', 'ambient', -10, 50, 0.5, '°C')],
     si7021: [field('Temperature', 'celsius', -10, 50, 0.5, '°C'), field('Humidity', 'humidity', 0, 100, 1, '%')],
+    aht20: [field('Temperature', 'celsius', -10, 50, 0.5, '°C'), field('Humidity', 'humidity', 0, 100, 1, '%')],
     max17048: [field('Battery', 'volts', 3.0, 4.3, 0.01, 'V'), field('Charge', 'percent', 0, 100, 1, '%')],
     stcc4: [field('CO₂', 'co2', 400, 5000, 10, 'ppm'), field('Temperature', 'celsius', -10, 50, 0.5, '°C'), field('Humidity', 'humidity', 0, 100, 1, '%')],
     gamepad: ['X', 'Y', 'A', 'B', 'SELECT', 'START'].map((b) => ({ kind: 'hold', label: b, down: (d) => d.press(b), up: (d) => d.release(b) })),
