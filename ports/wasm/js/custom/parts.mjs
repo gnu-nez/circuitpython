@@ -27,6 +27,8 @@ import { TouchPad } from '../devices/touchpad.mjs';
 import { LIS3DH, ORIENTATIONS } from '../devices/lis3dh.mjs';
 import { I2C_PARTS, WINGS, attachWing } from '../devices/sensors.mjs';
 import { SSD1306 } from '../devices/ssd1306.mjs';
+import { SSD1327 } from '../devices/ssd1327.mjs';
+import { MCP2515 } from '../devices/mcp2515.mjs';
 import { DS18B20 } from '../devices/ds18b20.mjs';
 
 export const PARTS = {
@@ -89,6 +91,8 @@ const SENSOR_CONTROLS = {
     aht20: [field('Temperature', 'celsius', -10, 50, 0.5, '°C'), field('Humidity', 'humidity', 0, 100, 1, '%')],
     mcp9808: [field('Temperature', 'celsius', -40, 125, 0.25, '°C')],
     pcf8523: [],
+    is31fl3731: [{ kind: 'display', size: (d) => [d.width, d.height], version: (d) => String(d.updates), paint: (d, rgba) => d.paint(rgba) }],
+    aw9523: [...Array(16).keys()].map((p) => ({ kind: 'hold', label: `${p < 8 ? 'P0' : 'P1'}_${p & 7}`, down: (d) => d.setInput(p, 0), up: (d) => d.setInput(p, 1) })),
     max17048: [field('Battery', 'volts', 3.0, 4.3, 0.01, 'V'), field('Charge', 'percent', 0, 100, 1, '%')],
     stcc4: [field('CO₂', 'co2', 400, 5000, 10, 'ppm'), field('Temperature', 'celsius', -10, 50, 0.5, '°C'), field('Humidity', 'humidity', 0, 100, 1, '%')],
     gamepad: ['X', 'Y', 'A', 'B', 'SELECT', 'START'].map((b) => ({ kind: 'hold', label: b, down: (d) => d.press(b), up: (d) => d.release(b) })),
@@ -111,6 +115,19 @@ for (const [type, title, height, addresses] of [['ssd1306', 'SSD1306 OLED, 128x6
         attach: (bus, g, o, { address, scl }) => { const dev = new SSD1306({ width: 128, height }); bus.addI2C(address, dev, scl === null ? {} : { bus: scl }); return dev; },
     };
 }
+
+// An SSD1327 grayscale OLED on I2C (adafruit_ssd1327): its screen on the Parts card.
+PARTS.ssd1327 = {
+    title: 'SSD1327 grayscale OLED, 128x128 (I2C 0x3D, or 0x3C by its jumper)', bus: 'i2c', address: 0x3D, addresses: [0x3D, 0x3C], pins: {}, options: {},
+    controls: [{ kind: 'display', size: (d) => [d.width, d.height], version: (d) => `${d.updates}:${d.on}:${d.mode}:${d.contrast}`, paint: (d, rgba) => d.paint(rgba) }],
+    attach: (bus, g, o, { address, scl }) => { const dev = new SSD1327(); bus.addI2C(address, dev, scl === null ? {} : { bus: scl }); return dev; },
+};
+
+// An MCP2515 CAN controller on SPI (adafruit_mcp2515: the PiCowbell CAN Bus, the CAN FeatherWing).
+PARTS.mcp2515 = {
+    title: 'MCP2515 CAN controller (SPI)', bus: 'spi', pins: { cs: 'digital' }, options: {}, controls: [],
+    attach: (bus, g, o, { sck }) => { const dev = new MCP2515({ cs: g.cs, clock: sck ?? undefined }); bus.addSPI(dev); bus.addPinDevice(dev); return dev; },
+};
 
 // A DS18B20 temperature sensor on a OneWire line (onewireio, adafruit_onewire and adafruit_ds18x20).
 PARTS.ds18b20 = {
