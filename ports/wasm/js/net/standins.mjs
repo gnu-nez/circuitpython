@@ -90,6 +90,72 @@ export const STANDINS = [
             });
         },
     },
+    {
+        name: 'Adafruit IO (HTTP API v2)',
+        hosts: ['io.adafruit.com'],
+        guide: 'Pico_W_CircuitPython_WiFi_Examples/Pico_W_Adafruit_IO',
+        // Feeds and their data, per username, kept for the backend's life: a feed made is found
+        // again, data sent reads back (data/last, data?limit=).  Data sent to a feed that doesn't
+        // exist makes it, as the real service does.
+        handle(req, state) {
+            const m = req.path.split('?')[0].match(/^\/api\/v2\/([^/]+)\/(.+)$/);
+            if (!m) return null;
+            const [, user, rest] = m;
+            if (!req.header('x-aio-key')) return json(401, { error: 'request failed - Missing API key: send the X-AIO-Key header' });
+            const u = ((state.users ??= {})[user] ??= { feeds: {}, nextId: 1 });
+            const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+            const keyOf = (name) => String(name).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+            const make = (name, more = {}) => {
+                const key = keyOf(name);
+                return (u.feeds[key] ??= { id: u.nextId++, key, name: String(name), description: more.description || '', license: more.license || null,
+                    unit_type: null, unit_symbol: null, history: true, visibility: 'private', status: 'online', enabled: true,
+                    last_value: null, created_at: now(), updated_at: now(), data: [] });
+            };
+            const feedJson = (f) => { const { data, ...rest2 } = f; return rest2; };
+            const datum = (f, d) => ({ id: d.id, value: d.value, feed_id: f.id, feed_key: f.key, created_at: d.created_at, created_epoch: d.epoch, expiration: null, lat: null, lon: null, ele: null });
+            const body = () => { try { return JSON.parse(req.text() || '{}'); } catch { return {}; } };
+            let parts = rest.split('/');
+            if (parts[0] !== 'feeds') return json(404, { error: 'not found - API documentation can be found at https://io.adafruit.com/api/docs' });
+            if (parts.length === 1) {
+                if (req.method === 'GET') return json(200, Object.values(u.feeds).map(feedJson));
+                if (req.method === 'POST') {
+                    const b = body();
+                    if (!b.name) return json(400, { error: 'request failed - Validation failed: Name can\'t be blank' });
+                    if (u.feeds[keyOf(b.name)]) return json(400, { error: 'request failed - Validation failed: Name must be unique within the selected group' });
+                    return json(201, feedJson(make(b.name, b)));
+                }
+                return json(405, { error: 'method not allowed' });
+            }
+            const key = parts[1];
+            const f = u.feeds[key];
+            if (parts.length === 2 || (parts.length === 3 && parts[2] === 'details')) {
+                return f ? json(200, feedJson(f)) : json(404, { error: 'not found - that feed does not exist' });
+            }
+            if (parts[2] !== 'data') return json(404, { error: 'not found - API documentation can be found at https://io.adafruit.com/api/docs' });
+            if (parts.length === 3 && req.method === 'POST') {
+                const feed = f || make(key);
+                const b = body();
+                // The value as the program wrote it ("22.0" stays "22.0": JSON.parse would make it 22), as
+                // the real service keeps it: a string's own text, or a number's digits as sent.
+                const raw = (req.text().match(/"value"\s*:\s*("(?:[^"\\]|\\.)*"|[^,}\s]+)/) || [])[1];
+                const value = raw === undefined ? String(b.value) : raw.startsWith('"') ? JSON.parse(raw) : raw;
+                const d = { id: `0F${String(Date.now()).slice(-8)}${String(feed.data.length).padStart(4, '0')}`, value, created_at: now(), epoch: Math.floor(Date.now() / 1000) };
+                feed.data.push(d);
+                feed.last_value = d.value; feed.updated_at = d.created_at;
+                return json(200, datum(feed, d));
+            }
+            if (!f) return json(404, { error: 'not found - that feed does not exist' });
+            if (parts.length === 4 && parts[3] === 'last') {
+                const d = f.data[f.data.length - 1];
+                return d ? json(200, datum(f, d)) : json(404, { error: 'not found - this feed has no data' });
+            }
+            if (parts.length === 3 && req.method === 'GET') {
+                const limit = Number(req.query.limit) || 1000;
+                return json(200, f.data.slice(-limit).reverse().map((d) => datum(f, d)));
+            }
+            return json(404, { error: 'not found - API documentation can be found at https://io.adafruit.com/api/docs' });
+        },
+    },
 ];
 
 /** The stand-in for a host name, if there is one. */
