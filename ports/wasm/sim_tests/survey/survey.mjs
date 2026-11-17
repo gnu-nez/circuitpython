@@ -33,6 +33,8 @@ import { readFileSync } from 'node:fs';
 import { readdir, readFile, writeFile, mkdir, rm, cp, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { attachI2CPart, attachWing } from '../../js/devices/sensors.mjs';
+import { SSD1306 } from '../../js/devices/ssd1306.mjs';
+import { DS18B20 } from '../../js/devices/ds18b20.mjs';
 import { Simulator, BOARDS } from '../../mcp/simulator.mjs';
 import { encodePng, PANEL_PALETTES } from '../../mcp/png.mjs';
 
@@ -100,7 +102,9 @@ async function librariesFor(sources) {
 // A made-up value for a setting a guide reads: a real one where the name has a well-known meaning
 // (a time zone the services accept, a place), else "survey-<name>".
 const madeUp = (k) => (/time_?zone|^tz$/i.test(k) ? 'America/New_York' : /^lat(itude)?$|_lat(itude)?$/i.test(k) ? '40.7128'
-    : /^lon(g|gitude)?$|_lon(g|gitude)?$/i.test(k) ? '-74.0060' : /zip/i.test(k) ? '10001' : `survey-${k.toLowerCase()}`);
+    : /^lon(g|gitude)?$|_lon(g|gitude)?$/i.test(k) ? '-74.0060' : /zip/i.test(k) ? '10001'
+    : /key/i.test(k) ? Buffer.from(`survey-${k.toLowerCase()}`).toString('base64')     // (a key is valid base64: Azure's signs with it)
+    : `survey-${k.toLowerCase()}`);
 const SETTINGS = `# Made up by the survey: no real network or accounts.
 CIRCUITPY_WIFI_SSID = "survey-ssid"
 CIRCUITPY_WIFI_PASSWORD = "survey-password"
@@ -264,9 +268,22 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     const scl = BOARDS[BOARD]?.pins?.scl;
     if (/moisture_read\(/.test(all)) { attachI2CPart(sim.bus, 'soil', { scl }); made.push('part: soil sensor (0x36)'); }
     if (/adafruit_mcp9600|MCP9600\(/.test(all)) { attachI2CPart(sim.bus, 'mcp9600', { scl }); made.push('part: MCP9600 (0x67)'); }
-    for (const [lib, part] of [['adafruit_si7021', 'si7021'], ['adafruit_max1704x', 'max17048'], ['adafruit_stcc4', 'stcc4']]) {
-        if (all.includes(lib)) { attachI2CPart(sim.bus, part, { scl }); made.push(`part: ${part}`); }
+    // A guide that makes its own I2C bus on other pins (busio.I2C(board.GP1, board.GP0), the Pico guides'):
+    // its parts answer on any bus (by address alone), so the guide's own bus finds them.
+    const ownBus = /busio\.I2C\(\s*board\.(?!SCL\b|STEMMA)/.test(all);
+    const partScl = ownBus ? undefined : scl;
+    for (const [lib, part] of [['adafruit_si7021', 'si7021'], ['adafruit_max1704x', 'max17048'], ['adafruit_stcc4', 'stcc4'], ['adafruit_ahtx0', 'aht20']]) {
+        if (all.includes(lib)) { attachI2CPart(sim.bus, part, { scl: partScl }); made.push(`part: ${part}`); }
     }
+    // An SSD1306 OLED (adafruit_displayio_ssd1306), at the address and height the code gives.
+    if (all.includes('adafruit_displayio_ssd1306')) {
+        const address = Number((/device_address\s*=\s*(0x3[cCdD])/.exec(all) || [])[1] || 0x3C), height = Number((/SSD1306\([^)]*height\s*=\s*(\d+)/s.exec(all) || [])[1] || 64);
+        sim.bus.addI2C(address, new SSD1306({ width: 128, height }), partScl === undefined ? {} : { bus: partScl });
+        made.push(`part: SSD1306 128x${height} (0x${address.toString(16)})`);
+    }
+    // A DS18B20 on the pin the code's OneWireBus names (adafruit_ds18x20).
+    const ow = /OneWireBus\(\s*board\.GP(\d+)/.exec(all);
+    if (all.includes('adafruit_ds18x20') && ow) { sim.bus.addOneWire(Number(ow[1]), new DS18B20()); made.push(`part: DS18B20 (GP${ow[1]})`); }
     if (/Seesaw\([^)]*0x50/s.test(all) || /0x50[^\n]*[Gg]amepad|[Gg]amepad[^\n]*0x50/.test(all)) { attachI2CPart(sim.bus, 'gamepad', { scl }); made.push('part: Mini I2C Gamepad (0x50)'); }
     // A TFT Gizmo on a Circuit Playground: its SPI on SCL (clock) and SDA, CS RX, D/C TX.
     const cpPins = BOARDS[BOARD]?.pins;
