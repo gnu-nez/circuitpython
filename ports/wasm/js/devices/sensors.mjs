@@ -104,11 +104,80 @@ export class AHT20 {
     }
 }
 
+/**
+ * An MCP9808 temperature sensor (I2C, 0x18; 0x18-0x1F by its pins), for adafruit_mcp9808: 16-bit
+ * registers, big-endian, a register pointer then reads: 0x05 the temperature (13 bits, 1/16 °C, the
+ * sign in bit 12, the alert flags above), 0x06 the manufacturer (0x0054), 0x07 the device (0x04, rev 0),
+ * 0x01 the configuration, 0x08 the resolution (one byte, 0x03: 1/16 °C); the limits 0x02-0x04 kept.
+ */
+export class MCP9808 {
+    constructor({ celsius = 22.25 } = {}) { this.celsius = celsius; this.ptr = 0; this.regs = { 1: 0, 2: 0, 3: 0, 4: 0, 8: 3 }; }
+    _temp() {
+        const t = Math.round(Math.max(-40, Math.min(125, this.celsius)) * 16) & 0x1FFF;
+        return t;
+    }
+    _read(reg) {
+        if (reg === 5) return this._temp();
+        if (reg === 6) return 0x0054;
+        if (reg === 7) return 0x0400;
+        return this.regs[reg] ?? 0;
+    }
+    i2cTransfer(out, inLen) {
+        if (out.length) {
+            this.ptr = out[0] & 0x0F;
+            if (out.length >= 2) this.regs[this.ptr] = this.ptr === 8 ? out[1] : ((out[1] << 8) | (out[2] ?? 0));
+        }
+        const r = new Uint8Array(inLen);
+        if (!inLen) return r;
+        const v = this._read(this.ptr);
+        if (this.ptr === 8) r[0] = v & 0xFF; else { r[0] = (v >> 8) & 0xFF; if (inLen > 1) r[1] = v & 0xFF; }
+        return r;
+    }
+}
+
+/**
+ * A PCF8523 real-time clock (I2C, 0x68), for adafruit_pcf8523 (the PiCowbell Adalogger's, the Adalogger
+ * FeatherWing's): 20 registers, a register pointer then reads or writes, auto-incrementing.  The time
+ * (0x03-0x09, BCD: seconds with the oscillator-stop flag in bit 7, minutes, hours, days, weekdays,
+ * months, years from 2000) runs on from what was written, by the computer's clock.  Until it's set it
+ * says the oscillator stopped (lost power), as a new one does.
+ */
+export class PCF8523 {
+    constructor() { this.regs = new Uint8Array(20); this.ptr = 0; this.base = Date.UTC(2000, 0, 1); this.setAt = Date.now(); this.regs[0x03] = 0x80; this.regs[0x02] = 0xE0; }
+    _now() { return new Date(this.base + (Date.now() - this.setAt)); }
+    _timeRegs() {
+        const d = this._now(), bcd = (n) => ((Math.floor(n / 10) << 4) | (n % 10));
+        return [(this.regs[0x03] & 0x80) | bcd(d.getUTCSeconds()), bcd(d.getUTCMinutes()), bcd(d.getUTCHours()), bcd(d.getUTCDate()),
+            d.getUTCDay(), bcd(d.getUTCMonth() + 1), bcd(d.getUTCFullYear() - 2000)];
+    }
+    i2cTransfer(out, inLen) {
+        if (out.length) {
+            this.ptr = out[0] % 20;
+            if (out.length > 1) {
+                const t = this._timeRegs();
+                for (let k = 0; k < 7; k++) this.regs[0x03 + k] = t[k];
+                let wroteTime = false;
+                for (let k = 1; k < out.length; k++) { const r = (this.ptr + k - 1) % 20; this.regs[r] = out[k]; if (r >= 0x03 && r <= 0x09) wroteTime = true; }
+                if (wroteTime) {
+                    const un = (b) => ((b >> 4) * 10) + (b & 0x0F), g = this.regs;
+                    this.base = Date.UTC(2000 + un(g[0x09]), un(g[0x08] & 0x1F) - 1, un(g[0x06] & 0x3F), un(g[0x05] & 0x3F), un(g[0x04] & 0x7F), un(g[0x03] & 0x7F));
+                    this.setAt = Date.now();
+                }
+            }
+        }
+        const r = new Uint8Array(inLen), t = this._timeRegs();
+        for (let k = 0; k < inLen; k++) { const reg = (this.ptr + k) % 20; r[k] = reg >= 0x03 && reg <= 0x09 ? t[reg - 0x03] : this.regs[reg]; }
+        return r;
+    }
+}
+
 export const I2C_PARTS = {
     soil: { title: 'Adafruit STEMMA Soil Sensor (seesaw, 0x36)', address: 0x36, make: (o) => new SeesawSoilSensor(o) },
     mcp9600: { title: 'MCP9600 thermocouple amplifier (0x67)', address: 0x67, make: (o) => new MCP9600(o) },
     si7021: { title: 'Si7021 humidity and temperature (0x40)', address: 0x40, make: (o) => new Si7021(o) },
     aht20: { title: 'AHT20 temperature and humidity (0x38)', address: 0x38, make: (o) => new AHT20(o) },
+    mcp9808: { title: 'MCP9808 temperature (0x18)', address: 0x18, make: (o) => new MCP9808(o) },
+    pcf8523: { title: 'PCF8523 real-time clock (0x68)', address: 0x68, make: () => new PCF8523() },
     max17048: { title: 'MAX17048 LiPo fuel gauge (0x36)', address: 0x36, make: (o) => new MAX17048(o) },
     stcc4: { title: 'Sensirion STCC4 CO2 sensor (0x64)', address: 0x64, make: (o) => new STCC4(o) },
     tsc2007: { title: 'TSC2007 resistive touch controller (0x48)', address: 0x48, make: (o) => new TSC2007(o) },
