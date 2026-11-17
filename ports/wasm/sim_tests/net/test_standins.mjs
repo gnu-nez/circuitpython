@@ -132,6 +132,7 @@ await ai.writeDriveFile('t.py', [
     'display = adafruit_displayio_ssd1306.SSD1306(i2cdisplaybus.I2CDisplayBus(board.STEMMA_I2C(), device_address=0x3D, reset=board.GP9), width=128, height=64)',
     'g = displayio.Group(); bm = displayio.Bitmap(64, 64, 2); pal = displayio.Palette(2); pal[1] = 0xFFFFFF; bm.fill(1)',
     'g.append(displayio.TileGrid(bm, pixel_shader=pal)); display.root_group = g; display.refresh()',
+    'import time; print("drawn"); time.sleep(1)',      // (read while it runs: at its end the screen shows the terminal, as on a board)
     'wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))',
     'requests = adafruit_requests.Session(socketpool.SocketPool(wifi.radio), ssl.create_default_context())',
     'url = "https://api.openai.com/v1/chat/completions"',
@@ -157,11 +158,12 @@ await ai.writeDriveFile('t.py', [
     'print("done")',
 ].join('\n'));
 ai.runFile('/t.py');
-await ai.waitFor({ timeoutMs: 30000, minMs: 50, until: () => ai.state().phase !== 'code' });
-const out3 = ai.readConsole({ all: true });
+await ai.waitFor({ timeoutMs: 30000, minMs: 50, pattern: /drawn|Error|Traceback/ });
 const oled = ai.devices.custom.oled;
 const lit = (x0, x1) => { let n = 0; for (let y = 0; y < 64; y++) for (let x = x0; x < x1; x++) n += oled.pixel(x, y) ? 1 : 0; return n; };
-const [left, right] = [lit(0, 64), lit(64, 128)];
+const [left, right] = [lit(0, 64), lit(64, 128)];          // while the program runs (it waits a second)
+await ai.waitFor({ timeoutMs: 30000, minMs: 50, until: () => ai.state().phase !== 'code' });
+const out3 = ai.readConsole({ all: true });
 ai.close();
 check(left === 4096 && right === 0, `an SSD1306 on STEMMA I2C (0x3D), through i2cdisplaybus and adafruit_displayio_ssd1306: a white 64x64 square at the left, upright (lit: left ${left} of 4096, right ${right})`);
 check(/no key: 401/.test(out3), 'OpenAI without its key: 401');
