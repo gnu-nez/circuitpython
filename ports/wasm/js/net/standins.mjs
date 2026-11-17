@@ -550,7 +550,13 @@ export const STANDINS = [
         hosts: ['api.hackster.io'],
         guide: 'PyPortal_Hackster, PyPortal_HacksterStream',
         handle(req) {
-            const m = /^\/v2\/projects\/([^/?]+)$/.exec(req.path.split('?')[0]);
+            const path = req.path.split('?')[0];
+            if (path === '/v2/projects' || path === '/v2/projects/') {          // the stream (PyPortal_HacksterStream)
+                if (!req.query.client_id || req.query.client_id === 'None') return json(401, { error: 'invalid_client' });
+                return json(200, { metadata: { total: 3 }, records: [1, 2, 3].map((i) => ({ id: 5000 + i, name: `Stand-in Project ${i}`,
+                    url: `https://www.hackster.io/standin/project-${i}`, cover_image_url: `https://hackster.imgix.net/standin/cover${i}.jpg` })) });
+            }
+            const m = /^\/v2\/projects\/([^/?]+)$/.exec(path);
             if (!m) return null;
             if (!req.query.client_id || req.query.client_id === 'None') return json(401, { error: 'invalid_client' });
             return json(200, { id: 1234, name: m[1], url: `https://www.hackster.io/project/${m[1]}`, stats: { views: 15234, respects: 212, comments: 31, impressions: 98123 } });
@@ -646,6 +652,134 @@ export const STANDINS = [
                 '<g><rect width="33" height="20" fill="#555"/><rect x="33" width="87" height="20" fill="#7289da"/></g><g fill="#fff" font-size="110">' +
                 '<text x="175" y="140" transform="scale(.1)">chat</text><text x="755" y="140" transform="scale(.1)">2345 online</text></g></svg>';
             return { status: 200, headers: { 'Content-Type': 'image/svg+xml;charset=utf-8' }, body };
+        },
+    },
+    {
+        name: 'NOAA Tides and Currents (predictions)',
+        hosts: ['api.tidesandcurrents.noaa.gov'],
+        guide: 'PyPortal_Tides/pp_tides, pp_tides_graphical',
+        // datagetter?product=predictions: the day's highs and lows (interval=hilo) or six-minute heights,
+        // a semidiurnal tide of about 12.4 hours.
+        handle(req) {
+            if (req.path.split('?')[0] !== '/api/prod/datagetter' || req.query.product !== 'predictions') return null;
+            const day = new Date(); day.setUTCHours(0, 0, 0, 0);
+            const fmt = (t) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
+            const period = 12.42 * 3600e3, first = day.getTime() + 2.3 * 3600e3, metric = req.query.units === 'metric';
+            const height = (t) => (metric ? 0.9 : 2.95) * Math.cos(2 * Math.PI * (t - first) / period) + (metric ? 1.0 : 3.3);
+            if (req.query.interval === 'hilo') {
+                const out = [];
+                for (let t = first; t < day.getTime() + 86400e3; t += period / 2) out.push({ t: fmt(t), v: height(t).toFixed(3), type: out.length % 2 ? 'L' : 'H' });
+                return json(200, { predictions: out });
+            }
+            const out = [];
+            for (let t = day.getTime(); t < day.getTime() + 86400e3; t += 6 * 60e3) out.push({ t: fmt(t), v: height(t).toFixed(3) });
+            return json(200, { predictions: out });
+        },
+    },
+    {
+        name: 'UK Admiralty tidal API (tidal events)',
+        hosts: ['admiraltyapi.azure-api.net'],
+        guide: 'PyPortal_Tides/admiralty_tides, admiralty_tides_graphical',
+        handle(req) {
+            const m = /^\/uktidalapi\/api\/V1\/Stations\/([^/]+)\/TidalEvents$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            if (!req.header('ocp-apim-subscription-key')) return json(401, { statusCode: 401, message: 'Access denied due to missing subscription key.' });
+            const day = new Date(); day.setUTCHours(0, 0, 0, 0);
+            const period = 12.42 * 3600e3, first = day.getTime() + 1.7 * 3600e3, days = Number(req.query.duration) || 1, out = [];
+            for (let i = 0, t = first; t < day.getTime() + days * 86400e3; i++, t += period / 2) {
+                out.push({ EventType: i % 2 ? 'LowWater' : 'HighWater', DateTime: new Date(t).toISOString().slice(0, 19), IsApproximateTime: false,
+                    Height: +(i % 2 ? 0.9 : 4.6).toFixed(2), IsApproximateHeight: false, Filtered: false, Date: day.toISOString().slice(0, 19) });
+            }
+            return json(200, out);
+        },
+    },
+    {
+        name: 'AirNow (air quality forecast)',
+        hosts: ['www.airnowapi.org'],
+        guide: 'PyPortal_AirQuality',
+        handle(req) {
+            if (!/^\/aq\/forecast\/zipCode\/?$/.test(req.path.split('?')[0])) return null;
+            if (!req.query.API_KEY || req.query.API_KEY === 'None') return json(401, { WebServiceError: [{ Message: 'Invalid API key' }] });
+            const today = new Date().toISOString().slice(0, 10);
+            const base = { DateIssue: today, DateForecast: today, ReportingArea: 'Stand-in City', StateCode: 'NY', Latitude: 40.71, Longitude: -74.0, ActionDay: false };
+            return json(200, [{ ...base, ParameterName: 'O3', AQI: 38, Category: { Number: 1, Name: 'Good' } },
+                { ...base, ParameterName: 'PM2.5', AQI: 57, Category: { Number: 2, Name: 'Moderate' } }]);
+        },
+    },
+    {
+        name: 'The Space Devs (astronauts)',
+        hosts: ['ll.thespacedevs.com'],
+        guide: 'PyPortal_Astronauts/V2',
+        handle(req) {
+            if (!/^\/2\.\d\.\d\/astronaut\/?$/.test(req.path.split('?')[0])) return null;
+            const people = [['Stand-in Commander', 'National Aeronautics and Space Administration', 'NASA'], ['Stand-in Engineer', 'Roscosmos', 'RFSA'],
+                ['Stand-in Scientist', 'European Space Agency', 'ESA'], ['Stand-in Pilot', 'China National Space Administration', 'CNSA']];
+            return json(200, { count: people.length, next: null, previous: null, results: people.map(([name, agency, abbrev], i) => ({ id: 900 + i, name,
+                type: { id: 2, name: 'Government' }, in_space: true, status: { id: 1, name: 'Active' }, agency: { id: 40 + i, name: agency, abbrev } })) });
+        },
+    },
+    {
+        name: 'Electioncal (election dates)',
+        hosts: ['electioncal.us'],
+        guide: 'PyPortal_Electioncal_US',
+        // /en/{state}/{county}/voter.json: dates from today on, as text (the guide compares them so).
+        handle(req) {
+            const m = /^\/en\/([^/]+)\/([^/]+)\/voter\.json$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const title = (x) => x.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+            const d = (days) => new Date(Date.now() + days * 86400e3).toISOString().slice(0, 10);
+            const state = title(m[1]), county = title(m[2]);
+            return json(200, { dates: [
+                { state, county, date: d(12), name: 'Voter registration deadline for the stand-in election' },
+                { state, county, date: d(26), name: 'Stand-in special election' },
+                { state, county, date: d(140), name: 'Stand-in primary election' }] });
+        },
+    },
+    {
+        name: 'NHC (current storms)',
+        hosts: ['www.nhc.noaa.gov'],
+        guide: 'PyPortal_Hurricane_Tracker',
+        handle(req) {
+            if (req.path.split('?')[0] !== '/CurrentStorms.json') return null;
+            return json(200, { activeStorms: [{ id: 'al992026', binNumber: 'AT1', name: 'Standin', classification: 'TS', intensity: '45', pressure: '1001',
+                latitude: '24.6N', longitude: '68.3W', latitudeNumeric: 24.6, longitudeNumeric: -68.3, movementDir: 315, movementSpeed: 11,
+                lastUpdate: new Date().toISOString().replace(/\.\d+Z$/, '.000Z') }] });
+        },
+    },
+    {
+        name: 'Last.fm (recent tracks)',
+        hosts: ['ws.audioscrobbler.com'],
+        guide: 'PyPortal_LastFM',
+        handle(req) {
+            if (req.path.split('?')[0] !== '/2.0/' || req.query.method !== 'user.getrecenttracks') return null;
+            if (!req.query.api_key || req.query.api_key === 'None') return json(403, { error: 10, message: 'Invalid API key - You must be granted a valid key by last.fm' });
+            const now = Math.floor(Date.now() / 1000);
+            return json(200, { recenttracks: { track: [{ artist: { '#text': 'The Stand-ins' }, name: 'Offline Again', album: { '#text': 'Simulated' },
+                date: { uts: String(now - 300), '#text': new Date((now - 300) * 1000).toUTCString() } }],
+                '@attr': { user: req.query.user || 'user', totalPages: '12345', page: '1', perPage: String(req.query.limit || 1), total: '12345' } } });
+        },
+    },
+    {
+        name: 'Riot Games (a summoner, by name)',
+        hosts: ['na1.api.riotgames.com'],
+        guide: 'PyPortal_LeagueLevel',
+        // (Riot has deprecated this lookup by summoner name in favour of Riot IDs: the stand-in answers
+        // as the guide expects; the real service may not.)
+        handle(req) {
+            const m = /^\/lol\/summoner\/v4\/summoners\/by-name\/([^/]+)$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            if (!req.query.api_key || req.query.api_key === 'None') return json(401, { status: { message: 'Unauthorized', status_code: 401 } });
+            return json(200, { id: 'standin', accountId: 'standin', puuid: 'standin', name: decodeURIComponent(m[1]), profileIconId: 29, revisionDate: Date.now(), summonerLevel: 187 });
+        },
+    },
+    {
+        name: 'Dashblock (a custom API)',
+        hosts: ['api.dashblock.io'],
+        guide: 'Dashblock_API',
+        // (Dashblock's API may no longer be offered: the stand-in answers as the guide expects.)
+        handle(req) {
+            if (req.path.split('?')[0] !== '/model/v1') return null;
+            return json(200, { entities: [{ 'guide count': '2,468' }] });
         },
     },
 ];
