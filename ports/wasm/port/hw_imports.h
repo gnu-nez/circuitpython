@@ -162,6 +162,17 @@ int32_t hw_uart_close(uint32_t port);
 __attribute__((import_module("hw"), import_name("uart_baudrate")))
 int32_t hw_uart_baudrate(uint32_t port, uint32_t baud);
 
+// OneWire (common-hal/onewireio): the bus's slots done by the host, with the devices on that pin,
+// rather than bit-banged with microsecond delays.  onewire_reset(gpio) -> 1 when a device answered
+// the reset (its presence pulse); onewire_read_bit(gpio) -> 0 or 1 (the line's wired AND);
+// onewire_write_bit(gpio, bit).
+__attribute__((import_module("hw"), import_name("onewire_reset")))
+int32_t hw_onewire_reset(uint32_t gpio);
+__attribute__((import_module("hw"), import_name("onewire_read_bit")))
+int32_t hw_onewire_read_bit(uint32_t gpio);
+__attribute__((import_module("hw"), import_name("onewire_write_bit")))
+void hw_onewire_write_bit(uint32_t gpio, uint32_t bit);
+
 // pwm_set(pin, duty, frequency): a PWMOut's output changed (duty 0-65535,
 // frequency in Hz; both 0 when it's deinited), for devices that listen to it
 // (js/devices/pwm-speaker.mjs: a piezo or speaker beeping at that pitch).

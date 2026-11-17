@@ -27,6 +27,7 @@ import { TouchPad } from '../devices/touchpad.mjs';
 import { LIS3DH, ORIENTATIONS } from '../devices/lis3dh.mjs';
 import { I2C_PARTS, WINGS, attachWing } from '../devices/sensors.mjs';
 import { SSD1306 } from '../devices/ssd1306.mjs';
+import { DS18B20 } from '../devices/ds18b20.mjs';
 
 export const PARTS = {
     button: {
@@ -108,6 +109,13 @@ for (const [type, title, height, addresses] of [['ssd1306', 'SSD1306 OLED, 128x6
         attach: (bus, g, o, { address, scl }) => { const dev = new SSD1306({ width: 128, height }); bus.addI2C(address, dev, scl === null ? {} : { bus: scl }); return dev; },
     };
 }
+
+// A DS18B20 temperature sensor on a OneWire line (onewireio, adafruit_onewire and adafruit_ds18x20).
+PARTS.ds18b20 = {
+    title: 'DS18B20 temperature sensor (OneWire)', pins: { data: 'digital' }, options: {},
+    attach: (bus, g) => bus.addOneWire(g.data, new DS18B20()),
+    controls: [field('Temperature', 'celsius', -55, 125, 0.5, '°C')],
+};
 
 // The FeatherWings' screens: a TFT's RGB565 frame (black while it's off), an e-paper's glass (black,
 // white, red: it changes only at a refresh); the 3.5" TFT's TSC2007 touched where the screen is pressed.

@@ -60,6 +60,7 @@ export class HardwareBus {
         this._gpioPtr = 0;
         this._gpioSize = 0;
         this.i2cDevices = new Map();     // address -> device
+        this.oneWire = new Map();        // pin -> the devices on that OneWire line (addOneWire)
         this.spiDevices = [];            // devices with csPin (and optional clockPin)
         this.pinDevices = [];            // devices that want onPinChanged
         this.tickers = [];               // devices that want tick(nowMs) once per frame
@@ -140,6 +141,15 @@ export class HardwareBus {
      *  (boards with an internal and an external bus, like the Circuit Playground). */
     addI2C(address, device, { bus = null } = {}) {
         this.i2cDevices.set(bus === null ? address : `${bus}:${address}`, device);
+        this._attach(device);
+        return device;
+    }
+
+    /** A device on a OneWire line (common-hal/onewireio): it has reset() -> present, readBit() ->
+     *  0 or 1, writeBit(bit); several share a line. */
+    addOneWire(pin, device) {
+        if (!this.oneWire.has(pin)) this.oneWire.set(pin, []);
+        this.oneWire.get(pin).push(device);
         this._attach(device);
         return device;
     }
@@ -323,6 +333,11 @@ export class HardwareBus {
             spi_bus: (clock, mosi, miso, baudrate, polarity, phase, bits) => {
                 this.spiBuses.set(clock, { mosi: mosi < 0 ? null : mosi, miso: miso < 0 ? null : miso, baudrate, polarity, phase, bits });
             },
+            // OneWire's slots (common-hal/onewireio): a reset is answered if any device is present;
+            // a read is the line's wired AND (a device pulling it low wins; with none, the pull-up's 1).
+            onewire_reset: (pin) => { let present = false; for (const d of this.oneWire.get(pin) || []) present = d.reset() || present; return present ? 1 : 0; },
+            onewire_read_bit: (pin) => { let v = 1; for (const d of this.oneWire.get(pin) || []) v &= d.readBit() ? 1 : 0; return v; },
+            onewire_write_bit: (pin, bit) => { for (const d of this.oneWire.get(pin) || []) d.writeBit(bit ? 1 : 0); },
             i2c_transfer: (bus, address, outPtr, outLen, inPtr, inLen) =>
                 this._i2c(bus, address, outPtr, outLen, inPtr, inLen),
             spi_transfer: (bus, outPtr, inPtr, len, fill) =>

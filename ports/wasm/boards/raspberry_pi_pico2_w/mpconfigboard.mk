@@ -33,3 +33,12 @@ SRC_BOARD += \
 	shared-bindings/paralleldisplaybus/__init__.c \
 	shared-bindings/paralleldisplaybus/ParallelBus.c \
 	common-hal/paralleldisplaybus/ParallelBus.c
+
+# onewireio, as the real firmware has it; the port's own OneWire.c does the bus's slots through the
+# host (common-hal/onewireio), in place of shared-module's bit-banged one.
+CFLAGS += -DCIRCUITPY_ONEWIREIO=1
+SRC_BOARD += \
+	shared-bindings/onewireio/__init__.c \
+	shared-bindings/onewireio/OneWire.c \
+	shared-module/onewireio/__init__.c \
+	common-hal/onewireio/OneWire.c
