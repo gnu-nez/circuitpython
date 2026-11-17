@@ -19,7 +19,7 @@
 // Backends: nodeBackend() (Node's net/tls/dgram/dns), offlineBackend().  The
 // browser relay and fetch() backends are separate modules.
 
-const E = { AGAIN: 11, CONNREFUSED: 111, HOSTUNREACH: 113, TIMEDOUT: 110, ACCES: 13, NOENT: 2 };   // CircuitPython's errno numbers
+const E = { AGAIN: 11, CONNREFUSED: 111, HOSTUNREACH: 113, TIMEDOUT: 110, ACCES: 13, NOENT: 2, NOTCONN: 107 };   // CircuitPython's errno numbers
 const STATE = { PENDING: 0, OPEN: 1, CLOSED: 2 };
 
 // ── host patterns and address classes ──
@@ -160,7 +160,11 @@ export class NetworkBridge {
 
     send(id, bytes, toHost = null, toPort = 0) {
         const h = this._handles.get(id);
-        if (!h || h.state !== STATE.OPEN || !h.conn) return h && h.state < 0 ? h.state : -E.AGAIN;
+        // A connection the other side has closed is an error, not "try again": adafruit_requests
+        // sends again on EAGAIN, for ever, on a kept-alive socket the server had closed; on
+        // another error it opens a new one, as on a board.
+        if (!h || h.state === STATE.CLOSED) return -E.NOTCONN;
+        if (h.state !== STATE.OPEN || !h.conn) return h.state < 0 ? h.state : -E.AGAIN;
         h.conn.write(bytes, toHost, toPort);
         h.tx += bytes.length;
         return bytes.length;
