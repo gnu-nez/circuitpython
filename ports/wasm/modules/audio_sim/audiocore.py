@@ -38,13 +38,38 @@ class WaveFile:
         if isinstance(file, str):
             file = open(file, "rb")
         self._file = file
-        header = file.read(44)
-        if header[0:4] != b"RIFF" or header[8:12] != b"WAVE":
+        # As CircuitPython's WaveFile.c reads it: "RIFF", "WAVEfmt ", a format chunk of 16, 18 or 40
+        # bytes (PCM; WAVE_FORMAT_EXTENSIBLE with a PCM subformat at 40), then the chunks walked to
+        # "data" (LIST and others before it skipped).  It read a fixed 44-byte header, so an 18-byte
+        # format chunk (allowed, and common) put the data size at the wrong place.
+        header = file.read(16)
+        if len(header) < 16 or header[0:4] != b"RIFF" or header[8:16] != b"WAVEfmt ":
             raise ValueError("Invalid wave file")
-        self.channel_count = header[22] | (header[23] << 8)
-        self.sample_rate = int.from_bytes(header[24:28], "little")
-        self.bits_per_sample = header[34] | (header[35] << 8)
-        size = int.from_bytes(header[40:44], "little")
+        format_size = int.from_bytes(file.read(4), "little")
+        if format_size not in (16, 18, 40):
+            raise ValueError("Invalid format chunk size")
+        fmt = file.read(format_size)
+        if len(fmt) != format_size:
+            raise ValueError("Invalid file")
+        audio_format = fmt[0] | (fmt[1] << 8)
+        self.channel_count = fmt[2] | (fmt[3] << 8)
+        self.sample_rate = int.from_bytes(fmt[4:8], "little")
+        self.bits_per_sample = fmt[14] | (fmt[15] << 8)
+        extra = fmt[16] | (fmt[17] << 8) if format_size >= 18 else 0
+        if ((format_size != 40 and audio_format != 1) or self.channel_count > 2 or self.bits_per_sample > 16
+                or (format_size == 18 and extra != 0)
+                or (format_size == 40 and (audio_format != 0xFFFE or (fmt[24] | (fmt[25] << 8)) != 1
+                                           or (fmt[18] | (fmt[19] << 8)) != self.bits_per_sample))):
+            raise ValueError("Format not supported")
+        while True:
+            tag = file.read(4)
+            if len(tag) < 4:
+                raise ValueError("Invalid file")
+            size = int.from_bytes(file.read(4), "little")
+            if tag == b"data":
+                break
+            file.seek(size, 1)              # (as WaveFile.c: the length, no padding)
+        self._data_offset = file.tell()
         self._frame_count = size // max(1, self.channel_count * self.bits_per_sample // 8)
         self._data_size = size
 
@@ -53,7 +78,7 @@ class WaveFile:
 
     def _pcm(self):
         # The whole data chunk (WAV: 16-bit samples are signed, 8-bit unsigned).
-        self._file.seek(44)
+        self._file.seek(self._data_offset)
         data = self._file.read(self._data_size)
         return data, self.sample_rate, self.bits_per_sample, self.channel_count, self.bits_per_sample == 16
 
