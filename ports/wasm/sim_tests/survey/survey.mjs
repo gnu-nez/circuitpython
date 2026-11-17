@@ -29,6 +29,7 @@
 // needs-network, missing-asset (a file the guide's folder doesn't include),
 // error (any other exception).
 
+import { readFileSync } from 'node:fs';
 import { readdir, readFile, writeFile, mkdir, rm, cp, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { attachI2CPart, attachWing } from '../../js/devices/sensors.mjs';
@@ -184,7 +185,11 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     // Made-up settings: the usual Wi-Fi and Adafruit IO names, plus every
     // other name the code reads with os.getenv() (an API token, a location).
     try { await stat(path.join(drive, 'settings.toml')); } catch {
+        // (Not a name the code reads with a default, getenv("x", "NY"): left unset, as a reader who
+        // doesn't set it, so the code's own default applies.)
+        const withDefault = new Set([...all.matchAll(/getenv\(\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']\s*,/g)].map((m) => m[1]));
         const extra = [...new Set([...all.matchAll(/getenv\(\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']/g)].map((m) => m[1]))]
+            .filter((k) => !withDefault.has(k))
             .filter((k) => !new RegExp(`^${k}\\s*=`, 'm').test(SETTINGS))
             .map((k) => `${k} = "${madeUp(k)}"`);
         await writeFile(path.join(drive, 'settings.toml'), SETTINGS + extra.join('\n') + '\n');
@@ -252,7 +257,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     // ask for (adafruit_pyportal saves each to /sd; with no card it can't: "Insert an SD card").  --no-sd: none.
     if (BOARD.startsWith('adafruit_pyportal') && !args['no-sd']) await mkdir(path.join(drive, '.sdcard'), { recursive: true });
     const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {},
-        network: NET ? { backend: NET } : null });
+        network: NET ? { backend: NET, guideFile: (rel) => { try { return readFileSync(path.join(args.guides, rel)); } catch { return null; } } } : null });
     await sim.start();
     // External sensors a guide's code uses (D7: attach what it needs), on the
     // board's I2C bus: the STEMMA Soil Sensor, the MCP9600 thermocouple amplifier.
