@@ -30,6 +30,9 @@ const QUOTES = [
     { text: 'Every project starts as a blink.', author: 'Stand-in, Workshop Sayings' },
 ];
 
+// The IoT hub the provisioning stand-in assigns devices to (and the hub stand-in answers as).
+export const AZURE_HUB = 'circuitpython-standin.azure-devices.net';
+
 export const STANDINS = [
     {
         name: 'Adafruit quotes',
@@ -194,6 +197,81 @@ export const STANDINS = [
                 usage: { prompt_tokens: Math.ceil(asked.length / 4), completion_tokens: Math.ceil(text.length / 4), total_tokens: Math.ceil((asked.length + text.length) / 4) } });
         },
     },
+    {
+        name: 'NTP (the time)',
+        hosts: ['0.adafruit.pool.ntp.org', '1.adafruit.pool.ntp.org', '2.adafruit.pool.ntp.org', '3.adafruit.pool.ntp.org',
+            'pool.ntp.org', '0.pool.ntp.org', '1.pool.ntp.org', 'time.google.com', 'time.nist.gov'],
+        guide: 'Pico_W_CircuitPython_WiFi_Examples/Pico_W_Azure_IoT_Central (adafruit_ntp)',
+        // A server's reply (mode 4, stratum 2) with the computer's own time: the request's transmit
+        // timestamp as the originate one, as the protocol has it.
+        udp(req) {
+            if (req.length < 48) return null;
+            const out = new Uint8Array(48), v = new DataView(out.buffer);
+            out[0] = 0x24; out[1] = 2; out[2] = req[2] || 6; out[3] = 0xEC;
+            out.set(new TextEncoder().encode('SIMN'), 12);
+            const now = Date.now() / 1000 + 2208988800, sec = Math.floor(now), frac = Math.floor((now - sec) * 2 ** 32);
+            for (const at of [16, 32, 40]) { v.setUint32(at, sec); v.setUint32(at + 4, frac); }
+            out.set(req.subarray(40, 48), 24);
+            return out;
+        },
+    },
+    {
+        name: 'Azure IoT Device Provisioning (MQTT)',
+        hosts: ['global.azure-devices-provisioning.net'],
+        guide: 'Pico_W_CircuitPython_WiFi_Examples/Pico_W_Azure_IoT_Central (adafruit_azureiot)',
+        // A registration (202, assigning), then its status (200, assigned to AZURE_HUB), as the real
+        // service answers adafruit_azureiot's device_registration.
+        mqtt: {
+            connect({ username, password }) {
+                const m = /^([^/]+)\/registrations\/([^/]+)\/api-version=/.exec(username || '');
+                if (!m || !/^SharedAccessSignature /.test(password || '')) return 5;     // not authorized
+                return 0;
+            },
+            publish({ topic, payload }, session) {
+                const rid = (/\$rid=([^&]+)/.exec(topic) || [])[1] || '1';
+                const device = (/^[^/]+\/registrations\/([^/]+)\//.exec(session.username) || [])[1] || 'device';
+                if (topic.startsWith('$dps/registrations/PUT/iotdps-register/')) {
+                    return [{ topic: `$dps/registrations/res/202/?$rid=${rid}&retry-after=1`, payload: JSON.stringify({ operationId: `4.standin.${device}`, status: 'assigning' }) }];
+                }
+                if (topic.startsWith('$dps/registrations/GET/iotdps-get-operationstatus/')) {
+                    const now = new Date().toISOString();
+                    return [{ topic: `$dps/registrations/res/200/?$rid=${rid}`, payload: JSON.stringify({ operationId: `4.standin.${device}`, status: 'assigned',
+                        registrationState: { registrationId: device, createdDateTimeUtc: now, assignedHub: AZURE_HUB, deviceId: device, status: 'assigned',
+                            substatus: 'initialAssignment', lastUpdatedDateTimeUtc: now, etag: '"standin"' } }) }];
+                }
+                return [];
+            },
+        },
+    },
+    {
+        name: 'Azure IoT hub (MQTT)',
+        hosts: [AZURE_HUB],
+        guide: 'Pico_W_CircuitPython_WiFi_Examples/Pico_W_Azure_IoT_Central (adafruit_azureiot)',
+        // The device twin (GET: 200 with desired and reported; a reported PATCH: 204), and telemetry
+        // kept (state.telemetry: { device, topic, payload, at }) and logged.
+        mqtt: {
+            connect({ username, password }) {
+                if (!(username || '').startsWith(`${AZURE_HUB}/`) || !/^SharedAccessSignature /.test(password || '')) return 5;
+                return 0;
+            },
+            publish({ topic, payload }, session, state, say) {
+                const rid = (/\$rid=([^&]+)/.exec(topic) || [])[1] || '1';
+                if (topic.startsWith('$iothub/twin/GET/')) {
+                    return [{ topic: `$iothub/twin/res/200/?$rid=${rid}`, payload: JSON.stringify({ desired: { $version: 1 }, reported: { $version: (state.reported || 1) } }) }];
+                }
+                if (topic.startsWith('$iothub/twin/PATCH/properties/reported/')) {
+                    state.reported = (state.reported || 1) + 1;
+                    return [{ topic: `$iothub/twin/res/204/?$rid=${rid}&$version=${state.reported}`, payload: '' }];
+                }
+                const m = /^devices\/([^/]+)\/messages\/events\//.exec(topic);
+                if (m) {
+                    (state.telemetry ??= []).push({ device: m[1], topic, payload, at: Date.now() });
+                    say(`telemetry from ${m[1]}: ${payload.slice(0, 120)}`);
+                }
+                return [];
+            },
+        },
+    },
 ];
 
 /** The stand-in for a host name, if there is one. */
@@ -236,24 +314,122 @@ function responseBytes({ status, headers = {}, body = '' }) {
     return out;
 }
 
+// ── MQTT 3.1.1, as a broker: for services with mqtt hooks ──
+// connect({ clientId, username, password }) -> 0 (accepted) or a CONNACK refusal code;
+// publish({ topic, payload, qos }, session, state, say) -> [{ topic, payload }] to send the client
+// (those its subscriptions match).  The packets: CONNECT, SUBSCRIBE, UNSUBSCRIBE, PUBLISH (QoS 0, 1),
+// PUBACK, PINGREQ, DISCONNECT; parsed as they arrive (split across writes or several in one).
+
+const topicMatches = (filter, topic) => {
+    const f = filter.split('/'), t = topic.split('/');
+    for (let i = 0; i < f.length; i++) {
+        if (f[i] === '#') return true;
+        if (i >= t.length) return false;
+        if (f[i] !== '+' && f[i] !== t[i]) return false;
+    }
+    return f.length === t.length;
+};
+
+function mqttSession(service, { ev, say, state, label }) {
+    let pending = new Uint8Array(0), connected = false, closed = false;
+    const session = { clientId: '', username: '', subscriptions: [] };
+    const send = (bytes) => { if (!closed) ev.data(bytes); };
+    const remaining = (n) => { const out = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; out.push(b); } while (n); return out; };
+    const str = (text) => { const b = enc.encode(text); return [b.length >> 8, b.length & 255, ...b]; };
+    const packet = (first, body) => new Uint8Array([first, ...remaining(body.length), ...body]);
+    const deliver = (list) => {
+        for (const m of list || []) {
+            if (!session.subscriptions.some((f) => topicMatches(f, m.topic))) continue;
+            send(packet(0x30, [...str(m.topic), ...enc.encode(m.payload ?? '')]));
+        }
+    };
+    const handle = (type, flags, body) => {
+        let i = 0;
+        const u16 = () => { const v = (body[i] << 8) | body[i + 1]; i += 2; return v; };
+        const text = () => { const n = u16(); const t = dec.decode(body.subarray(i, i + n)); i += n; return t; };
+        if (type === 1) {                                           // CONNECT
+            text(); i += 1; const cflags = body[i++]; u16();         // protocol name, level, flags, keep-alive
+            session.clientId = text();
+            if (cflags & 0x04) { text(); text(); }                    // will topic and message
+            session.username = cflags & 0x80 ? text() : '';
+            const password = cflags & 0x40 ? text() : '';
+            const rc = service.mqtt.connect?.({ clientId: session.clientId, username: session.username, password }) ?? 0;
+            say(`${label}: MQTT connect ${session.clientId || '(no id)'} -> ${rc === 0 ? 'accepted' : 'refused (' + rc + ')'}`);
+            send(packet(0x20, [0, rc]));
+            if (rc === 0) connected = true; else { closed = true; ev.closed(); }
+        } else if (!connected) {
+            closed = true; ev.closed();
+        } else if (type === 8) {                                    // SUBSCRIBE
+            const id = u16(), granted = [];
+            while (i < body.length) { const f = text(); const q = body[i++] & 3; session.subscriptions.push(f); granted.push(Math.min(q, 1)); }
+            send(packet(0x90, [id >> 8, id & 255, ...granted]));
+        } else if (type === 10) {                                   // UNSUBSCRIBE
+            const id = u16();
+            while (i < body.length) { const f = text(); session.subscriptions = session.subscriptions.filter((x) => x !== f); }
+            send(packet(0xB0, [id >> 8, id & 255]));
+        } else if (type === 3) {                                    // PUBLISH
+            const qos = (flags >> 1) & 3, topic = text();
+            const id = qos ? u16() : 0;
+            const payload = dec.decode(body.subarray(i));
+            if (qos === 1) send(packet(0x40, [id >> 8, id & 255]));
+            deliver(service.mqtt.publish?.({ topic, payload, qos }, session, state, say) || []);
+        } else if (type === 12) {                                   // PINGREQ
+            send(packet(0xD0, []));
+        } else if (type === 14) {                                   // DISCONNECT
+            closed = true; ev.closed();
+        }                                                           // (PUBACK and the rest: nothing to answer)
+    };
+    return {
+        write: (bytes) => {
+            const n = new Uint8Array(pending.length + bytes.length); n.set(pending); n.set(bytes, pending.length); pending = n;
+            for (;;) {
+                if (pending.length < 2) return;
+                let len = 0, mul = 1, at = 1, b;
+                do { if (at >= pending.length) return; b = pending[at++]; len += (b & 127) * mul; mul *= 128; } while (b & 128);
+                if (pending.length < at + len) return;
+                const first = pending[0], body = pending.slice(at, at + len);
+                pending = pending.slice(at + len);
+                handle(first >> 4, first & 15, body);
+            }
+        },
+        close: () => { closed = true; },
+    };
+}
+
 /**
  * The backend.  options: standins (the list, STANDINS by default), log(line) (each request), and
  * state (the stand-ins' memory across requests: the next quote, a feed's values; kept per backend).
  */
 export function standinsBackend({ standins = STANDINS, log = null, state = {} } = {}) {
     const say = (line) => { try { log?.(`[net] stand-in ${line}`); } catch { /* a log that throws */ } };
-    return {
+    const backend = {
         name: 'standins',
         state,
-        resolve: async (host) => {
+        // Everything is answered at once (resolveSync; open returns the connection; replies inline),
+        // so an answer is there when the program looks, even inside a call from C without JSPI.
+        resolveSync: (host) => {
             if (standinFor(host, standins)) return ['203.0.113.10'];     // (TEST-NET-3: an address no one has)
             say(`no stand-in for ${host}: it doesn't resolve`);
             throw Object.assign(new Error(`no stand-in for ${host}`), { code: 'ENOTFOUND' });
         },
-        open: async ({ kind, host, port, tls, serverName }, ev) => {
+        resolve: async (host) => backend.resolveSync(host),
+        open: ({ kind, host, port, tls, serverName }, ev) => {
             const service = standinFor(serverName || host, standins);
-            if (kind !== 'tcp' || !service) { setTimeout(() => ev.failed(service ? 'EHOSTUNREACH' : 'ECONNREFUSED'), 0); return null; }
-            setTimeout(() => ev.opened(null), 0);
+            const usable = service && (kind === 'udp' ? service.udp : (service.handle || service.mqtt));
+            if (!usable) { ev.failed(service ? 'ECONNREFUSED' : 'EHOSTUNREACH'); return null; }
+            ev.opened(null);
+            const svcState = state[service.name] ??= {};
+            if (kind === 'udp') {                       // a datagram service (NTP): each one answered
+                return {
+                    write: (bytes) => {
+                        const reply = service.udp(bytes, svcState);
+                        say(`udp ${host}:${port} -> ${reply ? reply.length + ' B' : 'no answer'} (${service.name})`);
+                        if (reply) ev.data(reply);
+                    },
+                    close: () => {},
+                };
+            }
+            if (service.mqtt) return mqttSession(service, { ev, say, state: svcState, label: `${host}:${port}${tls ? ' (TLS)' : ''}` });
             let pending = new Uint8Array(0), done = false;
             const answer = () => {
                 if (done) return;
@@ -268,7 +444,7 @@ export function standinsBackend({ standins = STANDINS, log = null, state = {} } 
                     res = json(500, { error: String(e?.message || e) });
                 }
                 say(`${req.method} ${hostName}${req.path.split('?')[0]} -> ${res.status} (${service.name}${tls ? ', https' : ''})`);
-                setTimeout(() => { ev.data(responseBytes(res)); ev.closed(); }, 0);
+                ev.data(responseBytes(res)); ev.closed();
             };
             return {
                 write: (bytes) => {
@@ -281,4 +457,5 @@ export function standinsBackend({ standins = STANDINS, log = null, state = {} } 
             };
         },
     };
+    return backend;
 }
