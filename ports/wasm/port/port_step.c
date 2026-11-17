@@ -23,6 +23,9 @@
 //   design/behavior/05-vm-lifecycle.md     (cleanup_after_vm, start_mp)
 //   design/behavior/06-runtime-environments.md (frame budget, abort-resume)
 
+#if CIRCUITPY_ATEXIT
+#include "shared-module/atexit/__init__.h"
+#endif
 #include "shared-bindings/microcontroller/Processor.h"
 #include "genhdr/mpversion.h"
 #include <stdio.h>
@@ -314,6 +317,9 @@ void wasm_vm_ensure_started(void) {
 // VM stays alive — GC heap, module cache, VFS, display all persist.
 
 static void cleanup_between_runs(void) {
+    #if CIRCUITPY_ATEXIT
+    atexit_reset();     // a run's atexit functions are its own, as cleanup_after_vm resets them
+    #endif
     #if CIRCUITPY_RTC
     rtc_reset();        // rtc.set_time_source() lasts one run, as on a board
     #endif
@@ -832,6 +838,11 @@ static uint32_t step_code(void) {
     case SUB_CLEANUP:
         _code_state = NULL;
         wasm_vm_set_top(NULL);
+        #if CIRCUITPY_ATEXIT
+        // The functions the program registered with atexit, last first, as CircuitPython's main.c
+        // runs them right after pyexec_file (before the displays and pins are reset).
+        shared_module_atexit_execute(NULL);
+        #endif
         #if CIRCUITPY_DISPLAYIO
         // The displays go back to the terminal, as CircuitPython's cleanup_after_vm puts them
         // (reset_displays): a screen that redraws by itself (a TFT, the generic board's

@@ -82,7 +82,9 @@
 #define CIRCUITPY_AUDIOIO           (0)
 #define CIRCUITPY_AUDIOCORE         (0)
 #define CIRCUITPY_AUDIOPWMIO        (0)
+#ifndef CIRCUITPY_BITBANGIO          // (a default: the browser variant turns it on, as the real full builds have it)
 #define CIRCUITPY_BITBANGIO         (0)
+#endif
 #define CIRCUITPY_BLEIO_HCI         (0)
 #define CIRCUITPY_COUNTIO           (0)
 #define CIRCUITPY_FREQUENCYIO       (0)
@@ -145,13 +147,21 @@
 #ifndef CIRCUITPY_VECTORIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_VECTORIO          (0)
 #endif
+#ifndef CIRCUITPY_GIFIO          // (a default: the browser variant turns it on, as the real full builds have it)
 #define CIRCUITPY_GIFIO             (0)
+#endif
+#ifndef CIRCUITPY_BITMAPFILTER          // (a default: the browser variant turns it on, as the real full builds have it)
 #define CIRCUITPY_BITMAPFILTER      (0)
+#endif
 #ifndef CIRCUITPY_BITMAPTOOLS   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_BITMAPTOOLS       (0)
 #endif
+#ifndef CIRCUITPY_LVFONTIO          // (a default: the browser variant turns it on, as the real full builds have it)
 #define CIRCUITPY_LVFONTIO          (0)
+#endif
+#ifndef CIRCUITPY_TILEPALETTEMAPPER          // (a default: the browser variant turns it on, as the real full builds have it)
 #define CIRCUITPY_TILEPALETTEMAPPER (0)
+#endif
 
 // ---- Status bar (displayed on terminal) ----
 #ifndef CIRCUITPY_STATUS_BAR   // the make files set it (circuitpy_mpconfig.mk); this is the default
@@ -198,7 +208,9 @@
 
 // Pure-software modules from FULL_BUILD defaults.
 // These need no common-hal — only shared-bindings + shared-module.
-#define CIRCUITPY_ATEXIT            (0) // needs pyexec_exit_handler include fix
+#ifndef CIRCUITPY_ATEXIT          // (a default: the browser variant turns it on, as the real full builds have it)
+#define CIRCUITPY_ATEXIT            (0)
+#endif
 #ifndef CIRCUITPY_WARNINGS   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_WARNINGS          (1)
 #endif

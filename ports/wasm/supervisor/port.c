@@ -124,6 +124,12 @@ void port_free(void *ptr) {
     free(ptr);
 }
 
+// (bitmapfilter uses it: supervisor/port_heap.h's third call, here as the other two, the C library's.)
+void *port_realloc(void *ptr, size_t size, bool dma_capable) {
+    (void)dma_capable;
+    return realloc(ptr, size);
+}
+
 // (The GC heap starts in port_mem and grows with new areas when it's full
 // between safe points: gccollect.c.)
 

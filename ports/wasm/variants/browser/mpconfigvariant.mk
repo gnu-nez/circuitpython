@@ -110,3 +110,36 @@ SRC_C += \
 	shared-module/vectorio/VectorShape.c \
 	shared-bindings/bitmaptools/__init__.c \
 	shared-module/bitmaptools/__init__.c
+
+# ── The modules a full CircuitPython build has that need nothing board-specific ──
+# (tools/compare_modules.sh found them missing on the Pico 2 W; the other boards' real full builds have them
+# too.)  Their sources and libraries as py/circuitpy_defns.mk builds them.
+CFLAGS += -DCIRCUITPY_ATEXIT=1 -DCIRCUITPY_BITBANGIO=1 -DCIRCUITPY_BITOPS=1 -DCIRCUITPY_CODEOP=1 \
+	-DCIRCUITPY_BUSDEVICE=1 -DCIRCUITPY_PIXELMAP=1 -DCIRCUITPY_TILEPALETTEMAPPER=1 -DCIRCUITPY_LVFONTIO=1 \
+	-DCIRCUITPY_BITMAPFILTER=1 -DCIRCUITPY_GIFIO=1 -DCIRCUITPY_JPEGIO=1 -DCIRCUITPY_QRIO=1
+SRC_C += \
+	shared-bindings/atexit/__init__.c shared-module/atexit/__init__.c \
+	shared-bindings/bitbangio/__init__.c shared-bindings/bitbangio/I2C.c shared-bindings/bitbangio/SPI.c \
+	shared-module/bitbangio/__init__.c shared-module/bitbangio/I2C.c shared-module/bitbangio/SPI.c \
+	shared-bindings/bitops/__init__.c shared-module/bitops/__init__.c \
+	shared-bindings/codeop/__init__.c \
+	shared-bindings/adafruit_bus_device/__init__.c shared-bindings/adafruit_bus_device/i2c_device/I2CDevice.c \
+	shared-bindings/adafruit_bus_device/spi_device/SPIDevice.c shared-module/adafruit_bus_device/__init__.c \
+	shared-module/adafruit_bus_device/i2c_device/I2CDevice.c shared-module/adafruit_bus_device/spi_device/SPIDevice.c \
+	shared-bindings/tilepalettemapper/__init__.c shared-bindings/tilepalettemapper/TilePaletteMapper.c \
+	shared-module/tilepalettemapper/__init__.c shared-module/tilepalettemapper/TilePaletteMapper.c \
+	shared-bindings/lvfontio/__init__.c shared-bindings/lvfontio/OnDiskFont.c \
+	shared-module/lvfontio/__init__.c shared-module/lvfontio/OnDiskFont.c \
+	shared-bindings/bitmapfilter/__init__.c shared-module/bitmapfilter/__init__.c \
+	shared-bindings/gifio/__init__.c shared-bindings/gifio/GifWriter.c shared-bindings/gifio/OnDiskGif.c \
+	shared-module/gifio/__init__.c shared-module/gifio/GifWriter.c shared-module/gifio/OnDiskGif.c \
+	shared-bindings/jpegio/__init__.c shared-bindings/jpegio/JpegDecoder.c shared-module/jpegio/JpegDecoder.c \
+	shared-bindings/qrio/__init__.c shared-bindings/qrio/PixelPolicy.c shared-bindings/qrio/QRDecoder.c \
+	shared-bindings/qrio/QRInfo.c shared-module/qrio/__init__.c shared-module/qrio/QRDecoder.c
+SRC_C += $(patsubst ../../%,%,$(wildcard ../../shared-bindings/_pixelmap/*.c ../../shared-module/_pixelmap/*.c))
+SRC_MOD += lib/AnimatedGIF/gif.c lib/tjpgd/src/tjpgd.c \
+	lib/quirc/lib/decode.c lib/quirc/lib/identify.c lib/quirc/lib/quirc.c lib/quirc/lib/version_db.c
+$(BUILD)/lib/AnimatedGIF/gif.o: CFLAGS += -DCIRCUITPY
+$(BUILD)/lib/tjpgd/src/tjpgd.o: CFLAGS += -Wno-shadow -Wno-cast-align
+$(BUILD)/lib/quirc/lib/%.o: CFLAGS += -Wno-type-limits -Wno-shadow -Wno-sign-compare -include shared-module/qrio/quirc_alloc.h
+
