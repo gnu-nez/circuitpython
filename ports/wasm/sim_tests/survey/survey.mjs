@@ -10,7 +10,7 @@
 //
 //   node sim_tests/survey/survey.mjs --guides DIR --bundle LIBDIR --out OUT
 //        [--board adafruit_magtag_2.9_grayscale] [--panel ssd1680|il0373]
-//        [--seconds 20] [--only PATTERN] [--list FILE] [--redo] [--net standins]
+//        [--seconds 20] [--only PATTERN] [--list FILE] [--redo] [--net standins] [--no-sd]
 //
 //   --net standins: the network on, answered by the stand-ins (js/net/standins.mjs): each result
 //           records the requests the stand-ins answered and the hosts it asked for that have none
@@ -231,6 +231,14 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
         await mkdir(path.join(drive, 'sd'), { recursive: true });
         await addStandIns(drive, ['.sdcard/standin-1.bmp', '.sdcard/standin-2.bmp', '.sdcard/images/standin-1.bmp', '.sdcard/images/standin-2.bmp', '.sdcard/standin-1.mp3', '.sdcard/standin-2.mp3'], made, display);
     }
+    // A guide that ships unsafe_boot.py asks for it to be renamed boot.py (CIRCUITPY writable by the code,
+    // as it saves to the drive): done here, so it runs at the board's start, as on the board.
+    try { await stat(path.join(drive, 'boot.py')); } catch {
+        try { await cp(path.join(drive, 'unsafe_boot.py'), path.join(drive, 'boot.py')); made.push('boot.py (the guide\'s unsafe_boot.py)'); } catch { /* none */ }
+    }
+    // The PyPortals: a card in the SD slot (the drive's .sdcard folder), as the guides that fetch pictures
+    // ask for (adafruit_pyportal saves each to /sd; with no card it can't: "Insert an SD card").  --no-sd: none.
+    if (BOARD.startsWith('adafruit_pyportal') && !args['no-sd']) await mkdir(path.join(drive, '.sdcard'), { recursive: true });
     const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {},
         network: NET ? { backend: NET } : null });
     await sim.start();
