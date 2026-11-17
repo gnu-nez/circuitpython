@@ -105,13 +105,16 @@ export class NetworkBridge {
         if (!this.enabled) { h.result = { error: -E.HOSTUNREACH }; return id; }
         const why = this.blocked(host, null);
         if (why && !isPrivateAddress(host)) { this.log(`lookup ${host}: blocked (${why})`); h.result = { error: -E.ACCES }; return id; }
-        this.backend.resolve(host).then((addrs) => {
-            h.result = { addrs };
-            this.log(`lookup ${host} -> ${addrs.join(', ')}`);
-        }, (e) => {
-            h.result = { error: -E.NOENT };
-            this.log(`lookup ${host}: failed (${e.code || e.message})`);
-        });
+        const ok = (addrs) => { h.result = { addrs }; this.log(`lookup ${host} -> ${addrs.join(', ')}`); };
+        const failed = (e) => { h.result = { error: -E.NOENT }; this.log(`lookup ${host}: failed (${e.code || e.message})`); };
+        // A backend that knows at once (the stand-ins: resolveSync) answers before the program polls:
+        // the answer is there even where the program can't wait (a lookup inside a call from C,
+        // without JSPI: adafruit_ntp looks its servers up in a property's getter).
+        if (this.backend.resolveSync) {
+            try { ok(this.backend.resolveSync(host)); } catch (e) { failed(e); }
+            return id;
+        }
+        this.backend.resolve(host).then(ok, failed);
         return id;
     }
 
@@ -126,7 +129,7 @@ export class NetworkBridge {
         if (!this.enabled) { this._fail(h, -E.HOSTUNREACH); return id; }
         const why = this.blocked(serverName || host, port) || (serverName && serverName !== host ? this.blocked(host, port) : null);
         if (why) { this.log(`${label}: blocked (${why})`); this._fail(h, -E.ACCES); return id; }
-        this.backend.open({ kind, host, port, tls, serverName }, {
+        const opening = this.backend.open({ kind, host, port, tls, serverName }, {
             opened: (remote) => {
                 if (remote && isPrivateAddress(remote) && this.blocked(remote, port)) {
                     this.log(`${label}: blocked (${remote} is a private address)`);
@@ -144,7 +147,10 @@ export class NetworkBridge {
                 this.log(`${label}: failed (${code})`);
                 this._fail(h, -err);
             },
-        }).then((conn) => { h.conn = conn; }, () => {});
+        });
+        // A backend may open at once (the stand-ins return the connection, not a promise of it).
+        if (opening && typeof opening.then === 'function') opening.then((conn) => { h.conn = conn; }, () => {});
+        else h.conn = opening;
         return id;
     }
 
