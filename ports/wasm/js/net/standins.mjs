@@ -380,6 +380,119 @@ export const STANDINS = [
             return { status: 404, headers: { 'Content-Type': 'text/plain' }, body: '404: Not Found' };
         },
     },
+    {
+        name: 'BLS public data API (CPI)',
+        hosts: ['api.bls.gov'],
+        guide: 'MagTag_50Cent_CPI',
+        // A series' data, newest month first (the guide reads data[0] as the latest).
+        handle(req) {
+            const m = /^\/publicAPI\/v2\/timeseries\/data\/([A-Z0-9]+)\/?$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            const data = [];
+            for (let i = 0; i < 12; i++) {
+                const d = new Date(Date.UTC(2026, 9 - i, 1));
+                data.push({ year: String(d.getUTCFullYear()), period: `M${String(d.getUTCMonth() + 1).padStart(2, '0')}`, periodName: months[d.getUTCMonth()],
+                    ...(i === 0 ? { latest: 'true' } : {}), value: (325.0 - i * 0.62).toFixed(3), footnotes: [{}] });
+            }
+            return json(200, { status: 'REQUEST_SUCCEEDED', responseTime: 120, message: [], Results: { series: [{ seriesID: m[1], data }] } });
+        },
+    },
+    {
+        name: 'NextBus (predictions, XML)',
+        hosts: ['webservices.nextbus.com'],
+        guide: 'MagTag_NextBus',
+        // publicXMLFeed?command=predictions: arrivals some minutes away (seconds="N", as the guide finds them).
+        handle(req) {
+            if (req.path.split('?')[0] !== '/service/publicXMLFeed' || req.query.command !== 'predictions') return null;
+            const now = Date.now(), base = 300 + Math.floor((now / 1000) % 240);
+            const preds = [base, base + 660, base + 1500].map((sec) => `<prediction epochTime="${now + sec * 1000}" seconds="${sec}" minutes="${Math.floor(sec / 60)}" isDeparture="false" dirTag="${req.query.r || '1'}_0" vehicle="1234" block="9999" tripTag="1"/>`);
+            const body = `<?xml version="1.0" encoding="utf-8" ?>\n<body copyright="All data copyright (stand-in) 2026."><predictions agencyTitle="${req.query.a || 'agency'}" routeTitle="${req.query.r || 'route'}" routeTag="${req.query.r || 'route'}" stopTitle="Stand-in Stop" stopTag="${req.query.s || 'stop'}"><direction title="Inbound">${preds.join('')}</direction></predictions></body>\n`;
+            return { status: 200, headers: { 'Content-Type': 'text/xml; charset=utf-8' }, body };
+        },
+    },
+    {
+        name: 'Weblate (project statistics)',
+        hosts: ['hosted.weblate.org'],
+        guide: 'MagTag_Progress_Displays/weblate_translated_percent',
+        handle(req) {
+            const m = /^\/api\/projects\/([^/]+)\/statistics\/?$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            return json(200, { name: m[1] === 'circuitpython' ? 'CircuitPython' : m[1], url: `https://hosted.weblate.org/projects/${m[1]}/`,
+                total: 52000, translated: 45604, translated_percent: 87.7, fuzzy: 1200, fuzzy_percent: 2.3, failing: 30, failing_percent: 0.1, last_change: new Date().toISOString() });
+        },
+    },
+    {
+        name: 'Reddit (a subreddit\'s listing)',
+        hosts: ['www.reddit.com', 'reddit.com'],
+        guide: 'MagTag_Showerthoughts',
+        // /r/{sub}/hot.json (or new, top): a Listing of posts, titles of this file's own.
+        handle(req) {
+            const m = /^\/r\/([^/]+)\/(hot|new|top)\.json$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const titles = ['A clock is just a counter that agreed to be round.', 'Every circuit is a short story about where electrons were allowed to go.',
+                'Batteries are tiny bottles of later.', 'A blinking LED is a heartbeat with nothing to worry about.', 'Breadboards are the only boards nobody slices.',
+                'Every bug was once a feature that nobody asked for.', 'A pull-up resistor is just optimism with a value.', 'Solder smoke is how metal says it agrees.',
+                'Firmware is software that learned to sit still.', 'A sensor is a question the world keeps answering.'];
+            const n = Math.min(Number(req.query.limit) || 10, titles.length);
+            return json(200, { kind: 'Listing', data: { after: null, dist: n, children: titles.slice(0, n).map((title, i) => ({ kind: 't3',
+                data: { subreddit: m[1], title, author: `standin_user_${i + 1}`, score: 1000 - i * 37, num_comments: 40 - i, created_utc: Math.floor(Date.now() / 1000) - i * 3600, id: `standin${i}` } })) } });
+        },
+    },
+    {
+        name: 'SpaceX API (launches)',
+        hosts: ['api.spacexdata.com'],
+        guide: 'MagTag_SpaceX',
+        handle(req) {
+            const m = /^\/v[45]\/launches\/(next|latest|upcoming)$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const when = new Date(Date.now() + (m[1] === 'latest' ? -5 : 9) * 86400000);
+            const launch = { name: m[1] === 'latest' ? 'Stand-in Mission 41' : 'Stand-in Mission 42', flight_number: m[1] === 'latest' ? 241 : 242,
+                date_utc: when.toISOString(), date_unix: Math.floor(when.getTime() / 1000), date_local: when.toISOString().replace(/\.\d+Z$/, '-05:00'),
+                date_precision: 'hour', upcoming: m[1] !== 'latest', success: m[1] === 'latest' ? true : null,
+                details: 'A stand-in launch: a satellite to low Earth orbit, the booster landing on a drone ship.', id: 'standin' };
+            return json(200, m[1] === 'upcoming' ? [launch] : launch);
+        },
+    },
+    {
+        name: 'Open-Meteo (forecast)',
+        hosts: ['api.open-meteo.com'],
+        guide: 'MagTag_Weather/openmeteo',
+        // /v1/forecast: the daily variables asked for, for seven days, in the time zone and the time
+        // format (unixtime or ISO) asked for; values that change gently day to day.
+        handle(req) {
+            if (req.path.split('?')[0] !== '/v1/forecast') return null;
+            const q = req.query, tz = q.timezone || 'GMT', zt = zoneTime(tz === 'GMT' ? 'Etc/UTC' : tz) || zoneTime('Etc/UTC');
+            const unix = q.timeformat === 'unixtime', off = zt.offsetMin * 60;
+            const midnight = Math.floor((zt.unix + off) / 86400) * 86400 - off;
+            const days = [...Array(7).keys()];
+            const value = { weather_code: (i) => [0, 2, 3, 61, 3, 1, 45][i], temperature_2m_max: (i) => +(17.5 + 2 * Math.sin(i)).toFixed(1),
+                temperature_2m_min: (i) => +(8.2 + 1.5 * Math.cos(i)).toFixed(1), sunrise: (i) => midnight + i * 86400 + 6 * 3600 + 52 * 60,
+                sunset: (i) => midnight + i * 86400 + 16 * 3600 + 51 * 60, wind_speed_10m_max: (i) => +(11 + 3 * Math.sin(i * 2)).toFixed(1),
+                wind_direction_10m_dominant: (i) => (250 + i * 17) % 360, precipitation_sum: (i) => (i === 3 ? 4.2 : 0), uv_index_max: (i) => 3.1 };
+            const iso = (t, dateOnly) => new Date((t + off) * 1000).toISOString().slice(0, dateOnly ? 10 : 16);
+            const daily = { time: days.map((i) => (unix ? midnight + i * 86400 : iso(midnight + i * 86400, true))) };
+            for (const v of String(q.daily || '').split(',').filter(Boolean)) {
+                if (value[v]) daily[v] = days.map((i) => { const x = value[v](i); return (v === 'sunrise' || v === 'sunset') && !unix ? iso(x) : x; });
+            }
+            return json(200, { latitude: +(q.latitude || 0), longitude: +(q.longitude || 0), generationtime_ms: 0.1, utc_offset_seconds: off,
+                timezone: zt.zone, timezone_abbreviation: zt.abbr, elevation: 10, daily_units: {}, daily });
+        },
+    },
+    {
+        name: 'OSHWA certification API',
+        hosts: ['certificationapi.oshwa.org'],
+        guide: 'oshwa_magtag_display',
+        handle(req) {
+            const path = req.path.split('?')[0];
+            const one = /^\/api\/projects\/([A-Z]{2}\d+)$/.exec(path);
+            if (path !== '/api/projects' && !one) return null;
+            const items = [1, 2, 3, 4, 5, 6].map((i) => ({ oshwaUid: `US${String(2000 + i).padStart(6, '0')}`, projectName: `Stand-in Project ${i}`,
+                projectDescription: `An open-source hardware project, number ${i} (a stand-in description).`, responsibleParty: 'Stand-in Maker', country: 'United States' }));
+            if (one) { const it = items.find((x) => x.oshwaUid === one[1]); return it ? json(200, [it]) : json(404, { message: 'Project not found' }); }   // a list of the one, as the real API
+            return json(200, { total: items.length, limit: Number(req.query.limit) || 300, offset: Number(req.query.offset) || 0, items: Number(req.query.offset) ? [] : items });
+        },
+    },
 ];
 
 /** The stand-in for a host name, if there is one. */
@@ -413,7 +526,8 @@ function parseRequest(bytes) {
 
 function responseBytes({ status, headers = {}, body = '' }) {
     const b = typeof body === 'string' ? enc.encode(body) : body;
-    const head = `HTTP/1.1 ${status} ${STATUS[status] || 'OK'}\r\n` +
+    // A Date header, as every real server sends (the Open-Meteo guide reads the time from it).
+    const head = `HTTP/1.1 ${status} ${STATUS[status] || 'OK'}\r\nDate: ${new Date().toUTCString()}\r\nServer: circuitpython-standin\r\n` +
         Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('') +
         `Content-Length: ${b.length}\r\nConnection: close\r\n\r\n`;
     const h = enc.encode(head);
