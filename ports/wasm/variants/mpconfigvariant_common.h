@@ -62,8 +62,7 @@
 #define MICROPY_READLINE_HISTORY_SIZE  (50)
 #endif
 
-// Seed random on import.
-#define MICROPY_PY_RANDOM_SEED_INIT_FUNC (mp_random_seed_init())
+// (random is CircuitPython's own, seeded on first use from os.urandom: shared-module/random.)
 
 // Allow exception details in low-memory conditions.
 #define MICROPY_ENABLE_EMERGENCY_EXCEPTION_BUF (1)

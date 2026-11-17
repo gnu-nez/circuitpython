@@ -149,16 +149,8 @@ extern const struct _mp_print_t mp_stderr_print;
 #define MICROPY_DEBUG_PRINTER (&mp_stderr_print)
 #define MICROPY_ERROR_PRINTER (&mp_stderr_print)
 
-// Random seed init
-#ifdef MICROPY_PY_RANDOM_SEED_INIT_FUNC
-#include <stddef.h>
-void mp_hal_get_random(size_t n, void *buf);
-static inline unsigned long mp_random_seed_init(void) {
-    unsigned long r;
-    mp_hal_get_random(sizeof(r), &r);
-    return r;
-}
-#endif
+// (random is CircuitPython's own, which seeds itself: MicroPython's MICROPY_PY_RANDOM_SEED_INIT_FUNC hook,
+// here before, has nothing to seed.)
 
 #include <stdio.h>
 
@@ -355,10 +347,12 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 #define MICROPY_MODULE_BUILTIN_SUBPACKAGES (1)
 #endif
 // Not matched on purpose (see tools/audit_mpconfig.py's output): the port's
-// own machinery (GC, lexer, REPL, FatFs vs. the POSIX VFS, sizes), and
-// math/random, which CircuitPython builds as its own modules
-// (CIRCUITPY_MATH etc.) while this port uses MicroPython's (so
-// MICROPY_PY_RANDOM_EXTRA_FUNCS stays on for randint() and friends).
-// struct is CircuitPython's own (shared-bindings/struct): MicroPython's took no keyword arguments
-// (struct.unpack_from(fmt, buf, offset=2), as adafruit_ntp calls it, raised TypeError).
+// own machinery (GC, lexer, REPL, FatFs vs. the POSIX VFS, sizes).
+// struct, math and random are CircuitPython's own modules (shared-bindings/struct, math, random), not
+// MicroPython's: MicroPython's struct took no keyword arguments (struct.unpack_from(fmt, buf, offset=2), as
+// adafruit_ntp calls it, raised TypeError); its math lacked dist and had factorial, isclose, inf, nan and tau,
+// which a board hasn't; its random was seeded by a MicroPython hook, where CircuitPython's seeds itself on
+// first use from os.urandom (or the uptime, on a chip with no random source, as the CPX's).
 #define MICROPY_PY_STRUCT (0)
+#define MICROPY_PY_MATH (0)
+#define MICROPY_PY_RANDOM (0)

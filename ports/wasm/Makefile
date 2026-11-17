@@ -235,6 +235,9 @@ SRC_C += \
 	shared-module/os/__init__.c \
 	shared-bindings/struct/__init__.c \
 	shared-module/struct/__init__.c \
+	shared-bindings/math/__init__.c \
+	shared-bindings/random/__init__.c \
+	shared-module/random/__init__.c \
 	supervisor/shared/translate/translate.c \
 	$(SRC_MOD) \
 	$(wildcard $(VARIANT_DIR)/*.c)
