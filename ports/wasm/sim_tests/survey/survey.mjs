@@ -96,6 +96,10 @@ async function librariesFor(sources) {
     return needed;
 }
 
+// A made-up value for a setting a guide reads: a real one where the name has a well-known meaning
+// (a time zone the services accept, a place), else "survey-<name>".
+const madeUp = (k) => (/time_?zone|^tz$/i.test(k) ? 'America/New_York' : /^lat(itude)?$|_lat(itude)?$/i.test(k) ? '40.7128'
+    : /^lon(g|gitude)?$|_lon(g|gitude)?$/i.test(k) ? '-74.0060' : /zip/i.test(k) ? '10001' : `survey-${k.toLowerCase()}`);
 const SETTINGS = `# Made up by the survey: no real network or accounts.
 CIRCUITPY_WIFI_SSID = "survey-ssid"
 CIRCUITPY_WIFI_PASSWORD = "survey-password"
@@ -182,7 +186,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     try { await stat(path.join(drive, 'settings.toml')); } catch {
         const extra = [...new Set([...all.matchAll(/getenv\(\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']/g)].map((m) => m[1]))]
             .filter((k) => !new RegExp(`^${k}\\s*=`, 'm').test(SETTINGS))
-            .map((k) => `${k} = "survey-${k.toLowerCase()}"`);
+            .map((k) => `${k} = "${madeUp(k)}"`);
         await writeFile(path.join(drive, 'settings.toml'), SETTINGS + extra.join('\n') + '\n');
     }
     // secrets.py (the older guides): the usual names, plus every other key the code reads from it.
@@ -190,7 +194,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
         try { await stat(path.join(drive, 'secrets.py')); } catch {
             const keys = [...new Set([...all.matchAll(/secrets(?:\[\s*|\.get\(\s*)["']([^"']+)["']/g)].map((m) => m[1]))]
                 .filter((k) => !new RegExp(`"${k}"\\s*:`).test(SECRETS));
-            const more = keys.length ? `secrets.update({${keys.map((k) => `"${k}": "survey-${k.toLowerCase()}"`).join(', ')}})\n` : '';
+            const more = keys.length ? `secrets.update({${keys.map((k) => `"${k}": "${madeUp(k)}"`).join(', ')}})\n` : '';
             await writeFile(path.join(drive, 'secrets.py'), SECRETS + more);
         }
     }
