@@ -49,6 +49,7 @@ endif
 
 include $(VARIANT_DIR)/mpconfigvariant.mk
 -include $(BOARD_DIR)/mpconfigboard.mk
+-include $(VARIANT_DIR)/mpconfigvariant_modules.mk   # (the browser variant's full-build modules, after the board's settings)
 # The board's chip (chips/<chip>/: its pin list and slot count); boards set it
 # in mpconfigboard.mk.
 WASM_CHIP ?= generic

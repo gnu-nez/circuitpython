@@ -30,3 +30,7 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 CIRCUITPY_ALARM_TOUCH = 1
 # preserve_dios: the ESP32-S2 holds those outputs through deep sleep.
 CIRCUITPY_ALARM_PRESERVE_DIOS = 1
+
+# The full-build modules this board's real firmware hasn't (tools/compare_modules.sh; the browser variant
+# builds the rest).
+WASM_MODULES_OFF = bitops
