@@ -61,6 +61,22 @@ function ioTime(kind, q) {
     return json(404, { error: 'not found - API documentation can be found at https://io.adafruit.com/api/docs' });
 }
 
+// The computer's own time in an IANA zone: ISO text with microseconds and offset, its parts.
+function zoneTime(zone) {
+    try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); } catch { return null; }
+    const now = new Date();
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short', timeZoneName: 'short' }).formatToParts(now).map((x) => [x.type, x.value]));
+    const unix = Math.floor(now.getTime() / 1000);
+    const offsetMin = Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - unix * 1000) / 60000);
+    const pad = (n, w = 2) => String(n).padStart(w, '0');
+    const offset = `${offsetMin < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offsetMin) / 60))}:${pad(Math.abs(offsetMin) % 60)}`;
+    const yday = Math.floor((Date.UTC(+p.year, +p.month - 1, +p.day) - Date.UTC(+p.year, 0, 1)) / 86400000) + 1;
+    const wday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday);
+    return { zone, abbr: p.timeZoneName, unix, offsetMin, offset, yday, wday, week: Math.ceil(yday / 7),
+        iso: `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}.${pad(now.getMilliseconds(), 3)}000${offset}` };
+}
+
 export const STANDINS = [
     {
         name: 'Adafruit quotes',
@@ -302,6 +318,66 @@ export const STANDINS = [
                 }
                 return [];
             },
+        },
+    },
+    {
+        name: 'ThingSpeak (Cheerlights)',
+        hosts: ['api.thingspeak.com'],
+        guide: 'MagTag_Cheerlights, MagTag_Cheerlights_LED_Animations',
+        // A channel's last entry (feeds/last.json, field/N/last.json).  Channel 1417 is Cheerlights:
+        // field1 a colour's name, field2 its hex; the next colour at each request, as the colour changes.
+        handle(req, state) {
+            const m = /^\/channels\/(\d+)\/(?:field\/(\d)|feeds)\/last\.json$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const colors = [['red', '#FF0000'], ['green', '#008000'], ['blue', '#0000FF'], ['cyan', '#00FFFF'], ['purple', '#800080'], ['orange', '#FFA500'], ['warmwhite', '#FDF5E6']];
+            state.entry = (state.entry || 1000) + 1;
+            const [name, hex] = colors[state.entry % colors.length];
+            const entry = { created_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), entry_id: state.entry, field1: name, field2: hex };
+            if (!m[2]) return json(200, entry);
+            return json(200, { created_at: entry.created_at, entry_id: entry.entry_id, [`field${m[2]}`]: entry[`field${m[2]}`] ?? null });
+        },
+    },
+    {
+        name: 'time.now (time zones)',
+        hosts: ['time.now'],
+        guide: 'MagTag_CountdownCelebration, MagTag_NextBus',
+        // /developer/api/timezone/{zone}: the computer's own time there, in the usual fields.
+        handle(req) {
+            const m = /^\/developer\/api\/timezone\/(.+)$/.exec(req.path.split('?')[0]);
+            if (!m) return null;
+            const t = zoneTime(decodeURIComponent(m[1]));
+            if (!t) return json(404, { error: 'unknown location' });
+            return json(200, { abbreviation: t.abbr, client_ip: '192.168.4.2', datetime: t.iso, day_of_week: t.wday, day_of_year: t.yday,
+                dst: false, dst_from: null, dst_offset: 0, dst_until: null, raw_offset: t.offsetMin * 60, timezone: t.zone,
+                unixtime: t.unix, utc_datetime: new Date(t.unix * 1000).toISOString().replace('Z', '+00:00'), utc_offset: t.offset, week_number: t.week });
+        },
+    },
+    {
+        name: 'GitHub raw files (the guides\' data)',
+        hosts: ['raw.githubusercontent.com'],
+        guide: 'MagTag_Killed_By_Google, MagTag_Covid_Vaccination, MagTag_NYC_Positivity',
+        // The files these guides fetch, in their real formats, with stand-in data; any other: 404.
+        handle(req) {
+            const path = decodeURIComponent(req.path.split('?')[0]);
+            const text = (body, type = 'text/plain; charset=utf-8') => ({ status: 200, headers: { 'Content-Type': type }, body });
+            if (path === '/codyogden/killedbygoogle/main/graveyard.json') {
+                return json(200, [
+                    { dateClose: '2013-07-01', dateOpen: '2005-10-07', description: 'A web feed reader (a stand-in entry).', link: 'https://killedbygoogle.com', name: 'Google Reader', type: 'service' },
+                    { dateClose: '2019-04-02', dateOpen: '2011-06-28', description: 'A social network (a stand-in entry).', link: 'https://killedbygoogle.com', name: 'Google+', type: 'service' },
+                    { dateClose: '2019-04-02', dateOpen: '2014-10-22', description: 'An email app (a stand-in entry).', link: 'https://killedbygoogle.com', name: 'Inbox by Gmail', type: 'app' },
+                    { dateClose: '2023-01-18', dateOpen: '2019-11-19', description: 'A game streaming service (a stand-in entry).', link: 'https://killedbygoogle.com', name: 'Stadia', type: 'service' },
+                ]);
+            }
+            if (path === '/owid/covid-19-data/master/public/data/vaccinations/country_data/United States.csv') {
+                return text(['location,date,vaccine,source_url,total_vaccinations,people_vaccinated,people_fully_vaccinated,total_boosters',
+                    'United States,2023-05-08,"Johnson&Johnson, Moderna, Pfizer/BioNTech",https://covid.cdc.gov/covid-data-tracker/#vaccinations,675727611,270227181,230637348,175290843',
+                    'United States,2023-05-09,"Johnson&Johnson, Moderna, Pfizer/BioNTech",https://covid.cdc.gov/covid-data-tracker/#vaccinations,676728782,270227181,230637348,176291856', ''].join('\n'), 'text/csv; charset=utf-8');
+            }
+            if (path === '/nychealth/coronavirus-data/master/latest/pp-by-modzcta.csv') {
+                return text(['"End date","Citywide","Bronx","Brooklyn","Manhattan","Queens","Staten Island","10001","10002"',
+                    '11/09/2026,4.12,4.85,3.97,3.21,4.66,4.33,2.9,3.4', '11/16/2026,4.31,5.02,4.10,3.38,4.81,4.47,3.1,3.6', ''].join('\r\n'), 'text/csv; charset=utf-8');
+            }
+            return { status: 404, headers: { 'Content-Type': 'text/plain' }, body: '404: Not Found' };
         },
     },
 ];
