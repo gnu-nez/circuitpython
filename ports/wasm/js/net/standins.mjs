@@ -156,6 +156,44 @@ export const STANDINS = [
             return json(404, { error: 'not found - API documentation can be found at https://io.adafruit.com/api/docs' });
         },
     },
+    {
+        name: 'OpenAI chat completions',
+        hosts: ['api.openai.com'],
+        guide: 'CircuitPython_GetSuperpower_PicoW_OpenAI',
+        // An answer of this file's own words that quotes the start of the last user message, so it's
+        // seen to answer what was asked.  "stream": true answers as server-sent events (a chunk with
+        // the role, one per word, one with finish_reason "stop", then [DONE]), as the guide reads it;
+        // without it, one chat.completion.
+        handle(req, state) {
+            if (req.path.split('?')[0] !== '/v1/chat/completions') return null;
+            if (req.method !== 'POST') return json(405, { error: { message: 'Method not allowed', type: 'invalid_request_error' } });
+            const auth = req.header('authorization') || '';
+            if (!/^Bearer \S+/.test(auth) || /^Bearer None$/.test(auth)) {
+                return json(401, { error: { message: 'Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys.', type: 'invalid_request_error', param: null, code: 'invalid_api_key' } });
+            }
+            let body;
+            try { body = JSON.parse(req.text() || '{}'); } catch { return json(400, { error: { message: 'We could not parse the JSON body of your request.', type: 'invalid_request_error' } }); }
+            const messages = Array.isArray(body.messages) ? body.messages : [];
+            if (!messages.length) return json(400, { error: { message: "'messages' is a required property", type: 'invalid_request_error', param: 'messages' } });
+            const asked = String([...messages].reverse().find((m) => m.role === 'user')?.content || '').replace(/\s+/g, ' ').trim();
+            const quote = asked.length > 60 ? asked.slice(0, 57).replace(/\s+\S*$/, '') + '...' : asked;
+            state.count = (state.count || 0) + 1;
+            const text = `This is an offline answer from the simulator's stand-in, number ${state.count}. You asked: "${quote}". ` +
+                'A real answer would come from the service; this one shows your code receiving it, word by word.';
+            const id = `chatcmpl-standin-${state.count}`, created = 1763300000 + state.count, model = String(body.model || 'gpt-3.5-turbo');
+            if (body.stream) {
+                const chunk = (delta, finish = null) => 'data: ' + JSON.stringify({ id, object: 'chat.completion.chunk', created, model,
+                    choices: [{ index: 0, delta, logprobs: null, finish_reason: finish }] }) + '\n\n';
+                const words = text.split(' ');
+                const events = chunk({ role: 'assistant', content: '' }) + words.map((w, i) => chunk({ content: (i ? ' ' : '') + w })).join('') +
+                    chunk({}, 'stop') + 'data: [DONE]\n\n';
+                return { status: 200, headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache' }, body: events };
+            }
+            return json(200, { id, object: 'chat.completion', created, model,
+                choices: [{ index: 0, message: { role: 'assistant', content: text }, logprobs: null, finish_reason: 'stop' }],
+                usage: { prompt_tokens: Math.ceil(asked.length / 4), completion_tokens: Math.ceil(text.length / 4), total_tokens: Math.ceil((asked.length + text.length) / 4) } });
+        },
+    },
 ];
 
 /** The stand-in for a host name, if there is one. */
