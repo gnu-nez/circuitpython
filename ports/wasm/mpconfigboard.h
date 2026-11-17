@@ -172,6 +172,21 @@
 #define CIRCUITPY_OS                (1)
 #define CIRCUITPY_JSON              (1)
 #define CIRCUITPY_RE                (1)
+
+// re's match groups, span/start/end and re.sub: CircuitPython has them wherever it has re
+// (py/circuitpy_mpconfig.h ties each to CIRCUITPY_RE), which this port doesn't include, so they
+// stayed at MicroPython's defaults (off): a match object had only group(), and adafruit_httpserver's
+// routing (match.groups()) failed.  (tools/audit_mpconfig.py missed it: CIRCUITPY_RE is set here,
+// in a header, which its reference probe doesn't see.)
+#ifndef MICROPY_PY_RE_MATCH_GROUPS
+#define MICROPY_PY_RE_MATCH_GROUPS          (CIRCUITPY_RE)
+#endif
+#ifndef MICROPY_PY_RE_MATCH_SPAN_START_END
+#define MICROPY_PY_RE_MATCH_SPAN_START_END  (CIRCUITPY_RE)
+#endif
+#ifndef MICROPY_PY_RE_SUB
+#define MICROPY_PY_RE_SUB                   (CIRCUITPY_RE)
+#endif
 #define CIRCUITPY_RANDOM            (1)
 #ifndef CIRCUITPY_TRACEBACK   // the make files set it (a board can turn it off); this is the default
 #define CIRCUITPY_TRACEBACK         (1)
