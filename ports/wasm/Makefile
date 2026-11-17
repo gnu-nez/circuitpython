@@ -232,6 +232,8 @@ SRC_C += \
 	mpthreadport.c \
 	shared-bindings/os/__init__.c \
 	shared-module/os/__init__.c \
+	shared-bindings/struct/__init__.c \
+	shared-module/struct/__init__.c \
 	supervisor/shared/translate/translate.c \
 	$(SRC_MOD) \
 	$(wildcard $(VARIANT_DIR)/*.c)
