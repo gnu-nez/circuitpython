@@ -139,7 +139,7 @@ export class Simulator {
             // backend: 'node' (default), 'relay' (n.relayUrl, as a browser page would), 'fetch' (HTTP only),
             // 'standins' (the Learning Guides' web services, answered offline: js/net/standins.mjs)
             backend: !n ? offlineBackend() : n.backend === 'relay' ? relayBackend(n.relayUrl) : n.backend === 'fetch' ? fetchBackend()
-                : n.backend === 'standins' ? standinsBackend({ log: (line) => this._write(line + '\n'), guideFile: n.guideFile || null })
+                : n.backend === 'standins' ? standinsBackend({ log: (line) => this._write(line + '\n'), guideFile: n.guideFile || null, ioFeedsExist: Boolean(n.ioFeedsExist) })
                 : await nodeBackend({ caCerts: n.caCerts || null }),
             log: (line) => this._write(line + '\n'),
         }));

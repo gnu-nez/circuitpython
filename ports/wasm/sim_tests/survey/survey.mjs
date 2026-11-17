@@ -257,7 +257,7 @@ async function runProject(rel, made = [], round = 1, opts = {}) {
     // ask for (adafruit_pyportal saves each to /sd; with no card it can't: "Insert an SD card").  --no-sd: none.
     if (BOARD.startsWith('adafruit_pyportal') && !args['no-sd']) await mkdir(path.join(drive, '.sdcard'), { recursive: true });
     const sim = new Simulator({ board: BOARD, drive, boardOptions: BOARD.startsWith('adafruit_magtag') ? { panel: PANEL } : {},
-        network: NET ? { backend: NET, guideFile: (rel) => { try { return readFileSync(path.join(args.guides, rel)); } catch { return null; } } } : null });
+        network: NET ? { backend: NET, ioFeedsExist: true, guideFile: (rel) => { try { return readFileSync(path.join(args.guides, rel)); } catch { return null; } } } : null });
     await sim.start();
     // External sensors a guide's code uses (D7: attach what it needs), on the
     // board's I2C bus: the STEMMA Soil Sensor, the MCP9600 thermocouple amplifier.

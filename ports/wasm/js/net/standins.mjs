@@ -101,12 +101,46 @@ function zoneTime(zone) {
         iso: `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}.${pad(now.getMilliseconds(), 3)}000${offset}` };
 }
 
+// Adafruit IO over MQTT (adafruit_io's IO_MQTT, adafruit_minimqtt): the username and key at connect;
+// a publish to {user}/feeds/{key} (or /f/, /json) records the value in the same feeds the HTTP API
+// keeps, and goes to the topic's subscribers (IO echoes it); {key}/get answers with the last value;
+// time/... topics answer with the time when subscribed.
+const IO_MQTT = {
+    connect({ username, password }) { return username && password ? 0 : 5; },
+    subscribed(filter) {
+        if (filter === 'time/seconds') return [{ topic: filter, payload: String(Math.floor(Date.now() / 1000)) }];
+        if (filter === 'time/millis') return [{ topic: filter, payload: String(Date.now()) }];
+        if (filter === 'time/ISO-8601') return [{ topic: filter, payload: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }];
+        return [];
+    },
+    publish({ topic, payload }, session, state, say) {
+        const m = /^([^/]+)\/(?:feeds|f)\/([^/]+?)(\/json|\/get)?$/.exec(topic);
+        if (!m) return [];
+        const [, user, raw, suffix] = m;
+        const key = raw.toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '');
+        const u = ((state.users ??= {})[user] ??= { feeds: {}, nextId: 1 });
+        const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+        const f = (u.feeds[key] ??= { id: u.nextId++, key, name: raw, description: '', license: null, unit_type: null, unit_symbol: null, history: true,
+            visibility: 'private', status: 'online', enabled: true, last_value: null, created_at: now, updated_at: now, data: [] });
+        if (suffix === '/get') return f.data.length ? [{ topic: `${user}/feeds/${key}`, payload: f.data[f.data.length - 1].value }] : [];
+        const value = suffix === '/json' ? (() => { try { return String(JSON.parse(payload).value); } catch { return payload; } })() : payload;
+        f.data.push({ id: `0F${String(Date.now()).slice(-8)}${String(f.data.length).padStart(4, '0')}`, value, created_at: now, epoch: Math.floor(Date.now() / 1000) });
+        f.last_value = value; f.updated_at = now;
+        say(`Adafruit IO over MQTT: ${user}/feeds/${key} <- ${value.slice(0, 60)}`);
+        return [{ topic, payload }];
+    },
+};
+
 export const STANDINS = [
     {
         name: 'Adafruit quotes',
         hosts: ['www.adafruit.com', 'adafruit.com'],
         guide: 'Pico_W_CircuitPython_WiFi_Examples/Pico_W_Requests',
         handle(req, state) {
+            if (req.path.split('?')[0] === '/api/products') {           // (PyPortal_NewNewNew: format=micro, new=1, random=1)
+                return json(200, [{ id: 9999, name: 'A Stand-in Breakout Board - STEMMA QT', url: 'https://www.adafruit.com/product/9999',
+                    image: 'https://cdn-shop.adafruit.com/970x728/9999-00.jpg', price: '4.95' }]);
+            }
             if (req.path.split('?')[0] !== '/api/quotes.php') return null;
             state.quote = ((state.quote ?? -1) + 1) % QUOTES.length;
             return json(200, [QUOTES[state.quote]]);       // the real one is a list of one
@@ -195,7 +229,8 @@ export const STANDINS = [
         // Feeds and their data, per username, kept for the backend's life: a feed made is found
         // again, data sent reads back (data/last, data?limit=).  Data sent to a feed that doesn't
         // exist makes it, as the real service does.
-        handle(req, state) {
+        mqtt: IO_MQTT,                                       // (port 1883 or 8883: MQTT; else the HTTP API)
+        handle(req, state, all) {
             if (req.path.split('?')[0] === '/api/v2/stats') {          // the service's public figures (PyPortal_AdafruitIO)
                 return json(200, { io_plus: { io_plus_subscriptions: 4821 }, users: { users_active_30_days: 23517, users_total: 412093 },
                     data: { data_points_last_minute: 61234, data_points_total: 9876543210 } });
@@ -240,7 +275,8 @@ export const STANDINS = [
                 return json(405, { error: 'method not allowed' });
             }
             const key = parts[1];
-            const f = u.feeds[key];
+            // (ioFeedsExist, the survey's: a feed the guide asks for exists, as if the reader made it, as its guide says)
+            const f = u.feeds[key] || (all?.__ioFeedsExist && req.method === 'GET' ? make(key) : undefined);
             if (parts.length === 2 || (parts.length === 3 && parts[2] === 'details')) {
                 return f ? json(200, feedJson(f)) : json(404, { error: 'not found - that feed does not exist' });
             }
@@ -423,6 +459,12 @@ export const STANDINS = [
         // any other: 404.
         handle(req, _state, all) {
             const path = decodeURIComponent(req.path.split('?')[0]);
+            const otd = /^\/adafruit\/OTD\/master\/electronics\/(\d\d)_(\d\d)\.json$/.exec(path);   // (PyPortal_on_this_day: a day's entry)
+            if (otd) {
+                const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+                return json(200, { 'Day of the year': `${months[Number(otd[1]) - 1]} ${Number(otd[2])}`, Person: 'A Stand-in Inventor', 'Notable for': 'Electronics',
+                    Year: '1900', Accomplishment: 'Made the first stand-in circuit (an entry of the simulator\'s).', 'Web Reference': 'https://learn.adafruit.com' });
+            }
             const own = /^\/adafruit\/Adafruit_Learning_System_Guides\/(?:main|master)\/(.+)$/.exec(path);
             if (own && all?.__guideFile) {
                 const bytes = all.__guideFile(own[1]);
@@ -497,6 +539,8 @@ export const STANDINS = [
         guide: 'MagTag_Showerthoughts',
         // /r/{sub}/hot.json (or new, top): a Listing of posts, titles of this file's own.
         handle(req) {
+            const about = /^\/r\/([^/]+)\/about\.json$/.exec(req.path.split('?')[0]);      // (PyPortal_Reddit: the subscribers)
+            if (about) return json(200, { kind: 't5', data: { display_name: about[1], subscribers: 123456, active_user_count: 789, public_description: 'A stand-in subreddit.' } });
             const m = /^\/r\/([^/]+)\/(hot|new|top)\.json$/.exec(req.path.split('?')[0]);
             if (!m) return null;
             const titles = ['A clock is just a counter that agreed to be round.', 'Every circuit is a short story about where electrons were allowed to go.',
@@ -849,6 +893,11 @@ export const STANDINS = [
         // A calendar's events between timeMin and timeMax, for an access token the OAuth stand-in issued
         // (401 otherwise, as Google): three, through the window, at its time zone's offset.
         handle(req, _state, standins) {
+            if (/^\/youtube\/v3\/channels\/?$/.test(req.path.split('?')[0])) {     // (PyPortal_Youtube: a channel's statistics; the key checked)
+                if (!req.query.key || req.query.key === 'None') return json(403, { error: { code: 403, message: 'The request is missing a valid API key.', status: 'PERMISSION_DENIED' } });
+                return json(200, { kind: 'youtube#channelListResponse', items: [{ kind: 'youtube#channel', id: req.query.id || 'standin',
+                    statistics: { viewCount: '9876543', subscriberCount: '432100', hiddenSubscriberCount: false, videoCount: '1234' } }] });
+            }
             const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(req.path.split('?')[0]);
             if (!m) return null;
             const issued = standins?.['Google OAuth 2.0 (tokens)']?.tokens || [];
@@ -969,9 +1018,10 @@ function mqttSession(service, { ev, say, state, label }) {
         } else if (!connected) {
             closed = true; ev.closed();
         } else if (type === 8) {                                    // SUBSCRIBE
-            const id = u16(), granted = [];
-            while (i < body.length) { const f = text(); const q = body[i++] & 3; session.subscriptions.push(f); granted.push(Math.min(q, 1)); }
+            const id = u16(), granted = [], added = [];
+            while (i < body.length) { const f = text(); const q = body[i++] & 3; session.subscriptions.push(f); added.push(f); granted.push(Math.min(q, 1)); }
             send(packet(0x90, [id >> 8, id & 255, ...granted]));
+            for (const f of added) deliver(service.mqtt.subscribed?.(f, session, state, say) || []);
         } else if (type === 10) {                                   // UNSUBSCRIBE
             const id = u16();
             while (i < body.length) { const f = text(); session.subscriptions = session.subscriptions.filter((x) => x !== f); }
@@ -1009,8 +1059,9 @@ function mqttSession(service, { ev, say, state, label }) {
  * The backend.  options: standins (the list, STANDINS by default), log(line) (each request), and
  * state (the stand-ins' memory across requests: the next quote, a feed's values; kept per backend).
  */
-export function standinsBackend({ standins = STANDINS, log = null, state = {}, guideFile = null } = {}) {
-    if (guideFile) state.__guideFile = guideFile;     // (a Learning Guides checkout's files, for the GitHub stand-in)
+export function standinsBackend({ standins = STANDINS, log = null, state = {}, guideFile = null, ioFeedsExist = false } = {}) {
+    if (guideFile) state.__guideFile = guideFile;
+    if (ioFeedsExist) state.__ioFeedsExist = true;   // (the survey's: Adafruit IO feeds a guide asks for exist)     // (a Learning Guides checkout's files, for the GitHub stand-in)
     const say = (line) => { try { log?.(`[net] stand-in ${line}`); } catch { /* a log that throws */ } };
     const backend = {
         name: 'standins',
@@ -1039,7 +1090,7 @@ export function standinsBackend({ standins = STANDINS, log = null, state = {}, g
                     close: () => {},
                 };
             }
-            if (service.mqtt) return mqttSession(service, { ev, say, state: svcState, label: `${host}:${port}${tls ? ' (TLS)' : ''}` });
+            if (service.mqtt && (!service.handle || port === 1883 || port === 8883)) return mqttSession(service, { ev, say, state: svcState, label: `${host}:${port}${tls ? ' (TLS)' : ''}` });
             let pending = new Uint8Array(0), done = false;
             const answer = () => {
                 if (done) return;

@@ -61,8 +61,17 @@ const fields = [
     ['ws.audioscrobbler.com', '/2.0/?method=user.getrecenttracks&limit=1&format=json&api_key=k', ['recenttracks', '@attr', 'totalPages'], 'Last.fm'],
     ['na1.api.riotgames.com', '/lol/summoner/v4/summoners/by-name/x?api_key=k', ['summonerLevel'], 'League level'],
     ['api.dashblock.io', '/model/v1?api_key=k', ['entities', 0, 'guide count'], 'Dashblock'],
+    ['www.adafruit.com', '/api/products?format=micro&new=1&random=1', [0, 'image'], 'NewNewNew'],
+    ['www.reddit.com', '/r/circuitpython/about.json', ['data', 'subscribers'], 'Reddit subscribers'],
+    ['www.googleapis.com', '/youtube/v3/channels/?part=statistics&id=x&key=k', ['items', 0, 'statistics', 'subscriberCount'], 'YouTube'],
+    ['raw.githubusercontent.com', '/adafruit/OTD/master/electronics/11_17.json', ['Accomplishment'], 'On this day'],
+    ['api.openweathermap.org', '/data/2.5/forecast?lat=1&lon=2&appid=k', ['city', 'timezone'], 'MagTag forecast'],
+    ['api.openweathermap.org', '/data/2.5/onecall?exclude=minutely&lat=1&lon=2&appid=k', ['daily', 0, 'weather', 0, 'icon'], 'MagTag One Call'],
+    ['api.twitter.com', '/1.1/statuses/user_timeline.json?screen_name=x&count=1&tweet_mode=extended', null, 'MagTag Twitter (needs its bearer token)'],
+    ['api.covidtracking.com', '/v1/us/current.json', [0, 'dateChecked'], 'COVID Tracking'],
 ];
 for (const [host, path, jp, guide] of fields) {
+    if (!jp) { check(ask(host, path).status === 401, `${guide}: 401 without it`); continue; }
     const r = ask(host, path);
     check(has(r, jp), `${guide}: ${host} answers ${JSON.stringify(jp)}${r.status !== 200 ? ` (status ${r.status})` : ''}`);
 }
@@ -93,6 +102,28 @@ const conn = backend.open({ kind: 'tcp', host: 'api.github.com', port: 443, tls:
     { opened() {}, data: (b) => { reply += new TextDecoder().decode(b); }, closed() {}, failed() {} });
 conn.write(new TextEncoder().encode('GET /repos/a/b HTTP/1.1\r\nHost: api.github.com\r\n\r\n'));
 check(/^HTTP\/1\.1 200 OK\r\n/.test(reply) && /\r\nDate: \w{3}, \d\d \w{3} \d{4} \d\d:\d\d:\d\d GMT\r\n/.test(reply), 'every reply has a Date header (Open-Meteo reads the time from it)');
+
+// The OpenWeatherMap geocoding the MagTag weather guides read with eval(): no JSON true, false or null.
+check(!/\b(true|false|null)\b/.test(ask('api.openweathermap.org', '/geo/1.0/direct?q=New+York&appid=k').body), 'OpenWeatherMap geocoding: nothing Python\'s eval() can\'t read');
+
+// Adafruit IO over MQTT, through the backend (port 1883): connect, subscribe, publish; the value echoed
+// to the subscriber, and kept in the same feed the HTTP API serves.
+const io = standinsBackend({ log: () => {} });
+const got = [];
+const mconn = io.open({ kind: 'tcp', host: 'io.adafruit.com', port: 1883, tls: false, serverName: 'io.adafruit.com' },
+    { opened() {}, data: (b) => got.push(...b), closed() {}, failed() {} });
+const str = (t) => { const b = new TextEncoder().encode(t); return [b.length >> 8, b.length & 255, ...b]; };
+const pkt = (first, body) => [first, body.length, ...body];
+mconn.write(new Uint8Array(pkt(0x10, [...str('MQTT'), 4, 0xC2, 0, 60, ...str('client'), ...str('user'), ...str('key')])));
+mconn.write(new Uint8Array(pkt(0x82, [0, 1, ...str('user/feeds/moisture'), 0])));
+mconn.write(new Uint8Array(pkt(0x30, [...str('user/feeds/moisture'), ...new TextEncoder().encode('512')])));
+const gotText = new TextDecoder().decode(new Uint8Array(got));
+check(got[0] === 0x20 && got[3] === 0, 'Adafruit IO over MQTT: connect accepted (CONNACK 0)');
+check(got.includes(0x90) && /user\/feeds\/moisture512/.test(gotText), 'Adafruit IO over MQTT: subscribed, and the value published comes back to the subscriber');
+const ioSvc = STANDINS.find((x) => x.hosts.includes('io.adafruit.com'));
+const last = ioSvc.handle({ method: 'GET', path: '/api/v2/user/feeds/moisture/data/last', query: {}, headers: { 'x-aio-key': 'k' }, header: (n) => (n === 'x-aio-key' ? 'k' : undefined), text: () => '' },
+    io.state['Adafruit IO (HTTP API v2)'], io.state);
+check(last.status === 200 && JSON.parse(last.body).value === '512', 'Adafruit IO: the value published over MQTT reads back over HTTP (the same feed)');
 
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);
