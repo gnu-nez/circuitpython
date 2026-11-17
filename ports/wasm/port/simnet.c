@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "py/runtime.h"
+#include "py/mperrno.h"
 #include "py/objstr.h"
 #include "port/hw_imports.h"
 
@@ -38,7 +39,11 @@ static MP_DEFINE_CONST_FUN_OBJ_1(simnet_resolve_obj, simnet_resolve);
 static mp_obj_t simnet_result(mp_obj_t id_in) {
     char buf[256];
     int32_t n = hw_net_result(mp_obj_get_int(id_in), buf, sizeof(buf));
-    if (n == -6) {
+    // Not yet: the bridge answers with CircuitPython's own EAGAIN (js/net/bridge.mjs's E table), as
+    // every other hw.net_* call does.  (This compared with -6, WASI's EAGAIN, so every lookup still
+    // pending at the first poll came back as error -11: "Name or service not known" at once.  The
+    // network tests connected to 127.0.0.1, an address, which needs no lookup.)
+    if (n == -MP_EAGAIN) {
         return mp_const_none;
     }
     if (n < 0) {
