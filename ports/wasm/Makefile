@@ -55,6 +55,9 @@ WASM_CHIP ?= generic
 ifneq ($(wildcard $(BOARD_DIR)/mpconfigboard.h),)
 CFLAGS += -include $(BOARD_DIR)/mpconfigboard.h
 QSTR_GLOBAL_DEPENDENCIES += $(BOARD_DIR)/mpconfigboard.h
+# (and the port's own shared settings: a setting changed there can change which names the sources use,
+# as re's match groups did; without it the names weren't gathered again, and the build failed)
+QSTR_GLOBAL_DEPENDENCIES += mpconfigboard.h
 endif
 
 FROZEN_MANIFEST ?= variants/manifest.py
