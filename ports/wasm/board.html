@@ -240,6 +240,7 @@ import { BoardPose } from './js/ui/pose.mjs';
 import { NetworkBridge, offlineBackend } from './js/net/bridge.mjs';
 import { relayBackend } from './js/net/relay-client.mjs';
 import { fetchBackend } from './js/net/fetch-http.mjs';
+import { standinsBackend } from './js/net/standins.mjs';
 import { AudioSink } from './js/audio/sink.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -359,6 +360,7 @@ function mountNetworkCard() {
         <div class="row"><select id="netBackend">
           <option value="fetch">this browser (HTTP and HTTPS only; the site must allow it)</option>
           <option value="relay">the local relay (everything: run tools/netrelay.mjs)</option>
+          <option value="standins">stand-ins for the Learning Guides' web services (offline)</option>
         </select></div>
         <span class="muted">Relay</span><div class="row"><input id="netRelay" size="44" placeholder="ws://127.0.0.1:8765/?token=..." aria-label="Relay address"></div>
         <span class="muted">Allow</span><div class="row"><input id="netAllow" size="44" placeholder="empty: any public host · e.g. api.example.com, *.adafruit.io" aria-label="Allow list"></div>
@@ -377,7 +379,8 @@ function mountNetworkCard() {
         }
         network.enabled = $('netOn').checked;
         network.backend = !network.enabled ? offlineBackend()
-            : $('netBackend').value === 'relay' ? relayBackend($('netRelay').value.trim()) : fetchBackend();
+            : $('netBackend').value === 'relay' ? relayBackend($('netRelay').value.trim())
+            : $('netBackend').value === 'standins' ? standinsBackend() : fetchBackend();
         network.setLists({ allow: list($('netAllow').value), deny: list($('netDeny').value) });
         $('netState').textContent = network.enabled ? `(on, through ${network.backend.name})` : '(off)';
         network.log(network.enabled ? `network on, through ${network.backend.name}; allow: ${list($('netAllow').value).join(', ') || 'any public host'}${list($('netDeny').value).length ? '; deny: ' + list($('netDeny').value).join(', ') : ''}` : 'network off');

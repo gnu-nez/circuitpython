@@ -29,6 +29,7 @@ import { BleAir, BleRadio } from '../devices/ble.mjs';
 import { NetworkBridge, offlineBackend } from '../net/bridge.mjs';
 import { relayBackend } from '../net/relay-client.mjs';
 import { fetchBackend } from '../net/fetch-http.mjs';
+import { standinsBackend } from '../net/standins.mjs';
 
 let board = null, devices = {}, entry = null;
 let ble = null;                     // { air, radio, phone }: the board's Bluetooth (boards with _bleio)
@@ -190,7 +191,8 @@ self.onmessage = async (e) => {
         case 'net': {                     // the Network card's settings: on/off, the backend, the allow and deny lists
             if (!network) break;
             network.enabled = Boolean(m.enabled);
-            network.backend = !m.enabled ? offlineBackend() : m.backend === 'relay' ? relayBackend(m.relay) : fetchBackend();
+            network.backend = !m.enabled ? offlineBackend() : m.backend === 'relay' ? relayBackend(m.relay)
+                : m.backend === 'standins' ? standinsBackend({ log: (line) => post({ t: 'out', text: line + '\n' }) }) : fetchBackend();
             network.setLists({ allow: m.allow || [], deny: m.deny || [] });
             network.log(m.enabled ? `network on, through ${network.backend.name}; allow: ${(m.allow || []).join(', ') || 'any public host'}${(m.deny || []).length ? '; deny: ' + m.deny.join(', ') : ''}` : 'network off');
             break;

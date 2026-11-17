@@ -21,10 +21,11 @@ import { pathToFileURL } from 'node:url';
 import { Simulator, BOARDS } from '../mcp/simulator.mjs';
 
 const argv = process.argv.slice(2);
-let devicesModule = null, root = null, runFor = null, customFile = null;
+let devicesModule = null, root = null, runFor = null, customFile = null, net = null;
 const stage = [];
 for (const [flag, set] of [['--devices', (v) => { devicesModule = v; }], ['--root', (v) => { root = v; }],
-    ['--stage', (v) => { stage.push(v); }], ['--run-for', (v) => { runFor = Number(v); }], ['--custom', (v) => { customFile = v; }]]) {
+    ['--stage', (v) => { stage.push(v); }], ['--run-for', (v) => { runFor = Number(v); }], ['--custom', (v) => { customFile = v; }],
+    ['--net', (v) => { net = v; }]]) {           // --net standins | fetch | relay | node: the network on, with that backend
     let i;
     while ((i = argv.indexOf(flag)) >= 0) { set(argv[i + 1]); argv.splice(i, 2); }
 }
@@ -59,7 +60,8 @@ const attach = devicesModule ? async (bus) => {
     return {};
 } : null;
 const sim = new Simulator({ board: custom && !devicesModule ? custom.board.base : null, custom: custom && !devicesModule ? custom.board : null,
-    drive: driveRoot, wasmPath: path.resolve(wasmPath), seed: Boolean(root), quiet: true, attach });
+    drive: driveRoot, wasmPath: path.resolve(wasmPath), seed: Boolean(root), quiet: true, attach,
+    network: net ? { backend: net } : null });
 let out = '';
 sim.onOutput = (text) => { out += text; };
 await sim.start();

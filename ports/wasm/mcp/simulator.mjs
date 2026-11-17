@@ -24,6 +24,7 @@ import { BoardPose } from '../js/ui/pose.mjs';
 import { NetworkBridge, nodeBackend, offlineBackend } from '../js/net/bridge.mjs';
 import { relayBackend } from '../js/net/relay-client.mjs';
 import { fetchBackend } from '../js/net/fetch-http.mjs';
+import { standinsBackend } from '../js/net/standins.mjs';
 import { AudioSink } from '../js/audio/sink.mjs';
 import { frameBudget, FRAME_MS } from '../js/speed.mjs';
 
@@ -135,8 +136,10 @@ export class Simulator {
         this.network = bus.attachNetwork(new NetworkBridge({
             enabled: Boolean(n),
             allow: n?.allow || [], deny: n?.deny || [],
-            // backend: 'node' (default), 'relay' (n.relayUrl, as a browser page would), 'fetch' (HTTP only)
+            // backend: 'node' (default), 'relay' (n.relayUrl, as a browser page would), 'fetch' (HTTP only),
+            // 'standins' (the Learning Guides' web services, answered offline: js/net/standins.mjs)
             backend: !n ? offlineBackend() : n.backend === 'relay' ? relayBackend(n.relayUrl) : n.backend === 'fetch' ? fetchBackend()
+                : n.backend === 'standins' ? standinsBackend({ log: (line) => this._write(line + '\n') })
                 : await nodeBackend({ caCerts: n.caCerts || null }),
             log: (line) => this._write(line + '\n'),
         }));
