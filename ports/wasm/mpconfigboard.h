@@ -77,18 +77,28 @@
 #define CIRCUITPY_BUSIO             (1)
 #endif
 #define CIRCUITPY_NVM               (0)
+#ifndef CIRCUITPY_WATCHDOG
 #define CIRCUITPY_WATCHDOG          (0)
+#endif
 #define CIRCUITPY_AUDIOBUSIO        (0)
 #define CIRCUITPY_AUDIOIO           (0)
 #define CIRCUITPY_AUDIOCORE         (0)
+#ifndef CIRCUITPY_AUDIOPWMIO
 #define CIRCUITPY_AUDIOPWMIO        (0)
+#endif
 #ifndef CIRCUITPY_BITBANGIO          // (a default: the browser variant turns it on, as the real full builds have it)
 #define CIRCUITPY_BITBANGIO         (0)
 #endif
+#ifndef CIRCUITPY_BLEIO_HCI
 #define CIRCUITPY_BLEIO_HCI         (0)
+#endif
 #define CIRCUITPY_COUNTIO           (0)
+#ifndef CIRCUITPY_FREQUENCYIO
 #define CIRCUITPY_FREQUENCYIO       (0)
+#endif
+#ifndef CIRCUITPY_I2CTARGET
 #define CIRCUITPY_I2CTARGET         (0)
+#endif
 #ifndef CIRCUITPY_KEYPAD
 #define CIRCUITPY_KEYPAD            (0)
 #endif
@@ -96,7 +106,9 @@
 #ifndef CIRCUITPY_ROTARYIO
 #define CIRCUITPY_ROTARYIO          (0)
 #endif
+#ifndef CIRCUITPY_SDCARDIO
 #define CIRCUITPY_SDCARDIO          (0)
+#endif
 #ifndef CIRCUITPY_TOUCHIO
 #define CIRCUITPY_TOUCHIO           (0)
 #endif

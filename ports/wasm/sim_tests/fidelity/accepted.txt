@@ -161,13 +161,9 @@ pimoroni_cosmic_unicorn|missing|watchdog|TO DO: needs a host side (common-hal: t
 pimoroni_stellar_unicorn|missing|watchdog|TO DO: needs a host side (common-hal: the simulated hardware)
 raspberry_pi_pico2_w|missing|watchdog|TO DO: needs a host side (common-hal: the simulated hardware)
 *|setting|MICROPY_ALLOC_PARSE_CHUNK_INIT|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-circuitplayground_express|setting|MICROPY_BUILTIN_METHOD_CHECK_SELF_ARG|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
 *|setting|MICROPY_COMP_TRIPLE_TUPLE_ASSIGN|an optimisation: not seen by a program
-circuitplayground_express|setting|MICROPY_CPYTHON_COMPAT|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_CPYTHON_EXCEPTION_CHAIN|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
 *|setting|MICROPY_DEBUG_PRINTERS|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_ENABLE_DYNRUNTIME|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-circuitplayground_express|setting|MICROPY_ERROR_REPORTING|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
 *|setting|MICROPY_FATFS_EXFAT|TO DO: exFAT cards (CircuitPython has them in full builds)
 *|setting|MICROPY_FATFS_WINDOW_ALIGNMENT|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_GCREGS_SETJMP|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
@@ -179,26 +175,13 @@ circuitplayground_express|setting|MICROPY_ERROR_REPORTING|TO DO: the CPX's small
 *|setting|MICROPY_OPT_MPZ_BITWISE|an optimisation: not seen by a program
 *|setting|MICROPY_PYEXEC_COMPILE_ONLY|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_PYEXEC_ENABLE_EXIT_CODE_HANDLING|TO DO: sys.exit codes in pyexec (CircuitPython's on)
-circuitplayground_express|setting|MICROPY_PY_ALL_SPECIAL_METHODS|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
 *|setting|MICROPY_PY_BLUETOOTH|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-circuitplayground_express|setting|MICROPY_PY_BUILTINS_COMPLEX|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_BUILTINS_FROZENSET|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_BUILTINS_NOTIMPLEMENTED|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_BUILTINS_STR_CENTER|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_BUILTINS_STR_PARTITION|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_BUILTINS_STR_SPLITLINES|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_COLLECTIONS_DEQUE|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_COLLECTIONS_DEQUE_ITER|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_COLLECTIONS_DEQUE_SUBSCR|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_COLLECTIONS_ORDEREDDICT|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_DELATTR_SETATTR|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_DOUBLE_TYPECODE|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
-circuitplayground_express|setting|MICROPY_PY_FUNCTION_ATTRS|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
 *|setting|MICROPY_PY_LWIP_SLIP|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_PY_OS_DUPTERM|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_PY_RANDOM_EXTRA_FUNCS|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-circuitplayground_express|setting|MICROPY_PY_REVERSE_SPECIAL_METHODS|TO DO: the CPX's small build turns it off in CircuitPython (from CIRCUITPY_FULL_BUILD); the port's doesn't yet
 *|setting|MICROPY_PY___FILE__|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_READER_VFS|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_REPL_EVENT_DRIVEN|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_ROM_TEXT_COMPRESSION|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
+
+circuitplayground_express|missing|settings_toml|TO DO: the real CPX doesn't read settings.toml (CIRCUITPY_SETTINGS_TOML 0 on the SAMD21); the port reads it everywhere (not seen by the gate: the port's headers don't name the setting)

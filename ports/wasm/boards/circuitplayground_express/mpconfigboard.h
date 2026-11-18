@@ -35,5 +35,8 @@
 
 // The SAMD21 build isn't a full build (its mpconfigboard.mk): fewer language
 // features, terse errors, no exception chaining (mpconfigport.h).
-#define CIRCUITPY_FULL_BUILD        (0)
+// A full build, as CircuitPython's real CPX is (CIRCUITPY_FULL_BUILD=1: ports/atmel-samd turns the SAMD21's
+// modules off one by one instead, the list in mpconfigboard.mk), so the language's features are a full build's
+// (complex, frozenset, str.center, deque, ...: with 0 here the port's CPX had them off, where the board has them).
+#define CIRCUITPY_FULL_BUILD        (1)
 
