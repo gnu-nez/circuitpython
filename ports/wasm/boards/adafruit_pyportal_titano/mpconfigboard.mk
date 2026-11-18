@@ -25,5 +25,5 @@ WASM_MODULES_ON = frequencyio
 
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
-WASM_AUDIO_MODULES = audiomixer audiomp3
+WASM_AUDIO_MODULES = audiomixer audiomp3 synthio
 WASM_AUDIO_OUTS = audioio audiobusio

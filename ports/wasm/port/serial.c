@@ -31,7 +31,16 @@
 
 #include <stdlib.h>
 
-#define TX_SPILL_MAX (256 * 1024)
+#define TX_SPILL_MAX (4 * 1024 * 1024)   // (was 256 KiB: CircuitPython's synthio tests print half a megabyte from
+                                         // nested calls, where the VM can't pause without JSPI, so backpressure can't act)
+// Backpressure, as a board's serial (whose print waits for USB to take the bytes): past TX_BACKPRESSURE in the
+// spill, the frame's budget expires, so the program pauses at its next loop or call (the VM's hooks) and the
+// host reads; under half of it, the frame's budget is back.  A long print loop then runs at the host's pace and
+// loses nothing.  (Only where the VM can pause: on its main chain, or anywhere with JSPI; inside nested calls
+// without JSPI the spill holds the output, up to TX_SPILL_MAX.)
+#define TX_BACKPRESSURE (64 * 1024)
+#include "port/budget.h"
+static bool tx_backpressure;
 static const char tx_dropped_marker[] = "\r\n[serial output dropped: printing faster than the host reads]\r\n";
 
 static uint8_t *tx_spill;
@@ -78,6 +87,10 @@ static void spill_append(const uint8_t *data, size_t len) {
     }
     memcpy(tx_spill + tx_spill_len, data, len);
     tx_spill_len += len;
+    if (!tx_backpressure && tx_spill_len > TX_BACKPRESSURE) {
+        tx_backpressure = true;
+        budget_set_deadline(1);         // (1 us: spent; 0 would be the default)
+    }
 }
 
 size_t serial_tx_write(const uint8_t *data, size_t len) {
@@ -97,6 +110,10 @@ void serial_tx_flush_pending(void) {
     tx_spill_len -= moved;
     if (tx_spill_len == 0) {
         tx_spill_dropping = false;
+    }
+    if (tx_backpressure && tx_spill_len < TX_BACKPRESSURE / 2) {
+        tx_backpressure = false;
+        budget_set_deadline(0);         // the frame's budget again
     }
 }
 
