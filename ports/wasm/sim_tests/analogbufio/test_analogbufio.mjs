@@ -41,7 +41,10 @@ await sim.waitFor({ timeoutMs: 20000, until: () => /\ndone|Error/.test(sim.readC
 const out = sim.readConsole({ all: true });
 sim.close();
 check(/read 1000 in 0\.(08|09|1[0-5]) s/.test(out), 'readinto: 1000 samples at 10 kHz take 0.1 s, as on a board', out);
-check(/range \d{1,3} 65\d{3}/.test(out) && /range 0 /.test(out), 'a 12-bit ADC scaled to the full 16-bit range: the sine from 0 to 65535', out);
+// (The sine's phase when sampling starts varies, so a sample seldom lands exactly on its trough or crest: a few
+// steps of the 12-bit ADC either way, scaled, is the full range.)
+const [lo, hi] = (out.match(/range (\d+) (\d+)/) || [0, -1, -1]).slice(1).map(Number);
+check(lo >= 0 && lo <= 128 && hi >= 65400 && hi <= 65535, `a 12-bit ADC scaled to the full 16-bit range: the sine from ${lo} to ${hi}`, out);
 check(/spacing \[(98|99|100|101|102), (98|99|100|101|102), (98|99|100|101|102)/.test(out), 'a 100 Hz sine read at 10 kHz: its peaks 100 samples apart', out);
 check(/8-bit 0 255/.test(out), '8-bit samples: 0 to 255', out);
 check(/loop back in 0\.0\d s; filled while sleeping True/.test(out), 'loop=True returns at once, and the buffer fills in the background', out);
