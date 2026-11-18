@@ -88,7 +88,12 @@ export class AudioSink {
     streamOpen(rate, bits, channels, signed, loop) {
         const id = this._next++;
         const entry = { id, stream: true, rate, channels, bits, signed: Boolean(signed), loop: Boolean(loop), frames: 0,
-            window: [], windowFrames: 0, startedAt: Date.now(), nextTime: 0, sources: new Set() };
+            window: [], windowFrames: 0, startedAt: Date.now(), nextTime: 0, sources: new Set(), frequency: 0, peak: 0, rms: 0 };
+        // (Its history entry from the start, as a played sample's, kept up to date as it plays: status().last and
+        // what reads a playing sound's pitch see it while it plays, not only once it ends.)
+        entry.hist = { rate, frames: 0, loop: entry.loop, frequency: 0, peak: 0, rms: 0, seconds: 0, stream: true };
+        this.history.push(entry.hist);
+        if (this.history.length > 50) this.history.shift();
         this.playing.set(id, entry);
         if (this.onLog) this.onLog(`[audio] stream at ${rate} Hz${loop ? ', looping' : ''}`);
         return id;
@@ -99,7 +104,11 @@ export class AudioSink {
         if (!e || !e.stream) return;
         const mono = AudioSink.toMono(bytes, e.bits, e.channels, e.signed);
         e.frames += mono.length;
-        if (e.windowFrames < e.rate * 2) { e.window.push(mono); e.windowFrames += mono.length; }
+        if (e.windowFrames < e.rate * 2) {
+            e.window.push(mono); e.windowFrames += mono.length;
+            Object.assign(e, this._streamAnalysis(e));
+        }
+        this._streamHistory(e);
         if (this.context && this.enabled() && mono.length) {
             const ab = this.context.createBuffer(1, mono.length, Math.min(Math.max(e.rate, 3000), 768000));
             ab.copyToChannel(mono, 0);
@@ -114,6 +123,11 @@ export class AudioSink {
         }
     }
 
+    _streamHistory(e, stopped = false) {
+        Object.assign(e.hist, { frames: e.frames, seconds: +(e.frames / e.rate).toFixed(3), frequency: e.frequency,
+            peak: +e.peak.toFixed(4), rms: +e.rms.toFixed(4) }, stopped ? { stopped: true } : {});
+    }
+
     _streamAnalysis(e) {
         const all = new Float32Array(e.windowFrames);
         let at = 0;
@@ -124,12 +138,9 @@ export class AudioSink {
     streamClose(id) {
         const e = this.playing.get(id);
         if (!e || !e.stream) return;
-        const { frequency, peak, rms } = this._streamAnalysis(e);
-        Object.assign(e, { frequency, peak, rms });
-        this.history.push({ rate: e.rate, frames: e.frames, loop: e.loop, frequency, peak: +peak.toFixed(4), rms: +rms.toFixed(4),
-            seconds: +(e.frames / e.rate).toFixed(3), stream: true });
-        if (this.history.length > 50) this.history.shift();
-        if (this.onLog) this.onLog(`[audio] stream ended: ${e.frames} samples at ${e.rate} Hz${frequency ? ` (~${frequency} Hz)` : ''}`);
+        Object.assign(e, this._streamAnalysis(e));
+        this._streamHistory(e);
+        if (this.onLog) this.onLog(`[audio] stream ended: ${e.frames} samples at ${e.rate} Hz${e.frequency ? ` (~${e.frequency} Hz)` : ''}`);
         const left = this.context ? Math.max(0, e.nextTime - this.context.currentTime) * 1000 : 0;
         if (left > 0) setTimeout(() => this.playing.delete(id), left); else this.playing.delete(id);
     }
@@ -215,11 +226,9 @@ export class AudioSink {
         if (!e) return;
         try { e.node?.stop(); } catch { /* already stopped */ }
         if (e.sources) for (const n of e.sources) { try { n.stop(); } catch { /* already stopped */ } }
-        if (e.stream) {          // (a stopped stream joins the history too: what it played, marked stopped)
-            const { frequency, peak, rms } = this._streamAnalysis(e);
-            this.history.push({ rate: e.rate, frames: e.frames, loop: e.loop, frequency, peak: +peak.toFixed(4), rms: +rms.toFixed(4),
-                seconds: +(e.frames / e.rate).toFixed(3), stream: true, stopped: true });
-            if (this.history.length > 50) this.history.shift();
+        if (e.stream) {          // (a stopped stream's history entry: what it played, marked stopped)
+            Object.assign(e, this._streamAnalysis(e));
+            this._streamHistory(e, true);
         }
         this.playing.delete(id);
     }
@@ -232,7 +241,6 @@ export class AudioSink {
 
     /** What's playing now (for MCP state and tests). */
     status() {
-        for (const e of this.playing.values()) if (e.stream) Object.assign(e, this._streamAnalysis(e));   // (a stream's, so far)
         return { playing: [...this.playing.values()].map(({ rate, frames, loop, frequency, peak, rms }) =>
             ({ rate, frames, loop, frequency, peak: peak === undefined ? undefined : +peak.toFixed(4), rms: rms === undefined ? undefined : +rms.toFixed(4) })),
             last: this.history[this.history.length - 1] || null, speaker_volume: this.volume ?? 0.8 };

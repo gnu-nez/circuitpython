@@ -362,7 +362,9 @@ await page.click('#run');
 await waitFor(() => /mp3 done/.test(document.getElementById('console').textContent), null, 20000);
 await page.waitForTimeout(500);
 const mp3 = await page.evaluate(() => ({ card: /card \['quiet.mp3'\]/.test(document.getElementById('console').textContent), last: sim.audio.status().last }));
-check(mp3.card && mp3.last?.kind === 'mp3' && mp3.last.decoded > 0.4, `PyPortal SD card and MP3: the card mounts at /sd, and WebAudio decodes the MP3 (${mp3.last?.decoded} s)`);
+// (The MP3 decoded on the board by CircuitPython's own decoder, the page given PCM: not decoded by WebAudio,
+// as with the Python stand-in.)
+check(mp3.card && mp3.last?.stream && mp3.last.seconds > 0.4, `PyPortal SD card and MP3: the card mounts at /sd, and the MP3 decoded on the board reaches WebAudio (${mp3.last?.seconds} s)`);
 
 // 10. The PyPortal online through its ESP32: the Network card on (through
 // this browser, 127.0.0.1 allowed), adafruit_esp32spi + adafruit_requests.
