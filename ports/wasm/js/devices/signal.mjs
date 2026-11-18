@@ -1,0 +1,28 @@
+// Signals between pins, for countio and frequencyio (js/bus.mjs: edges).
+//   Jumper(from, to): a wire from one board pin to another: the levels the board drives on from, and a PWM
+//     output's square wave (its frequency and duty), reach to (as a board input).
+//   SignalGenerator(out, { frequency, duty, on }): a square wave on a board pin, its frequency and duty set
+//     from the page or MCP.
+
+export class Jumper {
+    constructor(from, to) { this.from = from; this.to = to; this.pin = from; }
+    attach(bus) { this.bus = bus; }
+    onPinChanged(pin, value, bus, released) {
+        if (pin !== this.from) return;
+        if (released) { bus.driven.delete(this.to); return; }
+        bus.setPeriodic(this.to, 0, 0);            // (a wave carried before stops)
+        bus.drivePin(this.to, value);
+    }
+    onPwm(pin, duty, frequency, bus) {
+        if (pin === this.from) bus.setPeriodic(this.to, frequency, duty);
+    }
+}
+
+export class SignalGenerator {
+    constructor(out, { frequency = 1000, duty = 32768, on = true } = {}) {
+        this.pin = out; this.frequency = frequency; this.duty = duty; this.on = on;
+    }
+    attach(bus) { this.bus = bus; this.apply(); }
+    apply() { this.bus?.setPeriodic(this.pin, this.on ? this.frequency : 0, this.on ? this.duty : 0); }
+    set(fields) { Object.assign(this, fields); this.apply(); }
+}

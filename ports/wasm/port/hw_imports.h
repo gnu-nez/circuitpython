@@ -195,3 +195,10 @@ int32_t hw_analog_out(uint32_t pin, uint32_t value);
 // touch pads, js/bus.mjs), for alarm.touch.TouchAlarm.
 __attribute__((import_module("hw"), import_name("touch_state")))
 int32_t hw_touch_state(uint32_t pin);
+
+// countio and frequencyio (common-hal): the edges a pin has had (kind 1 rising, 2 falling, 3 both; a uint32
+// that wraps), and its frequency in Hz over a capture period (ms): js/bus.mjs, edgeCount and frequencyIn.
+__attribute__((import_module("hw"), import_name("edge_count")))
+uint32_t hw_edge_count(uint32_t gpio, uint32_t kind);
+__attribute__((import_module("hw"), import_name("frequency_in")))
+uint32_t hw_frequency_in(uint32_t gpio, uint32_t capture_ms);

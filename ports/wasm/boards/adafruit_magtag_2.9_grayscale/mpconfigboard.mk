@@ -24,3 +24,6 @@ CIRCUITPY_ALARM_PRESERVE_DIOS = 1
 # The full-build modules this board's real firmware hasn't (tools/compare_modules.sh; the browser variant
 # builds the rest).
 WASM_MODULES_OFF = bitops paralleldisplaybus
+
+# frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
+WASM_MODULES_ON = frequencyio

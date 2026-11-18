@@ -96,7 +96,9 @@
 #ifndef CIRCUITPY_BLEIO_HCI
 #define CIRCUITPY_BLEIO_HCI         (0)
 #endif
+#ifndef CIRCUITPY_COUNTIO
 #define CIRCUITPY_COUNTIO           (0)
+#endif
 #ifndef CIRCUITPY_FREQUENCYIO
 #define CIRCUITPY_FREQUENCYIO       (0)
 #endif

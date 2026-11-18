@@ -69,6 +69,9 @@ export class HardwareBus {
         this.readListeners = [];         // devices with onPinRead(pin)
         this.driven = new Map();         // pin -> the level a device drives it at (drivePin)
         this._wire = new Map();          // pin -> its last level the tap reported (out or in)
+        this._edges = new Map();         // pin -> { rise, fall }: the edges it has had (countio, frequencyio)
+        this._riseTimes = new Map();     // pin -> the times (ms) of its last rising edges (FrequencyIn)
+        this._periodic = new Map();      // pin -> { f, p, t0 }: a square wave on it (setPeriodic), its edges computed
         this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
         this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
         this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
@@ -240,6 +243,77 @@ export class HardwareBus {
     /** Milliseconds on the host's monotonic clock. */
     now() { return performance.now(); }
 
+    // ── Edges (countio, frequencyio) ──
+    // Every discrete level change of a pin is counted (_writeIn: what drives a board input; onPinChanged: the
+    // board's own outputs).  A square wave on a pin (setPeriodic: a PWM output carried by a jumper, a signal
+    // generator) isn't sampled: its edges are computed from its frequency and duty since it began, so a count
+    // is exact however fast the wave (rises in (t0, t]: floor(f*dt) + 1; falls: floor(f*dt - p) + 1 once f*dt >= p).
+    _edge(pin, from, to) {
+        if (from === to || from === undefined) return;
+        const e = this._edges.get(pin) ?? { rise: 0, fall: 0 };
+        if (to) {
+            e.rise++;
+            const times = this._riseTimes.get(pin) ?? [];
+            times.push(this.now());
+            if (times.length > 64) times.shift();
+            this._riseTimes.set(pin, times);
+        } else {
+            e.fall++;
+        }
+        this._edges.set(pin, e);
+    }
+
+    _periodicEdges(w, t) {
+        const cycles = (w.f * (t - w.t0)) / 1000;
+        if (cycles < 0) return { rise: 0, fall: 0 };
+        return { rise: Math.floor(cycles) + 1, fall: cycles >= w.p ? Math.floor(cycles - w.p) + 1 : 0 };
+    }
+
+    _periodicLevel(w, t) {
+        const phase = ((w.f * (t - w.t0)) / 1000) % 1;
+        return phase < w.p ? 1 : 0;
+    }
+
+    /** A square wave on pin: frequency in Hz, duty 0-65535 (PWMOut's).  0 Hz, or a duty of 0 or 65535, is a
+     *  steady level.  The edges the wave had so far stay counted. */
+    setPeriodic(pin, frequency, duty) {
+        const t = this.now();
+        const old = this._periodic.get(pin);
+        if (old) {
+            const c = this._periodicEdges(old, t);
+            const e = this._edges.get(pin) ?? { rise: 0, fall: 0 };
+            e.rise += c.rise; e.fall += c.fall;
+            this._edges.set(pin, e);
+            this._periodic.delete(pin);
+        }
+        if (frequency > 0 && duty > 0 && duty < 65535) {
+            this._periodic.set(pin, { f: frequency, p: duty / 65535, t0: t });
+            this.driven.set(pin, 1);
+            this._writeIn(pin, 1, false);           // (the wave begins high: its first rise is counted above)
+        } else {
+            this.drivePin(pin, duty >= 65535 && frequency > 0 ? 1 : 0);
+        }
+    }
+
+    /** The edges pin has had: kind 1 rising, 2 falling, 3 both (a uint32, as a counter wraps). */
+    edgeCount(pin, kind) {
+        const e = this._edges.get(pin) ?? { rise: 0, fall: 0 };
+        const w = this._periodic.get(pin);
+        const c = w ? this._periodicEdges(w, this.now()) : { rise: 0, fall: 0 };
+        const rise = e.rise + c.rise, fall = e.fall + c.fall;
+        return (kind === 1 ? rise : kind === 2 ? fall : rise + fall) >>> 0;
+    }
+
+    /** pin's frequency in Hz: a wave's own; otherwise its rising edges over the last captureMs. */
+    frequencyIn(pin, captureMs = 10) {
+        const w = this._periodic.get(pin);
+        if (w) return Math.round(w.f);
+        const now = this.now();
+        const times = (this._riseTimes.get(pin) ?? []).filter((x) => now - x <= Math.max(captureMs, 1) * 4);
+        if (times.length < 2) return 0;
+        return Math.round(((times.length - 1) * 1000) / (times[times.length - 1] - times[0]));
+    }
+
     /** Call once per frame, before running the VM: lets devices time out
      *  (BUSY lines, refresh durations). */
     tick(nowMs) {
@@ -273,10 +347,11 @@ export class HardwareBus {
         this._writeIn(pin, v);
     }
 
-    _writeIn(pin, v) {
+    _writeIn(pin, v, counted = true) {
         const s = this._slot(pin);
         if (!s) return;
         if (s[GPIO_VALUE] === v && s[GPIO_LATCHED] === v) return;
+        if (counted) this._edge(pin, s[GPIO_VALUE], v);
         s[GPIO_VALUE] = v;
         s[GPIO_LATCHED] = v;   // visible to C immediately, not just next frame
         s[GPIO_FLAGS] |= GF_JS_WROTE;
@@ -293,6 +368,7 @@ export class HardwareBus {
 
     onPinChanged(pin, value, released = false) {
         const level = value ? 1 : 0;
+        if (this._wire.has(pin)) this._edge(pin, this._wire.get(pin), level);
         // (A pin let go of at the level it had makes no edge: the logic analyzer isn't told.)
         if (this.tap && !(released && this._wire.get(pin) === level)) this.tap({ kind: 'out', pin, level });
         this._wire.set(pin, level);
@@ -353,6 +429,9 @@ export class HardwareBus {
             ...this._networkImports(),
             ...this._audioImports(),
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
+            // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
+            edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            frequency_in: (pin, captureMs) => { this.tick(this.now()); return this.frequencyIn(pin, captureMs); },
             touch_state: (pin) => (this.pinDevices || []).some((d) => d.pin === pin && d.touched) ? 1 : 0,
             // PWM outputs (common-hal/pwmio/PWMOut.c): to devices with onPwm(pin, duty, frequency, bus).
             pwm_set: (pin, duty, frequency) => {
@@ -463,6 +542,8 @@ export class HardwareBus {
             // Before C reads an input: devices catch up with the clock.
             pin_update: (pin) => {
                 this.tick(this.now());
+                const wave = this._periodic.get(pin);
+                if (wave) this._writeIn(pin, this._periodicLevel(wave, this.now()), false);   // a wave's level now (its edges counted apart)
                 for (const d of this.readListeners) d.onPinRead(pin, this);
             },
         };

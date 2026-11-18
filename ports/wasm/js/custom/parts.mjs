@@ -18,6 +18,7 @@
 //            { kind: 'display', size(d), version(d), paint(d, rgba), touch(d, fx, fy) }  a screen (painted when
 //                                                      its version changes); touched where it's pressed, if it can be
 import { Button } from '../devices/button.mjs';
+import { Jumper, SignalGenerator } from '../devices/signal.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -43,6 +44,18 @@ export const PARTS = {
         options: { active_low: false },
         attach: (bus, g, o) => bus.addPinDevice(new LED(g.pin, { activeLow: o.active_low })),
         controls: [{ kind: 'led', value: (d) => d.on }],
+    },
+    jumper: {
+        title: 'Jumper wire from one board pin to another (its levels, and a PWM output\'s wave, reach the other: countio, frequencyio)',
+        pins: { from: 'digital', to: 'digital' },
+        attach: (bus, g) => bus.addPinDevice(new Jumper(g.from, g.to)),
+    },
+    signal_generator: {
+        title: 'Signal generator: a square wave on a pin (its frequency and duty)', pins: { out: 'digital' },
+        options: { frequency: 1000, duty: 32768 },
+        attach: (bus, g, o) => bus.addPinDevice(new SignalGenerator(g.out, { frequency: o.frequency, duty: o.duty })),
+        controls: [{ kind: 'slider', label: 'Frequency', min: 1, max: 100000, step: 1, unit: 'Hz', value: (d) => d.frequency, set: (d, v) => d.set({ frequency: v }) },
+            { kind: 'toggle', label: (d) => (d.on ? 'On' : 'Off'), act: (d) => d.set({ on: !d.on }) }],
     },
     rotary_encoder: {
         title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },

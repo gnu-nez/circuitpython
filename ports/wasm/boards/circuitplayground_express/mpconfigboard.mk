@@ -85,3 +85,7 @@ SRC_BOARD += shared-bindings/nvm/__init__.c shared-bindings/nvm/ByteArray.c comm
 
 # settings.toml: the real CPX doesn't read it (CircuitPython's SAMD21 list), so os.getenv raises NotImplementedError.
 CIRCUITPY_SETTINGS_TOML = 0
+
+# countio, as the real CPX has it.
+CFLAGS += -DCIRCUITPY_COUNTIO=1
+SRC_BOARD += shared-bindings/countio/__init__.c shared-bindings/countio/Counter.c shared-bindings/countio/Edge.c common-hal/countio/Counter.c

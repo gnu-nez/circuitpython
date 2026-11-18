@@ -105,3 +105,13 @@ endif
 # (common-hal/watchdog, WASM_WDT_FAMILY).
 CFLAGS += -DCIRCUITPY_WATCHDOG=$(if $(filter watchdog,$(WASM_MODULES_OFF)),0,1)
 SRC_C += $(call wasm_on,watchdog,shared-bindings/watchdog/__init__.c shared-bindings/watchdog/WatchDogMode.c shared-bindings/watchdog/WatchDogTimer.c common-hal/watchdog/WatchDogTimer.c)
+
+# countio: every real board's firmware has it (the host counts a pin's edges: common-hal/countio, js/bus.mjs).
+CFLAGS += -DCIRCUITPY_COUNTIO=$(if $(filter countio,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,countio,shared-bindings/countio/__init__.c shared-bindings/countio/Counter.c shared-bindings/countio/Edge.c common-hal/countio/Counter.c)
+# frequencyio: only some boards' firmware has it (the SAMD and ESP32 ones here), so a board asks for it
+# (WASM_MODULES_ON in its mpconfigboard.mk).
+ifneq ($(filter frequencyio,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_FREQUENCYIO=1
+SRC_C += shared-bindings/frequencyio/__init__.c shared-bindings/frequencyio/FrequencyIn.c common-hal/frequencyio/FrequencyIn.c
+endif
