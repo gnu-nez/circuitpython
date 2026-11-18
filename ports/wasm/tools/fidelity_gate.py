@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+# This file is part of the CircuitPython project: https://circuitpython.org
+# SPDX-License-Identifier: MIT
+#
+# The fidelity gate: each simulated board against its real CircuitPython firmware, so a difference can't
+# creep in unnoticed.  For every board:
+#   * its modules (tools/compare_modules.sh: CircuitPython's own make files, the real board's settings,
+#     against the build's registered modules): a setting CircuitPython has bindings for (shared-bindings/
+#     <name>) that the real board has on and the build hasn't, counting the build's frozen Python
+#     stand-ins as present; and a module the build has that the real board's settings leave off;
+#   * its MicroPython settings (tools/audit_mpconfig.py, with the real board's CIRCUITPY_FULL_BUILD).
+# Every difference must be in sim_tests/fidelity/accepted.txt, with a reason, or the gate fails; an
+# accepted entry that no longer happens is reported, so the list can't go stale.  Lines there:
+#     board|kind|name|reason          kind: missing (the real board has it, the build not), extra (the
+#                                     build has it, the real board not), setting (a MICROPY_* differs);
+#                                     board * for every board.
+#   tools/fidelity_gate.py [board ...]     (from ports/wasm, after building the boards)
+import os, re, subprocess, sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # ports/wasm
+TOP = os.path.dirname(os.path.dirname(HERE))
+BOARDS = {   # simulated board: (build folder, variant, the real board, its CircuitPython port)
+    'adafruit_magtag_2.9_grayscale': ('build-adafruit_magtag_2.9_grayscale-browser', 'browser', 'adafruit_magtag_2.9_grayscale', 'espressif'),
+    'adafruit_pyportal': ('build-adafruit_pyportal-browser', 'browser', 'pyportal', 'atmel-samd'),
+    'adafruit_pyportal_titano': ('build-adafruit_pyportal_titano-browser', 'browser', 'pyportal_titano', 'atmel-samd'),
+    'circuitplayground_express': ('build-circuitplayground_express-standard', 'standard', 'circuitplayground_express', 'atmel-samd'),
+    'circuitplayground_bluefruit': ('build-circuitplayground_bluefruit-browser', 'browser', 'circuitplayground_bluefruit', 'nordic'),
+    'adafruit_feather_rp2040_rfm': ('build-adafruit_feather_rp2040_rfm-browser', 'browser', 'adafruit_feather_rp2040_rfm', 'raspberrypi'),
+    'pimoroni_galactic_unicorn': ('build-pimoroni_galactic_unicorn-browser', 'browser', 'pimoroni_galactic_unicorn', 'raspberrypi'),
+    'pimoroni_cosmic_unicorn': ('build-pimoroni_cosmic_unicorn-browser', 'browser', 'pimoroni_cosmic_unicorn', 'raspberrypi'),
+    'pimoroni_stellar_unicorn': ('build-pimoroni_stellar_unicorn-browser', 'browser', 'pimoroni_stellar_unicorn', 'raspberrypi'),
+    'raspberry_pi_pico2_w': ('build-raspberry_pi_pico2_w-browser', 'browser', 'raspberry_pi_pico2_w', 'raspberrypi'),
+}
+RENAMED = {'busdevice': 'adafruit_bus_device', 'pixelmap': '_pixelmap', 'pixelbuf': 'adafruit_pixelbuf', 'future': '__future__',
+           'bleio': '_bleio', 'eve': '_eve', 'usb_host': 'usb_host'}
+PORT_INTERNAL = re.compile(r'^(_sim\w*|_logic|__main__|\w+_dot_\w+)$')
+
+
+def accepted_list():
+    out = []
+    with open(os.path.join(HERE, 'sim_tests/fidelity/accepted.txt')) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            board, kind, name, reason = (line.split('|', 3) + [''] * 4)[:4]
+            if not reason.strip():
+                sys.exit(f'accepted.txt: no reason given: {line}')
+            out.append((board, kind, name))
+    return out
+
+
+def is_module(setting):
+    """A CIRCUITPY_* setting that's a module (CircuitPython has bindings for it), not a feature."""
+    name = RENAMED.get(setting, setting)
+    return os.path.isdir(os.path.join(TOP, 'shared-bindings', name)) or os.path.isdir(os.path.join(TOP, 'shared-bindings', '_' + setting))
+
+
+def frozen(build):
+    d = os.path.join(HERE, build, 'frozen_mpy')
+    return {n[:-4] if n.endswith('.mpy') else n for n in os.listdir(d)} if os.path.isdir(d) else set()
+
+
+def real_full_build(real, port):
+    mk = '/tmp/fidelity_print.mk'
+    with open(mk, 'w') as f:
+        f.write('print-circuitpy:\n\t@$(foreach v,$(sort $(filter CIRCUITPY_%,$(.VARIABLES))),echo "$(v)=$($(v))";)\n')
+    r = subprocess.run(['make', '-f', 'Makefile', '-f', mk, f'BOARD={real}', 'print-circuitpy'], cwd=os.path.join(TOP, 'ports', port),
+                       capture_output=True, text=True)
+    m = re.search(r'^CIRCUITPY_FULL_BUILD=(\d)', r.stdout, re.M)
+    return m.group(1) if m else '1'
+
+
+def differences(board):
+    build, variant, real, port = BOARDS[board]
+    if not os.path.isfile(os.path.join(HERE, build, 'genhdr/moduledefs.h')):
+        return None
+    found = []
+    r = subprocess.run([os.path.join(HERE, 'tools/compare_modules.sh'), real, port, build], cwd=HERE, capture_output=True, text=True)
+    lines = r.stdout.splitlines()
+    here_frozen = frozen(build)
+    for name in (lines[1].split() if len(lines) > 1 else []):
+        if is_module(name) and RENAMED.get(name, name) not in here_frozen and name not in here_frozen:
+            found.append(('missing', RENAMED.get(name, name)))
+    for name in (lines[3].split() if len(lines) > 3 else []):
+        if not PORT_INTERNAL.match(name):
+            found.append(('extra', name))
+    a = subprocess.run([sys.executable, os.path.join(HERE, 'tools/audit_mpconfig.py'), board, variant,
+                        real_full_build(real, port)], cwd=HERE, capture_output=True, text=True)
+    for m in re.finditer(r'^\s+(MICROPY_[A-Z0-9_]+)\s+port\s+(\S+)\s+circuitpython\s+(\S+)', a.stdout, re.M):
+        found.append(('setting', m.group(1)))
+    if a.returncode and not found:
+        found.append(('setting', '(the audit failed: ' + (a.stdout + a.stderr).strip().splitlines()[-1][:120] + ')'))
+    return found
+
+
+def main():
+    boards = sys.argv[1:] or list(BOARDS)
+    acc = accepted_list()
+    used, failures = set(), 0
+    for board in boards:
+        found = differences(board)
+        if found is None:
+            print(f'SKIP {board}: not built')
+            continue
+        bad = []
+        for kind, name in found:
+            hit = [e for e in acc if e[0] in ('*', board) and e[1] == kind and e[2] == name]
+            if hit:
+                used.update(hit)
+            else:
+                bad.append((kind, name))
+        print(f"{'FAIL' if bad else 'PASS'} {board}: {len(found)} differences, {len(found) - len(bad)} accepted"
+              + (f", {len(bad)} not: " + ', '.join(f'{k} {n}' for k, n in bad) if bad else ''))
+        for kind, name in bad:
+            print(f'    {board}|{kind}|{name}|(why?)')
+        failures += bool(bad)
+    stale = [e for e in acc if e not in used and (e[0] == '*' or e[0] in boards)]
+    for e in stale:
+        print(f'NOTE accepted but not seen (stale?): {"|".join(e)}')
+    print(f'== {"FAILED" if failures else "all passed"} ({failures} boards with differences not accepted)')
+    sys.exit(1 if failures else 0)
+
+
+main()
