@@ -140,7 +140,13 @@ typedef long mp_off_t;
 #define CIRCUITPY_FILESYSTEM_FLUSH_INTERVAL_MS 1000
 #define CIRCUITPY_SAVES_PARTITION_SIZE 0
 
-#define MICROPY_ALLOC_PATH_MAX      (PATH_MAX)
+// As CircuitPython's (py/circuitpy_mpconfig.h; tools/audit_mpconfig.py found them differing, from MicroPython's
+// defaults and its Unix port): the longest path is 96 (the board's paths are short: /lib/...); a string's hash
+// is one byte (so a set of strings, or a dict of them, iterates in the board's order); and gc has no
+// threshold() (CircuitPython's gc hasn't; nothing in the port used it).
+#define MICROPY_ALLOC_PATH_MAX      (96)
+#define MICROPY_QSTR_BYTES_IN_HASH  (1)
+#define MICROPY_GC_ALLOC_THRESHOLD  (0)
 #define MICROPY_MODULE_OVERRIDE_MAIN_IMPORT (1)
 #define MICROPY_PY_SYS_PATH_ARGV_DEFAULTS (0)
 #define MICROPY_PY_SYS_EXECUTABLE (1)
