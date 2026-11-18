@@ -3,3 +3,4 @@ t02_led|blinked, now True;[led] off after 8 changes
 t03_power|USB: True 4.75 V;battery: False 3.7 V
 t04_wifi|Radio 6 byte MAC
 t05_nvm|4096 255 255;b'abc';ValueError Slice and value different lengths.
+t06_hashlib|['new'];32 b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9;a9993e364706816aba3e25717850c26c9cd0d89d;md5: Unsupported hash algorithm

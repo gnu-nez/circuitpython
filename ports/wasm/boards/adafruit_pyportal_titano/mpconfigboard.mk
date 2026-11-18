@@ -18,4 +18,4 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 
 # The full-build modules this board's real firmware hasn't (tools/compare_modules.sh; the browser variant
 # builds the rest).
-WASM_MODULES_OFF = bitops lvfontio bitmapfilter qrio
+WASM_MODULES_OFF = bitops lvfontio bitmapfilter qrio hashlib

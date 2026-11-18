@@ -368,6 +368,12 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 #define MICROPY_PY_ZLIB (0)
 // io as CircuitPython has it (py/circuitpy_mpconfig.h): with json (a small build, as the CPX's, has neither).
 #define MICROPY_PY_IO (CIRCUITPY_IO)
+// hashlib: CircuitPython's own (hashlib.new("sha256" or "sha1")), where the board's firmware has it (the browser
+// variant's full-build modules); MicroPython's (hashlib.sha256() only) is off.
+#define MICROPY_PY_HASHLIB (0)
+// mbedtls allocates through MicroPython's tracked allocations, as CircuitPython has them (circuitpy_mpconfig.h:
+// with its ssl's mbedtls or hashlib's; here hashlib's).
+#define MICROPY_TRACKED_ALLOC (CIRCUITPY_HASHLIB_MBEDTLS_ONLY)
 // And json, re and binascii tied to their CIRCUITPY_* settings, as there (MicroPython's own defaults kept them
 // on whatever the board's setting was).
 #define MICROPY_PY_JSON (CIRCUITPY_JSON)

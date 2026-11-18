@@ -63,3 +63,41 @@ SRC_C += $(call wasm_on,onewireio,shared-bindings/onewireio/__init__.c shared-bi
 # nvm (microcontroller.nvm): every browser board's real firmware has it; the port's store (common-hal/nvm).
 CFLAGS += -DCIRCUITPY_NVM=$(if $(filter nvm,$(WASM_MODULES_OFF)),0,1)
 SRC_C += $(call wasm_on,nvm,shared-bindings/nvm/__init__.c shared-bindings/nvm/ByteArray.c common-hal/nvm/ByteArray.c)
+
+# hashlib: CircuitPython's own (shared-bindings/hashlib: new("sha256" or "sha1"), update, digest, digest_size),
+# as the boards whose firmware has it (the web workflow's) have it, over mbedtls 4.2.0's PSA hashing as
+# py/circuitpy_defns.mk builds it for a board without ssl (CIRCUITPY_HASHLIB_MBEDTLS_ONLY: the port's ssl is a
+# Python stand-in).  lib/mbedtls is a submodule, and its nested tf-psa-crypto and framework are fetched by name
+# (scripts/build_from_scratch.sh does, as CircuitPython's tools/ci_fetch_deps.py does).
+ifeq ($(filter hashlib,$(WASM_MODULES_OFF)),)
+GIT_SUBMODULES += lib/mbedtls
+CFLAGS += -DCIRCUITPY_HASHLIB=1 -DCIRCUITPY_HASHLIB_MBEDTLS=1 -DCIRCUITPY_HASHLIB_MBEDTLS_ONLY=1
+SRC_C += shared-bindings/hashlib/__init__.c shared-bindings/hashlib/Hash.c shared-module/hashlib/__init__.c shared-module/hashlib/Hash.c
+SRC_MOD += \
+	$(addprefix lib/mbedtls/tf-psa-crypto/core/, psa_crypto.c psa_crypto_client.c psa_crypto_slot_management.c psa_util.c) \
+	$(addprefix lib/mbedtls/tf-psa-crypto/drivers/builtin/src/, psa_crypto_hash.c psa_util_internal.c sha1.c sha256.c) \
+	$(addprefix lib/mbedtls/tf-psa-crypto/platform/, platform.c platform_util.c) \
+	lib/mbedtls/tf-psa-crypto/utilities/constant_time.c \
+	lib/mbedtls_config/hashlib_psa_port.c
+MBEDTLS_HASHLIB_GEN := $(BUILD)/tf-psa-crypto
+MBEDTLS_HASHLIB_WRAPPERS_H := $(MBEDTLS_HASHLIB_GEN)/psa_crypto_driver_wrappers.h
+MBEDTLS_HASHLIB_WRAPPERS_C := $(MBEDTLS_HASHLIB_GEN)/psa_crypto_driver_wrappers_no_static.c
+SRC_MOD += $(MBEDTLS_HASHLIB_WRAPPERS_C:$(BUILD)/%=%)
+$(MBEDTLS_HASHLIB_WRAPPERS_C): $(MBEDTLS_HASHLIB_WRAPPERS_H)
+	@true
+$(MBEDTLS_HASHLIB_WRAPPERS_H): $(TOP)/lib/mbedtls/tf-psa-crypto/scripts/generate_driver_wrappers.py
+	$(ECHO) "GEN $@"
+	$(Q)mkdir -p $(MBEDTLS_HASHLIB_GEN)
+	$(Q)PYTHONPATH=$(TOP)/lib/mbedtls/framework/scripts $(PYTHON) $< $(MBEDTLS_HASHLIB_GEN)
+CFLAGS += -I$(MBEDTLS_HASHLIB_GEN) \
+	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/include \
+	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/drivers/builtin/include \
+	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/drivers/builtin/src \
+	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/core \
+	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/dispatch \
+	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/extras \
+	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/platform \
+	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/utilities \
+	-DTF_PSA_CRYPTO_CONFIG_FILE='"$(TOP)/lib/mbedtls_config/tf_psa_crypto_config_hashlib.h"'
+endif
+
