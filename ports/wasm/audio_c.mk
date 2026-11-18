@@ -59,6 +59,11 @@ ifneq ($(filter audiofilewriter,$(WASM_AUDIO_MODULES)),)
 CFLAGS += -DCIRCUITPY_AUDIOFILEWRITER=1
 SRC_C += $(patsubst ../../%,%,$(wildcard ../../shared-bindings/audiofilewriter/*.c ../../shared-module/audiofilewriter/*.c))
 endif
+# audioi2sin: an I2S microphone, recorded or played as a live source (common-hal/audioi2sin: the host's microphone).
+ifneq ($(filter audioi2sin,$(WASM_AUDIO_MODULES)),)
+CFLAGS += -DCIRCUITPY_AUDIOI2SIN=1
+SRC_C += shared-bindings/audioi2sin/__init__.c shared-bindings/audioi2sin/I2SIn.c common-hal/audioi2sin/I2SIn.c
+endif
 ifneq ($(filter audiopwmio,$(WASM_AUDIO_OUTS)),)
 CFLAGS += -DCIRCUITPY_AUDIOPWMIO=1
 SRC_C += shared-bindings/audiopwmio/__init__.c shared-bindings/audiopwmio/PWMAudioOut.c common-hal/audiopwmio/PWMAudioOut.c

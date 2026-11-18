@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include <string.h>
 #include "py/runtime.h"
 #include "common-hal/audiobusio/PDMIn.h"
 #include "shared-bindings/audiobusio/PDMIn.h"
@@ -34,8 +35,20 @@ void common_hal_audiobusio_pdmin_deinit(audiobusio_pdmin_obj_t *self) {
 }
 
 uint32_t common_hal_audiobusio_pdmin_record_to_buffer(audiobusio_pdmin_obj_t *self, uint16_t *buffer, uint32_t length) {
+    // A board's PDM input clocks in every sample: what the microphone gives, then silence (a microphone that says
+    // nothing, or none wired), so all of length are recorded.
     int32_t n = hw_audio_record((uint8_t *)buffer, length, self->sample_rate, self->bit_depth);
-    return n < 0 ? 0 : (uint32_t)n;
+    uint32_t got = n < 0 ? 0 : (uint32_t)n;
+    if (got < length) {
+        if (self->bit_depth == 8) {
+            memset((uint8_t *)buffer + got, 0x80, length - got);
+        } else {
+            for (uint32_t i = got; i < length; i++) {
+                buffer[i] = 0x8000;     // (PDMIn's 16-bit samples are unsigned: silence is the middle)
+            }
+        }
+    }
+    return length;
 }
 
 uint8_t common_hal_audiobusio_pdmin_get_bit_depth(audiobusio_pdmin_obj_t *self) {
