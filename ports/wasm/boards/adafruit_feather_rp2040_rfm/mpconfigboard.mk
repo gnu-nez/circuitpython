@@ -9,3 +9,8 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 # The display modules the real RP2040 firmware has (FeatherWings' TFTs and
 # e-paper: fourwire, busdisplay, epaperdisplay), as the PyPortal and MagTag
 # add them.
+
+# CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
+WASM_AUDIO_C = 1
+WASM_AUDIO_MODULES = audiomixer audiomp3
+WASM_AUDIO_OUTS = audiopwmio audiobusio

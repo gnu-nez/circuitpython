@@ -22,3 +22,8 @@ WASM_MODULES_OFF = bitops lvfontio bitmapfilter qrio hashlib
 
 # frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
 WASM_MODULES_ON = frequencyio
+
+# CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
+WASM_AUDIO_C = 1
+WASM_AUDIO_MODULES = audiomixer audiomp3
+WASM_AUDIO_OUTS = audioio audiobusio

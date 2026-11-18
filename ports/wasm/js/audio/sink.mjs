@@ -37,10 +37,18 @@ export class AudioSink {
      *  full scale (a program's own volume). */
     static analyse(mono, rate, loop = false) {
         const frames = mono.length;
-        let crossings = 0;
-        for (let i = 1; i < frames; i++) if ((mono[i - 1] < 0) !== (mono[i] < 0)) crossings++;
-        if (loop && frames > 1 && (mono[frames - 1] < 0) !== (mono[0] < 0)) crossings++;   // where a looping sample wraps around
-        const frequency = frames ? Math.round((crossings / 2) * (rate / frames)) : 0;
+        let crossings = 0, first = -1, last = -1;
+        for (let i = 1; i < frames; i++) {
+            if ((mono[i - 1] < 0) !== (mono[i] < 0)) { crossings++; if (first < 0) first = i; last = i; }
+        }
+        // Between the first and the last crossing (exact for a periodic sound whatever the window: a stream seldom
+        // ends on a cycle's boundary); a sample with fewer crossings (one looping cycle) over all its frames.
+        let frequency;
+        if (crossings >= 3 && last > first) frequency = Math.round(((crossings - 1) / 2) * (rate / (last - first)));
+        else {
+            if (loop && frames > 1 && (mono[frames - 1] < 0) !== (mono[0] < 0)) crossings++;   // where a looping sample wraps around
+            frequency = frames ? Math.round((crossings / 2) * (rate / frames)) : 0;
+        }
         let peak = 0, sumSq = 0;
         for (let i = 0; i < frames; i++) { const a = Math.abs(mono[i]); if (a > peak) peak = a; sumSq += mono[i] * mono[i]; }
         return { frequency, peak, rms: frames ? Math.sqrt(sumSq / frames) : 0 };

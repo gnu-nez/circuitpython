@@ -17,3 +17,8 @@ SRC_BOARD += \
 	shared-module/unicornmatrix/__init__.c \
 	shared-module/unicornmatrix/UnicornMatrix.c \
 	common-hal/unicornmatrix/UnicornMatrix.c
+
+# CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
+WASM_AUDIO_C = 1
+WASM_AUDIO_MODULES = audiomixer audiomp3
+WASM_AUDIO_OUTS = audiopwmio audiobusio

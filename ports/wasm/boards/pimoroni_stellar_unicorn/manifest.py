@@ -9,8 +9,7 @@ module("adafruit_connection_manager.py", "../../../../frozen/Adafruit_CircuitPyt
 module("adafruit_requests.py", "../../../../frozen/Adafruit_CircuitPython_Requests", opt=3)
 module("rp2pio.py", "../../modules/rp2pio_sim", opt=3)
 # (audiopwmio and sdcardio as the real RP2 firmware has them: tools/fidelity_gate.py)
-for name in ("audiocore", "audiomixer", "audiobusio", "audiomp3", "audiopwmio", "_simaudioout"):
-    module(name + ".py", "../../modules/audio_sim", opt=3)
+# (audio: CircuitPython's own, in C: WASM_AUDIO_C in mpconfigboard.mk, audio_c.mk)
 module("pulseio.py", "../../modules/pulseio_sim", opt=3)
 module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
 for name in ("usb_hid", "usb_midi", "usb_cdc"):

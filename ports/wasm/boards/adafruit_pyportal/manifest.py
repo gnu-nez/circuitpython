@@ -12,8 +12,7 @@ package("adafruit_esp32spi", base_path="../../../../frozen/Adafruit_CircuitPytho
 # C modules on the real board, Python stand-ins here: audiocore, audioio and
 # audiomp3 (sound through _simaudio; MP3s decoded by the page), pulseio, rotaryio, usb_hid, usb_midi, and
 # sdcardio (a card whose files are the drive's /.sdcard folder).
-for name in ("audiocore", "audiomixer", "audioio", "_simaudioout", "audiomp3", "audiobusio"):   # (audiobusio as the real firmware has it)
-    module(name + ".py", "../../modules/audio_sim", opt=3)
+# (audio: CircuitPython's own, in C: WASM_AUDIO_C in mpconfigboard.mk, audio_c.mk)
 module("pulseio.py", "../../modules/pulseio_sim", opt=3)
 module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
 for name in ("usb_hid", "usb_midi", "usb_cdc"):

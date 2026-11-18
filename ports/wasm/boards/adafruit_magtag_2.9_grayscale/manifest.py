@@ -15,8 +15,7 @@ for name in ("wifi", "socketpool", "ssl", "ipaddress"):
 # The modules the real MagTag firmware has as C, Python stand-ins here, as the other boards freeze them
 # (tools/fidelity_gate.py found the MagTag had none): audio (its speaker: audioio through the ESP32-S2's DAC,
 # audiocore, audiomixer, audiomp3, audiobusio), pulseio, rotaryio, USB (usb_hid, usb_midi, usb_cdc), sdcardio.
-for name in ("audiocore", "audioio", "audiomixer", "audiobusio", "audiomp3", "_simaudioout"):
-    module(name + ".py", "../../modules/audio_sim", opt=3)
+# (audio: CircuitPython's own, in C: WASM_AUDIO_C in mpconfigboard.mk, audio_c.mk)
 module("pulseio.py", "../../modules/pulseio_sim", opt=3)
 module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
 for name in ("usb_hid", "usb_midi", "usb_cdc"):

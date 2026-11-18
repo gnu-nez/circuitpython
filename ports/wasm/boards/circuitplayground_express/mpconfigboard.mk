@@ -89,3 +89,8 @@ CIRCUITPY_SETTINGS_TOML = 0
 # countio, as the real CPX has it.
 CFLAGS += -DCIRCUITPY_COUNTIO=1
 SRC_BOARD += shared-bindings/countio/__init__.c shared-bindings/countio/Counter.c shared-bindings/countio/Edge.c common-hal/countio/Counter.c
+
+# CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
+WASM_AUDIO_C = 1
+WASM_AUDIO_MODULES = 
+WASM_AUDIO_OUTS = audioio audiobusio
