@@ -51,3 +51,14 @@ static const mp_rom_map_elem_t mcu_pin_global_dict_table[] = {
     #undef CHIP_PIN
 };
 MP_DEFINE_CONST_DICT(mcu_pin_globals, mcu_pin_global_dict_table);
+
+#if CIRCUITPY_NVM && CIRCUITPY_INTERNAL_NVM_SIZE > 0
+// microcontroller.nvm: the sole nvm.ByteArray, as the other ports make it (its bytes: common-hal/nvm).
+#include "common-hal/nvm/ByteArray.h"
+#include "shared-bindings/nvm/ByteArray.h"
+const nvm_bytearray_obj_t common_hal_mcu_nvm_obj = {
+    .base = { .type = &nvm_bytearray_type },
+    .start_address = NULL,
+    .len = CIRCUITPY_INTERNAL_NVM_SIZE,
+};
+#endif

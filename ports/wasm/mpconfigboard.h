@@ -32,7 +32,9 @@
 // ---- Filesystem ----
 // CIRCUITPY is CircuitPython's own FAT filesystem on a RAM flash
 // (port/ram_flash.c); the Makefile turns FAT on.
+#ifndef CIRCUITPY_INTERNAL_NVM_SIZE     // (the Makefile gives each chip family's: nvm)
 #define CIRCUITPY_INTERNAL_NVM_SIZE (0)
+#endif
 #ifndef MICROPY_VFS_FAT   // the Makefile sets it (CIRCUITPY is FAT); this is only a default
 #define MICROPY_VFS_FAT             (0)
 #endif
@@ -76,7 +78,9 @@
 #ifndef CIRCUITPY_BUSIO   // the make files set it (circuitpy_mpconfig.mk); this is the default
 #define CIRCUITPY_BUSIO             (1)
 #endif
+#ifndef CIRCUITPY_NVM
 #define CIRCUITPY_NVM               (0)
+#endif
 #ifndef CIRCUITPY_WATCHDOG
 #define CIRCUITPY_WATCHDOG          (0)
 #endif

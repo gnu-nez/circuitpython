@@ -78,3 +78,7 @@ CFLAGS += \
 	-DCIRCUITPY_VECTORIO=0 \
 	-DCIRCUITPY_WATCHDOG=0 \
 	-DCIRCUITPY_ZLIB=0
+
+# nvm, as the real CPX has it (256 bytes: chips/samd21g18/chip.h).
+CFLAGS += -DCIRCUITPY_NVM=1
+SRC_BOARD += shared-bindings/nvm/__init__.c shared-bindings/nvm/ByteArray.c common-hal/nvm/ByteArray.c

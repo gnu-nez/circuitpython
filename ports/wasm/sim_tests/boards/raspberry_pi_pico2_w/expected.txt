@@ -2,3 +2,4 @@ t01_board|raspberry_pi_pico2_w | Raspberry Pi Pico 2 W with rp2350a | RP2350;chi
 t02_led|blinked, now True;[led] off after 8 changes
 t03_power|USB: True 4.75 V;battery: False 3.7 V
 t04_wifi|Radio 6 byte MAC
+t05_nvm|4096 255 255;b'abc';ValueError Slice and value different lengths.

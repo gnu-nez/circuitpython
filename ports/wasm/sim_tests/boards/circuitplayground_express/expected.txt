@@ -9,3 +9,4 @@ t08_ir_protocols|sony (169, 0);samsung (7, 7, 2, 253);rc5 (0, 0);sent 25 pulses;
 t09_modules|alarm no;keypad no;traceback no;asyncio no;board yes;digitalio yes;samd21g18
 t10_tap|single tap True;double tap True
 t11_no_hardware_random|os.urandom: NotImplementedError('No hardware random available',);random: True True
+t12_nvm|256 255 255;b'abc';ValueError Slice and value different lengths.

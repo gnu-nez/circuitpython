@@ -59,3 +59,7 @@ CFLAGS += -DCIRCUITPY_PARALLELDISPLAYBUS=$(if $(filter paralleldisplaybus,$(WASM
 SRC_C += $(call wasm_on,paralleldisplaybus,shared-bindings/paralleldisplaybus/__init__.c shared-bindings/paralleldisplaybus/ParallelBus.c common-hal/paralleldisplaybus/ParallelBus.c)
 CFLAGS += -DCIRCUITPY_ONEWIREIO=$(if $(filter onewireio,$(WASM_MODULES_OFF)),0,1)
 SRC_C += $(call wasm_on,onewireio,shared-bindings/onewireio/__init__.c shared-bindings/onewireio/OneWire.c shared-module/onewireio/__init__.c common-hal/onewireio/OneWire.c)
+
+# nvm (microcontroller.nvm): every browser board's real firmware has it; the port's store (common-hal/nvm).
+CFLAGS += -DCIRCUITPY_NVM=$(if $(filter nvm,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,nvm,shared-bindings/nvm/__init__.c shared-bindings/nvm/ByteArray.c common-hal/nvm/ByteArray.c)

@@ -53,6 +53,15 @@ include $(VARIANT_DIR)/mpconfigvariant.mk
 # The board's chip (chips/<chip>/: its pin list and slot count); boards set it
 # in mpconfigboard.mk.
 WASM_CHIP ?= generic
+# nvm's size (microcontroller.nvm), as CircuitPython's port for each chip family has it: a flag, so every
+# file sees it (shared-bindings/microcontroller offers nvm only when it's above 0).
+WASM_NVM_SIZE_rp2040 = 4096
+WASM_NVM_SIZE_rp2350 = 4096
+WASM_NVM_SIZE_samd21g18 = 256
+WASM_NVM_SIZE_samd51j20 = 8192
+WASM_NVM_SIZE_nrf52840 = 8192
+WASM_NVM_SIZE_generic = 8192
+CFLAGS += -DCIRCUITPY_INTERNAL_NVM_SIZE=$(or $(WASM_NVM_SIZE_$(WASM_CHIP)),0)
 ifneq ($(wildcard $(BOARD_DIR)/mpconfigboard.h),)
 CFLAGS += -include $(BOARD_DIR)/mpconfigboard.h
 QSTR_GLOBAL_DEPENDENCIES += $(BOARD_DIR)/mpconfigboard.h
