@@ -53,7 +53,8 @@ const NO_NETWORK = {
 };
 
 // hw.audio_* without an audio sink: the sound goes nowhere.
-const NO_AUDIO = { audio_play: () => 0, audio_play_encoded: () => 0, audio_stop: () => 0, audio_pause: () => 0 };
+const NO_AUDIO = { audio_play: () => 0, audio_play_encoded: () => 0, audio_stop: () => 0, audio_pause: () => 0,
+    audio_stream_open: () => 0, audio_stream_write: () => 0, audio_stream_close: () => 0 };
 
 export class HardwareBus {
     constructor() {

@@ -18,8 +18,8 @@ export class AudioSink {
         this._next = 1;
     }
 
-    play(samples, rate, bits, channels, signed, loop) {
-        const id = this._next++;
+    /** PCM bytes (8 or 16 bits, signed or not, interleaved channels) as mono floats, the first channel's. */
+    static toMono(samples, bits, channels, signed) {
         const frames = Math.floor(samples.length / (bits / 8) / channels);
         const mono = new Float32Array(frames);
         const view = new DataView(samples.buffer, samples.byteOffset, samples.byteLength);
@@ -30,15 +30,27 @@ export class AudioSink {
             else v = signed ? view.getInt8(at) / 128 : (view.getUint8(at) - 128) / 128;
             mono[i] = v;
         }
-        // A frequency estimate from zero crossings (a tone's pitch).
+        return mono;
+    }
+
+    /** A frequency estimate from zero crossings (a tone's pitch), and how loud: peak and RMS, as fractions of
+     *  full scale (a program's own volume). */
+    static analyse(mono, rate, loop = false) {
+        const frames = mono.length;
         let crossings = 0;
         for (let i = 1; i < frames; i++) if ((mono[i - 1] < 0) !== (mono[i] < 0)) crossings++;
         if (loop && frames > 1 && (mono[frames - 1] < 0) !== (mono[0] < 0)) crossings++;   // where a looping sample wraps around
         const frequency = frames ? Math.round((crossings / 2) * (rate / frames)) : 0;
-        // How loud the sample is: its peak and RMS, as fractions of full scale (a program's own volume).
         let peak = 0, sumSq = 0;
         for (let i = 0; i < frames; i++) { const a = Math.abs(mono[i]); if (a > peak) peak = a; sumSq += mono[i] * mono[i]; }
-        const rms = frames ? Math.sqrt(sumSq / frames) : 0;
+        return { frequency, peak, rms: frames ? Math.sqrt(sumSq / frames) : 0 };
+    }
+
+    play(samples, rate, bits, channels, signed, loop) {
+        const id = this._next++;
+        const mono = AudioSink.toMono(samples, bits, channels, signed);
+        const frames = mono.length;
+        const { frequency, peak, rms } = AudioSink.analyse(mono, rate, loop);
         const entry = { id, rate, channels, bits, loop: Boolean(loop), frames, frequency, peak, rms, startedAt: Date.now(), node: null };
         this.playing.set(id, entry);
         this.history.push({ rate, frames, loop: entry.loop, frequency, peak: +peak.toFixed(4), rms: +rms.toFixed(4), seconds: +(frames / rate).toFixed(3) });
@@ -58,6 +70,60 @@ export class AudioSink {
             setTimeout(() => this.playing.delete(id), (frames / rate) * 1000);
         }
         return id;
+    }
+
+    // ── Streams: CircuitPython's own audio outputs (common-hal/audioio, audiopwmio, audiobusio) pull their samples
+    // buffer by buffer, as a board's DMA does, and send each here as it's played (port/audio_stream.c).  A stream's
+    // chunks play back to back in a browser; its analysis (frequency, peak, RMS) is over its first two seconds, and
+    // it joins the history, as a played sample does, when it closes.
+
+    streamOpen(rate, bits, channels, signed, loop) {
+        const id = this._next++;
+        const entry = { id, stream: true, rate, channels, bits, signed: Boolean(signed), loop: Boolean(loop), frames: 0,
+            window: [], windowFrames: 0, startedAt: Date.now(), nextTime: 0, sources: new Set() };
+        this.playing.set(id, entry);
+        if (this.onLog) this.onLog(`[audio] stream at ${rate} Hz${loop ? ', looping' : ''}`);
+        return id;
+    }
+
+    streamWrite(id, bytes) {
+        const e = this.playing.get(id);
+        if (!e || !e.stream) return;
+        const mono = AudioSink.toMono(bytes, e.bits, e.channels, e.signed);
+        e.frames += mono.length;
+        if (e.windowFrames < e.rate * 2) { e.window.push(mono); e.windowFrames += mono.length; }
+        if (this.context && this.enabled() && mono.length) {
+            const ab = this.context.createBuffer(1, mono.length, Math.min(Math.max(e.rate, 3000), 768000));
+            ab.copyToChannel(mono, 0);
+            const node = this.context.createBufferSource();
+            node.buffer = ab;
+            node.connect(this._out());
+            const at = Math.max(e.nextTime, this.context.currentTime + 0.05);
+            node.start(at);
+            e.nextTime = at + mono.length / e.rate;
+            e.sources.add(node);
+            node.onended = () => e.sources.delete(node);
+        }
+    }
+
+    _streamAnalysis(e) {
+        const all = new Float32Array(e.windowFrames);
+        let at = 0;
+        for (const m of e.window) { all.set(m, at); at += m.length; }
+        return AudioSink.analyse(all, e.rate);
+    }
+
+    streamClose(id) {
+        const e = this.playing.get(id);
+        if (!e || !e.stream) return;
+        const { frequency, peak, rms } = this._streamAnalysis(e);
+        Object.assign(e, { frequency, peak, rms });
+        this.history.push({ rate: e.rate, frames: e.frames, loop: e.loop, frequency, peak: +peak.toFixed(4), rms: +rms.toFixed(4),
+            seconds: +(e.frames / e.rate).toFixed(3), stream: true });
+        if (this.history.length > 50) this.history.shift();
+        if (this.onLog) this.onLog(`[audio] stream ended: ${e.frames} samples at ${e.rate} Hz${frequency ? ` (~${frequency} Hz)` : ''}`);
+        const left = this.context ? Math.max(0, e.nextTime - this.context.currentTime) * 1000 : 0;
+        if (left > 0) setTimeout(() => this.playing.delete(id), left); else this.playing.delete(id);
     }
 
     /** A whole encoded file (MP3): decoded and played by WebAudio in a browser; recorded elsewhere. */
@@ -140,6 +206,7 @@ export class AudioSink {
         const e = this.playing.get(id);
         if (!e) return;
         try { e.node?.stop(); } catch { /* already stopped */ }
+        if (e.sources) for (const n of e.sources) { try { n.stop(); } catch { /* already stopped */ } }
         this.playing.delete(id);
     }
 
@@ -151,6 +218,7 @@ export class AudioSink {
 
     /** What's playing now (for MCP state and tests). */
     status() {
+        for (const e of this.playing.values()) if (e.stream) Object.assign(e, this._streamAnalysis(e));   // (a stream's, so far)
         return { playing: [...this.playing.values()].map(({ rate, frames, loop, frequency, peak, rms }) =>
             ({ rate, frames, loop, frequency, peak: peak === undefined ? undefined : +peak.toFixed(4), rms: rms === undefined ? undefined : +rms.toFixed(4) })),
             last: this.history[this.history.length - 1] || null, speaker_volume: this.volume ?? 0.8 };
@@ -162,6 +230,9 @@ export class AudioSink {
                 this.play(bus._bytes(ptr, len).slice(), rate, bits, channels, signed, loop),
             audio_play_encoded: (ptr, len, kind, loop, ms) => this.playEncoded(bus._bytes(ptr, len).slice(), kind, loop, ms),
             audio_stop: (id) => { this.stop(id); return 0; },
+            audio_stream_open: (rate, bits, channels, signed, loop) => this.streamOpen(rate, bits, channels, signed, loop),
+            audio_stream_write: (id, ptr, len) => { this.streamWrite(id, bus._bytes(ptr, len).slice()); return 0; },
+            audio_stream_close: (id) => { this.streamClose(id); return 0; },
             audio_pause: (id, paused) => { this.pause(id, paused); return 0; },
         };
     }
