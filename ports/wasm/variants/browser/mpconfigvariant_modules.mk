@@ -139,3 +139,10 @@ ifneq ($(filter spitarget,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_SPITARGET=1
 SRC_C += shared-bindings/spitarget/__init__.c shared-bindings/spitarget/SPITarget.c common-hal/spitarget/SPITarget.c
 endif
+
+# ps2io (Ps2: a PS/2 port, a keyboard part on its pins), built on request (WASM_MODULES_ON) for the boards whose
+# real firmware has it (the SAMD and ESP32 ones here).
+ifneq ($(filter ps2io,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_PS2IO=1
+SRC_C += shared-bindings/ps2io/__init__.c shared-bindings/ps2io/Ps2.c common-hal/ps2io/Ps2.c
+endif

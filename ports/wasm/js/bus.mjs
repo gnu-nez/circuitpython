@@ -369,6 +369,11 @@ export class HardwareBus {
         x.resolve({ done: true, data });
     }
 
+    _ps2Device(id) {
+        const port = this._ps2?.get(id);
+        return port ? (this.ps2Devices || []).find((d) => d.data === port.data && d.clock === port.clock) : null;
+    }
+
     _i2cTargetNextPhase(t) {
         const x = t.cur;
         if (x.phase === null) x.phase = x.write.length ? 'write' : 'read';
@@ -511,6 +516,17 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // ps2io (common-hal): a PS/2 port, a keyboard part on its pins (js/devices/ps2_keyboard.mjs).
+            ps2_open: (data, clock) => {
+                const id = this._ps2Next = (this._ps2Next || 0) + 1;
+                (this._ps2 ||= new Map()).set(id, { data, clock });
+                return id;
+            },
+            ps2_close: (id) => { this._ps2?.delete(id); return 0; },
+            ps2_len: (id) => { this.tick(this.now()); return this._ps2Device(id)?.received.length ?? 0; },
+            ps2_pop: (id) => { const d = this._ps2Device(id); return d && d.received.length ? d.received.shift() : -1; },
+            // A command byte to the device: its reply, or -1 (nothing answered: the clock never went low).
+            ps2_cmd: (id, byte) => { const d = this._ps2Device(id); return d ? d.command(byte & 0xFF) : -1; },
             // spitarget (common-hal): the board as an SPI target (the bus's spiTargetTransfer).
             spi_target_open: (sck, mosi, miso, ss) => {
                 const id = this._spiTargetNext = (this._spiTargetNext || 0) + 1;

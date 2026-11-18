@@ -21,6 +21,7 @@ import { Button } from '../devices/button.mjs';
 import { Jumper, SignalGenerator, AnalogSignal } from '../devices/signal.mjs';
 import { I2CController } from '../devices/i2c_controller.mjs';
 import { SPIController } from '../devices/spi_controller.mjs';
+import { PS2Keyboard } from '../devices/ps2_keyboard.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -75,6 +76,11 @@ export const PARTS = {
         title: 'SPI controller: another device that clocks transfers to the board as an SPI target (spitarget)',
         pins: { sck: 'digital', mosi: 'digital', miso: 'digital', cs: 'digital' },
         attach: (bus, g) => bus.addPinDevice(new SPIController(g.sck, g.mosi, g.miso, g.cs)),
+    },
+    ps2_keyboard: {
+        title: 'PS/2 keyboard (ps2io): type text, and it answers the board\'s commands', pins: { data: 'digital', clock: 'digital' },
+        attach: (bus, g) => bus.addPinDevice(new PS2Keyboard(g.data, g.clock)),
+        controls: [{ kind: 'button', label: 'Type "Hello"', act: (d) => d.type('Hello') }],
     },
     rotary_encoder: {
         title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },

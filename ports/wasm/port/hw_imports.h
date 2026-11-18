@@ -244,3 +244,15 @@ __attribute__((import_module("hw"), import_name("spi_target_finished")))
 uint32_t hw_spi_target_finished(uint32_t id);
 __attribute__((import_module("hw"), import_name("spi_target_end")))
 uint32_t hw_spi_target_end(uint32_t id);
+
+// ps2io (common-hal): a PS/2 port, a keyboard part on its pins (js/bus.mjs).
+__attribute__((import_module("hw"), import_name("ps2_open")))
+uint32_t hw_ps2_open(uint32_t data, uint32_t clock);
+__attribute__((import_module("hw"), import_name("ps2_close")))
+uint32_t hw_ps2_close(uint32_t id);
+__attribute__((import_module("hw"), import_name("ps2_len")))
+uint32_t hw_ps2_len(uint32_t id);
+__attribute__((import_module("hw"), import_name("ps2_pop")))
+int32_t hw_ps2_pop(uint32_t id);
+__attribute__((import_module("hw"), import_name("ps2_cmd")))
+int32_t hw_ps2_cmd(uint32_t id, uint32_t byte);
