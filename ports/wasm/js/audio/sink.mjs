@@ -88,7 +88,8 @@ export class AudioSink {
     streamOpen(rate, bits, channels, signed, loop) {
         const id = this._next++;
         const entry = { id, stream: true, rate, channels, bits, signed: Boolean(signed), loop: Boolean(loop), frames: 0,
-            window: [], windowFrames: 0, startedAt: Date.now(), nextTime: 0, sources: new Set(), frequency: 0, peak: 0, rms: 0 };
+            window: [], windowFrames: 0, startedAt: Date.now(), nextTime: 0, sources: new Set(), frequency: 0, peak: 0, rms: 0,
+            audible: this.enabled() };    // (heard or not as at its start: the board's speaker pin then, as play() takes it)
         // (Its history entry from the start, as a played sample's, kept up to date as it plays: status().last and
         // what reads a playing sound's pitch see it while it plays, not only once it ends.)
         entry.hist = { rate, frames: 0, loop: entry.loop, frequency: 0, peak: 0, rms: 0, seconds: 0, stream: true };
@@ -109,7 +110,7 @@ export class AudioSink {
             Object.assign(e, this._streamAnalysis(e));
         }
         this._streamHistory(e);
-        if (this.context && this.enabled() && mono.length) {
+        if (this.context && e.audible && this.enabled() && mono.length) {
             const ab = this.context.createBuffer(1, mono.length, Math.min(Math.max(e.rate, 3000), 768000));
             ab.copyToChannel(mono, 0);
             const node = this.context.createBufferSource();

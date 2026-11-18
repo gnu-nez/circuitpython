@@ -57,6 +57,14 @@ class RelaySink extends AudioSink {
         post({ t: 'audio', op: 'playEncoded', id, on: this._speakerOn(), args: [bytes.slice(), kind, loop, ms] });
         return id;
     }
+    // (CircuitPython's own outputs stream: port/audio_stream.c.  The page's sink plays each chunk as it comes.)
+    streamOpen(rate, bits, channels, signed, loop) {
+        const id = super.streamOpen(rate, bits, channels, signed, loop);
+        post({ t: 'audio', op: 'streamOpen', id, on: this._speakerOn(), args: [rate, bits, channels, signed, loop] });
+        return id;
+    }
+    streamWrite(id, bytes) { super.streamWrite(id, bytes); post({ t: 'audio', op: 'streamWrite', id, args: [bytes.slice()] }); }
+    streamClose(id) { super.streamClose(id); post({ t: 'audio', op: 'streamClose', id }); }
     stop(id) { super.stop(id); post({ t: 'audio', op: 'stop', id }); }
     tone(key, frequency, duty) { super.tone(key, frequency, duty); post({ t: 'audio', op: 'tone', on: this._speakerOn(), args: [key, frequency, duty] }); }
     pause(id, paused) { super.pause(id, paused); post({ t: 'audio', op: 'pause', id, args: [paused] }); }
