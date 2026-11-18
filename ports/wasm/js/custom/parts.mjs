@@ -19,6 +19,7 @@
 //                                                      its version changes); touched where it's pressed, if it can be
 import { Button } from '../devices/button.mjs';
 import { Jumper, SignalGenerator, AnalogSignal } from '../devices/signal.mjs';
+import { I2CController } from '../devices/i2c_controller.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -64,6 +65,10 @@ export const PARTS = {
         controls: [{ kind: 'select', label: 'Shape', choices: ['sine', 'triangle', 'square', 'dc'], value: (d) => d.shape, set: (d, v) => d.set({ shape: v }) },
             { kind: 'slider', label: 'Frequency', min: 1, max: 5000, step: 1, unit: 'Hz', value: (d) => d.frequency, set: (d, v) => d.set({ frequency: v }) },
             { kind: 'slider', label: 'Amplitude', min: 0, max: 1, step: 0.01, unit: '', value: (d) => d.amplitude, set: (d, v) => d.set({ amplitude: v }) }],
+    },
+    i2c_controller: {
+        title: 'I2C controller: another device that talks to the board as an I2C target (i2ctarget)', pins: { scl: 'digital', sda: 'digital' },
+        attach: (bus, g) => bus.addPinDevice(new I2CController(g.scl, g.sda)),
     },
     rotary_encoder: {
         title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },

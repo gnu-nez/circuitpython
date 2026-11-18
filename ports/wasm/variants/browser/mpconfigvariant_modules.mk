@@ -127,3 +127,8 @@ SRC_C += $(call wasm_on,keypad_demux,shared-bindings/keypad_demux/__init__.c sha
 # real firmware has it (the RP2 boards, the MagTag; the PyPortal's, Titano's and Bluefruit's hasn't: WASM_MODULES_OFF).
 CFLAGS += -DCIRCUITPY_ANALOGBUFIO=$(if $(filter analogbufio,$(WASM_MODULES_OFF)),0,1)
 SRC_C += $(call wasm_on,analogbufio,shared-bindings/analogbufio/__init__.c shared-bindings/analogbufio/BufferedIn.c common-hal/analogbufio/BufferedIn.c)
+
+# i2ctarget (I2CTarget: the board as an I2C target, a controller part's transfers played to it by the host), as the
+# boards whose real firmware has it (the MagTag's and Bluefruit's hasn't: WASM_MODULES_OFF).
+CFLAGS += -DCIRCUITPY_I2CTARGET=$(if $(filter i2ctarget,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,i2ctarget,shared-bindings/i2ctarget/__init__.c shared-bindings/i2ctarget/I2CTarget.c common-hal/i2ctarget/I2CTarget.c)

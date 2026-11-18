@@ -74,6 +74,8 @@ export class HardwareBus {
         this._riseTimes = new Map();     // pin -> the times (ms) of its last rising edges (FrequencyIn)
         this._periodic = new Map();      // pin -> { f, p, t0 }: a square wave on it (setPeriodic), its edges computed
         this._analogWaves = new Map();   // pin -> { shape, frequency, amplitude, offset, t0 }: an analog signal (analogbufio)
+        this._i2cTargets = new Map();    // id -> the board as an I2C target (i2ctarget): { scl, sda, addresses, queue, cur }
+        this._i2cTargetNext = 1;
         this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
         this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
         this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
@@ -330,7 +332,26 @@ export class HardwareBus {
         for (const pin of this._analogWaves.keys()) this.driveAnalog(pin, this.analogAt(pin, t));
     }
 
-    /** The edges pin has had: kind 1 rising, 2 falling, 3 both (a uint32, as a counter wraps). */
+    // ── The board as an I2C target (i2ctarget) ──
+    // A controller (js/devices/i2c_controller.mjs) asks for a transaction: write `write`, then read `read` bytes
+    // (either may be none).  The bus plays it to the target with that address on those pins, as I2C does: a write
+    // phase, a repeated start into the read phase, the controller taking each byte the board writes and NACKing
+    // the last it wants.  It settles with { acked, data } (acked false: no target has the address).
+
+    i2cTargetTransfer({ scl = null, sda = null, address, write = [], read = 0 }) {
+        for (const t of this._i2cTargets.values()) {
+            if (!t.addresses.includes(address) || (scl !== null && t.scl !== scl) || (sda !== null && t.sda !== sda)) continue;
+            return new Promise((resolve) => t.queue.push({ address, write: [...write], read, wi: 0, data: [], phase: null, acked: true, resolve }));
+        }
+        return Promise.resolve({ acked: false, data: [] });
+    }
+
+    _i2cTargetNextPhase(t) {
+        const x = t.cur;
+        if (x.phase === null) x.phase = x.write.length ? 'write' : 'read';
+        else if (x.phase === 'write' && x.read > 0) { x.phase = 'read'; x.restart = true; }
+        else { x.resolve({ acked: x.acked, data: x.data }); t.cur = null; }
+    }
     edgeCount(pin, kind) {
         const e = this._edges.get(pin) ?? { rise: 0, fall: 0 };
         const w = this._periodic.get(pin);
@@ -467,6 +488,55 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // i2ctarget (common-hal): the board as an I2C target (the bus's i2cTargetTransfer).
+            i2c_target_open: (scl, sda, ptr, n) => {
+                const id = this._i2cTargetNext++;
+                this._i2cTargets.set(id, { scl, sda, addresses: [...new Uint16Array(this._memory.buffer, ptr, n)], queue: [], cur: null });
+                return id;
+            },
+            i2c_target_close: (id) => {
+                const t = this._i2cTargets.get(id);
+                if (t) { for (const x of [t.cur, ...t.queue]) x?.resolve({ acked: false, data: x.data || [] }); this._i2cTargets.delete(id); }
+                return 0;
+            },
+            // A controller addressing it now?  Into ptr: address, is_read, is_restart (uint32s).
+            i2c_target_addressed: (id, ptr) => {
+                this.tick(this.now());
+                const t = this._i2cTargets.get(id);
+                if (!t) return 0;
+                if (!t.cur) {
+                    if (!t.queue.length) return 0;
+                    t.cur = t.queue.shift();
+                    this._i2cTargetNextPhase(t);
+                }
+                const x = t.cur, out = new Uint32Array(this._memory.buffer, ptr, 3);
+                out[0] = x.address; out[1] = x.phase === 'read' ? 1 : 0; out[2] = x.restart ? 1 : 0;
+                return 1;
+            },
+            // The next byte the controller writes, or -1 (the write phase is over: a repeated start or a stop).
+            i2c_target_read: (id) => {
+                const x = this._i2cTargets.get(id)?.cur;
+                if (!x || x.phase !== 'write' || x.wi >= x.write.length) return -1;
+                return x.write[x.wi++];
+            },
+            // A byte the board writes: 1 if the controller took it, 0 if it wanted no more (it NACKed the last).
+            i2c_target_write: (id, byte) => {
+                const x = this._i2cTargets.get(id)?.cur;
+                if (!x || x.phase !== 'read' || x.data.length >= x.read) return 0;
+                x.data.push(byte & 0xFF);
+                return 1;
+            },
+            i2c_target_ack: (id, ack) => {
+                const x = this._i2cTargets.get(id)?.cur;
+                if (x && !ack) x.acked = false;
+                return 0;
+            },
+            // The board is done with this phase of the request: on to the next (or the transaction ends).
+            i2c_target_done: (id) => {
+                const t = this._i2cTargets.get(id);
+                if (t?.cur) this._i2cTargetNextPhase(t);
+                return 0;
+            },
             // analogbufio (common-hal): n samples of pin's level (16-bit) at rate from now, into memory at ptr.
             // The first sample's moment is now + offsetUs (a looping BufferedIn's are in the past).
             analog_samples: (pin, ptr, n, rate, offsetUs) => {

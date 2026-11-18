@@ -216,3 +216,19 @@ uint32_t hw_audio_stream_close(uint32_t id);
 // (negative: a moment past), into out: js/bus.mjs, analogAt.
 __attribute__((import_module("hw"), import_name("analog_samples")))
 uint32_t hw_analog_samples(uint32_t gpio, uint16_t *out, uint32_t n, uint32_t rate, int32_t offset_us);
+
+// i2ctarget (common-hal): the board as an I2C target, a controller part's transfers played to it (js/bus.mjs).
+__attribute__((import_module("hw"), import_name("i2c_target_open")))
+uint32_t hw_i2c_target_open(uint32_t scl, uint32_t sda, const uint16_t *addresses, uint32_t n);
+__attribute__((import_module("hw"), import_name("i2c_target_close")))
+uint32_t hw_i2c_target_close(uint32_t id);
+__attribute__((import_module("hw"), import_name("i2c_target_addressed")))
+uint32_t hw_i2c_target_addressed(uint32_t id, uint32_t *out3);
+__attribute__((import_module("hw"), import_name("i2c_target_read")))
+int32_t hw_i2c_target_read(uint32_t id);
+__attribute__((import_module("hw"), import_name("i2c_target_write")))
+uint32_t hw_i2c_target_write(uint32_t id, uint32_t byte);
+__attribute__((import_module("hw"), import_name("i2c_target_ack")))
+uint32_t hw_i2c_target_ack(uint32_t id, uint32_t ack);
+__attribute__((import_module("hw"), import_name("i2c_target_done")))
+uint32_t hw_i2c_target_done(uint32_t id);

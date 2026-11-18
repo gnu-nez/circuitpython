@@ -12,7 +12,7 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 
 # The full-build modules this board's real firmware hasn't (tools/compare_modules.sh; the browser variant
 # builds the rest).
-WASM_MODULES_OFF = bitops qrio analogbufio
+WASM_MODULES_OFF = bitops qrio analogbufio i2ctarget
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio
