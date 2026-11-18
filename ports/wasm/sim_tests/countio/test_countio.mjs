@@ -22,6 +22,7 @@ async function run(base, parts, code) {
     sim.close();
     return out;
 }
+// (The program reads time.monotonic() and the counter a moment apart: a few milliseconds' worth of edges either way.)
 const near = (out, re, tol = 1) => { const m = out.match(re); return !!m && Math.abs(Number(m[1]) - Number(m[2])) <= tol; };
 
 let out = await run('raspberry_pi_pico2_w', [
@@ -57,8 +58,8 @@ except ValueError as e:
     print("in use:", e)
 print("done")
 `);
-check(near(out, /pwm (\d+) (\d+)/), 'a PWM output (500 Hz) jumpered to a Counter: its falls, frequency x time', out);
-check(near(out, /both (\d+) (\d+)/), 'a 1 kHz signal generator, both edges: 2 x frequency x time', out);
+check(near(out, /pwm (\d+) (\d+)/, 2), 'a PWM output (500 Hz) jumpered to a Counter: its falls, frequency x time', out);
+check(near(out, /both (\d+) (\d+)/, 6), 'a 1 kHz signal generator, both edges: 2 x frequency x time', out);
 check(/falls 5/.test(out) && /a rise uncounted 5/.test(out), 'the default edge is FALL (as CircuitPython\'s): 5 toggles, 5; a rise alone, none', out);
 check(/rises 2/.test(out), 'edge=RISE counts rises', out);
 check(/set 101/.test(out) && /reset 0/.test(out), 'count set (100, then a rise: 101) and reset()', out);
