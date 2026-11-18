@@ -5,9 +5,6 @@
 *|extra|_asyncio|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
 *|extra|builtins|core: always present (no CIRCUITPY_* setting)
 *|extra|gc|core: always present (no CIRCUITPY_* setting)
-adafruit_pyportal|extra|hashlib|TO DO: the port builds MicroPython's hashlib (extmod/modhashlib.c); these boards' real firmware has none (CircuitPython turns its own on with the web workflow); turning MicroPython's off goes with building CircuitPython's (over mbedtls's PSA hashing) where boards have it
-adafruit_pyportal_titano|extra|hashlib|TO DO: the port builds MicroPython's hashlib (extmod/modhashlib.c); these boards' real firmware has none (CircuitPython turns its own on with the web workflow); turning MicroPython's off goes with building CircuitPython's (over mbedtls's PSA hashing) where boards have it
-circuitplayground_express|extra|hashlib|TO DO: the port builds MicroPython's hashlib (extmod/modhashlib.c); these boards' real firmware has none (CircuitPython turns its own on with the web workflow); turning MicroPython's off goes with building CircuitPython's (over mbedtls's PSA hashing) where boards have it
 *|extra|heapq|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
 *|extra|micropython|core: always present (no CIRCUITPY_* setting)
 *|extra|platform|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
@@ -108,7 +105,6 @@ pimoroni_galactic_unicorn|missing|memorymap|not simulated: USB classes and hosts
 pimoroni_cosmic_unicorn|missing|memorymap|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_stellar_unicorn|missing|memorymap|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|memorymap|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-*|missing|nvm|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_magtag_2.9_grayscale|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_pyportal|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_pyportal_titano|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
@@ -183,4 +179,3 @@ raspberry_pi_pico2_w|missing|watchdog|TO DO: needs a host side (common-hal: the 
 *|setting|MICROPY_READER_VFS|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_REPL_EVENT_DRIVEN|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_ROM_TEXT_COMPRESSION|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-
