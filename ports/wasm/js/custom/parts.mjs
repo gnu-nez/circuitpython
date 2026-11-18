@@ -18,7 +18,7 @@
 //            { kind: 'display', size(d), version(d), paint(d, rgba), touch(d, fx, fy) }  a screen (painted when
 //                                                      its version changes); touched where it's pressed, if it can be
 import { Button } from '../devices/button.mjs';
-import { Jumper, SignalGenerator } from '../devices/signal.mjs';
+import { Jumper, SignalGenerator, AnalogSignal } from '../devices/signal.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -56,6 +56,14 @@ export const PARTS = {
         attach: (bus, g, o) => bus.addPinDevice(new SignalGenerator(g.out, { frequency: o.frequency, duty: o.duty })),
         controls: [{ kind: 'slider', label: 'Frequency', min: 1, max: 100000, step: 1, unit: 'Hz', value: (d) => d.frequency, set: (d, v) => d.set({ frequency: v }) },
             { kind: 'toggle', label: (d) => (d.on ? 'On' : 'Off'), act: (d) => d.set({ on: !d.on }) }],
+    },
+    analog_signal: {
+        title: 'Analog signal: a sine, triangle, square or steady level on an analog pin (analogio, analogbufio)', pins: { pin: 'analog' },
+        options: { shape: 'sine', frequency: 100, amplitude: 1, offset: 0.5 },
+        attach: (bus, g, o) => bus.addPinDevice(new AnalogSignal(g.pin, { shape: o.shape, frequency: o.frequency, amplitude: o.amplitude, offset: o.offset })),
+        controls: [{ kind: 'select', label: 'Shape', choices: ['sine', 'triangle', 'square', 'dc'], value: (d) => d.shape, set: (d, v) => d.set({ shape: v }) },
+            { kind: 'slider', label: 'Frequency', min: 1, max: 5000, step: 1, unit: 'Hz', value: (d) => d.frequency, set: (d, v) => d.set({ frequency: v }) },
+            { kind: 'slider', label: 'Amplitude', min: 0, max: 1, step: 0.01, unit: '', value: (d) => d.amplitude, set: (d, v) => d.set({ amplitude: v }) }],
     },
     rotary_encoder: {
         title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },

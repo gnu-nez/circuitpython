@@ -117,3 +117,13 @@ SRC_C += shared-bindings/frequencyio/__init__.c shared-bindings/frequencyio/Freq
 endif
 
 # (CircuitPython's own audio: audio_c.mk, read for every variant.)
+
+# keypad_demux (DemuxKeyMatrix: a key matrix through a demultiplexer, CircuitPython's own C over digitalio), as the
+# boards whose real firmware has it (the PyPortal and Titano's hasn't: their WASM_MODULES_OFF).
+CFLAGS += -DCIRCUITPY_KEYPAD_DEMUX=$(if $(filter keypad_demux,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,keypad_demux,shared-bindings/keypad_demux/__init__.c shared-bindings/keypad_demux/DemuxKeyMatrix.c shared-module/keypad_demux/__init__.c shared-module/keypad_demux/DemuxKeyMatrix.c)
+
+# analogbufio (BufferedIn: the port's common-hal, an analog pin's levels in time from the host), as the boards whose
+# real firmware has it (the RP2 boards, the MagTag; the PyPortal's, Titano's and Bluefruit's hasn't: WASM_MODULES_OFF).
+CFLAGS += -DCIRCUITPY_ANALOGBUFIO=$(if $(filter analogbufio,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,analogbufio,shared-bindings/analogbufio/__init__.c shared-bindings/analogbufio/BufferedIn.c common-hal/analogbufio/BufferedIn.c)

@@ -73,6 +73,7 @@ export class HardwareBus {
         this._edges = new Map();         // pin -> { rise, fall }: the edges it has had (countio, frequencyio)
         this._riseTimes = new Map();     // pin -> the times (ms) of its last rising edges (FrequencyIn)
         this._periodic = new Map();      // pin -> { f, p, t0 }: a square wave on it (setPeriodic), its edges computed
+        this._analogWaves = new Map();   // pin -> { shape, frequency, amplitude, offset, t0 }: an analog signal (analogbufio)
         this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
         this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
         this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
@@ -296,6 +297,39 @@ export class HardwareBus {
         }
     }
 
+    // ── Analog levels in time (analogbufio) ──
+    // An analog signal on a pin (setAnalogWave: an analog signal generator, ...) is described, not stored, so a
+    // BufferedIn's samples at its rate are the signal's at each sample's moment (analogAt); a pin with none reads
+    // its slot (driveAnalog).  The slot follows the signal each frame too, for AnalogIn.
+
+    /** wave: { shape: 'sine' | 'triangle' | 'square' | 'dc', frequency (Hz), amplitude, offset (0..1 of full
+     *  scale) }, or null for none. */
+    setAnalogWave(pin, wave) {
+        if (!wave) { this._analogWaves.delete(pin); return; }
+        this._analogWaves.set(pin, { shape: 'sine', frequency: 100, amplitude: 1, offset: 0.5, ...wave, t0: this.now() });
+        this.driveAnalog(pin, this.analogAt(pin, this.now()));
+    }
+
+    /** pin's analog level (0..65535) at time t (ms). */
+    analogAt(pin, t) {
+        const w = this._analogWaves.get(pin);
+        if (!w) {
+            const off = pin * 4;
+            if (!this._analogPtr || off + 4 > this._analogSize) return 0;
+            const s = new Uint8Array(this._memory.buffer, this._analogPtr + off, 4);
+            return s[2] | (s[3] << 8);
+        }
+        const phase = ((((t - w.t0) / 1000) * w.frequency) % 1 + 1) % 1;
+        const unit = w.shape === 'dc' ? 0.5 : w.shape === 'square' ? (phase < 0.5 ? 1 : 0)
+            : w.shape === 'triangle' ? (phase < 0.5 ? phase * 2 : 2 - phase * 2) : 0.5 + 0.5 * Math.sin(2 * Math.PI * phase);
+        const v = w.offset + w.amplitude * (unit - 0.5);
+        return Math.round(Math.max(0, Math.min(1, v)) * 65535);
+    }
+
+    _refreshAnalogWaves(t) {
+        for (const pin of this._analogWaves.keys()) this.driveAnalog(pin, this.analogAt(pin, t));
+    }
+
     /** The edges pin has had: kind 1 rising, 2 falling, 3 both (a uint32, as a counter wraps). */
     edgeCount(pin, kind) {
         const e = this._edges.get(pin) ?? { rise: 0, fall: 0 };
@@ -318,6 +352,7 @@ export class HardwareBus {
     /** Call once per frame, before running the VM: lets devices time out
      *  (BUSY lines, refresh durations). */
     tick(nowMs) {
+        if (this._analogWaves.size) this._refreshAnalogWaves(nowMs);
         for (const d of this.tickers) d.tick(nowMs);
     }
 
@@ -432,6 +467,13 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // analogbufio (common-hal): n samples of pin's level (16-bit) at rate from now, into memory at ptr.
+            // The first sample's moment is now + offsetUs (a looping BufferedIn's are in the past).
+            analog_samples: (pin, ptr, n, rate, offsetUs) => {
+                const t = this.now() + offsetUs / 1000, out = new Uint16Array(this._memory.buffer, ptr, n);
+                for (let i = 0; i < n; i++) out[i] = this.analogAt(pin, t + (i * 1000) / rate);
+                return n;
+            },
             frequency_in: (pin, captureMs) => { this.tick(this.now()); return this.frequencyIn(pin, captureMs); },
             touch_state: (pin) => (this.pinDevices || []).some((d) => d.pin === pin && d.touched) ? 1 : 0,
             // PWM outputs (common-hal/pwmio/PWMOut.c): to devices with onPwm(pin, duty, frequency, bus).

@@ -18,8 +18,7 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 
 # The full-build modules this board's real firmware hasn't (tools/compare_modules.sh; the browser variant
 # builds the rest).
-WASM_MODULES_OFF = bitops lvfontio bitmapfilter qrio hashlib
-
+WASM_MODULES_OFF = bitops lvfontio bitmapfilter qrio hashlib keypad_demux analogbufio
 # frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
 WASM_MODULES_ON = frequencyio
 

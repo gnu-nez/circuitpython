@@ -211,3 +211,8 @@ __attribute__((import_module("hw"), import_name("audio_stream_write")))
 uint32_t hw_audio_stream_write(uint32_t id, const uint8_t *buf, uint32_t len);
 __attribute__((import_module("hw"), import_name("audio_stream_close")))
 uint32_t hw_audio_stream_close(uint32_t id);
+
+// analogbufio (common-hal): n samples of a pin's analog level (16-bit) at rate, the first at now + offset_us
+// (negative: a moment past), into out: js/bus.mjs, analogAt.
+__attribute__((import_module("hw"), import_name("analog_samples")))
+uint32_t hw_analog_samples(uint32_t gpio, uint16_t *out, uint32_t n, uint32_t rate, int32_t offset_us);

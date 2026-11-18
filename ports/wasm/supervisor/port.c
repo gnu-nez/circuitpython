@@ -25,6 +25,7 @@
 //   design/behavior/01-hardware-init.md     (port_init, reset)
 //   design/behavior/05-vm-lifecycle.md      (GC heap, pystack)
 
+#include "py/objtuple.h"
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,6 +65,10 @@ static uint64_t _last_tick_ticks = 0;
 void port_background_task(void) {
     extern void wasm_fat_watch_remount(void);   // port/fat_drive.c: storage.remount() outside boot.py
     wasm_fat_watch_remount();
+    #if CIRCUITPY_ANALOGBUFIO
+    extern void wasm_analogbufio_background(void);  // common-hal/analogbufio: a looping BufferedIn's samples
+    wasm_analogbufio_background();
+    #endif
     #if WASM_AUDIO_C
     extern void wasm_audio_background(void);  // port/audio_stream.c: CircuitPython's own audio outputs refilled
     wasm_audio_background();
@@ -136,6 +141,23 @@ void port_free(void *ptr) {
 void *port_realloc(void *ptr, size_t size, bool dma_capable) {
     (void)dma_capable;
     return realloc(ptr, size);
+}
+
+// A tuple on the port heap, not the VM's (supervisor/shared/port.c's, which the port doesn't build: its port heap
+// is the C library's, above; mp_obj_port_malloc_helper is the port's own, below).  keypad_demux keeps its pins'
+// tuple so.
+mp_obj_t mp_obj_new_port_tuple(size_t n, const mp_obj_t *items) {
+    if (n == 0) {
+        return mp_const_empty_tuple;
+    }
+    mp_obj_tuple_t *o = mp_obj_port_malloc_var(mp_obj_tuple_t, items, mp_obj_t, n, &mp_type_tuple);
+    o->len = n;
+    if (items) {
+        for (size_t i = 0; i < n; i++) {
+            o->items[i] = items[i];
+        }
+    }
+    return MP_OBJ_FROM_PTR(o);
 }
 
 // (The GC heap starts in port_mem and grows with new areas when it's full

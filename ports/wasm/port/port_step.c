@@ -862,6 +862,10 @@ static uint32_t step_code(void) {
         // runs them right after pyexec_file (before the displays and pins are reset).
         shared_module_atexit_execute(NULL);
         #endif
+        #if CIRCUITPY_ANALOGBUFIO
+        extern void wasm_analogbufio_reset(void);   // (a looping BufferedIn stops, as its DMA on a board)
+        wasm_analogbufio_reset();
+        #endif
         #if WASM_AUDIO_C
         // The program's end stops its audio, as a board's reset_port does (audio_dma_reset).
         extern void wasm_audio_reset(void);
