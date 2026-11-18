@@ -8,6 +8,7 @@
 // has played its last frame (or at stop), and a looping one starts its sample again.
 
 #include "py/runtime.h"
+#include "py/nlr.h"
 #include "py/mpstate.h"
 #include "port/audio_stream.h"
 #include "port/hw_imports.h"
@@ -53,7 +54,19 @@ static void refill(wasm_audio_stream_t *s) {
     while (s->frames < target && !s->done && guard-- > 0) {
         uint8_t *buffer = NULL;
         uint32_t length = 0;
-        audioio_get_buffer_result_t r = audiosample_get_buffer(s->sample, false, 0, &buffer, &length);
+        // (Guarded: the refill runs from the background task, often outside any program, and a sample's
+        // get_buffer can raise (a read error from its file); with no handler that would be a fatal "uncaught
+        // NLR".  An error ends the stream, as a DMA's source running dry.  The VM's own hooks no longer pause or
+        // abort Python run by a background task: port/vm_abort.c.)
+        audioio_get_buffer_result_t r;
+        nlr_buf_t nlr;
+        if (nlr_push(&nlr) == 0) {
+            r = audiosample_get_buffer(s->sample, false, 0, &buffer, &length);
+            nlr_pop();
+        } else {
+            r = GET_BUFFER_ERROR;
+            length = 0;
+        }
         if (r == GET_BUFFER_ERROR) {
             s->done = true;
             break;

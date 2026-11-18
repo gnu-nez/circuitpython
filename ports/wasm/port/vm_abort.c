@@ -203,6 +203,13 @@ void wasm_vm_abort_landed(void) {
 void wasm_vm_hook_loop(void *p) {
     #if MICROPY_ENABLE_VM_ABORT
     mp_code_state_t *cs = p;
+    // Python run by a background task (the audio "DMA" pulling an MP3 from a card whose block device is a Python
+    // stand-in, sdcardio) is never paused or aborted here, as a board's background work is never preempted: an
+    // abort had no handler there ("uncaught NLR", when no program ran), and a suspension handed the host a stack
+    // stopped inside a background task (the board hung), now and then, as the frame's budget fell.
+    if (background_depth > 0) {
+        return;
+    }
     // An exception waiting to be raised (supervisor.reload() was just called, Ctrl-C was typed)
     // is raised by the check this hook runs in front of, as on a board.  A pause asked for here
     // would be taken first, and the program resumed past that check: it ran on to the next one,
