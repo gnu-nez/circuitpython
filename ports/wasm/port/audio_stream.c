@@ -1,0 +1,156 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// The port's audio "DMA" (port/audio_stream.h).  An output that plays registers itself (its object, a root the
+// collector marks: real ports keep their DMA's samples alive the same way); the background task refills each
+// stream to a quarter second ahead of the simulated clock; a stream ends when its sample is done and the host
+// has played its last frame (or at stop), and a looping one starts its sample again.
+
+#include "py/runtime.h"
+#include "py/mpstate.h"
+#include "port/audio_stream.h"
+#include "port/hw_imports.h"
+#include "shared-module/audiocore/__init__.h"
+#include "supervisor/port.h"
+
+#define WASM_AUDIO_OUTPUTS (4)
+MP_REGISTER_ROOT_POINTER(mp_obj_t wasm_audio_owners[4]);
+static wasm_audio_stream_t *_streams[WASM_AUDIO_OUTPUTS];
+
+static uint64_t now_ticks(void) {
+    return port_get_raw_ticks(NULL);
+}
+
+static void forget(wasm_audio_stream_t *s) {
+    for (int i = 0; i < WASM_AUDIO_OUTPUTS; i++) {
+        if (_streams[i] == s) {
+            _streams[i] = NULL;
+            MP_STATE_VM(wasm_audio_owners)[i] = MP_OBJ_NULL;
+        }
+    }
+}
+
+static void finish(wasm_audio_stream_t *s) {
+    if (s->sample != MP_OBJ_NULL) {
+        hw_audio_stream_close(s->host_id);
+    }
+    s->sample = MP_OBJ_NULL;
+    forget(s);
+}
+
+// Refill to 50 ms ahead of what has played: a board's DMA runs a buffer or two ahead, so a live source's changes
+// (a Mixer voice started, a synthio note, an effect's setting) are heard as soon; 50 ms covers the time between
+// the simulator's background ticks.  (A quarter second, as first written, made a voice started on a playing
+// Mixer a quarter second late.)
+static void refill(wasm_audio_stream_t *s) {
+    if (s->sample == MP_OBJ_NULL || s->paused || s->done) {
+        return;
+    }
+    uint64_t played = ((now_ticks() - s->t0) * s->rate) / 1024;
+    uint64_t target = played + s->rate / 20;
+    int guard = 64;
+    while (s->frames < target && !s->done && guard-- > 0) {
+        uint8_t *buffer = NULL;
+        uint32_t length = 0;
+        audioio_get_buffer_result_t r = audiosample_get_buffer(s->sample, false, 0, &buffer, &length);
+        if (r == GET_BUFFER_ERROR) {
+            s->done = true;
+            break;
+        }
+        if (length) {
+            hw_audio_stream_write(s->host_id, buffer, length);
+            s->frames += length / (s->bits / 8) / s->channels;
+        }
+        if (r == GET_BUFFER_DONE) {
+            if (s->loop) {
+                audiosample_reset_buffer(s->sample, false, 0);
+            } else {
+                s->done = true;
+            }
+        }
+    }
+}
+
+void wasm_audio_stream_play(wasm_audio_stream_t *s, mp_obj_t owner, mp_obj_t sample, bool loop) {
+    wasm_audio_stream_stop(s);
+    audiosample_base_t *base = audiosample_check(sample);
+    s->rate = base->sample_rate ? base->sample_rate : 16000;
+    s->bits = base->bits_per_sample;
+    s->channels = base->channel_count ? base->channel_count : 1;
+    s->sample_signed = base->samples_signed;
+    s->loop = loop;
+    s->paused = false;
+    s->done = false;
+    s->frames = 0;
+    audiosample_reset_buffer(sample, false, 0);
+    s->host_id = hw_audio_stream_open(s->rate, s->bits, s->channels, s->sample_signed, loop);
+    s->sample = sample;
+    s->t0 = now_ticks();
+    for (int i = 0; i < WASM_AUDIO_OUTPUTS; i++) {
+        if (_streams[i] == NULL) {
+            _streams[i] = s;
+            MP_STATE_VM(wasm_audio_owners)[i] = owner;
+            break;
+        }
+    }
+    refill(s);
+}
+
+void wasm_audio_stream_stop(wasm_audio_stream_t *s) {
+    if (s->sample != MP_OBJ_NULL) {
+        hw_audio_stop(s->host_id);
+    }
+    finish(s);
+}
+
+bool wasm_audio_stream_playing(wasm_audio_stream_t *s) {
+    if (s->sample == MP_OBJ_NULL) {
+        return false;
+    }
+    if (s->done && !s->paused) {
+        uint64_t end = s->t0 + (s->frames * 1024) / s->rate;
+        if (now_ticks() >= end) {
+            finish(s);
+            return false;
+        }
+    }
+    return true;
+}
+
+void wasm_audio_stream_pause(wasm_audio_stream_t *s) {
+    if (s->sample == MP_OBJ_NULL || s->paused) {
+        return;
+    }
+    s->paused = true;
+    s->paused_at = now_ticks();
+    hw_audio_pause(s->host_id, 1);
+}
+
+void wasm_audio_stream_resume(wasm_audio_stream_t *s) {
+    if (s->sample == MP_OBJ_NULL || !s->paused) {
+        return;
+    }
+    s->t0 += now_ticks() - s->paused_at;
+    s->paused = false;
+    hw_audio_pause(s->host_id, 0);
+    refill(s);
+}
+
+void wasm_audio_background(void) {
+    for (int i = 0; i < WASM_AUDIO_OUTPUTS; i++) {
+        wasm_audio_stream_t *s = _streams[i];
+        if (s != NULL) {
+            refill(s);
+            (void)wasm_audio_stream_playing(s);     // (ends a stream that has finished)
+        }
+    }
+}
+
+void wasm_audio_reset(void) {
+    for (int i = 0; i < WASM_AUDIO_OUTPUTS; i++) {
+        if (_streams[i] != NULL) {
+            wasm_audio_stream_stop(_streams[i]);
+        }
+    }
+}

@@ -84,9 +84,15 @@
 #ifndef CIRCUITPY_WATCHDOG
 #define CIRCUITPY_WATCHDOG          (0)
 #endif
+#ifndef CIRCUITPY_AUDIOBUSIO
 #define CIRCUITPY_AUDIOBUSIO        (0)
+#endif
+#ifndef CIRCUITPY_AUDIOIO
 #define CIRCUITPY_AUDIOIO           (0)
+#endif
+#ifndef CIRCUITPY_AUDIOCORE
 #define CIRCUITPY_AUDIOCORE         (0)
+#endif
 #ifndef CIRCUITPY_AUDIOPWMIO
 #define CIRCUITPY_AUDIOPWMIO        (0)
 #endif

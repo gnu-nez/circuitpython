@@ -17,3 +17,7 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 
 # alarm: the real Pico 2 W's firmware leaves it off (ports/raspberrypi, the CYW43 boards).
 CIRCUITPY_ALARM = 0
+
+# CircuitPython's own audio (audiocore, audiomixer, audiomp3), with its outputs, PWM and I2S, as the real firmware.
+WASM_AUDIO_C = 1
+WASM_AUDIO_OUTS = audiopwmio audiobusio

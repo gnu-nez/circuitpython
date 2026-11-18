@@ -202,3 +202,12 @@ __attribute__((import_module("hw"), import_name("edge_count")))
 uint32_t hw_edge_count(uint32_t gpio, uint32_t kind);
 __attribute__((import_module("hw"), import_name("frequency_in")))
 uint32_t hw_frequency_in(uint32_t gpio, uint32_t capture_ms);
+
+// Audio streams (port/audio_stream.c: CircuitPython's own outputs pull their samples buffer by buffer and send
+// each as it's played): js/audio/sink.mjs, streamOpen, streamWrite and streamClose.
+__attribute__((import_module("hw"), import_name("audio_stream_open")))
+uint32_t hw_audio_stream_open(uint32_t rate, uint32_t bits, uint32_t channels, uint32_t sample_signed, uint32_t loop);
+__attribute__((import_module("hw"), import_name("audio_stream_write")))
+uint32_t hw_audio_stream_write(uint32_t id, const uint8_t *buf, uint32_t len);
+__attribute__((import_module("hw"), import_name("audio_stream_close")))
+uint32_t hw_audio_stream_close(uint32_t id);

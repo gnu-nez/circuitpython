@@ -207,6 +207,12 @@ export class AudioSink {
         if (!e) return;
         try { e.node?.stop(); } catch { /* already stopped */ }
         if (e.sources) for (const n of e.sources) { try { n.stop(); } catch { /* already stopped */ } }
+        if (e.stream) {          // (a stopped stream joins the history too: what it played, marked stopped)
+            const { frequency, peak, rms } = this._streamAnalysis(e);
+            this.history.push({ rate: e.rate, frames: e.frames, loop: e.loop, frequency, peak: +peak.toFixed(4), rms: +rms.toFixed(4),
+                seconds: +(e.frames / e.rate).toFixed(3), stream: true, stopped: true });
+            if (this.history.length > 50) this.history.shift();
+        }
         this.playing.delete(id);
     }
 

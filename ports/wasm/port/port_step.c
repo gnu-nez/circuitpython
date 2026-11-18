@@ -862,6 +862,11 @@ static uint32_t step_code(void) {
         // runs them right after pyexec_file (before the displays and pins are reset).
         shared_module_atexit_execute(NULL);
         #endif
+        #if WASM_AUDIO_C
+        // The program's end stops its audio, as a board's reset_port does (audio_dma_reset).
+        extern void wasm_audio_reset(void);
+        wasm_audio_reset();
+        #endif
         #if CIRCUITPY_WATCHDOG
         // The program's end, as a board's cleanup after code.py (reset_port's watchdog_reset): a watchdog
         // in RESET mode stays on only after a crash.

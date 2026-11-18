@@ -64,6 +64,10 @@ static uint64_t _last_tick_ticks = 0;
 void port_background_task(void) {
     extern void wasm_fat_watch_remount(void);   // port/fat_drive.c: storage.remount() outside boot.py
     wasm_fat_watch_remount();
+    #if WASM_AUDIO_C
+    extern void wasm_audio_background(void);  // port/audio_stream.c: CircuitPython's own audio outputs refilled
+    wasm_audio_background();
+    #endif
     #if CIRCUITPY_WATCHDOG
     extern void wasm_watchdog_tick(void);   // common-hal/watchdog: a deadline passed on the simulated clock
     wasm_watchdog_tick();
