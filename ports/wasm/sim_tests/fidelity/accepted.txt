@@ -184,4 +184,3 @@ raspberry_pi_pico2_w|missing|watchdog|TO DO: needs a host side (common-hal: the 
 *|setting|MICROPY_REPL_EVENT_DRIVEN|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_ROM_TEXT_COMPRESSION|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 
-circuitplayground_express|missing|settings_toml|TO DO: the real CPX doesn't read settings.toml (CIRCUITPY_SETTINGS_TOML 0 on the SAMD21); the port reads it everywhere (not seen by the gate: the port's headers don't name the setting)

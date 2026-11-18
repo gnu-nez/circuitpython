@@ -82,3 +82,6 @@ CFLAGS += \
 # nvm, as the real CPX has it (256 bytes: chips/samd21g18/chip.h).
 CFLAGS += -DCIRCUITPY_NVM=1
 SRC_BOARD += shared-bindings/nvm/__init__.c shared-bindings/nvm/ByteArray.c common-hal/nvm/ByteArray.c
+
+# settings.toml: the real CPX doesn't read it (CircuitPython's SAMD21 list), so os.getenv raises NotImplementedError.
+CIRCUITPY_SETTINGS_TOML = 0

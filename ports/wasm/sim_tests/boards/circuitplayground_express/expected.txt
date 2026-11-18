@@ -10,3 +10,4 @@ t09_modules|alarm no;keypad no;traceback no;asyncio no;board yes;digitalio yes;s
 t10_tap|single tap True;double tap True
 t11_no_hardware_random|os.urandom: NotImplementedError('No hardware random available',);random: True True
 t12_nvm|256 255 255;b'abc';ValueError Slice and value different lengths.
+t13_settings_toml|os.getenv: NotImplementedError
