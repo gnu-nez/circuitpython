@@ -11,3 +11,5 @@ module("pulseio.py", "../../modules/pulseio_sim", opt=3)
 module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
 for name in ("usb_hid", "usb_midi", "usb_cdc"):
     module(name + ".py", "../../modules/usb_sim", opt=3)
+# (sdcardio, as the real firmware has it: tools/fidelity_gate.py)
+module("sdcardio.py", "../../modules/sdcard_sim", opt=3)

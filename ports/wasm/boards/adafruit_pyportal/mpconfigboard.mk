@@ -5,15 +5,6 @@ $(error The PyPortal needs the browser variant (displayio): add VARIANT=browser)
 endif
 WASM_CHIP = samd51j20
 
-CFLAGS += -DCIRCUITPY_BUSDISPLAY=1 -DCIRCUITPY_PARALLELDISPLAYBUS=1
-SRC_BOARD += \
-	shared-bindings/busdisplay/__init__.c \
-	shared-bindings/busdisplay/BusDisplay.c \
-	shared-module/busdisplay/__init__.c \
-	shared-module/busdisplay/BusDisplay.c \
-	shared-bindings/paralleldisplaybus/__init__.c \
-	shared-bindings/paralleldisplaybus/ParallelBus.c \
-	common-hal/paralleldisplaybus/ParallelBus.c
 
 # The real board's frozen libraries (its mpconfigboard.mk).
 GIT_SUBMODULES += frozen/Adafruit_CircuitPython_ConnectionManager \

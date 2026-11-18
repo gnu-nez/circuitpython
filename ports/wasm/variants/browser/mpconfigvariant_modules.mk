@@ -44,3 +44,18 @@ $(BUILD)/lib/uzlib/tinflate.o: CFLAGS += -Wno-missing-braces -Wno-missing-protot
 $(BUILD)/lib/AnimatedGIF/gif.o: CFLAGS += -DCIRCUITPY
 $(BUILD)/lib/tjpgd/src/tjpgd.o: CFLAGS += -Wno-shadow -Wno-cast-align
 $(BUILD)/lib/quirc/lib/%.o: CFLAGS += -Wno-type-limits -Wno-shadow -Wno-sign-compare -include shared-module/qrio/quirc_alloc.h
+
+# The display buses and onewireio (the port's OneWire.c, its slots done by the host), as every browser board's
+# real firmware has them (the MagTag lacks paralleldisplaybus): one list here, not each board's own.
+CFLAGS += -DCIRCUITPY_FOURWIRE=$(if $(filter fourwire,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,fourwire,shared-bindings/fourwire/__init__.c shared-bindings/fourwire/FourWire.c shared-module/fourwire/__init__.c shared-module/fourwire/FourWire.c)
+CFLAGS += -DCIRCUITPY_BUSDISPLAY=$(if $(filter busdisplay,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,busdisplay,shared-bindings/busdisplay/__init__.c shared-bindings/busdisplay/BusDisplay.c shared-module/busdisplay/__init__.c shared-module/busdisplay/BusDisplay.c)
+CFLAGS += -DCIRCUITPY_EPAPERDISPLAY=$(if $(filter epaperdisplay,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,epaperdisplay,shared-bindings/epaperdisplay/__init__.c shared-bindings/epaperdisplay/EPaperDisplay.c shared-module/epaperdisplay/__init__.c shared-module/epaperdisplay/EPaperDisplay.c)
+CFLAGS += -DCIRCUITPY_I2CDISPLAYBUS=$(if $(filter i2cdisplaybus,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,i2cdisplaybus,shared-bindings/i2cdisplaybus/__init__.c shared-bindings/i2cdisplaybus/I2CDisplayBus.c shared-module/i2cdisplaybus/__init__.c shared-module/i2cdisplaybus/I2CDisplayBus.c)
+CFLAGS += -DCIRCUITPY_PARALLELDISPLAYBUS=$(if $(filter paralleldisplaybus,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,paralleldisplaybus,shared-bindings/paralleldisplaybus/__init__.c shared-bindings/paralleldisplaybus/ParallelBus.c common-hal/paralleldisplaybus/ParallelBus.c)
+CFLAGS += -DCIRCUITPY_ONEWIREIO=$(if $(filter onewireio,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,onewireio,shared-bindings/onewireio/__init__.c shared-bindings/onewireio/OneWire.c shared-module/onewireio/__init__.c common-hal/onewireio/OneWire.c)

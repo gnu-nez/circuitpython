@@ -3,12 +3,11 @@
 #   kind: missing (the real board has it, the simulated not), extra (the simulated has it, the real not),
 #   setting (a MICROPY_* setting differs, tools/audit_mpconfig.py); board * for every board.
 *|extra|_asyncio|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
-raspberry_pi_pico2_w|extra|alarm|TO DO: the real board's firmware leaves alarm off
 *|extra|builtins|core: always present (no CIRCUITPY_* setting)
 *|extra|gc|core: always present (no CIRCUITPY_* setting)
-adafruit_pyportal|extra|hashlib|TO DO: CircuitPython turns it on with the web workflow, which these boards' firmware hasn't
-adafruit_pyportal_titano|extra|hashlib|TO DO: CircuitPython turns it on with the web workflow, which these boards' firmware hasn't
-circuitplayground_express|extra|hashlib|TO DO: CircuitPython turns it on with the web workflow, which these boards' firmware hasn't
+adafruit_pyportal|extra|hashlib|TO DO: the port builds MicroPython's hashlib (extmod/modhashlib.c); these boards' real firmware has none (CircuitPython turns its own on with the web workflow); turning MicroPython's off goes with building CircuitPython's (over mbedtls's PSA hashing) where boards have it
+adafruit_pyportal_titano|extra|hashlib|TO DO: the port builds MicroPython's hashlib (extmod/modhashlib.c); these boards' real firmware has none (CircuitPython turns its own on with the web workflow); turning MicroPython's off goes with building CircuitPython's (over mbedtls's PSA hashing) where boards have it
+circuitplayground_express|extra|hashlib|TO DO: the port builds MicroPython's hashlib (extmod/modhashlib.c); these boards' real firmware has none (CircuitPython turns its own on with the web workflow); turning MicroPython's off goes with building CircuitPython's (over mbedtls's PSA hashing) where boards have it
 *|extra|heapq|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
 *|extra|micropython|core: always present (no CIRCUITPY_* setting)
 *|extra|platform|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
@@ -29,10 +28,8 @@ pimoroni_galactic_unicorn|missing|analogbufio|TO DO: needs a host side (common-h
 pimoroni_cosmic_unicorn|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
 pimoroni_stellar_unicorn|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
 raspberry_pi_pico2_w|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_magtag_2.9_grayscale|missing|audiobusio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
 adafruit_pyportal|missing|audiobusio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
 adafruit_pyportal_titano|missing|audiobusio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-adafruit_magtag_2.9_grayscale|missing|audiocore|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
 adafruit_feather_rp2040_rfm|missing|audiodelays|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 pimoroni_galactic_unicorn|missing|audiodelays|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 pimoroni_cosmic_unicorn|missing|audiodelays|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
@@ -60,29 +57,13 @@ pimoroni_galactic_unicorn|missing|audioi2sin|TO DO: CircuitPython's audio sample
 pimoroni_cosmic_unicorn|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 pimoroni_stellar_unicorn|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 raspberry_pi_pico2_w|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_magtag_2.9_grayscale|missing|audioio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-adafruit_magtag_2.9_grayscale|missing|audiomixer|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-adafruit_magtag_2.9_grayscale|missing|audiomp3|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-adafruit_feather_rp2040_rfm|missing|audiopwmio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-pimoroni_galactic_unicorn|missing|audiopwmio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-pimoroni_cosmic_unicorn|missing|audiopwmio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-pimoroni_stellar_unicorn|missing|audiopwmio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
 adafruit_feather_rp2040_rfm|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 pimoroni_galactic_unicorn|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 pimoroni_cosmic_unicorn|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 pimoroni_stellar_unicorn|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 raspberry_pi_pico2_w|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_magtag_2.9_grayscale|missing|busdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_galactic_unicorn|missing|busdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_cosmic_unicorn|missing|busdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_stellar_unicorn|missing|busdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
 adafruit_magtag_2.9_grayscale|missing|canio|later: needs a device model or a host side (FUTURE-WORK)
 *|missing|countio|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_pyportal|missing|epaperdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_pyportal_titano|missing|epaperdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_galactic_unicorn|missing|epaperdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_cosmic_unicorn|missing|epaperdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_stellar_unicorn|missing|epaperdisplay|TO DO: built for the Pico 2 W already: the board's settings to add them
 adafruit_pyportal|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_pyportal_titano|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_feather_rp2040_rfm|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
@@ -90,22 +71,9 @@ pimoroni_galactic_unicorn|missing|floppyio|not simulated: USB classes and hosts,
 pimoroni_cosmic_unicorn|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_stellar_unicorn|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-adafruit_pyportal|missing|fourwire|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_pyportal_titano|missing|fourwire|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_galactic_unicorn|missing|fourwire|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_cosmic_unicorn|missing|fourwire|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_stellar_unicorn|missing|fourwire|TO DO: built for the Pico 2 W already: the board's settings to add them
 adafruit_magtag_2.9_grayscale|missing|frequencyio|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_pyportal|missing|frequencyio|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_pyportal_titano|missing|frequencyio|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_magtag_2.9_grayscale|missing|i2cdisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_pyportal|missing|i2cdisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_pyportal_titano|missing|i2cdisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-circuitplayground_bluefruit|missing|i2cdisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_feather_rp2040_rfm|missing|i2cdisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_galactic_unicorn|missing|i2cdisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_cosmic_unicorn|missing|i2cdisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_stellar_unicorn|missing|i2cdisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
 adafruit_pyportal|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_pyportal_titano|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_feather_rp2040_rfm|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
@@ -141,36 +109,15 @@ pimoroni_cosmic_unicorn|missing|memorymap|not simulated: USB classes and hosts, 
 pimoroni_stellar_unicorn|missing|memorymap|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|memorymap|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 *|missing|nvm|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_magtag_2.9_grayscale|missing|onewireio|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_pyportal|missing|onewireio|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_pyportal_titano|missing|onewireio|TO DO: built for the Pico 2 W already: the board's settings to add them
-circuitplayground_bluefruit|missing|onewireio|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_feather_rp2040_rfm|missing|onewireio|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_galactic_unicorn|missing|onewireio|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_cosmic_unicorn|missing|onewireio|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_stellar_unicorn|missing|onewireio|TO DO: built for the Pico 2 W already: the board's settings to add them
-circuitplayground_bluefruit|missing|paralleldisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_feather_rp2040_rfm|missing|paralleldisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_galactic_unicorn|missing|paralleldisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_cosmic_unicorn|missing|paralleldisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_stellar_unicorn|missing|paralleldisplaybus|TO DO: built for the Pico 2 W already: the board's settings to add them
 adafruit_magtag_2.9_grayscale|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_pyportal|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_pyportal_titano|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_magtag_2.9_grayscale|missing|pulseio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
 adafruit_magtag_2.9_grayscale|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_pyportal|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_pyportal_titano|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 circuitplayground_bluefruit|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_feather_rp2040_rfm|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 raspberry_pi_pico2_w|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
-adafruit_magtag_2.9_grayscale|missing|rotaryio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-adafruit_magtag_2.9_grayscale|missing|sdcardio|TO DO: built for the Pico 2 W already: the board's settings to add them
-circuitplayground_bluefruit|missing|sdcardio|TO DO: built for the Pico 2 W already: the board's settings to add them
-adafruit_feather_rp2040_rfm|missing|sdcardio|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_galactic_unicorn|missing|sdcardio|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_cosmic_unicorn|missing|sdcardio|TO DO: built for the Pico 2 W already: the board's settings to add them
-pimoroni_stellar_unicorn|missing|sdcardio|TO DO: built for the Pico 2 W already: the board's settings to add them
 adafruit_magtag_2.9_grayscale|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_pyportal|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_pyportal_titano|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
@@ -197,11 +144,8 @@ pimoroni_galactic_unicorn|missing|usb_audio|not simulated: USB classes and hosts
 pimoroni_cosmic_unicorn|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_stellar_unicorn|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-adafruit_magtag_2.9_grayscale|missing|usb_cdc|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-adafruit_magtag_2.9_grayscale|missing|usb_hid|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
 adafruit_feather_rp2040_rfm|missing|usb_host|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|usb_host|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-adafruit_magtag_2.9_grayscale|missing|usb_midi|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
 adafruit_feather_rp2040_rfm|missing|usb_video|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_galactic_unicorn|missing|usb_video|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_cosmic_unicorn|missing|usb_video|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
