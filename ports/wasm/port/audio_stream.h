@@ -27,5 +27,5 @@ bool wasm_audio_stream_playing(wasm_audio_stream_t *s);
 void wasm_audio_stream_pause(wasm_audio_stream_t *s);
 void wasm_audio_stream_resume(wasm_audio_stream_t *s);
 // The background task's refill (supervisor/port.c), and a soft reboot's stop (port/port_step.c).
-void wasm_audio_background(void);
+void wasm_audio_refill_paced(void);
 void wasm_audio_reset(void);

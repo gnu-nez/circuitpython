@@ -139,6 +139,12 @@ bool wasm_vm_code_running(void) {
 void wasm_background_run_all(void) {
     background_depth++;
     background_callback_run_all();
+    #if WASM_AUDIO_C
+    // CircuitPython's own audio outputs refilled after the callbacks, a buffer at a time with the callbacks run
+    // between, as a board's DMA paces them (port/audio_stream.c): still a background task, never preempted.
+    extern void wasm_audio_refill_paced(void);
+    wasm_audio_refill_paced();
+    #endif
     background_depth--;
 }
 
@@ -449,7 +455,10 @@ void mp_hal_delay_ms(mp_uint_t ms) {
     mp_uint_t start = mp_hal_ticks_ms();
     while ((mp_uint_t)(mp_hal_ticks_ms() - start) < ms) {
         mp_uint_t left = ms - (mp_uint_t)(mp_hal_ticks_ms() - start);
-        if (wasm_suspend(left)) {
+        // (Not inside a background task: suspended there, the host's next frame ran the background tasks again
+        // while this one was stopped half-way, re-entering it: an MP3 read from a card whose block device is a
+        // Python stand-in came apart a fifth of a second in, on every host with JSPI.  There it waits in place.)
+        if (background_depth == 0 && wasm_suspend(left)) {
             budget_frame_start();
         }
         RUN_BACKGROUND_TASKS;
