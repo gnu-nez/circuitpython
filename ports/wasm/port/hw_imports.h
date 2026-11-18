@@ -232,3 +232,15 @@ __attribute__((import_module("hw"), import_name("i2c_target_ack")))
 uint32_t hw_i2c_target_ack(uint32_t id, uint32_t ack);
 __attribute__((import_module("hw"), import_name("i2c_target_done")))
 uint32_t hw_i2c_target_done(uint32_t id);
+
+// spitarget (common-hal): the board as an SPI target, a controller part's transfers clocked into its packet.
+__attribute__((import_module("hw"), import_name("spi_target_open")))
+uint32_t hw_spi_target_open(uint32_t sck, uint32_t mosi, uint32_t miso, uint32_t ss);
+__attribute__((import_module("hw"), import_name("spi_target_close")))
+uint32_t hw_spi_target_close(uint32_t id);
+__attribute__((import_module("hw"), import_name("spi_target_start")))
+uint32_t hw_spi_target_start(uint32_t id, uint8_t *mosi_packet, const uint8_t *miso_packet, uint32_t len);
+__attribute__((import_module("hw"), import_name("spi_target_finished")))
+uint32_t hw_spi_target_finished(uint32_t id);
+__attribute__((import_module("hw"), import_name("spi_target_end")))
+uint32_t hw_spi_target_end(uint32_t id);

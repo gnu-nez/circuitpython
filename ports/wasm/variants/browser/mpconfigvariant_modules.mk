@@ -132,3 +132,10 @@ SRC_C += $(call wasm_on,analogbufio,shared-bindings/analogbufio/__init__.c share
 # boards whose real firmware has it (the MagTag's and Bluefruit's hasn't: WASM_MODULES_OFF).
 CFLAGS += -DCIRCUITPY_I2CTARGET=$(if $(filter i2ctarget,$(WASM_MODULES_OFF)),0,1)
 SRC_C += $(call wasm_on,i2ctarget,shared-bindings/i2ctarget/__init__.c shared-bindings/i2ctarget/I2CTarget.c common-hal/i2ctarget/I2CTarget.c)
+
+# spitarget (SPITarget: the board as an SPI target, a controller part's transfers clocked into its packet), built on
+# request (WASM_MODULES_ON) for the boards whose real firmware has it (the SAMD51 ones here).
+ifneq ($(filter spitarget,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_SPITARGET=1
+SRC_C += shared-bindings/spitarget/__init__.c shared-bindings/spitarget/SPITarget.c common-hal/spitarget/SPITarget.c
+endif

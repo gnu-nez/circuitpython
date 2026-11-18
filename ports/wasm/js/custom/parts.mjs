@@ -20,6 +20,7 @@
 import { Button } from '../devices/button.mjs';
 import { Jumper, SignalGenerator, AnalogSignal } from '../devices/signal.mjs';
 import { I2CController } from '../devices/i2c_controller.mjs';
+import { SPIController } from '../devices/spi_controller.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -69,6 +70,11 @@ export const PARTS = {
     i2c_controller: {
         title: 'I2C controller: another device that talks to the board as an I2C target (i2ctarget)', pins: { scl: 'digital', sda: 'digital' },
         attach: (bus, g) => bus.addPinDevice(new I2CController(g.scl, g.sda)),
+    },
+    spi_controller: {
+        title: 'SPI controller: another device that clocks transfers to the board as an SPI target (spitarget)',
+        pins: { sck: 'digital', mosi: 'digital', miso: 'digital', cs: 'digital' },
+        attach: (bus, g) => bus.addPinDevice(new SPIController(g.sck, g.mosi, g.miso, g.cs)),
     },
     rotary_encoder: {
         title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },

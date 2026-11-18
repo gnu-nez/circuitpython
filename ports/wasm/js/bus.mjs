@@ -76,6 +76,7 @@ export class HardwareBus {
         this._analogWaves = new Map();   // pin -> { shape, frequency, amplitude, offset, t0 }: an analog signal (analogbufio)
         this._i2cTargets = new Map();    // id -> the board as an I2C target (i2ctarget): { scl, sda, addresses, queue, cur }
         this._i2cTargetNext = 1;
+        this._spiTargets = new Map();    // id -> the board as an SPI target (spitarget): { sck, mosi, miso, ss, loaded, queue, finished }
         this.pulseDevices = [];          // devices with takePulses(pin, max) / onPulses(pin, list) (IR)
         this.parallelDevices = [];       // display controllers on a parallel bus (onParallel)
         this.pioDevices = [];            // devices fed by rp2pio state machines (onPio)
@@ -346,6 +347,28 @@ export class HardwareBus {
         return Promise.resolve({ acked: false, data: [] });
     }
 
+    // ── The board as an SPI target (spitarget) ──
+    // A controller (js/devices/spi_controller.mjs) clocks a transfer: its bytes go into the packet the board loaded
+    // for it (load_packet's mosi_packet), and the board's (miso_packet) come back.  Asked before the board has a
+    // packet loaded, it waits for one.  It settles with { done, data } (done false: the board went away first).
+    spiTargetTransfer({ sck = null, write = [] }) {
+        for (const t of this._spiTargets.values()) {
+            if (sck !== null && t.sck !== sck) continue;
+            return new Promise((resolve) => { t.queue.push({ write: [...write], resolve }); this._spiTargetRun(t); });
+        }
+        return Promise.resolve({ done: false, data: [] });
+    }
+
+    _spiTargetRun(t) {
+        if (!t.loaded || t.finished || !t.queue.length) return;
+        const x = t.queue.shift(), { mosiPtr, misoPtr, len } = t.loaded;
+        const mem = new Uint8Array(this._memory.buffer);
+        for (let i = 0; i < len; i++) mem[mosiPtr + i] = x.write[i] ?? 0;
+        const data = [...mem.slice(misoPtr, misoPtr + len)].slice(0, Math.max(x.write.length, 0) || len);
+        t.finished = true;
+        x.resolve({ done: true, data });
+    }
+
     _i2cTargetNextPhase(t) {
         const x = t.cur;
         if (x.phase === null) x.phase = x.write.length ? 'write' : 'read';
@@ -488,6 +511,29 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // spitarget (common-hal): the board as an SPI target (the bus's spiTargetTransfer).
+            spi_target_open: (sck, mosi, miso, ss) => {
+                const id = this._spiTargetNext = (this._spiTargetNext || 0) + 1;
+                this._spiTargets.set(id, { sck, mosi, miso, ss, loaded: null, queue: [], finished: false });
+                return id;
+            },
+            spi_target_close: (id) => {
+                const t = this._spiTargets.get(id);
+                if (t) { for (const x of t.queue) x.resolve({ done: false, data: [] }); this._spiTargets.delete(id); }
+                return 0;
+            },
+            // load_packet: the board's buffers for the next transfer.
+            spi_target_start: (id, mosiPtr, misoPtr, len) => {
+                const t = this._spiTargets.get(id);
+                if (t) { t.loaded = { mosiPtr, misoPtr, len }; t.finished = false; this._spiTargetRun(t); }
+                return 0;
+            },
+            spi_target_finished: (id) => { this.tick(this.now()); return this._spiTargets.get(id)?.finished ? 1 : 0; },
+            spi_target_end: (id) => {
+                const t = this._spiTargets.get(id);
+                if (t) { t.loaded = null; t.finished = false; }
+                return 0;
+            },
             // i2ctarget (common-hal): the board as an I2C target (the bus's i2cTargetTransfer).
             i2c_target_open: (scl, sda, ptr, n) => {
                 const id = this._i2cTargetNext++;
