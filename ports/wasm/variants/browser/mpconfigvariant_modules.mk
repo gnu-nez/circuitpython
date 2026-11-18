@@ -37,6 +37,10 @@ CFLAGS += -DCIRCUITPY_QRIO=$(if $(filter qrio,$(WASM_MODULES_OFF)),0,1)
 SRC_C += $(call wasm_on,qrio,shared-bindings/qrio/__init__.c shared-bindings/qrio/PixelPolicy.c shared-bindings/qrio/QRDecoder.c shared-bindings/qrio/QRInfo.c shared-module/qrio/__init__.c shared-module/qrio/QRDecoder.c)
 GIT_SUBMODULES += $(call wasm_on,qrio,lib/quirc)     # (a submodule: make submodules fetches it for a fresh clone)
 SRC_MOD += $(call wasm_on,qrio,lib/quirc/lib/decode.c lib/quirc/lib/identify.c lib/quirc/lib/quirc.c lib/quirc/lib/version_db.c)
+CFLAGS += -DCIRCUITPY_ZLIB=$(if $(filter zlib,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,zlib,shared-bindings/zlib/__init__.c shared-module/zlib/__init__.c)
+SRC_MOD += $(call wasm_on,zlib,lib/uzlib/tinflate.c lib/uzlib/tinfzlib.c lib/uzlib/tinfgzip.c lib/uzlib/adler32.c lib/uzlib/crc32.c)
+$(BUILD)/lib/uzlib/tinflate.o: CFLAGS += -Wno-missing-braces -Wno-missing-prototypes
 $(BUILD)/lib/AnimatedGIF/gif.o: CFLAGS += -DCIRCUITPY
 $(BUILD)/lib/tjpgd/src/tjpgd.o: CFLAGS += -Wno-shadow -Wno-cast-align
 $(BUILD)/lib/quirc/lib/%.o: CFLAGS += -Wno-type-limits -Wno-shadow -Wno-sign-compare -include shared-module/qrio/quirc_alloc.h

@@ -377,8 +377,13 @@ SRC_CXX += \
 # again from the new set, and every object is rebuilt.  A build folder from
 # before the stamp (generated headers but no stamp) is treated as changed.
 CONFIG_STAMP = $(BUILD)/config.stamp
-CONFIG_TEXT = $(CFLAGS) | $(sort $(SRC_C) $(SHARED_SRC_C) $(SRC_MOD)) | $(FROZEN_MANIFEST)
-ifeq ($(filter clean submodules print-%,$(MAKECMDGOALS)),)
+# (And the settings headers' contents: a setting changed there can take a module away, and MicroPython's
+# generator keeps a source file's old module registration when its new one is empty, so the module table
+# kept MicroPython's zlib after it was turned off; a clean rebuild on any such change can't go stale.)
+CONFIG_HEADERS = mpconfigport.h mpconfigboard.h variants/mpconfigvariant_common.h $(wildcard $(BOARD_DIR)/mpconfigboard.h $(VARIANT_DIR)/mpconfigvariant.h)
+CONFIG_TEXT = $(CFLAGS) | $(sort $(SRC_C) $(SHARED_SRC_C) $(SRC_MOD)) | $(FROZEN_MANIFEST) | $(shell cat $(CONFIG_HEADERS) 2>/dev/null | cksum)
+# (Not in a dry run, make -n: tools/audit_mpconfig.py's would have cleared a build's generated headers.)
+ifeq ($(filter clean submodules print-%,$(MAKECMDGOALS))$(findstring n,$(firstword -$(MAKEFLAGS))),)
 CONFIG_CHANGED := $(shell mkdir -p $(BUILD); printf '%s\n' '$(subst ','"'"',$(CONFIG_TEXT))' > $(CONFIG_STAMP).new; \
     if cmp -s $(CONFIG_STAMP).new $(CONFIG_STAMP); then rm -f $(CONFIG_STAMP).new; \
     else if [ -e $(CONFIG_STAMP) ] || [ -d $(BUILD)/genhdr ]; then rm -rf $(BUILD)/genhdr $(BUILD)/frozen_content.c $(BUILD)/frozen_mpy; echo yes; fi; mv -f $(CONFIG_STAMP).new $(CONFIG_STAMP); fi)

@@ -238,7 +238,9 @@
 #endif
 
 // zlib requires uzlib library sources — enable later
+#ifndef CIRCUITPY_ZLIB          // (a default: the browser variant turns it on, as the real full builds have it)
 #define CIRCUITPY_ZLIB              (0)
+#endif
 
 // Skip GCC version check (we use clang via wasi-sdk)
 #define CIRCUITPY_MIN_GCC_VERSION   (0)

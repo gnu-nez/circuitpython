@@ -362,3 +362,8 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 #define MICROPY_PY_STRUCT (0)
 #define MICROPY_PY_MATH (0)
 #define MICROPY_PY_RANDOM (0)
+// zlib too: CircuitPython's (shared-bindings/zlib: decompress) where the board's firmware has it (the browser
+// variant's full-build modules); MicroPython's had DecompIO, which a board hasn't.  binascii.crc32 as
+// CircuitPython has it: with binascii and zlib both.
+#define MICROPY_PY_ZLIB (0)
+#define MICROPY_PY_BINASCII_CRC32 (CIRCUITPY_BINASCII && CIRCUITPY_ZLIB)
