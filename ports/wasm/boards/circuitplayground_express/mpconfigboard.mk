@@ -31,3 +31,14 @@ CIRCUITPY_KEYPAD = 0
 CIRCUITPY_MSGPACK = 0
 CIRCUITPY_TRACEBACK = 0
 MICROPY_PY_ASYNCIO = 0
+
+# The modules the real CPX firmware has that the port builds only on request (tools/compare_modules.sh):
+# bitbangio, codeop, onewireio (the port's OneWire.c, its slots done by the host).  (json, re, binascii and io,
+# which a CPX hasn't, follow CircuitPython's rule from CIRCUITPY_FULL_BUILD, 0 here: mpconfigboard.h.)
+CFLAGS += -DCIRCUITPY_BITBANGIO=1 -DCIRCUITPY_CODEOP=1 -DCIRCUITPY_ONEWIREIO=1
+SRC_BOARD += \
+	shared-bindings/bitbangio/__init__.c shared-bindings/bitbangio/I2C.c shared-bindings/bitbangio/SPI.c \
+	shared-module/bitbangio/__init__.c shared-module/bitbangio/I2C.c shared-module/bitbangio/SPI.c \
+	shared-bindings/codeop/__init__.c \
+	shared-bindings/onewireio/__init__.c shared-bindings/onewireio/OneWire.c shared-module/onewireio/__init__.c \
+	common-hal/onewireio/OneWire.c

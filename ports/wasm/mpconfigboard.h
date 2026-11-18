@@ -180,8 +180,15 @@
 // Modules always on in CircuitPython
 #define CIRCUITPY_SYS               (1)
 #define CIRCUITPY_OS                (1)
-#define CIRCUITPY_JSON              (1)
-#define CIRCUITPY_RE                (1)
+#ifndef CIRCUITPY_JSON              // as CircuitPython's (circuitpy_mpconfig.mk): in full builds
+#define CIRCUITPY_JSON              (CIRCUITPY_FULL_BUILD)
+#endif
+#ifndef CIRCUITPY_IO              // as CircuitPython's: io with json
+#define CIRCUITPY_IO                (CIRCUITPY_JSON)
+#endif
+#ifndef CIRCUITPY_RE              // as CircuitPython's (circuitpy_mpconfig.mk): in full builds
+#define CIRCUITPY_RE                (CIRCUITPY_FULL_BUILD)
+#endif
 
 // re's match groups, span/start/end and re.sub: CircuitPython has them wherever it has re
 // (py/circuitpy_mpconfig.h ties each to CIRCUITPY_RE), which this port doesn't include, so they
@@ -202,7 +209,9 @@
 #define CIRCUITPY_TRACEBACK         (1)
 #endif
 #define CIRCUITPY_COLLECTIONS       (1)
-#define CIRCUITPY_BINASCII          (1)
+#ifndef CIRCUITPY_BINASCII              // as CircuitPython's (circuitpy_mpconfig.mk): in full builds
+#define CIRCUITPY_BINASCII          (CIRCUITPY_FULL_BUILD)
+#endif
 #define CIRCUITPY_ERRNO             (1)
 #define CIRCUITPY_STRUCT            (1)
 

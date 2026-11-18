@@ -366,4 +366,11 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 // variant's full-build modules); MicroPython's had DecompIO, which a board hasn't.  binascii.crc32 as
 // CircuitPython has it: with binascii and zlib both.
 #define MICROPY_PY_ZLIB (0)
+// io as CircuitPython has it (py/circuitpy_mpconfig.h): with json (a small build, as the CPX's, has neither).
+#define MICROPY_PY_IO (CIRCUITPY_IO)
+// And json, re and binascii tied to their CIRCUITPY_* settings, as there (MicroPython's own defaults kept them
+// on whatever the board's setting was).
+#define MICROPY_PY_JSON (CIRCUITPY_JSON)
+#define MICROPY_PY_RE (CIRCUITPY_RE)
+#define MICROPY_PY_BINASCII (CIRCUITPY_BINASCII)
 #define MICROPY_PY_BINASCII_CRC32 (CIRCUITPY_BINASCII && CIRCUITPY_ZLIB)
