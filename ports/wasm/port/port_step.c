@@ -316,6 +316,11 @@ void wasm_vm_ensure_started(void) {
 // Targeted reset: release hardware claims, clear pending state.
 // VM stays alive — GC heap, module cache, VFS, display all persist.
 
+#if CIRCUITPY_WATCHDOG
+#include "common-hal/watchdog/WatchDogTimer.h"
+static bool _code_crashed;
+#endif
+
 static void cleanup_between_runs(void) {
     #if CIRCUITPY_ATEXIT
     atexit_reset();     // a run's atexit functions are its own, as cleanup_after_vm resets them
@@ -398,6 +403,9 @@ static void schedule_reset(uint8_t cause) {
 static void hard_reset(void) {
     port_step_soft_reboot();            // the pins, a paused program's state; idle
     vm_restart();                       // a fresh heap, VM and board
+    #if CIRCUITPY_WATCHDOG
+    wasm_watchdog_after_run(false);     // a chip reset leaves the watchdog off
+    #endif
     #if CIRCUITPY_ALARM
     alarm_reset();
     wasm_alarm_wake_reset();            // held pins go
@@ -419,6 +427,11 @@ bool wasm_reset_pending(void) {
 // microcontroller.reset(): common-hal/microcontroller.
 void wasm_mcu_reset_request(void) {
     schedule_reset(1);
+}
+
+// A watchdog in RESET mode not fed in time (common-hal/watchdog): the board resets, its reason WATCHDOG.
+void wasm_watchdog_reset_request(void) {
+    schedule_reset(3);
 }
 
 __attribute__((export_name("cp_hard_reset")))
@@ -777,6 +790,12 @@ static uint32_t step_code(void) {
                     return RC_YIELD;
                 }
                 #endif
+                #if CIRCUITPY_WATCHDOG
+                // (Did the program crash?  An exception other than Ctrl-C or a reload: a watchdog in RESET
+                // mode then stays on, as shared-module/watchdog's watchdog_reset() decides on a board.)
+                _code_crashed = exc != MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_kbd_exception))
+                    && exc != MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_reload_exception));
+                #endif
                 if (!mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
                     MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
                     mp_obj_print_exception(&mp_plat_print, exc);
@@ -842,6 +861,12 @@ static uint32_t step_code(void) {
         // The functions the program registered with atexit, last first, as CircuitPython's main.c
         // runs them right after pyexec_file (before the displays and pins are reset).
         shared_module_atexit_execute(NULL);
+        #endif
+        #if CIRCUITPY_WATCHDOG
+        // The program's end, as a board's cleanup after code.py (reset_port's watchdog_reset): a watchdog
+        // in RESET mode stays on only after a crash.
+        wasm_watchdog_after_run(_code_crashed);
+        _code_crashed = false;
         #endif
         #if CIRCUITPY_DISPLAYIO
         // The displays go back to the terminal, as CircuitPython's cleanup_after_vm puts them

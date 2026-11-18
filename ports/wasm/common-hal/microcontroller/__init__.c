@@ -62,3 +62,14 @@ const nvm_bytearray_obj_t common_hal_mcu_nvm_obj = {
     .len = CIRCUITPY_INTERNAL_NVM_SIZE,
 };
 #endif
+
+#if CIRCUITPY_WATCHDOG
+// microcontroller.watchdog: the sole WatchDogTimer, as the other ports make it (its rules: common-hal/watchdog).
+#include "common-hal/watchdog/WatchDogTimer.h"
+#include "shared-bindings/watchdog/WatchDogTimer.h"
+watchdog_watchdogtimer_obj_t common_hal_mcu_watchdogtimer_obj = {
+    .base = { .type = &watchdog_watchdogtimer_type },
+    .timeout = 0.0f,
+    .mode = WATCHDOGMODE_NONE,
+};
+#endif

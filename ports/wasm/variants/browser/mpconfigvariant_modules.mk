@@ -101,3 +101,7 @@ CFLAGS += -I$(MBEDTLS_HASHLIB_GEN) \
 	-DTF_PSA_CRYPTO_CONFIG_FILE='"$(TOP)/lib/mbedtls_config/tf_psa_crypto_config_hashlib.h"'
 endif
 
+# watchdog (microcontroller.watchdog): every browser board's real firmware has it; each chip family's rules
+# (common-hal/watchdog, WASM_WDT_FAMILY).
+CFLAGS += -DCIRCUITPY_WATCHDOG=$(if $(filter watchdog,$(WASM_MODULES_OFF)),0,1)
+SRC_C += $(call wasm_on,watchdog,shared-bindings/watchdog/__init__.c shared-bindings/watchdog/WatchDogMode.c shared-bindings/watchdog/WatchDogTimer.c common-hal/watchdog/WatchDogTimer.c)

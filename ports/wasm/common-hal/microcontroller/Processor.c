@@ -79,6 +79,8 @@ mcu_reset_reason_t common_hal_mcu_processor_get_reset_reason(void) {
             return MCU_RESET_REASON_SOFTWARE;       // microcontroller.reset()
         case 2:
             return MCU_RESET_REASON_RESET_PIN;      // the RESET button
+        case 3:
+            return MCU_RESET_REASON_WATCHDOG;       // a watchdog in RESET mode not fed in time
         default:
             return MCU_RESET_REASON_POWER_ON;
     }
