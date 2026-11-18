@@ -34,7 +34,7 @@ cflags = [f for f in cflags if not f.startswith("-M")]
 
 names = sorted(set(re.findall(r"#define (MICROPY_[A-Z0-9_]+)\b", open(f"{TOP}/py/circuitpy_mpconfig.h").read())))
 
-def probe(flags, include_dirs, label):
+def probe(flags, include_dirs, label, names=names):
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "probe.c")
         with open(src, "w") as f:
@@ -49,11 +49,11 @@ def probe(flags, include_dirs, label):
         if r.returncode:
             # A setting whose value isn't a number (a string, a function-like
             # macro) can't be printed this way; drop the lines it breaks.
-            bad = set(re.findall(r"(MICROPY_[A-Z0-9_]+)", r.stderr))
+            bad = set(re.findall(r"((?:MICROPY|CIRCUITPY)_[A-Z0-9_]+)", r.stderr))
             if not bad:
                 sys.exit(f"{label} probe failed:\n{r.stderr[:2000]}")
             names[:] = [n for n in names if n not in bad]
-            return probe(flags, include_dirs, label)
+            return probe(flags, include_dirs, label, names)
         js = f"import {{WASI}} from 'node:wasi'; import fs from 'node:fs'; const w=new WASI({{version:'preview1'}});" \
              f"const i=await WebAssembly.instantiate(await WebAssembly.compile(fs.readFileSync('{out}')), w.getImportObject()); w.start(i);"
         res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True)
@@ -69,7 +69,15 @@ open(os.path.join(ref_dir, "mpconfigport.h"), "w").write(
     '#define CIRCUITPY_MIN_GCC_VERSION (0)\n'                    # the probe is built with clang
     '#include "py/circuitpy_mpconfig.h"\n')
 open(os.path.join(ref_dir, "mpconfigboard.h"), "w").write("#pragma once\n")
-ref_flags = [f for f in cflags if f.startswith("-DCIRCUITPY_") and not f.startswith("-DCIRCUITPY_FULL_BUILD")]
+# The reference gets the port's final CIRCUITPY_* values, after all its headers (mpconfigboard.h sets many:
+# CIRCUITPY_RE, ...), not only the -D flags on the command line: with only those, a setting tied to a
+# header's flag came out 0 on both sides and the two were called equal (re's match groups, 2026-11-17).
+circ_names = sorted(set(re.findall(r"\b(CIRCUITPY_[A-Z0-9_]+)\b", open(f"{TOP}/py/circuitpy_mpconfig.h").read())) - {"CIRCUITPY_FULL_BUILD"})
+port_circ = probe(cflags, [], "port (CIRCUITPY_*)", circ_names)
+ref_flags = [f"-D{n}={v}" for n, v in sorted(port_circ.items()) if re.fullmatch(r"-?\d+", v) and n != "CIRCUITPY_FULL_BUILD"]
+# (CircuitPython's ports choose their long ints in their make files, as LONGINT_IMPL_MPZ and the like, which
+# circuitpy_mpconfig.h turns into MICROPY_LONGINT_IMPL: the reference gets the port's choice so.)
+ref_flags += [{"0": "-DLONGINT_IMPL_NONE", "1": "-DLONGINT_IMPL_LONGLONG", "2": "-DLONGINT_IMPL_MPZ"}.get(port_vals.get("MICROPY_LONGINT_IMPL", "2"), "-DLONGINT_IMPL_MPZ")]
 ref_flags += [f"-DCIRCUITPY_FULL_BUILD={full}", f"-I{ref_dir}", f"-I{TOP}", f"-I{PORT}/{build}"]
 ref_vals = probe(ref_flags, [], "reference")
 
