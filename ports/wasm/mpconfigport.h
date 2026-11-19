@@ -380,3 +380,7 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 #define MICROPY_PY_RE (CIRCUITPY_RE)
 #define MICROPY_PY_BINASCII (CIRCUITPY_BINASCII)
 #define MICROPY_PY_BINASCII_CRC32 (CIRCUITPY_BINASCII && CIRCUITPY_ZLIB)
+
+// sys.exit(n)'s code through pyexec, as CircuitPython sets it for every board (py/circuitpy_mpconfig.h): the REPL's
+// SystemExit comes back as PYEXEC_FORCED_EXIT with the code beside it (port/port_step.c tests the flag, as before).
+#define MICROPY_PYEXEC_ENABLE_EXIT_CODE_HANDLING (1)

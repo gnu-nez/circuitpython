@@ -89,7 +89,6 @@ raspberry_pi_pico2_w|missing|usb_video|not simulated: USB classes and hosts, an 
 *|setting|MICROPY_MODULE_WEAK_LINKS|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_OPT_MPZ_BITWISE|an optimisation: not seen by a program
 *|setting|MICROPY_PYEXEC_COMPILE_ONLY|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_PYEXEC_ENABLE_EXIT_CODE_HANDLING|TO DO: sys.exit codes in pyexec (CircuitPython's on)
 *|setting|MICROPY_PY_BLUETOOTH|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_PY_LWIP_SLIP|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_PY_OS_DUPTERM|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
