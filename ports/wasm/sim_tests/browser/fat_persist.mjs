@@ -74,8 +74,11 @@ check(img.length === 2097152 && dl.name === 'CIRCUITPY-adafruit_magtag_2.9_grays
 await page.evaluate(async () => { await sim.board.removeFile('/persist.txt'); }); await page.waitForTimeout(2500);
 writeFileSync('/tmp/fat-load.img', img);
 page.once('dialog', (d) => d.accept());
-await page.setInputFiles('#driveImageLoad', '/tmp/fat-load.img');
-await page.waitForURL(/demo=__drive__/, { timeout: 10000 }).catch(() => {}); await ready(); await page.waitForTimeout(800);
+// (Loading an image reloads the page at the same URL: waiting for the URL passed at once, ready() could pass on the
+// page before the reload and the next read run in the new one before its sim existed ("sim is not defined", 2 runs
+// in 14).  The reload's load event, asked for before the load starts it.)
+await Promise.all([page.waitForEvent('load', { timeout: 15000 }).catch(() => {}), page.setInputFiles('#driveImageLoad', '/tmp/fat-load.img')]);
+await ready(); await page.waitForTimeout(800);
 check(await text('/persist.txt') === 'kept across a reload', `Load: the downloaded image is the drive again (/persist.txt, removed since, is back: "${await text('/persist.txt')}")`);
 await page.selectOption('#demo', demos[0]); await page.waitForTimeout(300);
 await page.evaluate(() => { document.getElementById('code').value = '# copied, with an edit\nprint("copied demo")\n'; });
