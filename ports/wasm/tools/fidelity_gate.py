@@ -50,10 +50,15 @@ def accepted_list():
     return out
 
 
-def is_module(setting):
-    """A CIRCUITPY_* setting that's a module (CircuitPython has bindings for it), not a feature."""
+def is_module(setting, port=None):
+    """A CIRCUITPY_* setting that's a module (CircuitPython has bindings for it), not a feature.  A port's own
+    modules have their bindings in ports/<port>/bindings (picodvi, rp2pio, cyw43, the esp* modules, samd): they
+    were taken for features, and never compared (picodvi on the RP2350 boards went unseen)."""
     name = RENAMED.get(setting, setting)
-    return os.path.isdir(os.path.join(TOP, 'shared-bindings', name)) or os.path.isdir(os.path.join(TOP, 'shared-bindings', '_' + setting))
+    dirs = [os.path.join(TOP, 'shared-bindings', name), os.path.join(TOP, 'shared-bindings', '_' + setting)]
+    if port:
+        dirs += [os.path.join(TOP, 'ports', port, 'bindings', name), os.path.join(TOP, 'ports', port, 'bindings', '_' + setting)]
+    return any(os.path.isdir(d) for d in dirs)
 
 
 def frozen(build):
@@ -80,7 +85,7 @@ def differences(board):
     lines = r.stdout.splitlines()
     here_frozen = frozen(build)
     for name in (lines[1].split() if len(lines) > 1 else []):
-        if is_module(name) and RENAMED.get(name, name) not in here_frozen and name not in here_frozen:
+        if is_module(name, port) and RENAMED.get(name, name) not in here_frozen and name not in here_frozen:
             found.append(('missing', RENAMED.get(name, name)))
     for name in (lines[3].split() if len(lines) > 3 else []):
         if not PORT_INTERNAL.match(name):
