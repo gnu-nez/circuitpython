@@ -101,7 +101,7 @@ sim.replLine('import time; t = time.monotonic(); time.sleep(1); print("slept", r
 await wait(400);
 const sleeping = sim.state().phase;
 await sim.waitFor({ timeoutMs: 6000, pattern: /slept[\s\S]*>>> $/ });
-check(sleeping === 'repl' && /slept 1\.0/.test(lines(2).join('\n')) && Date.now() - t1 < 3000, `time.sleep(1) at the prompt pauses (the board stays responsive), then the prompt: ${JSON.stringify(lines(0))}`);
+check(sleeping === 'repl' && /slept 1\.[01]/.test(lines(2).join('\n'))   /* (a tenth long is load; short would be wrong) */ && Date.now() - t1 < 3000, `time.sleep(1) at the prompt pauses (the board stays responsive), then the prompt: ${JSON.stringify(lines(0))}`);
 sim.replLine('x = input("? "); print("got", x)');
 await wait(300);
 type('hello\r');

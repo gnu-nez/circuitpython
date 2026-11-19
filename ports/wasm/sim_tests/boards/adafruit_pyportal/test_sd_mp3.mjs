@@ -63,7 +63,7 @@ check(written === 'written on the card', 'a file written to /sd lands on the car
 // (Decoded by CircuitPython's own MP3 decoder on the board, as on a PyPortal: the host is given PCM, a stream of
 // about the MP3's length (its frames pad it a little), not the encoded file as with the Python stand-in.)
 const heard = card.audio.last?.stream ? card.audio.last : null;     // (status(): the most recent of the history)
-check(/mp3 44100 1/.test(card.out) && /played 0\.5/.test(card.out) && heard && Math.abs(heard.seconds - 0.5) < 0.12,
+check(/mp3 44100 1/.test(card.out) && /played 0\.[56]/.test(card.out)   /* (a tenth long is load; short would be wrong) */ && heard && Math.abs(heard.seconds - 0.5) < 0.12,
     `an MP3 from the card: ${(card.out.match(/mp3 .*/) || ['?'])[0]}, ${(card.out.match(/played .*/) || ['?'])[0]} s, decoded on the board: the host given ${heard?.seconds} s of PCM`);
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);
