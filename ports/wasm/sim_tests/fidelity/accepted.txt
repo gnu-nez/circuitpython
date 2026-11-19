@@ -97,9 +97,6 @@ raspberry_pi_pico2_w|missing|usb_video|not simulated: USB classes and hosts, an 
 *|setting|MICROPY_REPL_EVENT_DRIVEN|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_ROM_TEXT_COMPRESSION|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 raspberry_pi_pico2_w|missing|picodvi|TO DO: Stage A (picodvi over framebufferio, a DVI monitor part); a port module the gate missed until 390
-pimoroni_galactic_unicorn|missing|cyw43|TO DO: the Wi-Fi chip's module (power management, its GPIO pins); a port module the gate missed until 390
-pimoroni_cosmic_unicorn|missing|cyw43|TO DO: the Wi-Fi chip's module (power management, its GPIO pins); a port module the gate missed until 390
-pimoroni_stellar_unicorn|missing|cyw43|TO DO: the Wi-Fi chip's module (power management, its GPIO pins); a port module the gate missed until 390
 adafruit_pyportal|missing|samd|TO DO: the SAMD port's module (its clocks, RTC calibration); a port module the gate missed until 390
 adafruit_pyportal_titano|missing|samd|TO DO: the SAMD port's module (its clocks, RTC calibration); a port module the gate missed until 390
 adafruit_magtag_2.9_grayscale|missing|espidf|TO DO: the ESP-IDF's module (its heap figures, IDFError, erase_nvs); a port module the gate missed until 390

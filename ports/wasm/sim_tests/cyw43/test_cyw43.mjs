@@ -40,5 +40,22 @@ check(/default True/.test(out) && /set True/.test(out), 'power management: PM_ST
 check(/led True/.test(out), 'the LED as a DigitalInOut', out);
 check(/pwm refuses: TypeError pin must be of type Pin, not CywPin/.test(out), 'PWMOut refuses a CywPin (CircuitPython\'s own message)', out);
 check(/gp15 Pin/.test(out), 'a GPIO pin is still a Pin', out);
+// The Galactic Unicorn (a Pico W, an RP2040): its CYW43 pins, as the kit's real board definition names them.
+const drive2 = await mkdtemp(path.join(os.tmpdir(), 'cyw43-gu-'));
+await writeFile(path.join(drive2, 'code.py'), `import board, cyw43, digitalio
+print("type", type(board.LED).__name__, type(board.SMPS_MODE).__name__, type(board.VBUS_SENSE).__name__)
+print("pm", cyw43.PM_STANDARD)
+led = digitalio.DigitalInOut(board.LED)
+led.switch_to_output(True)
+print("led", led.value)
+print("done")
+`);
+const gu = new Simulator({ board: 'pimoroni_galactic_unicorn', drive: drive2 });
+await gu.start();
+gu.runFile('/code.py');
+await gu.waitFor({ timeoutMs: 10000, until: () => /\ndone|Error/.test(gu.readConsole({ all: true })) });
+const out2 = gu.readConsole({ all: true });
+gu.close();
+check(/type CywPin CywPin CywPin/.test(out2) && /pm 10555714/.test(out2) && /led True/.test(out2), 'the Galactic Unicorn (a Pico W): LED, SMPS_MODE, VBUS_SENSE are CywPins; cyw43 there; the LED a DigitalInOut', out2);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);
