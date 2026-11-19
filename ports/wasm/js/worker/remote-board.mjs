@@ -50,7 +50,14 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
     }));
 
     const pending = new Map();
-    const ctx = { reading: false, nextId: 1, results: new WeakMap(), raw: new WeakMap(), post: (m) => worker.postMessage(m) };
+    // Every message to the worker is numbered; lastWrite is the newest that changed a twin (a call or a set on a
+    // device, which runs here at once as well).  The worker takes messages in order, so a snapshot asked for before
+    // it shows the device as it was: applied, it put back the old state over the new (a touchscreen's press read
+    // as no touch a moment after it was made, then its release missed: custom_builder under Electron 45).  A
+    // snapshot's devices and parts are applied only when it was asked for after the latest write.
+    let seq = 0, lastWrite = 0;
+    const ctx = { reading: false, nextId: 1, results: new WeakMap(), raw: new WeakMap(),
+        post: (m) => { lastWrite = ++seq; worker.postMessage(m); } };
     const call = (m) => new Promise((resolve, reject) => { const id = ctx.nextId++; pending.set(id, { resolve, reject }); worker.postMessage({ ...m, id }); });
     const audioIds = new Map();     // the worker's sound ids -> the page's
     const parts = new Map();        // attach ids -> the twin part
@@ -69,11 +76,13 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         } else if (m.t === 'snap') {
             snapWaiting = false;
             if (m.error) return;            // it failed in the worker (said on the console there): the next frame asks again
-            ctx.reading = true;
-            try {
-                apply(rawDevices, m.devices, classes);
-                for (const [id, data] of Object.entries(m.parts || {})) if (parts.has(Number(id))) apply(parts.get(Number(id)), data, classes);
-            } finally { ctx.reading = false; }
+            if (m.seq === undefined || m.seq > lastWrite) {        // (else asked before the latest write: stale for the twins)
+                ctx.reading = true;
+                try {
+                    apply(rawDevices, m.devices, classes);
+                    for (const [id, data] of Object.entries(m.parts || {})) if (parts.has(Number(id))) apply(parts.get(Number(id)), data, classes);
+                } finally { ctx.reading = false; }
+            }
             if (m.pins) pinLevels = m.pins;
             if (m.debug) dbgState = m.debug;
             if (m.ble) {
@@ -125,7 +134,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
             if (snapWaiting && now - snapAskedAt < SNAP_GIVE_UP_MS) return;
             snapWaiting = true;
             snapAskedAt = now;
-            worker.postMessage({ t: 'snap' });
+            worker.postMessage({ t: 'snap', seq: ++seq });
         },
         /** The views' update() reads the twins: nothing it does goes to the worker. */
         reading(fn) { ctx.reading = true; try { return fn(); } finally { ctx.reading = false; } },
@@ -162,7 +171,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
             return wrap(twin, [`#${id}`], ctx);
         },
         /** A property of a model the views can't reach through the proxies (the radio's air): set it in the worker too. */
-        setAt(path, key, value) { worker.postMessage({ t: 'set', path, key, value }); },
+        setAt(path, key, value) { lastWrite = ++seq; worker.postMessage({ t: 'set', path, key, value }); },
         /** A link between this page's tabs run in the worker, where the models are
          *  (linkIr(devices), linkLoRaAir(radio.air)): path from the devices; returns its unlink. */
         link(moduleUrl, fn, path = [], options = {}) {

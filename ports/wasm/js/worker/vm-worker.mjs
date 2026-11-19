@@ -223,13 +223,13 @@ self.onmessage = async (e) => {
             // is answered with its error, and said on the console once until a snapshot works.
             // (Posting it is inside: a value that can't be cloned fails there.)
             try {
-                post(makeSnapshot());
+                post({ ...makeSnapshot(), seq: m.seq });      // (the request's number back: remote-board.mjs)
                 snapFailed = null;
             } catch (err) {
                 const why = String(err?.message || err);
                 if (why !== snapFailed) post({ t: 'out', text: `[worker] snap: ${why}\n` });
                 snapFailed = why;
-                post({ t: 'snap', error: why });
+                post({ t: 'snap', error: why, seq: m.seq });
             }
             break;
         }
