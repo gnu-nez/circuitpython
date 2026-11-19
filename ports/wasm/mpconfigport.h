@@ -130,6 +130,15 @@ typedef long mp_off_t;
 // CIRCUITPY is FAT: CircuitPython's own FatFs settings and block
 // size (py/circuitpy_mpconfig.h, which this port doesn't include as a whole).
 #define MICROPY_FATFS_ENABLE_LFN       (1)
+// exFAT cards, as CircuitPython has them in full builds (py/circuitpy_mpconfig.h: CIRCUITPY_FULL_BUILD), which every
+// simulated board is; CIRCUITPY stays FAT (the supervisor allows exFAT, but FatFs picks it only for a very large drive).
+#ifndef MICROPY_FATFS_EXFAT
+#ifdef CIRCUITPY_FULL_BUILD
+#define MICROPY_FATFS_EXFAT            (CIRCUITPY_FULL_BUILD)
+#else
+#define MICROPY_FATFS_EXFAT            (1)
+#endif
+#endif
 #define MICROPY_FATFS_LFN_CODE_PAGE    437
 #define MICROPY_FATFS_USE_LABEL        (1)
 #define MICROPY_FATFS_RPATH            (2)

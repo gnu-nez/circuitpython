@@ -340,7 +340,7 @@ export class CircuitPython {
      *  (/.sdcard) is the host's (the card is filled from it); everything else, the page's helper
      *  programs (/__speed__.py, /.mcp-exec.py) too, is on the drive the board sees. */
     _fatFor(path) {
-        if (!this._exports?.cp_fat_list || /^\/\.sdcard(\/|$)/.test(path)) return null;
+        if (!this._exports?.cp_fat_list || /^\/\.sdcard(\.img$|\/|$)/.test(path)) return null;
         if (this._fatEx !== this._exports) { this._fat = fatHost(this._exports, this._exports.memory); this._fatEx = this._exports; }
         return this._fat;
     }

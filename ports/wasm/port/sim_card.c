@@ -25,12 +25,16 @@
 #include "lib/oofatfs/ff.h"
 
 #define CARD_FOLDER "/.sdcard"
+#define CARD_IMAGE "/.sdcard.img"                  // or a card's raw image (any format: exFAT too), used as it is
+#define CARD_IMAGE_MAX (64u * 1024 * 1024)
 #define CARD_BLOCK 512
 #ifndef WASM_CARD_BLOCKS
 #define WASM_CARD_BLOCKS 8192                     // a 4 MB card (a small one, kept in memory)
 #endif
 
 static uint8_t *card;                             // the image (malloc's), once a program opened it
+static uint32_t card_blocks = WASM_CARD_BLOCKS;   // its blocks (an image file's own count)
+static bool card_is_image;                        // from CARD_IMAGE (saved back whole), not the folder
 static bool card_written;                         // since the last export
 static fs_user_mount_t card_vfs;                  // the port's own view, to format, fill and export
 static uint8_t chunk[4096];
@@ -39,7 +43,7 @@ static uint8_t chunk[4096];
 
 static mp_uint_t card_read(mp_obj_t self, uint8_t *dest, uint32_t block, uint32_t n) {
     (void)self;
-    if (!card || block + n > WASM_CARD_BLOCKS) {
+    if (!card || block + n > card_blocks) {
         return 1;
     }
     memcpy(dest, card + (size_t)block * CARD_BLOCK, (size_t)n * CARD_BLOCK);
@@ -48,7 +52,7 @@ static mp_uint_t card_read(mp_obj_t self, uint8_t *dest, uint32_t block, uint32_
 
 static mp_uint_t card_write(mp_obj_t self, const uint8_t *src, uint32_t block, uint32_t n) {
     (void)self;
-    if (!card || block + n > WASM_CARD_BLOCKS) {
+    if (!card || block + n > card_blocks) {
         return 1;
     }
     memcpy(card + (size_t)block * CARD_BLOCK, src, (size_t)n * CARD_BLOCK);
@@ -66,7 +70,7 @@ static bool card_ioctl(mp_obj_t self, size_t cmd, size_t arg, mp_int_t *out) {
             *out = 0;
             return true;
         case MP_BLOCKDEV_IOCTL_BLOCK_COUNT:
-            *out = WASM_CARD_BLOCKS;
+            *out = card_blocks;
             return true;
         case MP_BLOCKDEV_IOCTL_BLOCK_SIZE:
             *out = CARD_BLOCK;
@@ -174,6 +178,14 @@ void wasm_card_export(void) {
         return;
     }
     card_written = false;
+    if (card_is_image) {                          // (an image card: saved back whole, as written)
+        FILE *f = fopen(CARD_IMAGE, "wb");
+        if (f) {
+            fwrite(card, CARD_BLOCK, card_blocks, f);
+            fclose(f);
+        }
+        return;
+    }
     if (f_mount(&card_vfs.fatfs) == FR_OK) {
         export_to("/");
         f_umount(&card_vfs.fatfs);
@@ -184,7 +196,7 @@ void wasm_card_export(void) {
 
 static mp_obj_t simcard_present(void) {
     struct stat st;
-    return mp_obj_new_bool(stat(CARD_FOLDER, &st) == 0 && S_ISDIR(st.st_mode));
+    return mp_obj_new_bool((stat(CARD_FOLDER, &st) == 0 && S_ISDIR(st.st_mode)) || (stat(CARD_IMAGE, &st) == 0 && S_ISREG(st.st_mode)));
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(simcard_present_obj, simcard_present);
 
@@ -192,6 +204,30 @@ static mp_obj_t simcard_open(void) {
     if (card) {
         return mp_const_none;                     // the card stays in the slot
     }
+    struct stat st;
+    if (stat(CARD_IMAGE, &st) == 0 && S_ISREG(st.st_mode)) {
+        // A card's raw image: used as it is (exFAT, FAT32, partitioned or not), its size its own.
+        if (st.st_size <= 0 || st.st_size % CARD_BLOCK || (uint64_t)st.st_size > CARD_IMAGE_MAX) {
+            mp_raise_OSError(MP_EINVAL);
+        }
+        FILE *f = fopen(CARD_IMAGE, "rb");
+        card = f ? malloc((size_t)st.st_size) : NULL;
+        if (!card || fread(card, 1, (size_t)st.st_size, f) != (size_t)st.st_size) {
+            if (f) {
+                fclose(f);
+            }
+            free(card);
+            card = NULL;
+            mp_raise_OSError(f ? MP_EIO : MP_ENOENT);
+        }
+        fclose(f);
+        card_blocks = (uint32_t)(st.st_size / CARD_BLOCK);
+        card_is_image = true;
+        card_written = false;
+        return mp_const_none;
+    }
+    card_blocks = WASM_CARD_BLOCKS;
+    card_is_image = false;
     card = calloc(WASM_CARD_BLOCKS, CARD_BLOCK);
     if (!card) {
         mp_raise_OSError(MP_ENOMEM);
@@ -212,7 +248,7 @@ static mp_obj_t simcard_open(void) {
 static MP_DEFINE_CONST_FUN_OBJ_0(simcard_open_obj, simcard_open);
 
 static mp_obj_t simcard_count(void) {
-    return MP_OBJ_NEW_SMALL_INT(WASM_CARD_BLOCKS);
+    return MP_OBJ_NEW_SMALL_INT(card_blocks);
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(simcard_count_obj, simcard_count);
 

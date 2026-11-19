@@ -79,7 +79,6 @@ raspberry_pi_pico2_w|missing|usb_video|not simulated: USB classes and hosts, an 
 *|setting|MICROPY_COMP_TRIPLE_TUPLE_ASSIGN|an optimisation: not seen by a program
 *|setting|MICROPY_DEBUG_PRINTERS|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_ENABLE_DYNRUNTIME|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_FATFS_EXFAT|TO DO: exFAT cards (CircuitPython has them in full builds)
 *|setting|MICROPY_FATFS_WINDOW_ALIGNMENT|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_GCREGS_SETJMP|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_HELPER_LEXER_UNIX|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
