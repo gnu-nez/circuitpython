@@ -806,6 +806,12 @@ typedef uint64_t mp_uint_t;
 #define MICROPY_GC_SPLIT_HEAP_AUTO (0)
 #endif
 
+// CIRCUITPY-CHANGE: gc.mem_free() without the heap's possible growth (py/modgc.c), for a port whose heap grows only
+// to put off a collection (the WebAssembly port).  Off by default: every other port is as before.
+#ifndef MICROPY_GC_MEM_FREE_WITHOUT_GROWTH
+#define MICROPY_GC_MEM_FREE_WITHOUT_GROWTH (0)
+#endif
+
 // Hook to run code during time consuming garbage collector operations
 // *i* is the loop index variable (e.g. can be used to run every x loops)
 #ifndef MICROPY_GC_HOOK_LOOP
