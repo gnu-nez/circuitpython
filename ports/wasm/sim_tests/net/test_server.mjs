@@ -55,6 +55,9 @@ post.send(`POST / HTTP/1.1\r\nHost: 192.168.4.2\r\nContent-Type: application/x-w
 const r2 = await post.response(8000).catch((e) => e.message);
 check(show(r2) === 'HTTP/1.1 200 OK <p>LED is on</p>', `a visitor's POST: the form handled, the LED on (${show(r2) || r2.slice(0, 80)})`);
 check(sim.network.visit(81) === null, 'a port nothing listens on: refused (null)');
+// (adafruit_httpserver prints a request's log line after it has sent the response (Server.poll: response._send(),
+// then _debug_response_sent), on a board as here: a visitor can have the answer before the line is printed.)
+await sim.waitFor({ timeoutMs: 3000, until: () => /"POST \/" .* "200 OK"/.test(sim.readConsole({ all: true })) });
 const log = sim.readConsole({ all: true });
 check(/"GET \/" .* "200 OK"/.test(log) && /"POST \/" .* "200 OK"/.test(log), 'adafruit_httpserver\'s own log shows both requests');
 sim.close();
