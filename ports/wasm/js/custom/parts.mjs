@@ -22,6 +22,7 @@ import { Jumper, SignalGenerator, AnalogSignal } from '../devices/signal.mjs';
 import { I2CController } from '../devices/i2c_controller.mjs';
 import { SPIController } from '../devices/spi_controller.mjs';
 import { PS2Keyboard } from '../devices/ps2_keyboard.mjs';
+import { DVIMonitor, DVI_SCREEN } from '../devices/dvi_monitor.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -81,6 +82,11 @@ export const PARTS = {
         title: 'PS/2 keyboard (ps2io): type text, and it answers the board\'s commands', pins: { data: 'digital', clock: 'digital' },
         attach: (bus, g) => bus.addPinDevice(new PS2Keyboard(g.data, g.clock)),
         controls: [{ kind: 'button', label: 'Type "Hello"', act: (d) => d.type('Hello') }],
+    },
+    dvi_monitor: {
+        title: 'DVI monitor: shows the picture a board sends out through picodvi (the HSTX pins, GPIO12-19)', pins: {},
+        attach: (bus) => bus.addPinDevice(new DVIMonitor()),
+        controls: [{ kind: 'display', size: () => DVI_SCREEN, version: (d) => d.frames, paint: (d, px) => d.paint(px) }],
     },
     rotary_encoder: {
         title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },

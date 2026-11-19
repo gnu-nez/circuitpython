@@ -1,3 +1,4 @@
+import { dviPixelOf } from './devices/dvi_monitor.mjs';
 // This file is part of the CircuitPython project: https://circuitpython.org
 //
 // SPDX-License-Identifier: MIT
@@ -369,23 +370,10 @@ export class HardwareBus {
         x.resolve({ done: true, data });
     }
 
-    /** The DVI framebuffer's pixel (x, y) as [r, g, b] (0-255), as the monitor shows it: 1 and 2 bits grayscale, 4 bits
-     *  RGB in a nibble (its fourth bit ignored), 8 RGB332, 16 RGB565, 32 RGB888 (as picodvi's documentation). */
+    /** The DVI framebuffer's pixel (x, y) as [r, g, b] (0-255), as the monitor shows it (js/devices/dvi_monitor.mjs). */
     dviPixel(x, y) {
         const d = this.dvi;
-        if (!d) return null;
-        const mem = new DataView(this._memory.buffer, d.ptr + y * d.stride);
-        const bits = x * d.depth;
-        if (d.depth < 8) {
-            const byte = mem.getUint8(bits >> 3), v = (byte >> (bits & 7)) & ((1 << d.depth) - 1);
-            if (d.depth === 4) return [(v & 4) ? 255 : 0, (v & 2) ? 255 : 0, (v & 1) ? 255 : 0];
-            const g = Math.round((v * 255) / ((1 << d.depth) - 1));
-            return [g, g, g];
-        }
-        if (d.depth === 8) { const v = mem.getUint8(x); return [Math.round(((v >> 5) & 7) * 255 / 7), Math.round(((v >> 2) & 7) * 255 / 7), Math.round((v & 3) * 255 / 3)]; }
-        if (d.depth === 16) { const v = mem.getUint16(x * 2, true); return [Math.round(((v >> 11) & 31) * 255 / 31), Math.round(((v >> 5) & 63) * 255 / 63), Math.round((v & 31) * 255 / 31)]; }
-        const v = mem.getUint32(x * 4, true);
-        return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+        return d ? dviPixelOf(new DataView(this._memory.buffer, d.ptr), d.stride, d.depth, x, y) : null;
     }
 
     _ps2Device(id) {
