@@ -60,7 +60,10 @@ while (!/done/.test(out) && performance.now() - t0 < 20000) {
 }
 const lines = out.replace(/\r/g, '').split('\n').filter((l) => /^(gen|init|busy|done)/.test(l));
 const times = lines.filter((l) => /^(gen|init)/.test(l)).map((l) => Number(l.split(' ').pop()));
-check(times.join() === '0.4,0.8,1.2,1.6' && lines.includes('busy 79999800000') && lines.includes('done'),
+// (Each within 0.15 s of its time: a sleep's wall time stretches a little on a loaded machine (one came out
+// 1.7 s cumulative for 1.6, once in many runs); a sleep missed or doubled is 0.4 s off, and still fails.)
+const want = [0.4, 0.8, 1.2, 1.6];
+check(times.length === 4 && times.every((t, i) => Math.abs(Number(t) - want[i]) <= 0.15) && lines.includes('busy 79999800000') && lines.includes('done'),
     `the program's own timings: ${times.join(', ')} s (a sleep in a generator thrice, then in __init__), and the long generator's sum`);
 if (JSPI) {
     check(jspi.active && jspi.suspensions() > 20 && maxGap < 120,
