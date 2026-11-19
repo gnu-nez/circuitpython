@@ -1,4 +1,4 @@
-t01_board|raspberry_pi_pico2_w | Raspberry Pi Pico 2 W with rp2350a | RP2350;chip pins: 30 GPIOs, ['CYW0', 'CYW1', 'CYW2'];has: True;no SPI, no UART: True True | no GP23-25: True;LED is CYW0: True | A3 is GPIO29: True;I2C is STEMMA_I2C: True
+t01_board|raspberry_pi_pico2_w | Raspberry Pi Pico 2 W with rp2350a | RP2350;chip pins: 30 GPIOs, ['CYW0', 'CYW1', 'CYW2'];has: True;no SPI, no UART: True True | no GP23-25: True;LED is CYW0: True | A3 is GPIO29: True;no board.I2C: True STEMMA_I2C: True
 t02_led|blinked, now True;[led] off after 8 changes
 t03_power|USB: True 4.75 V;battery: False 3.7 V
 t04_wifi|Radio 6 byte MAC

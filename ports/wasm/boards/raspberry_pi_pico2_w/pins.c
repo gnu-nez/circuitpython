@@ -5,7 +5,7 @@
 // Raspberry Pi Pico 2 W (RP2350A, CYW43439 Wi-Fi).  The board's names as CircuitPython's own
 // board has them (ports/raspberrypi/boards/raspberry_pi_pico2_w/pins.c): GP0-GP22, GP26-GP28
 // (A0-A2), A3/VOLTAGE_MONITOR (VSYS/3 on GPIO29), and the CYW43439's LED, SMPS_MODE and
-// VBUS_SENSE; board.I2C()/STEMMA_I2C() on GP5 (SCL) and GP4 (SDA); no board.SPI or board.UART.
+// VBUS_SENSE; board.STEMMA_I2C() on GP5 (SCL) and GP4 (SDA), and no board.I2C, board.SPI or board.UART (as the real board).
 
 #include "shared-bindings/board/__init__.h"
 
@@ -48,7 +48,6 @@ static const mp_rom_map_elem_t board_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_A2), MP_ROM_PTR(&pin_GPIO28) },
     { MP_ROM_QSTR(MP_QSTR_A3), MP_ROM_PTR(&pin_GPIO29) },
     { MP_ROM_QSTR(MP_QSTR_VOLTAGE_MONITOR), MP_ROM_PTR(&pin_GPIO29) },
-    { MP_ROM_QSTR(MP_QSTR_I2C), MP_ROM_PTR(&board_i2c_obj) },
     { MP_ROM_QSTR(MP_QSTR_STEMMA_I2C), MP_ROM_PTR(&board_i2c_obj) },
 };
 MP_DEFINE_CONST_DICT(board_module_globals, board_module_globals_table);

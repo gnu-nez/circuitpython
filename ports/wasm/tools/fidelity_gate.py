@@ -76,6 +76,27 @@ def real_full_build(real, port):
     return m.group(1) if m else '1'
 
 
+def board_names(path):
+    """The names a board module gives (its pins.c: board_module_globals_table's MP_QSTR_ keys)."""
+    try:
+        text = open(path).read()
+    except OSError:
+        return None
+    m = re.search(r'board_module_globals_table\[\]\s*=\s*\{(.*?)\n\};', text, re.S)
+    body = m.group(1) if m else text
+    return set(re.findall(r'MP_ROM_QSTR\(MP_QSTR_(\w+)\)', body))
+
+
+def board_name_differences(board, real, port):
+    """The board module's names against the real board's (pins.c): found 2026-11-19, the Unicorns lacked the
+    Pico W's LED, SMPS_MODE and VBUS_SENSE, which modules and settings don't show."""
+    here = board_names(os.path.join(HERE, 'boards', board, 'pins.c'))
+    there = board_names(os.path.join(TOP, 'ports', port, 'boards', real, 'pins.c'))
+    if here is None or there is None:
+        return []
+    return [('board-missing', n) for n in sorted(there - here)] + [('board-extra', n) for n in sorted(here - there)]
+
+
 def differences(board):
     build, variant, real, port = BOARDS[board]
     if not os.path.isfile(os.path.join(HERE, build, 'genhdr/moduledefs.h')):
@@ -96,6 +117,7 @@ def differences(board):
         found.append(('setting', m.group(1)))
     if a.returncode and not found:
         found.append(('setting', '(the audit failed: ' + (a.stdout + a.stderr).strip().splitlines()[-1][:120] + ')'))
+    found += board_name_differences(board, real, port)
     return found
 
 
@@ -127,4 +149,5 @@ def main():
     sys.exit(1 if failures else 0)
 
 
-main()
+if __name__ == '__main__':
+    main()
