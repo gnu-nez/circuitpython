@@ -19,46 +19,6 @@ pimoroni_galactic_unicorn|missing|_eve|not simulated: USB classes and hosts, an 
 pimoroni_cosmic_unicorn|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_stellar_unicorn|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-adafruit_magtag_2.9_grayscale|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_feather_rp2040_rfm|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_galactic_unicorn|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_cosmic_unicorn|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_stellar_unicorn|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
-raspberry_pi_pico2_w|missing|analogbufio|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_pyportal|missing|audiobusio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-adafruit_pyportal_titano|missing|audiobusio|TO DO: the frozen Python stand-ins (modules/audio_sim, ...), not frozen for this board
-adafruit_feather_rp2040_rfm|missing|audiodelays|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_galactic_unicorn|missing|audiodelays|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_cosmic_unicorn|missing|audiodelays|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_stellar_unicorn|missing|audiodelays|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-raspberry_pi_pico2_w|missing|audiodelays|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_magtag_2.9_grayscale|missing|audiofilewriter|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_feather_rp2040_rfm|missing|audiofilewriter|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_galactic_unicorn|missing|audiofilewriter|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_cosmic_unicorn|missing|audiofilewriter|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_stellar_unicorn|missing|audiofilewriter|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-raspberry_pi_pico2_w|missing|audiofilewriter|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_feather_rp2040_rfm|missing|audiofilters|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_galactic_unicorn|missing|audiofilters|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_cosmic_unicorn|missing|audiofilters|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_stellar_unicorn|missing|audiofilters|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-raspberry_pi_pico2_w|missing|audiofilters|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_feather_rp2040_rfm|missing|audiofreeverb|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_galactic_unicorn|missing|audiofreeverb|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_cosmic_unicorn|missing|audiofreeverb|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_stellar_unicorn|missing|audiofreeverb|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-raspberry_pi_pico2_w|missing|audiofreeverb|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_magtag_2.9_grayscale|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_feather_rp2040_rfm|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_galactic_unicorn|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_cosmic_unicorn|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_stellar_unicorn|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-raspberry_pi_pico2_w|missing|audioi2sin|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_feather_rp2040_rfm|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_galactic_unicorn|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_cosmic_unicorn|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_stellar_unicorn|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-raspberry_pi_pico2_w|missing|audiospeed|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 adafruit_magtag_2.9_grayscale|missing|canio|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_pyportal|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_pyportal_titano|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
@@ -67,25 +27,11 @@ pimoroni_galactic_unicorn|missing|floppyio|not simulated: USB classes and hosts,
 pimoroni_cosmic_unicorn|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_stellar_unicorn|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-adafruit_pyportal|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_pyportal_titano|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_feather_rp2040_rfm|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_galactic_unicorn|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_cosmic_unicorn|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_stellar_unicorn|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
-raspberry_pi_pico2_w|missing|i2ctarget|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_feather_rp2040_rfm|missing|imagecapture|later: needs a device model or a host side (FUTURE-WORK)
 pimoroni_galactic_unicorn|missing|imagecapture|later: needs a device model or a host side (FUTURE-WORK)
 pimoroni_cosmic_unicorn|missing|imagecapture|later: needs a device model or a host side (FUTURE-WORK)
 pimoroni_stellar_unicorn|missing|imagecapture|later: needs a device model or a host side (FUTURE-WORK)
 raspberry_pi_pico2_w|missing|imagecapture|later: needs a device model or a host side (FUTURE-WORK)
-adafruit_magtag_2.9_grayscale|missing|keypad_demux|TO DO: needs a host side (common-hal: the simulated hardware)
-circuitplayground_bluefruit|missing|keypad_demux|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_feather_rp2040_rfm|missing|keypad_demux|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_galactic_unicorn|missing|keypad_demux|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_cosmic_unicorn|missing|keypad_demux|TO DO: needs a host side (common-hal: the simulated hardware)
-pimoroni_stellar_unicorn|missing|keypad_demux|TO DO: needs a host side (common-hal: the simulated hardware)
-raspberry_pi_pico2_w|missing|keypad_demux|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_magtag_2.9_grayscale|missing|max3421e|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_pyportal|missing|max3421e|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_pyportal_titano|missing|max3421e|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
@@ -101,9 +47,6 @@ pimoroni_galactic_unicorn|missing|memorymap|not simulated: USB classes and hosts
 pimoroni_cosmic_unicorn|missing|memorymap|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_stellar_unicorn|missing|memorymap|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|memorymap|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-adafruit_magtag_2.9_grayscale|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_pyportal|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_pyportal_titano|missing|ps2io|TO DO: needs a host side (common-hal: the simulated hardware)
 adafruit_magtag_2.9_grayscale|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_pyportal|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_pyportal_titano|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
@@ -119,17 +62,6 @@ pimoroni_galactic_unicorn|missing|sharpdisplay|later: needs a device model or a 
 pimoroni_cosmic_unicorn|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
 pimoroni_stellar_unicorn|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
 raspberry_pi_pico2_w|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-adafruit_pyportal|missing|spitarget|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_pyportal_titano|missing|spitarget|TO DO: needs a host side (common-hal: the simulated hardware)
-adafruit_magtag_2.9_grayscale|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_pyportal|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_pyportal_titano|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-circuitplayground_bluefruit|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-adafruit_feather_rp2040_rfm|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_galactic_unicorn|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_cosmic_unicorn|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-pimoroni_stellar_unicorn|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
-raspberry_pi_pico2_w|missing|synthio|TO DO: CircuitPython's audio samples in C, played by the Python audio stand-ins (needs a bridge)
 circuitplayground_bluefruit|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_feather_rp2040_rfm|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_galactic_unicorn|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
