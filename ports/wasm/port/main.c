@@ -53,6 +53,10 @@
 // substrate before the VM exists.
 
 void port_init(void) {
+    #if CIRCUITPY_SAMD
+    extern void wasm_samd_clocks_init(void);    // (port/samd_clocks.c: CircuitPython's own clock_init(), as a SAMD51 boots)
+    wasm_samd_clocks_init();
+    #endif
     // Zero all port memory
     memset(&port_mem, 0, sizeof(port_mem));
 

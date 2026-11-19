@@ -154,3 +154,13 @@ ifneq ($(filter cyw43,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_CYW43=1 -Ishims/cyw43
 SRC_C += ports/raspberrypi/bindings/cyw43/__init__.c port/cyw43.c
 endif
+
+# samd (CircuitPython's own binding, ports/atmel-samd/bindings/samd: samd.clock), built on request (WASM_MODULES_ON) for
+# the SAMD51 boards, over CircuitPython's own SAMD51 clock code (peripherals/samd/sam_d5x_e5x/clocks.c) and asf4's
+# device header, the clock peripherals as static registers (shims/samd, port/samd_clocks.c: its clock_init() at start).
+ifneq ($(filter samd,$(WASM_MODULES_ON)),)
+SAMD_TOP = ../atmel-samd
+CFLAGS += -DCIRCUITPY_SAMD=1 -DSAM_D5X_E5X -Ishims/samd -I$(SAMD_TOP)/asf4/samd51/include -I$(SAMD_TOP)/asf4_conf/samd51 -I$(SAMD_TOP)/peripherals
+SRC_C += ports/atmel-samd/bindings/samd/__init__.c ports/atmel-samd/bindings/samd/Clock.c \
+	ports/atmel-samd/peripherals/samd/sam_d5x_e5x/clocks.c ports/atmel-samd/peripherals/samd/clocks.c port/samd_clocks.c
+endif
