@@ -146,3 +146,11 @@ ifneq ($(filter ps2io,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_PS2IO=1
 SRC_C += shared-bindings/ps2io/__init__.c shared-bindings/ps2io/Ps2.c common-hal/ps2io/Ps2.c
 endif
+
+# cyw43 (CircuitPython's own binding, ports/raspberrypi/bindings/cyw43: power management, CywPin), built on request
+# (WASM_MODULES_ON) for the boards with a CYW43439 (the Pico W and Pico 2 W ones), over shims/cyw43 (the driver's and
+# the SDK's headers it includes) and port/cyw43.c (the chip's state).
+ifneq ($(filter cyw43,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_CYW43=1 -Ishims/cyw43
+SRC_C += ports/raspberrypi/bindings/cyw43/__init__.c port/cyw43.c
+endif

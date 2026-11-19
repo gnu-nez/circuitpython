@@ -210,3 +210,12 @@ void common_hal_digitalio_digitalinout_never_reset(digitalio_digitalinout_obj_t 
     slot[GPIO_ENABLED] = (uint8_t)(int8_t)HAL_ENABLED_NEVER_RESET;
     never_reset_pin_number(self->pin->number);
 }
+
+#if CIRCUITPY_CYW43
+// A CywPin (the Wi-Fi chip's: board.LED on a Pico W) can be a DigitalInOut, as the RP2 port allows (its
+// common_hal_digitalio_validate_pin); every other peripheral still asks for a microcontroller pin.
+#include "bindings/cyw43/__init__.h"
+const mcu_pin_obj_t *common_hal_digitalio_validate_pin(mp_obj_t obj) {
+    return validate_obj_is_free_pin_including_cyw43(obj, MP_QSTR_pin);
+}
+#endif

@@ -36,6 +36,16 @@ CHIP_PIN(GPIO26, 26)
 CHIP_PIN(GPIO27, 27)
 CHIP_PIN(GPIO28, 28)
 CHIP_PIN(GPIO29, 29)
-CHIP_PIN(CYW0, 30)
-CHIP_PIN(CYW1, 31)
-CHIP_PIN(CYW2, 32)
+// (The Wi-Fi chip's pins: CywPin objects where CIRCUITPY_CYW43 is on, as on a board: common-hal/microcontroller/Pin.c
+// defines CHIP_CYW_PIN; anywhere else they're plain pins.)
+#ifndef CHIP_CYW_PIN
+#define CHIP_CYW_PIN(name, n) CHIP_PIN(name, n)
+#define CHIP_CYW_PIN_DEFAULTED
+#endif
+CHIP_CYW_PIN(CYW0, 30)
+CHIP_CYW_PIN(CYW1, 31)
+CHIP_CYW_PIN(CYW2, 32)
+#ifdef CHIP_CYW_PIN_DEFAULTED
+#undef CHIP_CYW_PIN
+#undef CHIP_CYW_PIN_DEFAULTED
+#endif

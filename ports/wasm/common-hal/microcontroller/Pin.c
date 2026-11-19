@@ -27,8 +27,18 @@
         .base = { .type = &mcu_pin_type }, \
         .number = (n), \
     };
+#if CIRCUITPY_CYW43
+// The Wi-Fi chip's pins (CYW0-CYW2: the LED, SMPS mode, VBUS sense) are cyw43.CywPin, as on a Pico W or Pico 2 W.
+#include "bindings/cyw43/__init__.h"
+#define CHIP_CYW_PIN(name, n) \
+    const mcu_pin_obj_t pin_##name = { \
+        .base = { .type = &cyw43_pin_type }, \
+        .number = (n), \
+    };
+#endif
 #include WASM_CHIP_PINS
 #undef CHIP_PIN
+#undef CHIP_CYW_PIN
 
 // Lookup table for pin_number -> pin object
 static const mcu_pin_obj_t *const pin_table[GPIO_MAX_PINS] = {
