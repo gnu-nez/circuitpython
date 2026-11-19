@@ -160,6 +160,8 @@ endif
 # device header, the clock peripherals as static registers (shims/samd, port/samd_clocks.c: its clock_init() at start).
 ifneq ($(filter samd,$(WASM_MODULES_ON)),)
 SAMD_TOP = ../atmel-samd
+# (its submodules, for make submodules: a fresh clone has them empty; the verification at 394 found it)
+GIT_SUBMODULES += ports/atmel-samd/asf4 ports/atmel-samd/peripherals
 CFLAGS += -DCIRCUITPY_SAMD=1 -DSAM_D5X_E5X -Ishims/samd -I$(SAMD_TOP)/asf4/samd51/include -I$(SAMD_TOP)/asf4_conf/samd51 -I$(SAMD_TOP)/peripherals
 SRC_C += ports/atmel-samd/bindings/samd/__init__.c ports/atmel-samd/bindings/samd/Clock.c \
 	ports/atmel-samd/peripherals/samd/sam_d5x_e5x/clocks.c ports/atmel-samd/peripherals/samd/clocks.c port/samd_clocks.c
