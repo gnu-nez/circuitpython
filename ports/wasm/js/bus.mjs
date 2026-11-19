@@ -369,6 +369,25 @@ export class HardwareBus {
         x.resolve({ done: true, data });
     }
 
+    /** The DVI framebuffer's pixel (x, y) as [r, g, b] (0-255), as the monitor shows it: 1 and 2 bits grayscale, 4 bits
+     *  RGB in a nibble (its fourth bit ignored), 8 RGB332, 16 RGB565, 32 RGB888 (as picodvi's documentation). */
+    dviPixel(x, y) {
+        const d = this.dvi;
+        if (!d) return null;
+        const mem = new DataView(this._memory.buffer, d.ptr + y * d.stride);
+        const bits = x * d.depth;
+        if (d.depth < 8) {
+            const byte = mem.getUint8(bits >> 3), v = (byte >> (bits & 7)) & ((1 << d.depth) - 1);
+            if (d.depth === 4) return [(v & 4) ? 255 : 0, (v & 2) ? 255 : 0, (v & 1) ? 255 : 0];
+            const g = Math.round((v * 255) / ((1 << d.depth) - 1));
+            return [g, g, g];
+        }
+        if (d.depth === 8) { const v = mem.getUint8(x); return [Math.round(((v >> 5) & 7) * 255 / 7), Math.round(((v >> 2) & 7) * 255 / 7), Math.round((v & 3) * 255 / 3)]; }
+        if (d.depth === 16) { const v = mem.getUint16(x * 2, true); return [Math.round(((v >> 11) & 31) * 255 / 31), Math.round(((v >> 5) & 63) * 255 / 63), Math.round((v & 31) * 255 / 31)]; }
+        const v = mem.getUint32(x * 4, true);
+        return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+    }
+
     _ps2Device(id) {
         const port = this._ps2?.get(id);
         return port ? (this.ps2Devices || []).find((d) => d.data === port.data && d.clock === port.clock) : null;
@@ -516,6 +535,12 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // picodvi (common-hal): the framebuffer the HSTX scans out, which the DVI monitor part shows (dviPixel).
+            picodvi_open: (ptr, width, height, depth, stride, outWidth) => {
+                this.dvi = { ptr, width, height, depth, stride, outWidth, outHeight: outWidth === 640 ? 480 : 400 };
+                return 0;
+            },
+            picodvi_close: () => { this.dvi = null; return 0; },
             // ps2io (common-hal): a PS/2 port, a keyboard part on its pins (js/devices/ps2_keyboard.mjs).
             ps2_open: (data, clock) => {
                 const id = this._ps2Next = (this._ps2Next || 0) + 1;

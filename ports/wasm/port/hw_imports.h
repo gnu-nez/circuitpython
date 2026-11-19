@@ -256,3 +256,9 @@ __attribute__((import_module("hw"), import_name("ps2_pop")))
 int32_t hw_ps2_pop(uint32_t id);
 __attribute__((import_module("hw"), import_name("ps2_cmd")))
 int32_t hw_ps2_cmd(uint32_t id, uint32_t byte);
+
+// picodvi (common-hal): the framebuffer the HSTX scans out (the page's DVI monitor reads it), and its end.
+__attribute__((import_module("hw"), import_name("picodvi_open")))
+uint32_t hw_picodvi_open(uint32_t *framebuffer, uint32_t width, uint32_t height, uint32_t color_depth, uint32_t row_stride, uint32_t output_width);
+__attribute__((import_module("hw"), import_name("picodvi_close")))
+uint32_t hw_picodvi_close(void);

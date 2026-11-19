@@ -164,3 +164,11 @@ CFLAGS += -DCIRCUITPY_SAMD=1 -DSAM_D5X_E5X -Ishims/samd -I$(SAMD_TOP)/asf4/samd5
 SRC_C += ports/atmel-samd/bindings/samd/__init__.c ports/atmel-samd/bindings/samd/Clock.c \
 	ports/atmel-samd/peripherals/samd/sam_d5x_e5x/clocks.c ports/atmel-samd/peripherals/samd/clocks.c port/samd_clocks.c
 endif
+
+# picodvi (CircuitPython's own binding, ports/raspberrypi/bindings/picodvi: Framebuffer, shown with framebufferio),
+# built on request (WASM_MODULES_ON) for the RP2350 boards, over the port's own common-hal/picodvi (the RP2350's modes,
+# pins and buffer layout; the page's DVI monitor scans it out).
+ifneq ($(filter picodvi,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_PICODVI=1 -Ishims/picodvi
+SRC_C += ports/raspberrypi/bindings/picodvi/__init__.c ports/raspberrypi/bindings/picodvi/Framebuffer.c common-hal/picodvi/Framebuffer.c
+endif
