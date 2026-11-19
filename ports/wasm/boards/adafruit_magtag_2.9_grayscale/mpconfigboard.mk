@@ -25,9 +25,11 @@ CIRCUITPY_ALARM_PRESERVE_DIOS = 1
 # builds the rest).
 WASM_MODULES_OFF = bitops paralleldisplaybus i2ctarget
 # frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
-WASM_MODULES_ON = frequencyio ps2io
+WASM_MODULES_ON = frequencyio ps2io espidf
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audioio audiobusio
 WASM_AUDIO_BUSIO = i2sout
+# The MagTag's ESP32-S2 module has 2 MB of PSRAM (CircuitPython's CIRCUITPY_ESP_PSRAM_SIZE = 2MB): espidf.get_total_psram().
+WASM_ESP_PSRAM_SIZE = 2097152
