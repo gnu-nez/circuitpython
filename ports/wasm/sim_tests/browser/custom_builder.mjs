@@ -158,6 +158,21 @@ for (const mode of ['', '&worker=0']) {
         `a FeatherWing's screen (${mode ? 'page' : 'worker'} mode): drawn red (${centre}); the canvas got the press (${downs.length ? downs[0].map((v) => v.toFixed(2)).join(', ') : 'NOT'}, ${presses === 1 ? 'first press' : 'pressed again'}); the page's copy touched at ${point ? `${point.x.toFixed(2)}, ${point.y.toFixed(2)}` : 'nothing'}, ${released ? 'released' : 'NOT released'}; the program read ${saw ? `"${saw[0]}"` : 'no touch'}${sawRelease ? ' and the release' : ', NOT the release'}`);
 }
 
+// The DVI monitor part on a Pico 2 W (picodvi), in worker mode and the page's: the picture the board sends out, on its
+// 640x480 screen, doubled (the red bar at 80-239 x 200-219).  In worker mode its twin paints only if the page imported
+// its module (DEVICE_MODULES: nine parts' weren't, their screens blank there).
+const dviLink = await encodeCustomBoard(JSON.parse(readText(path.join(root, 'sim_tests', 'custom', 'dvi-monitor.json'), 'utf8')));
+for (const mode of ['', '&worker=0']) {
+    await page.goto(`${base}/board.html?custom=${dviLink}${mode}`); await ready();
+    await page.evaluate((c) => { document.getElementById('code').value = c; }, readText(path.join(root, 'sim_tests', 'custom', 'dvi_code.py'), 'utf8'));
+    await page.click('#run');
+    await page.waitForFunction(() => /drawn|Error/.test(document.getElementById('console').textContent), null, { timeout: 20000 }).catch(() => {});
+    const sel = '[data-part="mon"] canvas.part-display';
+    await page.waitForFunction((s) => { const c = document.querySelector(s); return c && c.getContext('2d').getImageData(120, 205, 1, 1).data[0] === 255; }, sel, { timeout: 10000 }).catch(() => {});
+    const px = await page.evaluate((s) => { const c = document.querySelector(s); if (!c) return null; const g = c.getContext('2d'); const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3)).join(','); return { size: [c.width, c.height], inside: at(120, 205), edge: at(238, 219), outside: at(242, 205), corner: at(20, 20) }; }, sel);
+    check(px && px.size.join('x') === '640x480' && px.inside === '255,0,0' && px.edge === '255,0,0' && px.outside === '0,0,0' && px.corner === '0,0,0',
+        `the DVI monitor (${mode ? 'page' : 'worker'} mode): 640x480, the red bar doubled exactly in place (${JSON.stringify(px)})`);
+}
 await app.close();
 server.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);

@@ -1,0 +1,6 @@
+{
+  "format": "cpwasm-custom-board/1",
+  "name": "Pico 2 W with a DVI monitor",
+  "base": "raspberry_pi_pico2_w",
+  "parts": [{ "id": "mon", "type": "dvi_monitor", "pins": {} }]
+}
