@@ -265,6 +265,22 @@ static void core_init(void) {
         fs_user_mount_t *v = filesystem_circuitpy();
         if (!fat_mounted) {
             fat_mounted = true;
+            // A fresh drive gets the markers CircuitPython's filesystem_init writes on a board with USB (all ten have
+            // it): empty files that tell a computer mounting the drive not to keep a change journal (macOS's
+            // .fseventsd/no_log), index it (.metadata_never_index) or put a trash on it (.Trashes, .Trash-1000), so it
+            // fills no small drive with junk.  Here they matter when a saved drive image (.img) is mounted by a host;
+            // folder exports leave them out (the page's drive panel and MCP's export hide them: js/board.mjs,
+            // mcp/simulator.mjs), so a program's os.listdir("/") is a board's.
+            if (fresh && v) {
+                FIL fp;
+                static const char *const markers[] = { "/.fseventsd/no_log", "/.metadata_never_index", "/.Trashes", "/.Trash-1000" };
+                f_mkdir(&v->fatfs, "/.fseventsd");
+                for (size_t i = 0; i < MP_ARRAY_SIZE(markers); i++) {
+                    if (f_open(&v->fatfs, &fp, markers[i], FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+                        f_close(&fp);
+                    }
+                }
+            }
             #if WASM_HAS_SDCARDIO
             // A fresh drive on a board with sdcardio gets /sd (and its placeholder.txt), as CircuitPython's
             // filesystem_init makes it when built with its sdcardio (this port's sdcardio is a stand-in): the
@@ -280,8 +296,6 @@ static void core_init(void) {
                     f_close(&fp);
                 }
             }
-            #else
-            (void)fresh;
             #endif
             wasm_fat_seed();                // the host's folder, once (the host writes the drive itself later)
             filesystem_set_internal_writable_by_usb(!wasm_drive_shared());
