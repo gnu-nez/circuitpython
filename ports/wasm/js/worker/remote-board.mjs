@@ -23,7 +23,9 @@ import { apply, collectClasses, wrap } from './mirror.mjs';
 const SNAP_GIVE_UP_MS = 1000;           // a snapshot request with no answer for this long is asked again
 
 const DEVICE_MODULES = ['ble', 'button', 'crickit', 'encoder', 'esp32spi', 'featherwings', 'galactic_unicorn', 'il0373', 'ili9341', 'ir', 'led',
-    'lis3dh', 'microphone', 'neopixel', 'rfm69', 'sensors', 'ssd1680', 'switch', 'sx1276', 'touchpad', 'touchscreen', 'adt7410', 'analog'];
+    'lis3dh', 'microphone', 'neopixel', 'rfm69', 'sensors', 'ssd1680', 'switch', 'sx1276', 'touchpad', 'touchscreen', 'adt7410', 'analog',
+    // (every module a part's device comes from, so its twin has its class's methods here: sim_tests/custom/test_twin_classes.mjs)
+    'ds18b20', 'dvi_monitor', 'i2c_controller', 'mcp2515', 'ps2_keyboard', 'signal', 'spi_controller', 'ssd1306', 'ssd1327'];
 
 export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas = null, onStdout, audio = null, network = false, debug = false, jspi = true, fatImage = null, custom = null }) {
     const worker = new Worker(new URL('./vm-worker.mjs', import.meta.url), { type: 'module' });
