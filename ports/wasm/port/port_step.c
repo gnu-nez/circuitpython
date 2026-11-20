@@ -265,10 +265,11 @@ static void core_init(void) {
         fs_user_mount_t *v = filesystem_circuitpy();
         if (!fat_mounted) {
             fat_mounted = true;
-            #if WASM_SD_SLOT
-            // A fresh drive on a board with an SD card slot gets /sd, as CircuitPython's filesystem_init
-            // makes it when built with its sdcardio (this port's sdcardio is a stand-in): the mount
-            // point storage.mount needs.
+            #if WASM_HAS_SDCARDIO
+            // A fresh drive on a board with sdcardio gets /sd (and its placeholder.txt), as CircuitPython's
+            // filesystem_init makes it when built with its sdcardio (this port's sdcardio is a stand-in): the
+            // mount point storage.mount needs.  Whether the board has a card slot or not (a Pico 2 W hasn't;
+            // the PiCowbell Camera guides mount a card at /sd): it was WASM_SD_SLOT, the slot, until 405.
             if (fresh && v) {
                 FIL fp;
                 UINT w;

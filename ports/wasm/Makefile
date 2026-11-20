@@ -426,6 +426,10 @@ $(OBJ): $(CONFIG_STAMP)
 
 SRC_QSTR += $(SRC_C) $(SRC_CXX) $(SHARED_SRC_C)
 
+# A board with sdcardio (its manifest freezes the stand-in, modules/sdcard_sim, as the fidelity gate keeps it where the
+# real firmware has CircuitPython's): a fresh CIRCUITPY gets /sd, as filesystem_init makes it with sdcardio built.
+WASM_HAS_SDCARDIO := $(if $(and $(FROZEN_MANIFEST),$(shell grep -l sdcard_sim $(FROZEN_MANIFEST) 2>/dev/null)),1,0)
+CFLAGS += -DWASM_HAS_SDCARDIO=$(WASM_HAS_SDCARDIO)
 ifneq ($(FROZEN_MANIFEST),)
 CFLAGS += -DMICROPY_QSTR_EXTRA_POOL=mp_qstr_frozen_const_pool
 CFLAGS += -DMICROPY_MODULE_FROZEN_MPY
