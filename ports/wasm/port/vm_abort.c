@@ -142,8 +142,16 @@ void wasm_background_run_all(void) {
     #if WASM_AUDIO_C
     // CircuitPython's own audio outputs refilled after the callbacks, a buffer at a time with the callbacks run
     // between, as a board's DMA paces them (port/audio_stream.c): still a background task, never preempted.
-    extern void wasm_audio_refill_paced(void);
-    wasm_audio_refill_paced();
+    // Only from the outermost run, never from one nested inside a callback: an MP3 decoder's input refill (a
+    // callback) reading its card through Python (the sdcardio stand-in) runs the VM, whose hook runs the background
+    // tasks again; a pull there took audio from the decoder in the middle of updating its input, its next frame's
+    // sync word wasn't in the buffer yet, and it reported the stream done: a card's MP3 ended early, more often the
+    // more the machine was loaded (more audio due at once).  A board's DMA refill is a background task, and those
+    // never nest.
+    if (background_depth == 1) {
+        extern void wasm_audio_refill_paced(void);
+        wasm_audio_refill_paced();
+    }
     #endif
     background_depth--;
 }
