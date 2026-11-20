@@ -22,7 +22,8 @@
 // snapshot brings the worker's state either way.
 
 export const SKIP = new Set(['_bus', 'bus', 'air', 'airs', 'links', 'onLog', 'onAnnounce', 'onSend', 'onChange', '_memory', '_exports',
-    'context', '_net', 'network', 'audio', '_aud', '_audioFor', 'hostHandlers', 'i2cFallback', '_held', '_hold']);
+    'context', '_net', 'network', 'audio', '_aud', '_audioFor', 'hostHandlers', 'i2cFallback', '_held', '_hold',
+    '_webcam']);     // (_webcam: the camera's frame from the page, sent by its call; not carried back in snapshots)
 
 const isTyped = (v) => ArrayBuffer.isView(v) || v instanceof ArrayBuffer;
 

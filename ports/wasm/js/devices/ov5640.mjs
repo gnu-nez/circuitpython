@@ -53,8 +53,24 @@ export class OV5640 {
         else if (path === 0x00 && (fmt & 0xf0) === 0x30) kind = 'yuyv';
         return { kind, width, height };
     }
-    /** The picture at time t (ms) as RGB bytes, width x height: eight colour bars, a white square crossing them. */
+    /** The page's webcam (js/ui/webcam.mjs) as the picture: RGB bytes, w x h, the latest frame; null for the test
+     *  pattern again.  (In _webcam: the worker mirror leaves it out of snapshots, js/worker/mirror.mjs SKIP.) */
+    setPicture(rgb, w, h) { this._webcam = rgb ? { rgb, w, h } : null; this.webcamFrames = rgb ? (this.webcamFrames || 0) + 1 : 0; }
+    /** The picture at time t (ms) as RGB bytes, width x height: the webcam's latest frame scaled to fill it, or the
+     *  test pattern (eight colour bars, a white square crossing them). */
     picture(width, height, t = 0) {
+        const cam = this._webcam;
+        if (cam) {
+            const rgb = new Uint8Array(width * height * 3);
+            for (let y = 0; y < height; y++) {
+                const sy = Math.min(cam.h - 1, Math.floor((y * cam.h) / height));
+                for (let x = 0; x < width; x++) {
+                    const sx = Math.min(cam.w - 1, Math.floor((x * cam.w) / width)), s = (sy * cam.w + sx) * 3, o = (y * width + x) * 3;
+                    rgb[o] = cam.rgb[s]; rgb[o + 1] = cam.rgb[s + 1]; rgb[o + 2] = cam.rgb[s + 2];
+                }
+            }
+            return rgb;
+        }
         const bars = [[255, 255, 255], [255, 255, 0], [0, 255, 255], [0, 255, 0], [255, 0, 255], [255, 0, 0], [0, 0, 255], [0, 0, 0]];
         const rgb = new Uint8Array(width * height * 3), side = Math.max(2, Math.floor(height / 4));
         const sx = Math.floor(((t / 20) % Math.max(1, width - side))), sy = Math.floor((height - side) / 2);

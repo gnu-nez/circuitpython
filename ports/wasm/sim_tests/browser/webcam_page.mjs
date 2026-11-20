@@ -1,0 +1,82 @@
+// sim_tests/browser/custom_builder.mjs — the page's custom board builder (js/ui/custom-builder.mjs),
+// as a person uses it: opened from the picker, parts added and their pins chosen, a clash said, the
+// file exported, saved and opened (the page becomes the custom board, the picker lists it), a file imported.
+//   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/custom_builder.mjs   (it serves the page itself)
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// The page, served from the port's folder on a free port (as magtag_page.mjs serves it).
+import http from 'node:http';
+import { watchWorkerLines } from './worker_lines.mjs';
+import { readFileSync as readServed } from 'node:fs';
+const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',
+    '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const server = http.createServer((req, res) => {
+    const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    res.end(readServed(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
+const { _electron: electron } = require('playwright-core');
+const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const page = await app.firstWindow();
+
+// The OV5640 part's "Use webcam" (js/ui/webcam.mjs) on a Pico 2 W, in worker mode and the page's, with Chromium's fake
+// camera (--use-fake-device-for-media-stream; the permission granted, --use-fake-ui-for-media-stream): a program sets
+// the camera to RGB565 160x120 over I2C, as adafruit_ov5640 does, and captures through CircuitPython's imagecapture
+// twice a second, printing the mean colour.  The test pattern first; the webcam's picture after the click (the mean
+// changes, the camera counts its frames); the pattern again after "Test pattern" (the white first bar).
+//   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/webcam_page.mjs        (from ports/wasm, the Pico 2 W built)
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+const { encodeCustomBoard } = await import('../../js/custom/board.mjs');
+const link = await encodeCustomBoard({ format: 'cpwasm-custom-board/1', name: 'Pico 2 W with a camera', base: 'raspberry_pi_pico2_w',
+    parts: [{ id: 'cam', type: 'ov5640', pins: { data0: 'GP6', pclk: 'GP3', vsync: 'GP0', href: 'GP2' } }] });
+const code = `import board, busio, imagecapture, time
+i2c = busio.I2C(board.GP5, board.GP4)
+while not i2c.try_lock():
+    pass
+for reg, val in ((0x501F, 1), (0x4300, 0x61), (0x3808, 0), (0x3809, 160), (0x380A, 0), (0x380B, 120)):
+    i2c.writeto(0x3C, bytes((reg >> 8, reg & 255, val)))
+cap = imagecapture.ParallelImageCapture(data_pins=[getattr(board, "GP%d" % n) for n in range(6, 14)], clock=board.GP3, vsync=board.GP0, href=board.GP2)
+buf = bytearray(160 * 120 * 2)
+n = 0
+while True:
+    cap.capture(buf)
+    r = g = b = k = 0
+    for i in range(0, len(buf), 2 * 97):
+        v = (buf[i] << 8) | buf[i + 1]
+        r += v >> 11; g += (v >> 5) & 63; b += v & 31; k += 1
+    n += 1
+    print("frame", n, "mean", r * 255 // (31 * k), g * 255 // (63 * k), b * 255 // (31 * k), "first", hex((buf[0] << 8) | buf[1]))
+    time.sleep(0.5)
+`;
+const lastMean = () => page.evaluate(() => { const m = [...document.getElementById('console').textContent.matchAll(/frame (\d+) mean (\d+) (\d+) (\d+) first (0x[0-9a-f]+)/g)].pop(); return m ? { n: +m[1], mean: [+m[2], +m[3], +m[4]], first: m[5] } : null; });
+const waitFrames = async (after, more = 2) => { await page.waitForFunction(([a, k]) => { const m = [...document.getElementById('console').textContent.matchAll(/frame (\d+) mean/g)].pop(); return m && +m[1] >= a + k; }, [after, more], { timeout: 20000 }).catch(() => {}); return lastMean(); };
+for (const mode of ['', '&worker=0']) {
+    await page.goto(`${base}/board.html?custom=${link}${mode}`); await ready();
+    await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
+    await page.click('#run');
+    const pattern = await waitFrames(0, 2);
+    await page.click('[data-part="cam"] button[data-control="Use webcam"]');
+    await page.waitForTimeout(1500);
+    const cam = await waitFrames(pattern ? pattern.n : 0, 3);
+    const frames = await page.evaluate(() => sim.devices.custom.cam.webcamFrames || 0);
+    await page.click('[data-part="cam"] button[data-control="Test pattern"]');
+    await page.waitForTimeout(500);
+    const back = await waitFrames(cam ? cam.n : 0, 3);
+    const differ = pattern && cam && pattern.mean.some((v, i) => Math.abs(v - cam.mean[i]) > 20);
+    check(pattern && pattern.first === '0xffff' && differ && frames > 0 && back && back.first === '0xffff',
+        `the webcam as the camera's picture (${mode ? 'page' : 'worker'} mode): pattern mean ${pattern && pattern.mean}, webcam mean ${cam && cam.mean} (${frames} frames given), the pattern again (first ${back && back.first})`);
+}
+await app.close();
+server.close();
+console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
+process.exit(failed ? 1 : 0);

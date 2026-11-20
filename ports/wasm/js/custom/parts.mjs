@@ -119,6 +119,9 @@ export const PARTS = {
             (bus.cameras ||= []).push(cam);
             return bus.addI2C(address, cam, scl === null ? {} : { bus: scl });
         },
+        // (The computer's webcam as the camera's picture, on the page: js/ui/webcam.mjs, loaded when clicked.)
+        controls: [{ kind: 'button', label: 'Use webcam', act: async (d) => (await import('../ui/webcam.mjs')).startWebcam(d) },
+            { kind: 'button', label: 'Test pattern', act: async (d) => (await import('../ui/webcam.mjs')).stopWebcam(d) }],
     },
     dvi_monitor: {
         title: 'DVI monitor: shows the picture a board sends out through picodvi (the HSTX pins, GPIO12-19)', pins: {},
