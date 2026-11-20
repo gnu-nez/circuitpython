@@ -1,7 +1,7 @@
 // picodvi (CircuitPython's own binding over the port's common-hal/picodvi, the RP2350's rules) on the Pico 2 W, as the
 // Pico DVI Sock guide uses it: a 320x240 16-bit framebuffer on the HSTX pins, shown through framebufferio; the DVI
 // monitor's pixels (the bus's dviPixel); CircuitPython's own refusals: a size it hasn't, a pin outside GPIO12-19, a
-// second framebuffer (display busses: one).  A failed Framebuffer() keeps its display-bus slot, as on a board
+// second framebuffer (display busses: one); the DVI monitor part showing it, the picture doubled to its 640x480.  A failed Framebuffer() keeps its display-bus slot, as on a board
 // (candidate issue R): the program releases displays between, as a real one must.  When code.py ends CircuitPython shows
 // its terminal there: the pixels are read while the program's picture is up.
 //   node sim_tests/picodvi/test_picodvi.mjs        (from ports/wasm, the Pico 2 W built)
@@ -48,7 +48,8 @@ print("drawn")
 time.sleep(2)
 print("done")
 `);
-const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive });
+const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive, custom: { format: 'cpwasm-custom-board/1', name: 'dvi', base: 'raspberry_pi_pico2_w',
+    parts: [{ id: 'mon', type: 'dvi_monitor', pins: {} }] } });     // (a DVI monitor on it: js/devices/dvi_monitor.mjs)
 await sim.start();
 sim.runFile('/code.py');
 // (Read while the program's picture is up: when code.py ends, CircuitPython shows its terminal on the display, as a
@@ -56,6 +57,10 @@ sim.runFile('/code.py');
 await sim.waitFor({ timeoutMs: 20000, until: () => /\ndrawn|Error:/.test(sim.readConsole({ all: true })) });
 await sim.waitFor({ timeoutMs: 1500, minMs: 500, until: () => false });
 const dvi = sim.bus.dvi && { ...sim.bus.dvi }, red = sim.bus.dviPixel(60, 105), black = sim.bus.dviPixel(10, 10);
+const mon = sim.devices.custom.mon, screen = new Uint8ClampedArray(640 * 480 * 4);
+mon.paint(screen);
+const at = (x, y) => JSON.stringify(Array.from(screen.slice((y * 640 + x) * 4, (y * 640 + x) * 4 + 3)));
+const monitor = { mode: mon.mode && [mon.mode.outWidth, mon.mode.outHeight], frames: mon.frames, inside: at(120, 205), edge: at(238, 219), outside: at(242, 205), corner: at(20, 20) };
 await sim.waitFor({ timeoutMs: 20000, until: () => /\ndone|Error:/.test(sim.readConsole({ all: true })) });
 const out = sim.readConsole({ all: true });
 sim.close();
@@ -64,5 +69,7 @@ check(/pin: Invalid clk_dp pin/.test(out), 'a pin outside the HSTX\'s GPIO12-19:
 check(/fb 320 240 16/.test(out) && dvi && dvi.stride === 640 && dvi.outWidth === 640 && dvi.outHeight === 480, `320x240 at 16 bits: a 640-byte row, scanned out as 640x480 (${JSON.stringify(dvi && [dvi.stride, dvi.outWidth, dvi.outHeight])})`, out);
 check(/second: RuntimeError Too many display busses/.test(out), 'a second framebuffer: refused (one display bus, as on a board)', out);
 check(JSON.stringify(red) === '[255,0,0]' && JSON.stringify(black) === '[0,0,0]', `framebufferio drew into it: the monitor shows the red bar (${JSON.stringify(red)}) on black (${JSON.stringify(black)})`, out);
+check(JSON.stringify(monitor.mode) === '[640,480]' && monitor.frames > 2 && monitor.inside === '[255,0,0]' && monitor.edge === '[255,0,0]' && monitor.outside === '[0,0,0]' && monitor.corner === '[0,0,0]',
+    `the DVI monitor: 640x480, the picture doubled to fill it, the bar exactly in place (${JSON.stringify(monitor)})`, out);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);
