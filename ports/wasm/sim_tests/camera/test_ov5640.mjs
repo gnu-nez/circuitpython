@@ -1,7 +1,8 @@
 // The OV5640 camera part (js/devices/ov5640.mjs) and imagecapture (CircuitPython's own binding over the port's
 // common-hal, the RP2's rules) on a Pico 2 W, wired as the PiCowbell Camera guide, through the bundle's own
 // adafruit_ov5640 driver (its autofocus firmware loaded, the camera's microcontroller started): the chip ID, an RGB565
-// QQVGA capture (160x120, 38400 bytes) with the test pattern's pixels (white bar, red bar).
+// QQVGA capture (160x120, 38400 bytes) with the test pattern's pixels (white bar, red bar); YUYV; JPEG, decoded on the
+// board by CircuitPython's own jpegio back to the pattern.
 //   node sim_tests/camera/test_ov5640.mjs        (from ports/wasm, the Pico 2 W built; CPWASM_BUNDLE_LIB the bundle's lib)
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +28,20 @@ cam.capture(buf)
 px = lambda x, y: buf[(y * cam.width + x) * 2] | (buf[(y * cam.width + x) * 2 + 1] << 8)
 print("size", cam.width, cam.height, len(buf))
 print("white", hex(px(2, 2)), "red", hex(px(102, 2)))
+cam.colorspace = adafruit_ov5640.OV5640_COLOR_YUV
+yuv = bytearray(cam.capture_buffer_size)
+cam.capture(yuv)
+print("yuv", len(yuv), "white Y", yuv[4], "black Y", yuv[(2 * cam.width + 155) * 2])
+cam.colorspace = adafruit_ov5640.OV5640_COLOR_JPEG
+jpg = cam.capture(bytearray(cam.capture_buffer_size))
+print("jpeg", bytes(jpg[:2]) == b"\\xff\\xd8", bytes(jpg[-2:]) == b"\\xff\\xd9")
+import displayio, jpegio
+d = jpegio.JpegDecoder()
+w, h = d.open(jpg)
+bmp = displayio.Bitmap(w, h, 65535)
+d.decode(bmp)
+rgb = lambda v: (lambda s: ((s >> 11) << 3, ((s >> 5) & 63) << 2, (s & 31) << 3))(((v & 255) << 8) | (v >> 8))   # (jpegio: RGB565_SWAPPED)
+print("decoded", w, h, "white", rgb(bmp[10, 100]), "red", rgb(bmp[110, 100]), "blue", rgb(bmp[130, 100]))
 print("done")
 `);
 const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive, custom: { format: 'cpwasm-custom-board/1', name: 'camera', base: 'raspberry_pi_pico2_w',
@@ -38,7 +53,10 @@ const out = sim.readConsole({ all: true });
 const cam = sim.devices.custom.cam;
 sim.close();
 check(/chip 0x5640/.test(out), 'the driver reads the chip ID (0x5640) and loads its autofocus firmware (the camera\'s microcontroller started)', out);
-check(/size 160 120 38400/.test(out) && cam.output().kind === 'rgb565', 'QQVGA in RGB565 from the driver\'s registers: 160x120, a 38400-byte buffer', out);
-check(/white 0xffff red 0xf800/.test(out) && cam.captures === 1, 'one capture through imagecapture: the test pattern\'s white and red bars', out);
+check(/size 160 120 38400/.test(out), 'QQVGA in RGB565 from the driver\'s registers: 160x120, a 38400-byte buffer', out);
+check(/white 0xffff red 0xf800/.test(out) && cam.captures === 3, 'one capture through imagecapture: the test pattern\'s white and red bars', out);
+check(/yuv 38400 white Y 255 black Y 0/.test(out), 'YUV (YUYV) at QQVGA: 38400 bytes, white Y 255, black Y 0', out);
+check(/jpeg True True/.test(out) && /decoded 160 120 white \(248, 252, 248\) red \(248, 0, 0\) blue \(0, 0, 248\)/.test(out),
+    'JPEG (encoded on the camera, js/devices/jpeg_encoder.mjs): FF D8 to FF D9, decoded by CircuitPython\'s own jpegio to the pattern', out);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);

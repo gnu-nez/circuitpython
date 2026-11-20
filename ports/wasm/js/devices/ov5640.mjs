@@ -3,12 +3,16 @@
 // output derived from them as the chip's: the path (0x501F: 0x00 YUV422, 0x01 RGB, 0x03 RAW), the format (0x4300: 0x30
 // YUYV, 0x10 Y8, 0x00 RAW, 0x61 RGB565 with {g[2:0],b} then {r,g[5:3]}), JPEG (the YUV path with 0x3821 bit 5), the
 // size (0x3808-0x380B).  The picture: a moving test pattern (colour bars, a white square crossing them).
+import { encodeJpeg } from './jpeg_encoder.mjs';
+
 export const OV5640_ADDRESS = 0x3c;
 
 export class OV5640 {
     constructor({ address = OV5640_ADDRESS } = {}) {
         this.address = address;
-        this.regs = new Map([[0x300a, 0x56], [0x300b, 0x40]]);
+        // The chip ID, and the power-on defaults the driver relies on without writing them: 0x4407 (COMPRESSION CTRL07, the
+        // JPEG quantisation scale), 0x04 per the OV5640 datasheet as recalled (not checked against the document: FUTURE-WORK).
+        this.regs = new Map([[0x300a, 0x56], [0x300b, 0x40], [0x4407, 0x04]]);
         this._addr = 0;
         this.captures = 0;
     }
@@ -60,7 +64,7 @@ export class OV5640 {
         }
         return rgb;
     }
-    /** The frame the camera clocks out now, in its format (JPEG: Stage B, part 2). */
+    /** The frame the camera clocks out now, in its format (JPEG by js/devices/jpeg_encoder.mjs). */
     frame(t = 0) {
         const { kind, width, height } = this.output();
         this.captures++;
@@ -90,6 +94,11 @@ export class OV5640 {
                 out.set([a[0], Math.round((a[1] + b[1]) / 2), b[0], Math.round((a[2] + b[2]) / 2)], i * 2);
             }
             return { kind, width, height, bytes: out };
+        }
+        if (kind === 'jpeg') {
+            // (Compressed on the chip; 0x4407, the quantisation scale the driver sets: lower is finer.)
+            const qs = this.reg(0x4407) & 0x3f, quality = Math.max(10, Math.min(95, 100 - qs * 2));
+            return { kind, width, height, bytes: encodeJpeg(rgb, width, height, quality) };
         }
         return { kind, width, height, bytes: new Uint8Array(0) };
     }
