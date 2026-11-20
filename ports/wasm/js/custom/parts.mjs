@@ -24,6 +24,7 @@ import { SPIController } from '../devices/spi_controller.mjs';
 import { PS2Keyboard } from '../devices/ps2_keyboard.mjs';
 import { DVIMonitor, DVI_SCREEN } from '../devices/dvi_monitor.mjs';
 import { OV5640 } from '../devices/ov5640.mjs';
+import { NeoKey1x4 } from '../devices/neokey.mjs';
 import { SpiTft } from '../devices/featherwings.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
@@ -102,6 +103,12 @@ export const PARTS = {
                     px[o] = ((v >> 11) & 31) * 255 / 31; px[o + 1] = ((v >> 5) & 63) * 255 / 63; px[o + 2] = (v & 31) * 255 / 31; px[o + 3] = 255;
                 }
             } }],
+    },
+    neokey1x4: {
+        title: 'NeoKey 1x4 (seesaw, I2C 0x30-0x33): four keys with NeoPixels', bus: 'i2c', address: 0x30, addresses: [0x30, 0x31, 0x32, 0x33],
+        pins: {}, options: {},
+        attach: (bus, g, o, { address, scl }) => bus.addI2C(address, new NeoKey1x4({ address }), scl === null ? {} : { bus: scl }),
+        controls: [0, 1, 2, 3].map((i) => ({ kind: 'button', label: `Key ${i + 1}`, act: (d) => { d.press(i); setTimeout(() => d.release(i), 200); } })),
     },
     ov5640: {
         title: 'OV5640 camera (I2C 0x3C to set it up; its picture through imagecapture on 8 sequential data pins from data0)', bus: 'i2c', address: 0x3c, addresses: [0x3c],
