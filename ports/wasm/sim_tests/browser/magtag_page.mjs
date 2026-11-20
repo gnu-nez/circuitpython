@@ -1077,7 +1077,9 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     page.off('dialog', accept);
     // At the start, the drive CircuitPython makes on a board's first start (its code.py and settings.toml;
     // boot_out.txt once it has booted), nothing else.
-    const freshList = (t) => t.split(' ').filter((p) => p && !/boot_out/.test(p)).join(' ') === '/code.py /settings.toml';
+    // (CircuitPython's own fresh drive: code.py, settings.toml, and on a board with sdcardio, as the MagTag, /sd's placeholder.txt:
+    // supervisor/shared/filesystem.c; the simulator's has it since 405.)
+    const freshList = (t) => t.split(' ').filter((p) => p && !/boot_out/.test(p)).join(' ') === '/code.py /sd/placeholder.txt /settings.toml';
     check(freshList(atStart) && picked.demo === '__drive__' && /^# Interval timer/.test(picked.code) && mode1 === 'Timer mode' && again && mode2
         && /\/boot\.py .*\/code\.py .*\/timer\.toml/.test(kept) && saved && cleared === '' && fresh.fresh && !fresh.opt,
         `the Drive card with one's own program: code.py added -> "code.py on the drive" in the editor; Run: ${mode1}; Run again: ${again ? 'ran' : 'refused'}; Reset holding A: ${mode2 || 'no edit mode'}, files kept; Edit + Save timer.toml (${saved}); Remove all; Start fresh`);
