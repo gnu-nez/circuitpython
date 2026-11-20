@@ -343,7 +343,9 @@
     "GP27": 27,
     "LIGHT_SENSOR": 28,
     "GP28": 28,
-    "A2": 28
+    "A2": 28,
+    "VOLTAGE_MONITOR": 29,
+    "A3": 29
    }
   },
   "pimoroni_galactic_unicorn": {
@@ -398,7 +400,9 @@
     "GP27": 27,
     "LIGHT_SENSOR": 28,
     "GP28": 28,
-    "A2": 28
+    "A2": 28,
+    "VOLTAGE_MONITOR": 29,
+    "A3": 29
    }
   },
   "pimoroni_stellar_unicorn": {
@@ -453,7 +457,9 @@
     "GP27": 27,
     "LIGHT_SENSOR": 28,
     "GP28": 28,
-    "A2": 28
+    "A2": 28,
+    "VOLTAGE_MONITOR": 29,
+    "A3": 29
    }
   },
   "raspberry_pi_pico2_w": {
@@ -482,9 +488,6 @@
     "GP20": 20,
     "GP21": 21,
     "GP22": 22,
-    "SMPS_MODE": 31,
-    "LED": 30,
-    "VBUS_SENSE": 32,
     "GP26_A0": 26,
     "GP26": 26,
     "A0": 26,
@@ -666,10 +669,7 @@
    "GPIO26": 26,
    "GPIO27": 27,
    "GPIO28": 28,
-   "GPIO29": 29,
-   "CYW0": 30,
-   "CYW1": 31,
-   "CYW2": 32
+   "GPIO29": 29
   },
   "samd21g18": {
    "PA00": 0,
