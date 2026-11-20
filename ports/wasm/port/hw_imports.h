@@ -262,3 +262,8 @@ __attribute__((import_module("hw"), import_name("picodvi_open")))
 uint32_t hw_picodvi_open(uint32_t *framebuffer, uint32_t width, uint32_t height, uint32_t color_depth, uint32_t row_stride, uint32_t output_width);
 __attribute__((import_module("hw"), import_name("picodvi_close")))
 uint32_t hw_picodvi_close(void);
+
+// imagecapture (common-hal): the frame the camera on these data pins clocks out now, into the buffer (the rest zeroed);
+// the bytes it gave.
+__attribute__((import_module("hw"), import_name("camera_capture")))
+uint32_t hw_camera_capture(uint32_t data0, uint32_t data_count, void *buffer, uint32_t len);

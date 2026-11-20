@@ -183,3 +183,12 @@ CFLAGS += -DCIRCUITPY_ESPIDF=1 -Ishims/espidf -DWASM_ESP_PSRAM_SIZE=$(or $(WASM_
 SRC_C += ports/espressif/bindings/espidf/__init__.c common-hal/espidf/__init__.c port/espidf.c
 LDFLAGS += -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free    # (port/espidf.c counts the C heap's use)
 endif
+
+# imagecapture (CircuitPython's own binding and shared module, its continuous capture's weak defaults raising, as on
+# the RP2), built on request (WASM_MODULES_ON) for the RP2 boards, over the port's own common-hal/imagecapture (the
+# RP2's pin rules; a camera part on the data pins gives the frame).
+ifneq ($(filter imagecapture,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_IMAGECAPTURE=1
+SRC_C += shared-bindings/imagecapture/__init__.c shared-bindings/imagecapture/ParallelImageCapture.c \
+	shared-module/imagecapture/ParallelImageCapture.c common-hal/imagecapture/ParallelImageCapture.c
+endif

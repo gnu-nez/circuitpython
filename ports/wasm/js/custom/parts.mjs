@@ -23,6 +23,7 @@ import { I2CController } from '../devices/i2c_controller.mjs';
 import { SPIController } from '../devices/spi_controller.mjs';
 import { PS2Keyboard } from '../devices/ps2_keyboard.mjs';
 import { DVIMonitor, DVI_SCREEN } from '../devices/dvi_monitor.mjs';
+import { OV5640 } from '../devices/ov5640.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -82,6 +83,16 @@ export const PARTS = {
         title: 'PS/2 keyboard (ps2io): type text, and it answers the board\'s commands', pins: { data: 'digital', clock: 'digital' },
         attach: (bus, g) => bus.addPinDevice(new PS2Keyboard(g.data, g.clock)),
         controls: [{ kind: 'button', label: 'Type "Hello"', act: (d) => d.type('Hello') }],
+    },
+    ov5640: {
+        title: 'OV5640 camera (I2C 0x3C to set it up; its picture through imagecapture on 8 sequential data pins from data0)', bus: 'i2c', address: 0x3c, addresses: [0x3c],
+        pins: { data0: 'digital', pclk: 'digital', vsync: 'digital', href: 'digital' }, options: {},
+        attach: (bus, g, o, { address, scl }) => {
+            const cam = new OV5640({ address });
+            cam.data0 = g.data0; cam.pclk = g.pclk; cam.vsync = g.vsync; cam.href = g.href;
+            (bus.cameras ||= []).push(cam);
+            return bus.addI2C(address, cam, scl === null ? {} : { bus: scl });
+        },
     },
     dvi_monitor: {
         title: 'DVI monitor: shows the picture a board sends out through picodvi (the HSTX pins, GPIO12-19)', pins: {},

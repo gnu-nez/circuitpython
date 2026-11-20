@@ -22,4 +22,4 @@ CIRCUITPY_ALARM = 0
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
-WASM_MODULES_ON = cyw43 picodvi
+WASM_MODULES_ON = cyw43 picodvi imagecapture

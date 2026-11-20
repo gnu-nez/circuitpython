@@ -182,3 +182,9 @@ void claim_pin_number(uint8_t pin_number) {
         claim_pin(pin_table[pin_number]);
     }
 }
+
+// The pin's number (shared-bindings/microcontroller/Pin.c's validate_pins uses it: imagecapture's data pins), as
+// every port has it.
+uint8_t common_hal_mcu_pin_number(const mcu_pin_obj_t *pin) {
+    return pin->number;
+}

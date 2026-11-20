@@ -523,6 +523,18 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // imagecapture (common-hal): the frame the camera on these data pins clocks out (js/devices/ov5640.mjs), into
+            // the buffer, the rest zeroed; the bytes it gave (0: no camera there).
+            camera_capture: (data0, count, ptr, len) => {
+                const out = new Uint8Array(this._memory.buffer, ptr, len);
+                out.fill(0);
+                const cam = (this.cameras || []).find((c) => c.data0 === data0);
+                if (!cam) return 0;
+                const f = cam.frame(this.now());
+                const n = Math.min(len, f.bytes.length);
+                out.set(f.bytes.subarray(0, n));
+                return n;
+            },
             // picodvi (common-hal): the framebuffer the HSTX scans out, which the DVI monitor part shows (dviPixel).
             picodvi_open: (ptr, width, height, depth, stride, outWidth) => {
                 this.dvi = { ptr, width, height, depth, stride, outWidth, outHeight: outWidth === 640 ? 480 : 400 };
