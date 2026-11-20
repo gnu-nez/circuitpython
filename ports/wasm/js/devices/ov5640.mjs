@@ -1,7 +1,7 @@
 // The OV5640 camera (Stage B, part 1), as CircuitPython's adafruit_ov5640 drives it: an I2C target (SCCB) at 0x3C with
 // 16-bit register addresses, its chip ID (0x300A/0x300B: 0x56 0x40), every register the driver writes kept, and its
 // output derived from them as the chip's: the path (0x501F: 0x00 YUV422, 0x01 RGB, 0x03 RAW), the format (0x4300: 0x30
-// YUYV, 0x10 Y8, 0x00 RAW, 0x61 RGB565 with {g[2:0],b} then {r,g[5:3]}), JPEG (the YUV path with 0x3821 bit 5), the
+// YUYV, 0x10 Y8, 0x00 RAW, 0x61 RGB565, big-endian: {r,g[5:3]} then {g[2:0],b}), JPEG (the YUV path with 0x3821 bit 5), the
 // size (0x3808-0x380B).  The picture: a moving test pattern (colour bars, a white square crossing them).
 import { encodeJpeg } from './jpeg_encoder.mjs';
 
@@ -73,8 +73,10 @@ export class OV5640 {
             const out = new Uint8Array(width * height * 2);
             for (let i = 0; i < width * height; i++) {
                 const r = rgb[i * 3] >> 3, g = rgb[i * 3 + 1] >> 2, b = rgb[i * 3 + 2] >> 3;
-                out[i * 2] = ((g & 7) << 5) | b;             // (0x61: {g[2:0], b[4:0]} first)
-                out[i * 2 + 1] = (r << 3) | (g >> 3);        //        {r[4:0], g[5:3]} second
+                // (0x61: big-endian, {r[4:0], g[5:3]} first, {g[2:0], b[4:0]} second: as the guides show it, their
+                // bitmaps read through ColorConverter(input_colorspace=RGB565_SWAPPED) on a little-endian board.)
+                out[i * 2] = (r << 3) | (g >> 3);
+                out[i * 2 + 1] = ((g & 7) << 5) | b;
             }
             return { kind, width, height, bytes: out };
         }

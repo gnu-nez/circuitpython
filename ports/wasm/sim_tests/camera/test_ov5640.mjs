@@ -25,7 +25,7 @@ print("chip", hex(cam.chip_id))
 cam.colorspace = adafruit_ov5640.OV5640_COLOR_RGB
 buf = bytearray(cam.capture_buffer_size)
 cam.capture(buf)
-px = lambda x, y: buf[(y * cam.width + x) * 2] | (buf[(y * cam.width + x) * 2 + 1] << 8)
+px = lambda x, y: (buf[(y * cam.width + x) * 2] << 8) | buf[(y * cam.width + x) * 2 + 1]   # (big-endian, as the camera sends it)
 print("size", cam.width, cam.height, len(buf))
 print("white", hex(px(2, 2)), "red", hex(px(102, 2)))
 cam.colorspace = adafruit_ov5640.OV5640_COLOR_YUV

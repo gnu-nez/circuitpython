@@ -24,6 +24,7 @@ import { SPIController } from '../devices/spi_controller.mjs';
 import { PS2Keyboard } from '../devices/ps2_keyboard.mjs';
 import { DVIMonitor, DVI_SCREEN } from '../devices/dvi_monitor.mjs';
 import { OV5640 } from '../devices/ov5640.mjs';
+import { SpiTft } from '../devices/featherwings.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -83,6 +84,24 @@ export const PARTS = {
         title: 'PS/2 keyboard (ps2io): type text, and it answers the board\'s commands', pins: { data: 'digital', clock: 'digital' },
         attach: (bus, g) => bus.addPinDevice(new PS2Keyboard(g.data, g.clock)),
         controls: [{ kind: 'button', label: 'Type "Hello"', act: (d) => d.type('Hello') }],
+    },
+    st7789: {
+        title: 'ST7789 240x240 TFT on SPI (as the 1.3" and 1.54" breakouts: the glass shows controller rows 80-319, the drivers\' rowstart=80)',
+        bus: 'spi', pins: { cs: 'digital', dc: 'digital' }, options: {},
+        attach: (bus, g, o, { sck }) => {
+            const tft = new SpiTft({ cs: g.cs, dc: g.dc, width: 240, height: 320, clock: sck ?? undefined });
+            tft.window = { x: 0, y: 80, w: 240, h: 240 };       // (the panel's glass on the controller's 240x320 memory)
+            bus.addSPI(tft);
+            return tft;
+        },
+        controls: [{ kind: 'display', size: () => [240, 240], version: (d) => `${d.updates}:${d.on}`,
+            paint: (d, px) => {
+                const f = d.tft.frame, on = d.on, W = d.tft.width, win = d.window;
+                for (let y = 0; y < win.h; y++) for (let x = 0; x < win.w; x++) {
+                    const v = on ? f[(win.y + y) * W + win.x + x] : 0, o = (y * win.w + x) * 4;
+                    px[o] = ((v >> 11) & 31) * 255 / 31; px[o + 1] = ((v >> 5) & 63) * 255 / 63; px[o + 2] = (v & 31) * 255 / 31; px[o + 3] = 255;
+                }
+            } }],
     },
     ov5640: {
         title: 'OV5640 camera (I2C 0x3C to set it up; its picture through imagecapture on 8 sequential data pins from data0)', bus: 'i2c', address: 0x3c, addresses: [0x3c],
