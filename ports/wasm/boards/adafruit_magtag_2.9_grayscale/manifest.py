@@ -10,7 +10,7 @@ module("adafruit_connection_manager.py", "../../../../frozen/Adafruit_CircuitPyt
 module("adafruit_requests.py", "../../../../frozen/Adafruit_CircuitPython_Requests", opt=3)
 module("adafruit_fakerequests.py", "../../../../frozen/Adafruit_CircuitPython_FakeRequests", opt=3)
 package("adafruit_portalbase", base_path="../../../../frozen/Adafruit_CircuitPython_PortalBase", opt=3)
-for name in ("wifi", "socketpool", "ssl", "ipaddress"):
+for name in ("wifi", "socketpool", "ssl", "ipaddress", "mdns"):
     module(name + ".py", "../../modules/network_sim", opt=3)
 # The modules the real MagTag firmware has as C, Python stand-ins here, as the other boards freeze them
 # (tools/fidelity_gate.py found the MagTag had none): audio (its speaker: audioio through the ESP32-S2's DAC,

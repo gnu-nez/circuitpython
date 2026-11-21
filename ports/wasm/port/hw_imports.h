@@ -75,6 +75,10 @@ __attribute__((import_module("hw"), import_name("net_enabled")))
 int32_t hw_net_enabled(void);
 __attribute__((import_module("hw"), import_name("net_resolve")))
 int32_t hw_net_resolve(const char *host, uint32_t host_len);
+// _simnet.mdns: a JSON request (advertise, withdraw, find) to the simulated LAN's mDNS registry (js/net/bridge.mjs),
+// its JSON reply in out (its length; negative: no network attached).
+__attribute__((import_module("hw"), import_name("net_mdns")))
+int32_t hw_net_mdns(const char *req, size_t req_len, char *out, size_t out_cap);
 __attribute__((import_module("hw"), import_name("net_result")))
 int32_t hw_net_result(int32_t id, char *out, uint32_t out_cap);
 __attribute__((import_module("hw"), import_name("net_open")))

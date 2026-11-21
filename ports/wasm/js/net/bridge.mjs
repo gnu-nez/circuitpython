@@ -64,6 +64,11 @@ export class Policy {
     }
 }
 
+// The simulated LAN's mDNS registry (modules/network_sim/mdns.py through _simnet.mdns): the services every simulated
+// board in this JavaScript session advertises, so boards find each other; a board's own aren't in its own answers.
+const MDNS_LAN = new Map();       // "bridge id|type|proto|instance" -> { owner, hostname, instance, type, proto, port, txt, ip }
+let mdnsBridges = 0;
+
 export class NetworkBridge {
     /**
      * @param {object} o {enabled, allow: [patterns], deny: [patterns], backend, log(line)}
@@ -270,6 +275,21 @@ export class NetworkBridge {
         const str = (ptr, len) => new TextDecoder().decode(bus._bytes(ptr, len));
         return {
             net_enabled: () => (this.enabled ? 1 : 0),
+            net_mdns: (reqPtr, reqLen, outPtr, outCap) => {
+                const req = JSON.parse(str(reqPtr, reqLen)), me = (this._mdnsId ||= ++mdnsBridges);
+                let reply = [];
+                if (req.op === 'advertise' && this.enabled) {
+                    MDNS_LAN.set(`${me}|${req.type}|${req.proto}|${req.instance}`, { owner: me, hostname: req.hostname, instance: req.instance, type: req.type, proto: req.proto, port: req.port, txt: req.txt || [], ip: req.ip || null });
+                } else if (req.op === 'withdraw') {
+                    for (const [k, v] of MDNS_LAN) if (v.owner === me) MDNS_LAN.delete(k);
+                } else if (req.op === 'find' && this.enabled) {
+                    reply = [...MDNS_LAN.values()].filter((v) => v.owner !== me && v.type === req.type && v.proto === req.proto)
+                        .map(({ owner, ...v }) => v);
+                }
+                const text = new TextEncoder().encode(JSON.stringify(reply));
+                bus._bytes(outPtr, Math.min(outCap, text.length)).set(text.subarray(0, outCap));
+                return Math.min(outCap, text.length);
+            },
             net_resolve: (hostPtr, hostLen) => this.resolve(str(hostPtr, hostLen)),
             net_result: (id, outPtr, outCap) => {
                 const r = this.result(id);

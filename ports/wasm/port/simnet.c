@@ -36,6 +36,20 @@ static mp_obj_t simnet_resolve(mp_obj_t host_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(simnet_resolve_obj, simnet_resolve);
 
+// mdns (modules/network_sim/mdns.py): a JSON request to the simulated LAN's mDNS registry, its JSON reply (None: no
+// network attached).
+static mp_obj_t simnet_mdns(mp_obj_t req_in) {
+    size_t len;
+    const char *req = mp_obj_str_get_data(req_in, &len);
+    char out[2048];
+    int32_t n = hw_net_mdns(req, len, out, sizeof(out));
+    if (n < 0) {
+        return mp_const_none;
+    }
+    return mp_obj_new_str(out, n < (int32_t)sizeof(out) ? (size_t)n : sizeof(out));
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(simnet_mdns_obj, simnet_mdns);
+
 static mp_obj_t simnet_result(mp_obj_t id_in) {
     char buf[256];
     int32_t n = hw_net_result(mp_obj_get_int(id_in), buf, sizeof(buf));
@@ -127,6 +141,7 @@ static const mp_rom_map_elem_t simnet_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__simnet) },
     { MP_ROM_QSTR(MP_QSTR_enabled), MP_ROM_PTR(&simnet_enabled_obj) },
     { MP_ROM_QSTR(MP_QSTR_resolve), MP_ROM_PTR(&simnet_resolve_obj) },
+    { MP_ROM_QSTR(MP_QSTR_mdns), MP_ROM_PTR(&simnet_mdns_obj) },
     { MP_ROM_QSTR(MP_QSTR_result), MP_ROM_PTR(&simnet_result_obj) },
     { MP_ROM_QSTR(MP_QSTR_open), MP_ROM_PTR(&simnet_open_obj) },
     { MP_ROM_QSTR(MP_QSTR_state), MP_ROM_PTR(&simnet_state_obj) },

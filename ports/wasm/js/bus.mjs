@@ -48,7 +48,7 @@ const MP_ENODEV = 19;
 
 // hw.net_* without a network bridge attached: the network isn't there.
 const NO_NETWORK = {
-    net_enabled: () => 0, net_resolve: () => 0, net_result: () => -23, net_open: () => 0,
+    net_enabled: () => 0, net_resolve: () => 0, net_result: () => -23, net_open: () => 0, net_mdns: () => -23,
     net_state: () => -23, net_send: () => -23, net_recv: () => -23, net_close: () => 0,
     net_listen: () => -23, net_accept: () => -23,
 };
