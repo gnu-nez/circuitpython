@@ -267,3 +267,13 @@ uint32_t hw_picodvi_close(void);
 // the bytes it gave.
 __attribute__((import_module("hw"), import_name("camera_capture")))
 uint32_t hw_camera_capture(uint32_t data0, uint32_t data_count, void *buffer, uint32_t len);
+
+// rgbmatrix (common-hal): the RGB565 framebuffer a HUB75 panel shows (width, its length in bytes, the bit depth),
+// and its end (paused, deinit).
+__attribute__((import_module("hw"), import_name("rgbmatrix_open")))
+uint32_t hw_rgbmatrix_open(void *framebuffer, uint32_t width, uint32_t len, uint32_t bit_depth);
+__attribute__((import_module("hw"), import_name("rgbmatrix_close")))
+uint32_t hw_rgbmatrix_close(void);
+// rgbmatrix: Protomatter's timer running (1) or stopped (0): the panel lit only while it runs.
+__attribute__((import_module("hw"), import_name("rgbmatrix_running")))
+uint32_t hw_rgbmatrix_running(uint32_t on);

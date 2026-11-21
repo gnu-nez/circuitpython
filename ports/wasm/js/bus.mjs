@@ -523,6 +523,10 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // rgbmatrix (common-hal): the RGB565 framebuffer a HUB75 panel part shows (js/devices/hub75.mjs), and its end.
+            rgbmatrix_open: (ptr, width, len, depth) => { this.rgbmatrix = { ptr, width, height: len / 2 / width, depth }; return 0; },
+            rgbmatrix_close: () => { this.rgbmatrix = null; return 0; },
+            rgbmatrix_running: (on) => { if (this.rgbmatrix) this.rgbmatrix.running = !!on; return 0; },
             // imagecapture (common-hal): the frame the camera on these data pins clocks out (js/devices/ov5640.mjs), into
             // the buffer, the rest zeroed; the bytes it gave (0: no camera there).
             camera_capture: (data0, count, ptr, len) => {

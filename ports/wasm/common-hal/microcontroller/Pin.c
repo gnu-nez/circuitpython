@@ -188,3 +188,8 @@ void claim_pin_number(uint8_t pin_number) {
 uint8_t common_hal_mcu_pin_number(const mcu_pin_obj_t *pin) {
     return pin->number;
 }
+
+// A pin reset by its number (shared-module/rgbmatrix resets its pins so on deinit), as every port has it.
+void common_hal_mcu_pin_reset_number(uint8_t pin_no) {
+    reset_pin_number(pin_no);
+}

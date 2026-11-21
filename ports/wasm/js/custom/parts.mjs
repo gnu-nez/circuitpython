@@ -26,6 +26,7 @@ import { DVIMonitor, DVI_SCREEN } from '../devices/dvi_monitor.mjs';
 import { OV5640 } from '../devices/ov5640.mjs';
 import { NeoKey1x4 } from '../devices/neokey.mjs';
 import { SharpMemoryDisplay } from '../devices/sharp_memory.mjs';
+import { Hub75Panel } from '../devices/hub75.mjs';
 import { SpiTft } from '../devices/featherwings.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
@@ -104,6 +105,13 @@ export const PARTS = {
                     px[o] = ((v >> 11) & 31) * 255 / 31; px[o + 1] = ((v >> 5) & 63) * 255 / 63; px[o + 2] = (v & 31) * 255 / 31; px[o + 3] = 255;
                 }
             } }],
+    },
+    hub75: {
+        title: 'HUB75 RGB LED matrix (rgbmatrix: Protomatter): 64x32, 32x16, 64x64 or 32x32', pins: {},
+        options: { size: { values: ['64x32', '32x16', '64x64', '32x32'], default: '64x32' } },
+        attach: (bus, g, o) => { const [w, h] = (o.size || '64x32').split('x').map(Number); return bus.addPinDevice(new Hub75Panel({ width: w, height: h })); },
+        controls: [{ kind: 'display', size: (d) => [d.width * 4, d.height * 4], version: (d) => d.frames,
+            paint: (d, px) => { const W = d.width * 4; for (let y = 0; y < d.height * 4; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, on = (x % 4 < 3) && (y % 4 < 3), [r, g, b] = d.pixel(x >> 2, y >> 2); px[o] = on ? r : 0; px[o + 1] = on ? g : 0; px[o + 2] = on ? b : 0; px[o + 3] = 255; } } }],
     },
     sharp_memory: {
         title: 'Sharp Memory LCD on SPI (its chip select active high): 144x168, 168x144 or 400x240', bus: 'spi',

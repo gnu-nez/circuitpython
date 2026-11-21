@@ -200,3 +200,18 @@ CFLAGS += -DCIRCUITPY_SHARPDISPLAY=1
 SRC_C += shared-bindings/sharpdisplay/__init__.c shared-bindings/sharpdisplay/SharpMemoryFramebuffer.c \
 	shared-module/sharpdisplay/__init__.c shared-module/sharpdisplay/SharpMemoryFramebuffer.c
 endif
+
+
+# rgbmatrix (CircuitPython's own binding and shared module over Protomatter's real core, lib/protomatter/src/core.c,
+# with the simulator's architecture layer force-included there only: shims/protomatter/wasm_arch.h), built on request
+# (WASM_MODULES_ON) for the boards whose firmware has it; the port's timer hooks point the HUB75 panel part at the
+# framebuffer.  Protomatter is a submodule: make submodules fetches it.
+ifneq ($(filter rgbmatrix,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += lib/protomatter
+CFLAGS += -DCIRCUITPY_RGBMATRIX=1
+SRC_C += shared-bindings/rgbmatrix/__init__.c shared-bindings/rgbmatrix/RGBMatrix.c \
+	shared-module/rgbmatrix/__init__.c shared-module/rgbmatrix/RGBMatrix.c \
+	lib/protomatter/src/core.c common-hal/rgbmatrix/RGBMatrix.c
+$(BUILD)/lib/protomatter/src/core.o: CFLAGS += -include shims/protomatter/wasm_arch.h -Ilib/protomatter/src -I../../lib/protomatter/src
+LDFLAGS += -Wl,--wrap=_PM_swapbuffer_maybe       # (common-hal/rgbmatrix: the row interrupt's swap, done at once)
+endif
