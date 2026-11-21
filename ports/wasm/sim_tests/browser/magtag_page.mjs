@@ -613,14 +613,15 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const pathm = await import('node:path');
     const lib = {};
     const walk = async (dir, rel) => { for (const e of await rd(dir, { withFileTypes: true })) { if (e.isDirectory()) await walk(pathm.join(dir, e.name), `${rel}/${e.name}`); else if (e.name.endsWith('.py')) lib[`${rel}/${e.name}`] = await rf(pathm.join(dir, e.name), 'utf8'); } };
-    for (const l of ['adafruit_ble', 'adafruit_bluefruit_connect']) await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, l), `/lib/${l}`);
+    // (adafruit_airlift: a PyPortal's _bleio is the HCI one, its AirLift started in Bluetooth mode as real programs do.)
+    for (const l of ['adafruit_ble', 'adafruit_bluefruit_connect', 'adafruit_airlift']) await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, l), `/lib/${l}`);
     // In the worker mode: the phone's requests go through the worker.
     await page.goto(`${base}/board.html?board=adafruit_pyportal&worker`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const code = ['from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
         'from adafruit_ble.services.nordic import UARTService', 'from adafruit_bluefruit_connect.packet import Packet',
         'from adafruit_bluefruit_connect.button_packet import ButtonPacket', 'from adafruit_bluefruit_connect.color_packet import ColorPacket',
-        'ble = BLERadio()', 'ble.name = "PhoneTest"', 'uart = UARTService()', 'ble.start_advertising(ProvideServicesAdvertisement(uart))',
+        'from adafruit_airlift.esp32 import ESP32', 'ble = BLERadio(ESP32().start_bluetooth())', 'ble.name = "PhoneTest"', 'uart = UARTService()', 'ble.start_advertising(ProvideServicesAdvertisement(uart))',
         'while not ble.connected:', '    pass', 'line = uart.readline()', 'print("from the phone", line)', 'uart.write(line.upper())',
         'n = 0', 'while n < 2:', '    p = Packet.from_stream(uart)', '    if isinstance(p, ButtonPacket) and p.pressed:', '        print("button", p.button); n += 1',
         '    elif isinstance(p, ColorPacket):', '        print("color", p.color); n += 1'].join('\n');
