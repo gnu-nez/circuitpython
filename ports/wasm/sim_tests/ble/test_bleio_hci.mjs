@@ -15,7 +15,7 @@ const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('== skipped: CPWASM_BUNDLE_LIB (the bundle\'s lib) not set'); process.exit(0); }
 const run = async (board, code, parts = []) => {
     const drive = mkdtempSync(path.join(os.tmpdir(), 'bleio-'));
-    cpSync(path.join(lib, 'adafruit_airlift'), path.join(drive, 'lib', 'adafruit_airlift'), { recursive: true });
+    for (const l of ['adafruit_airlift', 'adafruit_ble']) cpSync(path.join(lib, l), path.join(drive, 'lib', l), { recursive: true });
     writeFileSync(path.join(drive, 'code.py'), code);
     const custom = parts.length ? { format: 'cpwasm-custom-board/1', name: 'b', base: board, parts } : undefined;
     const sim = new Simulator({ board, drive, custom });
@@ -59,12 +59,28 @@ try:
     _bleio.Adapter()
 except NotImplementedError as e:
     print("new:", e)
+try:
+    _bleio.set_adapter(_bleio.adapter)
+except NotImplementedError as e:
+    print("set native:", e)
 print("done")
 `);
 const airlift = await run('raspberry_pi_pico2_w', `import board, _bleio
 from adafruit_airlift.esp32 import ESP32
 esp = ESP32(reset=board.GP15, gpio0=board.GP12, busy=board.GP14, chip_select=board.GP13, tx=board.GP16, rx=board.GP17)
 a = esp.start_bluetooth()
+print("module adapter", _bleio.adapter)
+try:
+    _bleio.Adapter(uart=a._hci[0], rts=a._hci[1], cts=a._hci[2])
+except RuntimeError as e:
+    print("second:", e)
+from adafruit_ble import BLERadio
+from adafruit_ble.advertising.standard import ProvideServicesAdvertisement
+from adafruit_ble.services.nordic import UARTService
+ble = BLERadio(a)
+uart = UARTService()
+ble.start_advertising(ProvideServicesAdvertisement(uart))
+print("advertising", ble.advertising)
 _bleio.set_adapter(a)
 print("airlift", type(a).__name__, a.enabled, a.address is not None)
 print("done")
@@ -77,7 +93,9 @@ check(/set: adapter must be of type Adapter or None, not int/.test(hci) && /set 
 const cts = (hci.match(/cts (True|False)/) || [])[1];
 check(cts === 'True' ? /no coprocessor: Timeout waiting to write HCI request/.test(hci) : /no coprocessor: Timeout waiting for HCI response/.test(hci),
     `no co-processor answering: hci.c's timeout for CTS ${cts} (active low)`, out);
-check(/adapter True/.test(native) && /new: Cannot create a new Adapter; use _bleio\.adapter;/.test(native), 'the Bluefruit (native): its adapter built in, a new one refused', out);
+check(/adapter True/.test(native) && /new: Cannot create a new Adapter; use _bleio\.adapter;/.test(native) && /set native: Read-only/.test(native), 'the Bluefruit (native): its adapter built in, a new one refused, set_adapter "Read-only"', out);
+check(/module adapter None/.test(airlift) && /second: Too many Adapters/.test(airlift) && /advertising True/.test(airlift),
+    'HCI: Adapter(...) claims CircuitPython\'s one adapter object (a second: "Too many Adapters"); BLERadio(adapter) advertises a service without set_adapter, as a PyPortal program does', out);
 check(/airlift Adapter True True/.test(airlift), 'an AirLift part started by adafruit_airlift (its boot banner, Bluetooth mode): the adapter enabled and answering', out);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);

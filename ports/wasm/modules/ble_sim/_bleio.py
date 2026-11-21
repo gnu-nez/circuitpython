@@ -22,6 +22,10 @@ import os as _os
 # nRF52840 has the native one (its adapter built in), as has the simulator's own generic board (no real counterpart).
 _NATIVE = not any(chip in _os.uname().machine.lower() for chip in ("samd51", "rp2040", "rp2350"))
 _MISSING = object()
+# CircuitPython's one adapter object (common_hal_bleio_adapter_obj), which its services, characteristics and
+# connections use whatever _bleio.adapter names: built in on native builds; on HCI ones claimed by Adapter(...),
+# which enables it (so BLERadio(adapter) works without set_adapter, as on a board).
+_obj = None
 
 
 class BluetoothError(Exception):
@@ -46,8 +50,8 @@ def _req(op, **kw):
         raw = _simhost.request("ble", json.dumps(kw).encode())
     except OSError as e:
         # No BLE radio on the bus (ENODEV): with an HCI adapter, no co-processor answers: the HCI layer's timeouts.
-        if e.errno == 19 and adapter is not None and adapter._hci is not None:
-            adapter._hci_timeout()
+        if e.errno == 19 and adapter is not None and _obj._hci is not None:
+            _obj._hci_timeout()
         raise
     r = json.loads(raw)
     if "error" in r:
@@ -193,7 +197,7 @@ class Service:
         self.remote = _remote is not None
         self.connection = _remote
         if _remote is None:
-            adapter._local_services.append(self)
+            _obj._local_services.append(self)
 
     @property
     def characteristics(self):
@@ -223,12 +227,12 @@ class Characteristic:
         ch = cls(service, uuid, properties, max_length, value, False)
         ch.user_description = user_description
         service._chars.append(ch)
-        adapter._publish()
+        _obj._publish()
         return ch
 
     @property
     def value(self):
-        adapter._poll()
+        _obj._poll()
         if self._remote:
             self._value = bytes(_req("read", conn=self.service.connection._conn, service=self.service.uuid._key(),
                                      char=self.uuid._key())["data"])
@@ -283,13 +287,13 @@ class CharacteristicBuffer:
 
     @property
     def in_waiting(self):
-        adapter._poll()
+        _obj._poll()
         return len(self._data)
 
     def _wait(self, count):
         end = time.monotonic() + self._timeout
         while len(self._data) < count:
-            adapter._poll()
+            _obj._poll()
             if len(self._data) >= count or time.monotonic() >= end:
                 break
             time.sleep(0.01)
@@ -313,7 +317,7 @@ class CharacteristicBuffer:
     def readline(self):
         end = time.monotonic() + self._timeout
         while b"\n" not in self._data and time.monotonic() < end:
-            adapter._poll()
+            _obj._poll()
             time.sleep(0.01)
         i = self._data.find(b"\n")
         n = i + 1 if i >= 0 else len(self._data)
@@ -347,7 +351,7 @@ class PacketBuffer:
             self._packets.pop(0)
 
     def readinto(self, buf):
-        adapter._poll()
+        _obj._poll()
         if not self._packets:
             return 0
         p = self._packets.pop(0)
@@ -375,7 +379,7 @@ class Connection:
 
     @property
     def connected(self):
-        adapter._poll()
+        _obj._poll()
         return self._connected
 
     @property
@@ -393,7 +397,7 @@ class Connection:
         if self._connected:
             _req("disconnect", conn=self._conn)
             self._connected = False
-            adapter._drop(self)
+            _obj._drop(self)
 
     def discover_remote_services(self, service_uuids_whitelist=None):
         if self._role != "central":
@@ -425,6 +429,10 @@ class Adapter:
                     raise TypeError("'%s' argument required" % name)
                 if not isinstance(obj, typ):
                     raise TypeError("%s must be of type %s, not %s" % (name, typ.__name__, type(obj).__name__))
+        global _obj  # noqa: PLW0603
+        if not _native and _obj is not None:
+            raise RuntimeError("Too many Adapters")         # (common_hal_bleio_allocate_adapter_or_raise)
+        _obj = self
         self._hci = None if _native else (uart, rts, cts)   # (an HCI adapter's UART and pins; the air is the same)
         self._hello = None
         self._local_services = []
@@ -570,6 +578,8 @@ adapter = Adapter(_native=True) if _NATIVE else None
 
 def set_adapter(new_adapter):
     global adapter  # noqa: PLW0603
+    if _NATIVE:
+        raise NotImplementedError("Read-only")              # (the binding, on native builds)
     if new_adapter is not None and not isinstance(new_adapter, Adapter):
         raise TypeError("adapter must be of type Adapter or None, not %s" % type(new_adapter).__name__)
     adapter = new_adapter
