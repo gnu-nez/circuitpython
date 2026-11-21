@@ -24,6 +24,7 @@ import { SPIController } from '../devices/spi_controller.mjs';
 import { PS2Keyboard } from '../devices/ps2_keyboard.mjs';
 import { DVIMonitor, DVI_SCREEN } from '../devices/dvi_monitor.mjs';
 import { OV5640 } from '../devices/ov5640.mjs';
+import { Esp32Spi } from '../devices/esp32spi.mjs';
 import { NeoKey1x4 } from '../devices/neokey.mjs';
 import { SharpMemoryDisplay } from '../devices/sharp_memory.mjs';
 import { Hub75Panel } from '../devices/hub75.mjs';
@@ -130,6 +131,11 @@ export const PARTS = {
         pins: {}, options: {},
         attach: (bus, g, o, { address, scl }) => bus.addI2C(address, new NeoKey1x4({ address }), scl === null ? {} : { bus: scl }),
         controls: [0, 1, 2, 3].map((i) => ({ kind: 'button', label: `Key ${i + 1}`, act: (d) => { d.press(i); setTimeout(() => d.release(i), 200); } })),
+    },
+    airlift: {
+        title: 'AirLift (ESP32 co-processor): Wi-Fi over SPI (adafruit_esp32spi), or Bluetooth over UART (adafruit_airlift start_bluetooth: _bleio HCI)',
+        bus: 'spi', pins: { cs: 'digital', busy: 'digital', reset: 'digital', gpio0: 'digital', tx: 'digital', rx: 'digital' }, options: {},
+        attach: (bus, g, o, { sck }) => bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: g.cs, busy: g.busy, reset: g.reset, gpio0: g.gpio0, uartTx: g.tx, uartRx: g.rx, clock: sck ?? null }))),
     },
     ov5640: {
         title: 'OV5640 camera (I2C 0x3C to set it up; its picture through imagecapture on 8 sequential data pins from data0)', bus: 'i2c', address: 0x3c, addresses: [0x3c],

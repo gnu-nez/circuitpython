@@ -569,6 +569,9 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const lib = {};
     const walk = async (dir, rel) => { for (const e of await rd(dir, { withFileTypes: true })) { if (e.isDirectory()) await walk(pathm.join(dir, e.name), `${rel}/${e.name}`); else if (e.name.endsWith('.py')) lib[`${rel}/${e.name}`] = await rf(pathm.join(dir, e.name), 'utf8'); } };
     await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_ble'), '/lib/adafruit_ble');
+    // (A PyPortal's _bleio is CircuitPython's HCI one: its AirLift is started in Bluetooth mode by adafruit_airlift, as real
+    // PyPortal BLE programs do, and its adapter given to BLERadio: no adapter otherwise.)
+    await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_airlift'), '/lib/adafruit_airlift');
     const url = `${base}/board.html?board=adafruit_pyportal&blelink&worker=0`;
     await page.goto(url);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
@@ -577,11 +580,11 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const page2 = await app.waitForEvent('window', { timeout: 20000 });
     await page2.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
     const peripheralCode = ['from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
-        'from adafruit_ble.services.nordic import UARTService', 'ble = BLERadio()', 'ble.name = "TabOne"', 'uart = UARTService()',
+        'from adafruit_ble.services.nordic import UARTService', 'from adafruit_airlift.esp32 import ESP32', 'ble = BLERadio(ESP32().start_bluetooth())', 'ble.name = "TabOne"', 'uart = UARTService()',
         'ble.start_advertising(ProvideServicesAdvertisement(uart))', 'print("advertising")', 'while not ble.connected:', '    pass',
         'line = uart.readline()', 'print("tab one got", line)', 'uart.write(line.upper())', 'while ble.connected:', '    pass', 'print("tab one done")'].join('\n');
     const centralCode = ['import time', 'from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
-        'from adafruit_ble.services.nordic import UARTService', 'ble = BLERadio()', 'found = None',
+        'from adafruit_ble.services.nordic import UARTService', 'from adafruit_airlift.esp32 import ESP32', 'ble = BLERadio(ESP32().start_bluetooth())', 'found = None',
         'for adv in ble.start_scan(ProvideServicesAdvertisement, timeout=10):', '    if UARTService in adv.services:', '        found = adv', '        break',
         'ble.stop_scan()', 'conn = ble.connect(found)', 'uart = conn[UARTService]', 'uart.write(b"across tabs\\n")', 'time.sleep(0.5)',
         'print("tab two got", uart.readline())', 'conn.disconnect()'].join('\n');

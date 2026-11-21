@@ -14,6 +14,14 @@ C module; pairing and bonding always succeed; there's no radio timing.
 import json
 import time
 import _simhost
+import os as _os
+
+# The SAMD51 and RP2 boards (the PyPortal, Titano, Feather RP2040 RFM, Pico 2 W, Unicorns) have CircuitPython's HCI
+# _bleio (py/circuitpy_mpconfig.mk: CIRCUITPY_BLEIO_HCI on full builds): Bluetooth through a co-processor (an
+# AirLift's ESP32) on a UART with RTS and CTS, no adapter until a program makes one and sets it.  The Bluefruit's
+# nRF52840 has the native one (its adapter built in), as has the simulator's own generic board (no real counterpart).
+_NATIVE = not any(chip in _os.uname().machine.lower() for chip in ("samd51", "rp2040", "rp2350"))
+_MISSING = object()
 
 
 class BluetoothError(Exception):
@@ -34,7 +42,14 @@ class ConnectionError(BluetoothError):  # noqa: A001 (the C module's name)
 
 def _req(op, **kw):
     kw["op"] = op
-    r = json.loads(_simhost.request("ble", json.dumps(kw).encode()))
+    try:
+        raw = _simhost.request("ble", json.dumps(kw).encode())
+    except OSError as e:
+        # No BLE radio on the bus (ENODEV): with an HCI adapter, no co-processor answers: the HCI layer's timeouts.
+        if e.errno == 19 and adapter is not None and adapter._hci is not None:
+            adapter._hci_timeout()
+        raise
+    r = json.loads(raw)
     if "error" in r:
         raise BluetoothError(r["error"])
     return r
@@ -397,8 +412,20 @@ class Connection:
 
 
 class Adapter:
-    def __init__(self, *, uart=None, rts=None, cts=None):
-        # uart/rts/cts: an HCI adapter (the PyPortal's AirLift); the air is the same.
+    def __init__(self, *, uart=_MISSING, rts=_MISSING, cts=_MISSING, _native=False):
+        if not _native:
+            if _NATIVE:
+                raise NotImplementedError("Cannot create a new Adapter; use _bleio.adapter;")
+            # The HCI binding's arguments (shared-bindings/_bleio/Adapter.c: keyword-only, required, type-checked).
+            import busio
+            import digitalio
+            for name, obj, typ in (("uart", uart, busio.UART), ("rts", rts, digitalio.DigitalInOut),
+                                   ("cts", cts, digitalio.DigitalInOut)):
+                if obj is _MISSING:
+                    raise TypeError("'%s' argument required" % name)
+                if not isinstance(obj, typ):
+                    raise TypeError("%s must be of type %s, not %s" % (name, typ.__name__, type(obj).__name__))
+        self._hci = None if _native else (uart, rts, cts)   # (an HCI adapter's UART and pins; the air is the same)
         self._hello = None
         self._local_services = []
         self._connections = []
@@ -406,7 +433,20 @@ class Adapter:
         self._name = None
         self.enabled = True
 
+    def _hci_timeout(self):
+        # No co-processor answering: hci.c's one-second waits and its errors; CTS is active low, so high means the
+        # request never goes out.
+        time.sleep(1)
+        if self._hci[2].value:
+            raise BluetoothError("Timeout waiting to write HCI request")
+        raise BluetoothError("Timeout waiting for HCI response")
+
     def _id(self):
+        if self._hello is None and self._hci is not None:
+            # An HCI adapter's co-processor must be up in Bluetooth mode (an AirLift reset with CS low), else hci.c's
+            # timeouts.
+            if not _req("hci_ready").get("ready"):
+                self._hci_timeout()
         if self._hello is None:
             self._hello = _req("hello")
         return self._hello
@@ -525,10 +565,11 @@ class Adapter:
         pass
 
 
-adapter = Adapter()
+adapter = Adapter(_native=True) if _NATIVE else None
 
 
 def set_adapter(new_adapter):
     global adapter  # noqa: PLW0603
-    if new_adapter is not None:
-        adapter = new_adapter
+    if new_adapter is not None and not isinstance(new_adapter, Adapter):
+        raise TypeError("adapter must be of type Adapter or None, not %s" % type(new_adapter).__name__)
+    adapter = new_adapter

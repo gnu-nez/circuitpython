@@ -16,3 +16,5 @@ for name in ("usb_hid", "usb_midi", "usb_cdc"):
     module(name + ".py", "../../modules/usb_sim", opt=3)
 for name in ("wifi", "socketpool", "ssl", "ipaddress", "mdns"):
     module(name + ".py", "../../modules/network_sim", opt=3)
+# _bleio: CircuitPython's HCI one (Bluetooth through a co-processor on a UART: an AirLift part), as the real firmware's
+module("_bleio.py", "../../modules/ble_sim", opt=3)

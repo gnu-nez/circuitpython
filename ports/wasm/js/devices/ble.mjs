@@ -82,6 +82,9 @@ export class BleRadio {
     request(req) {
         const air = this.air;
         switch (req.op) {
+        // An HCI board's co-processor (modules/ble_sim/_bleio.py asks before its first command): an AirLift on the bus
+        // out of reset in Bluetooth mode (js/devices/esp32spi.mjs: CS low at reset, adafruit_airlift's start_bluetooth).
+        case 'hci_ready': return { ready: !!this._bus?.pinDevices.some((d) => d.mode === 'ble') };
         case 'hello':
             if (req.name) this.name = req.name;
             return { id: this.id, address: this.address, name: this.name };
@@ -147,6 +150,7 @@ export class BleRadio {
 
     /** Wire the radio to a bus's _simhost "ble" channel. */
     attach(bus) {
+        this._bus = bus;
         bus.hostHandlers.ble = (bytes) => JSON.stringify(this.request(JSON.parse(new TextDecoder().decode(bytes))));
         return this;
     }
