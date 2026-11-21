@@ -192,3 +192,11 @@ CFLAGS += -DCIRCUITPY_IMAGECAPTURE=1
 SRC_C += shared-bindings/imagecapture/__init__.c shared-bindings/imagecapture/ParallelImageCapture.c \
 	shared-module/imagecapture/ParallelImageCapture.c common-hal/imagecapture/ParallelImageCapture.c
 endif
+
+# sharpdisplay (CircuitPython's own binding and shared module: a Sharp Memory LCD's framebuffer, sent over busio.SPI),
+# built on request (WASM_MODULES_ON) for the boards whose real firmware has it; js/devices/sharp_memory.mjs is the panel.
+ifneq ($(filter sharpdisplay,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_SHARPDISPLAY=1
+SRC_C += shared-bindings/sharpdisplay/__init__.c shared-bindings/sharpdisplay/SharpMemoryFramebuffer.c \
+	shared-module/sharpdisplay/__init__.c shared-module/sharpdisplay/SharpMemoryFramebuffer.c
+endif

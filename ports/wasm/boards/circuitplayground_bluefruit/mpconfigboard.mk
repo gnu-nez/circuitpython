@@ -17,3 +17,4 @@ WASM_MODULES_OFF = bitops qrio analogbufio i2ctarget
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio
 WASM_AUDIO_OUTS = audiopwmio audiobusio
+WASM_MODULES_ON = sharpdisplay

@@ -25,6 +25,7 @@ import { PS2Keyboard } from '../devices/ps2_keyboard.mjs';
 import { DVIMonitor, DVI_SCREEN } from '../devices/dvi_monitor.mjs';
 import { OV5640 } from '../devices/ov5640.mjs';
 import { NeoKey1x4 } from '../devices/neokey.mjs';
+import { SharpMemoryDisplay } from '../devices/sharp_memory.mjs';
 import { SpiTft } from '../devices/featherwings.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
@@ -103,6 +104,18 @@ export const PARTS = {
                     px[o] = ((v >> 11) & 31) * 255 / 31; px[o + 1] = ((v >> 5) & 63) * 255 / 63; px[o + 2] = (v & 31) * 255 / 31; px[o + 3] = 255;
                 }
             } }],
+    },
+    sharp_memory: {
+        title: 'Sharp Memory LCD on SPI (its chip select active high): 144x168, 168x144 or 400x240', bus: 'spi',
+        pins: { cs: 'digital' }, options: { size: { values: ['144x168', '168x144', '400x240'], default: '144x168' } },
+        attach: (bus, g, o, { sck }) => {
+            const [w, h] = (o.size || '144x168').split('x').map(Number);
+            const d = new SharpMemoryDisplay({ cs: g.cs, width: w, height: h });
+            if (sck !== null && sck !== undefined) d.clockPin = sck;
+            return bus.addSPI(d);
+        },
+        controls: [{ kind: 'display', size: (d) => [d.width, d.height], version: (d) => d.updates,
+            paint: (d, px) => { for (let i = 0; i < d.pixels.length; i++) { const v = d.pixels[i] ? 0xd8 : 0x20; px[i * 4] = v; px[i * 4 + 1] = v; px[i * 4 + 2] = d.pixels[i] ? 0xd0 : 0x20; px[i * 4 + 3] = 255; } } }],
     },
     neokey1x4: {
         title: 'NeoKey 1x4 (seesaw, I2C 0x30-0x33): four keys with NeoPixels', bus: 'i2c', address: 0x30, addresses: [0x30, 0x31, 0x32, 0x33],

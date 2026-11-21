@@ -788,9 +788,10 @@ export class HardwareBus {
         // nothing has set up (enabled 0) or that's an input isn't driving it, as
         // a real chip select with its pull-up (the Feather's RFM_CS, when only a
         // FeatherWing on D9 is in use).
-        const selected = (pin) => { const sl = this._slot(pin); return sl ? sl[0] !== 0 && sl[1] !== 0 && sl[GPIO_VALUE] === 0 : false; };
+        // (A device with csActiveHigh, a Sharp Memory LCD, is selected while its chip select is driven high.)
+        const selected = (pin, high) => { const sl = this._slot(pin); return sl ? sl[0] !== 0 && sl[1] !== 0 && sl[GPIO_VALUE] === (high ? 1 : 0) : false; };
         const device = this.spiDevices.find((d) =>
-            (d.clockPin === undefined || d.clockPin === bus) && selected(d.csPin));
+            (d.clockPin === undefined || d.clockPin === bus) && selected(d.csPin, d.csActiveHigh));
         let result = null;
         if (device) result = device.spiTransfer(out, len, fill, this);
         let read = null;

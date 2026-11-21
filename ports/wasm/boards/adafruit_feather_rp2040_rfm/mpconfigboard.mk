@@ -14,4 +14,4 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
-WASM_MODULES_ON = imagecapture
+WASM_MODULES_ON = imagecapture sharpdisplay

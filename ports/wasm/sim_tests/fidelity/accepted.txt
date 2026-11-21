@@ -48,15 +48,6 @@ adafruit_pyportal_titano|missing|rgbmatrix|later: needs a device model or a host
 circuitplayground_bluefruit|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_feather_rp2040_rfm|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
 raspberry_pi_pico2_w|missing|rgbmatrix|later: needs a device model or a host side (FUTURE-WORK)
-adafruit_magtag_2.9_grayscale|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-adafruit_pyportal|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-adafruit_pyportal_titano|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-circuitplayground_bluefruit|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-adafruit_feather_rp2040_rfm|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-pimoroni_galactic_unicorn|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-pimoroni_cosmic_unicorn|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-pimoroni_stellar_unicorn|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
-raspberry_pi_pico2_w|missing|sharpdisplay|later: needs a device model or a host side (FUTURE-WORK)
 circuitplayground_bluefruit|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_feather_rp2040_rfm|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_galactic_unicorn|missing|usb_audio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
