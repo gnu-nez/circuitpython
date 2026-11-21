@@ -422,6 +422,9 @@ OBJ = $(PY_O)
 OBJ += $(addprefix $(BUILD)/, $(SRC_C:.c=.o))
 OBJ += $(addprefix $(BUILD)/, $(SRC_CXX:.cpp=.o))
 OBJ += $(addprefix $(BUILD)/, $(SHARED_SRC_C:.c=.o))
+# (Sources compiled and linked but not scanned for QSTRs: plain C libraries with none, which need per-file flags the
+# QSTR step's preprocessing doesn't apply, such as Protomatter's core.c with the simulator's architecture layer.)
+OBJ += $(addprefix $(BUILD)/, $(SRC_C_NO_QSTR:.c=.o))
 $(OBJ): $(CONFIG_STAMP)
 
 SRC_QSTR += $(SRC_C) $(SRC_CXX) $(SHARED_SRC_C)

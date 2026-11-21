@@ -7,6 +7,25 @@
 // HUB75 panel part reads the RGB565 framebuffer instead (common-hal/rgbmatrix).  A pin's port is its number / 32, as
 // on the chips, so a set spanning ports is Protomatter's own PROTOMATTER_ERR_PINS where it would be on a board.
 #pragma once
+// No chip's own layer here (arch/arch.h includes each, under its chip's macros): a board's build may define them for
+// other code (samd's entry defines SAM_D5X_E5X for CircuitPython's SAMD51 clock code), so they're undefined in this
+// file only; this header is read first, after the command line's -D's.  (The QSTR step's preprocessing, which doesn't
+// get this header, doesn't see core.c at all: SRC_C_NO_QSTR.)
+#undef SAM_D5X_E5X
+#undef __SAMD51__
+#undef _SAMD21_
+#undef SAMD21
+#undef NRF52_SERIES
+#undef ESP32
+#undef CONFIG_IDF_TARGET_ESP32
+#undef CONFIG_IDF_TARGET_ESP32S2
+#undef CONFIG_IDF_TARGET_ESP32S3
+#undef CONFIG_IDF_TARGET_ESP32C3
+#undef CONFIG_IDF_TARGET_ESP32C6
+#undef ARDUINO_ARCH_RP2040
+#undef PICO_BOARD
+#undef __RP2040__
+#undef __RP2350__
 #include <stddef.h>
 #include <stdint.h>
 #include "core.h"

@@ -210,8 +210,12 @@ ifneq ($(filter rgbmatrix,$(WASM_MODULES_ON)),)
 GIT_SUBMODULES += lib/protomatter
 CFLAGS += -DCIRCUITPY_RGBMATRIX=1
 SRC_C += shared-bindings/rgbmatrix/__init__.c shared-bindings/rgbmatrix/RGBMatrix.c \
-	shared-module/rgbmatrix/__init__.c shared-module/rgbmatrix/RGBMatrix.c \
-	lib/protomatter/src/core.c common-hal/rgbmatrix/RGBMatrix.c
+	shared-module/rgbmatrix/__init__.c shared-module/rgbmatrix/RGBMatrix.c common-hal/rgbmatrix/RGBMatrix.c
+# (Protomatter's core.c out of the QSTR scan, which preprocesses with the board's flags only: a board's chip macros,
+# samd's SAM_D5X_E5X, took it into Protomatter's own SAMD layer there; the PyPortal failed to build at 413.)
+SRC_C_NO_QSTR += lib/protomatter/src/core.c
+# (No chip's own layer in core.c: the layer #undef's the chip macros, as samd's SAM_D5X_E5X made Protomatter take its
+# samd-common.h; the PyPortal failed to build in the verification at 413.)
 $(BUILD)/lib/protomatter/src/core.o: CFLAGS += -include shims/protomatter/wasm_arch.h -Ilib/protomatter/src -I../../lib/protomatter/src
 LDFLAGS += -Wl,--wrap=_PM_swapbuffer_maybe       # (common-hal/rgbmatrix: the row interrupt's swap, done at once)
 endif
