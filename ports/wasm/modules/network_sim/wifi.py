@@ -31,14 +31,16 @@ class Radio:
     """Native Wi-Fi radio."""
 
     def __init__(self):
-        self._enabled = True
+        # (The radio's enabled flag and MAC are _simnet's, shared with C, as the ESP espnow chip layer turns the radio on;
+        # enabled at each run, as a board's Wi-Fi reset leaves it.)
+        _simnet.radio_enabled(True)
         import os
         self._esp = "ESP32" in os.uname().machine      # (the MagTag: the ESP port's rules; else the RP2's, CYW43)
         if self._esp:
             # An Espressif-style MAC (made up), and the ESP port's default hostname (ports/espressif/common-hal/wifi/
             # __init__.c): "cpy-", the board ID's end (trimmed to fit 32 characters with the MAC, a leading "_"
             # skipped), "-", the whole MAC in hex: the MagTag's "cpy-2.9_grayscale-7cdfa1005e01".
-            self._mac = b"\x7c\xdf\xa1\x00\x5e\x01"
+            self._mac = _simnet.host_mac() or b"\x7c\xdf\xa1\x00\x5e\x01"   # (the run's own, when given)
             import board
             bid = board.board_id
             keep = min(32 - (6 * 2 + 6), len(bid))
@@ -49,9 +51,10 @@ class Radio:
         else:
             # A Raspberry Pi-style MAC (made up), and the CYW43 driver's default hostname, "PYBD" (lib/cyw43-driver/
             # src/cyw43_lwip.c, CYW43_HOST_NAME; CircuitPython's RP2 port doesn't set one).
-            self._mac = b"\x28\xcd\xc1\x00\x5e\x01"
+            self._mac = _simnet.host_mac() or b"\x28\xcd\xc1\x00\x5e\x01"   # (the run's own, when given)
             self._hostname = "PYBD"
         self._hostname_set = False          # (the RP2's mdns uses a hostname a program set, else its own cpy-XXXXXX)
+        _simnet.radio_mac(self._mac)      # (C's view of the radio's MAC: ESP-NOW's packets carry it)
         self.tx_power = 20.0
         self.listen_interval = 0
         self.power_management = None
@@ -68,11 +71,11 @@ class Radio:
 
     @property
     def enabled(self):
-        return self._enabled
+        return _simnet.radio_enabled()
 
     @enabled.setter
     def enabled(self, value):
-        self._enabled = bool(value)
+        _simnet.radio_enabled(bool(value))
         if not value:
             self._ap = None
 
@@ -114,7 +117,7 @@ class Radio:
         return ("192.168.4.1",) if self._ap else ()
 
     def start_scanning_networks(self, *, start_channel=1, stop_channel=11):
-        if not self._enabled:
+        if not _simnet.radio_enabled():
             raise RuntimeError("Wifi is not enabled")
         # Offline: nothing in range.  Online: the access point joined, if any.
         return iter([self._ap] if self._ap else [])
@@ -135,7 +138,7 @@ class Radio:
         pass
 
     def connect(self, ssid, password="", *, channel=0, bssid=None, timeout=None):
-        if not self._enabled:
+        if not _simnet.radio_enabled():
             raise RuntimeError("Wifi is not enabled")
         if not ssid:
             raise ValueError("ssid can't be empty")

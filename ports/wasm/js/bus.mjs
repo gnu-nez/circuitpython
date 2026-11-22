@@ -1,4 +1,5 @@
 import { CanNode } from './devices/can_bus.mjs';
+import { EspNowStation } from './devices/espnow_air.mjs';
 import { dviPixelOf } from './devices/dvi_monitor.mjs';
 // This file is part of the CircuitPython project: https://circuitpython.org
 //
@@ -524,6 +525,21 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // The board's own Wi-Fi radio MAC, when the run gives one (mcp/simulator.mjs's mac option): 1 and its 6 bytes,
+            // else 0 (modules/network_sim/wifi.py keeps the per-port one).
+            net_host_mac: (ptr) => { if (!this.radioMac) return 0; this._bytes(ptr, 6).set(this.radioMac); return 1; },
+            // espnow (port/espnow_sim.c): this board's radio as a station on the realm's ESP-NOW air (js/devices/espnow_air.mjs).
+            espnow_open: (macPtr) => { (this.espnow ||= new EspNowStation()).open(this._bytes(macPtr, 6)); return 0; },
+            espnow_close: () => { this.espnow?.close(); return 0; },
+            espnow_send: (destPtr, dataPtr, len) => this.espnow?.send(this._bytes(destPtr, 6), this._bytes(dataPtr, len)) || 0,
+            espnow_recv: (srcPtr, destPtr, dataPtr, cap) => {
+                const f = this.espnow?.recv();
+                if (!f) return -1;
+                const mac = (s) => s.split(':').map((x) => parseInt(x, 16));
+                this._bytes(srcPtr, 6).set(mac(f.src)); this._bytes(destPtr, 6).set(mac(f.dest));
+                const n = Math.min(cap, f.data.length); this._bytes(dataPtr, n).set(f.data.subarray(0, n));
+                return n;
+            },
             // canio (port/twai_sim.c): this board's TWAI controller as a node on the session's CAN bus (js/devices/can_bus.mjs).
             twai_open: (mode) => { (this.canNode ||= new CanNode()).join(mode); return 0; },
             twai_close: () => { this.canNode?.leave(); return 0; },

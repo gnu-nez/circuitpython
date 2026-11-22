@@ -24,6 +24,39 @@
 #include "py/objstr.h"
 #include "port/hw_imports.h"
 
+// The Wi-Fi radio's state, one truth for the wifi stand-in (modules/network_sim/wifi.py) and the C code that asks it
+// (the ESP espnow chip layer, through port/espnow_sim.c's common_hal_wifi_* functions): whether it's enabled, and its
+// MAC (the per-port identity the stand-in gives it).
+bool wasm_radio_enabled = true;
+uint8_t wasm_radio_mac[6];
+bool wasm_radio_mac_set = false;     // (the wifi stand-in has published it: port/espnow_sim.c initialises it if not)
+
+static mp_obj_t simnet_radio_enabled(size_t n_args, const mp_obj_t *args) {
+    if (n_args) {
+        wasm_radio_enabled = mp_obj_is_true(args[0]);
+    }
+    return mp_obj_new_bool(wasm_radio_enabled);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_radio_enabled_obj, 0, 1, simnet_radio_enabled);
+
+static mp_obj_t simnet_radio_mac(size_t n_args, const mp_obj_t *args) {
+    if (n_args) {
+        mp_buffer_info_t b;
+        mp_get_buffer_raise(args[0], &b, MP_BUFFER_READ);
+        memcpy(wasm_radio_mac, b.buf, b.len < 6 ? b.len : 6);
+        wasm_radio_mac_set = true;
+    }
+    return mp_obj_new_bytes(wasm_radio_mac, 6);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_radio_mac_obj, 0, 1, simnet_radio_mac);
+
+// The board's own radio MAC, when the run gives one (as each real board has its own), else None.
+static mp_obj_t simnet_host_mac(void) {
+    uint8_t mac[6];
+    return hw_net_host_mac(mac) ? mp_obj_new_bytes(mac, 6) : mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(simnet_host_mac_obj, simnet_host_mac);
+
 static mp_obj_t simnet_enabled(void) {
     return mp_obj_new_bool(hw_net_enabled() != 0);
 }
@@ -140,6 +173,9 @@ static MP_DEFINE_CONST_FUN_OBJ_1(simnet_accept_obj, simnet_accept);
 static const mp_rom_map_elem_t simnet_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__simnet) },
     { MP_ROM_QSTR(MP_QSTR_enabled), MP_ROM_PTR(&simnet_enabled_obj) },
+    { MP_ROM_QSTR(MP_QSTR_radio_enabled), MP_ROM_PTR(&simnet_radio_enabled_obj) },
+    { MP_ROM_QSTR(MP_QSTR_radio_mac), MP_ROM_PTR(&simnet_radio_mac_obj) },
+    { MP_ROM_QSTR(MP_QSTR_host_mac), MP_ROM_PTR(&simnet_host_mac_obj) },
     { MP_ROM_QSTR(MP_QSTR_resolve), MP_ROM_PTR(&simnet_resolve_obj) },
     { MP_ROM_QSTR(MP_QSTR_mdns), MP_ROM_PTR(&simnet_mdns_obj) },
     { MP_ROM_QSTR(MP_QSTR_result), MP_ROM_PTR(&simnet_result_obj) },

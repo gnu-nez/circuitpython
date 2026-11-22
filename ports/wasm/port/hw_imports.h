@@ -320,3 +320,19 @@ __attribute__((import_module("hw"), import_name("twai_recv")))
 uint32_t hw_twai_recv(uint8_t *frame);
 __attribute__((import_module("hw"), import_name("twai_pending")))
 uint32_t hw_twai_pending(void);
+
+// espnow (port/espnow_sim.c): this board's radio as a station on the realm's ESP-NOW air (js/devices/espnow_air.mjs):
+// join by its MAC (6 bytes) and leave; send to a MAC (how many stations got it); the next frame received (source and
+// destination MACs, its data; its length, or -1 when none).
+__attribute__((import_module("hw"), import_name("espnow_open")))
+uint32_t hw_espnow_open(const uint8_t *mac);
+__attribute__((import_module("hw"), import_name("espnow_close")))
+uint32_t hw_espnow_close(void);
+__attribute__((import_module("hw"), import_name("espnow_send")))
+uint32_t hw_espnow_send(const uint8_t *dest, const uint8_t *data, uint32_t len);
+__attribute__((import_module("hw"), import_name("espnow_recv")))
+int32_t hw_espnow_recv(uint8_t *src, uint8_t *dest, uint8_t *data, uint32_t cap);
+
+// The board's own Wi-Fi radio MAC when the run gives one (mcp/simulator.mjs's mac option): 1 and its 6 bytes, else 0.
+__attribute__((import_module("hw"), import_name("net_host_mac")))
+uint32_t hw_net_host_mac(uint8_t *mac);

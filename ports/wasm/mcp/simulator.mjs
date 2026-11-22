@@ -83,7 +83,10 @@ export class Simulator {
     // module wires them), seed false (the drive isn't filled from its folder at power-on: stageFolders puts
     // what's wanted there), quiet (no notes of the simulator's own in the console), onOutput(text).
     constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null, custom = null,
-        seed = true, quiet = false, attach = null }) {
+        seed = true, quiet = false, attach = null, mac = null }) {
+        // mac: this board's Wi-Fi radio MAC ("7c:df:a1:00:5e:02"), as each real board has its own; null: the per-port one
+        // (modules/network_sim/wifi.py).  Two boards of one kind on the same air (ESP-NOW) need two.
+        this.macOption = mac;
         this.attachDevices = attach;      // board null: async (bus) => devices, wired where a board's are (before the first frame)
         this.seed = seed;
         this.quiet = quiet;
@@ -130,6 +133,7 @@ export class Simulator {
 
     async _boot(keep = null) {
         const bus = new HardwareBus();
+        if (this.macOption) bus.radioMac = Uint8Array.from(this.macOption.split(/[:-]/).map((x) => parseInt(x, 16)));
         bus.onLogic = (d) => this.onLogic?.(d);   // the program's logic-analyzer directives (the MCP server's)
         // The network bridge (D14): off unless this run was launched with it on.
         const n = this.networkOptions;

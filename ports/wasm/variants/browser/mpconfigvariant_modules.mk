@@ -270,3 +270,13 @@ SRC_C += shared-bindings/canio/__init__.c shared-bindings/canio/CAN.c shared-bin
 	ports/espressif/common-hal/canio/__init__.c ports/espressif/common-hal/canio/CAN.c \
 	ports/espressif/common-hal/canio/Listener.c port/twai_sim.c
 endif
+
+# espnow (CircuitPython's binding, ports/espressif/bindings/espnow, and the ESP port's own chip layer,
+# ports/espressif/common-hal/espnow, compiled as they are) over the simulator's ESP-NOW (port/espnow_sim.c; ESP-IDF's
+# esp_now.h unchanged and the Wi-Fi types it needs, with stand-ins for what Wi-Fi's C side would give, shims/espnow).
+ifneq ($(filter espnow,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_ESPNOW=1 -Ishims/espnow
+SRC_C += ports/espressif/bindings/espnow/__init__.c ports/espressif/bindings/espnow/ESPNow.c \
+	ports/espressif/bindings/espnow/ESPNowPacket.c ports/espressif/bindings/espnow/Peer.c ports/espressif/bindings/espnow/Peers.c \
+	ports/espressif/common-hal/espnow/__init__.c ports/espressif/common-hal/espnow/ESPNow.c port/espnow_sim.c
+endif
