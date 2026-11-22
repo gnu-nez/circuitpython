@@ -20,4 +20,6 @@ typedef struct {
     uint32_t frequency;
     bool has_lock;
     bool deinited;
+    int port;               // (the I2C peripheral's number, as the ESP port's: espcamera's chip layer copies it to the
+                            // camera's configuration; the simulator's one bus is 0)
 } busio_i2c_obj_t;

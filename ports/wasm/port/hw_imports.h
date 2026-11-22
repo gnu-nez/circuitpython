@@ -295,3 +295,13 @@ __attribute__((import_module("hw"), import_name("usbh_in")))
 int32_t hw_usbh_in(uint32_t daddr, uint32_t ep, void *buf, uint32_t len);
 __attribute__((import_module("hw"), import_name("usbh_out")))
 int32_t hw_usbh_out(uint32_t daddr, uint32_t ep, const void *buf, uint32_t len);
+
+// espcamera (port/esp_camera_sim.c, the esp32-camera driver's API): is a camera on the bus (the driver's probe); the
+// picture's settings (format 0 RGB565, 1 grayscale, 2 JPEG, 3 YUV422; width; height; JPEG quality; flags 1 colour bar,
+// 2 horizontal mirror, 4 vertical flip); a frame into buf (its length; negative: none).
+__attribute__((import_module("hw"), import_name("espcam_probe")))
+uint32_t hw_espcam_probe(void);
+__attribute__((import_module("hw"), import_name("espcam_config")))
+uint32_t hw_espcam_config(uint32_t kind, uint32_t width, uint32_t height, uint32_t quality, uint32_t flags);
+__attribute__((import_module("hw"), import_name("espcam_frame")))
+int32_t hw_espcam_frame(void *buf, uint32_t cap);

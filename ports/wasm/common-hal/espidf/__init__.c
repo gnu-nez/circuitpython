@@ -16,6 +16,8 @@ size_t common_hal_espidf_get_total_psram(void) {
 }
 
 void raise_esp_error(esp_err_t err) {
+    // (The ESP port's, case by case: ports/espressif/common-hal/espidf/__init__.c.  Until 2026-11-22 this had five of
+    // its twelve messages and a fallback of its own; a camera's "not detected" (0x20001) is the Flash group's there.)
     mp_rom_error_text_t msg = NULL;
     const mp_obj_type_t *exception_type = &mp_type_espidf_IDFError;
     switch (err) {
@@ -35,10 +37,50 @@ void raise_esp_error(esp_err_t err) {
         case ESP_ERR_INVALID_SIZE:
             msg = MP_ERROR_TEXT("Invalid size");
             break;
-        default:
-            mp_raise_msg_varg(exception_type, MP_ERROR_TEXT("Unknown error code %d"), err);
+        case ESP_ERR_NOT_FOUND:
+            msg = MP_ERROR_TEXT("Requested resource not found");
+            break;
+        case ESP_ERR_NOT_SUPPORTED:
+            msg = MP_ERROR_TEXT("Operation or feature not supported");
+            break;
+        case ESP_ERR_TIMEOUT:
+            msg = MP_ERROR_TEXT("Operation timed out");
+            break;
+        case ESP_ERR_INVALID_RESPONSE:
+            msg = MP_ERROR_TEXT("Received response was invalid");
+            break;
+        case ESP_ERR_INVALID_CRC:
+            msg = MP_ERROR_TEXT("CRC or checksum was invalid");
+            break;
+        case ESP_ERR_INVALID_VERSION:
+            msg = MP_ERROR_TEXT("Version was invalid");
+            break;
+        case ESP_ERR_INVALID_MAC:
+            msg = MP_ERROR_TEXT("MAC address was invalid");
+            break;
     }
-    mp_raise_msg(exception_type, msg);
+    if (msg) {
+        mp_raise_msg(exception_type, msg);
+    }
+
+    const char *group = "ESP-IDF";
+
+    // tests must be in descending order
+    MP_STATIC_ASSERT(ESP_ERR_FLASH_BASE > ESP_ERR_MESH_BASE);
+    MP_STATIC_ASSERT(ESP_ERR_MESH_BASE > ESP_ERR_ESPNOW_BASE);
+    MP_STATIC_ASSERT(ESP_ERR_ESPNOW_BASE > ESP_ERR_WIFI_BASE);
+
+    if (err >= ESP_ERR_FLASH_BASE) {
+        group = "Flash";
+    } else if (err >= ESP_ERR_MESH_BASE) {
+        group = "Mesh";
+    } else if (err >= ESP_ERR_ESPNOW_BASE) {
+        group = "ESP-NOW";
+    } else if (err >= ESP_ERR_WIFI_BASE) {
+        group = "WiFi";
+    }
+
+    mp_raise_msg_varg(exception_type, MP_ERROR_TEXT("%s error 0x%x"), group, err);
 }
 
 void cp_check_esp_error(esp_err_t err) {

@@ -44,6 +44,8 @@ export class OV5640 {
     }
     /** What the registers ask for: { kind: 'rgb565' | 'yuyv' | 'y8' | 'raw' | 'jpeg', width, height }. */
     output() {
+        // (espcamera: the esp32-camera driver's settings, which set the sensor up itself on a board.)
+        if (this.espConfig) return { kind: this.espConfig.kind, width: this.espConfig.width, height: this.espConfig.height };
         const width = (this.reg(0x3808) << 8) | this.reg(0x3809), height = (this.reg(0x380a) << 8) | this.reg(0x380b);
         const path = this.reg(0x501f), fmt = this.reg(0x4300);
         let kind = 'raw';
@@ -84,7 +86,17 @@ export class OV5640 {
     frame(t = 0) {
         const { kind, width, height } = this.output();
         this.captures++;
-        const rgb = this.picture(width, height, t);
+        let rgb = this.picture(width, height, t);
+        // (espcamera's horizontal mirror and vertical flip, as the sensor applies them.)
+        const fl = this.espConfig?.flags || 0;
+        if (fl & 6) {
+            const out = new Uint8Array(rgb.length);
+            for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+                const sx = (fl & 2) ? width - 1 - x : x, sy = (fl & 4) ? height - 1 - y : y, o = (y * width + x) * 3, i = (sy * width + sx) * 3;
+                out[o] = rgb[i]; out[o + 1] = rgb[i + 1]; out[o + 2] = rgb[i + 2];
+            }
+            rgb = out;
+        }
         if (kind === 'rgb565') {
             const out = new Uint8Array(width * height * 2);
             for (let i = 0; i < width * height; i++) {
@@ -115,7 +127,7 @@ export class OV5640 {
         }
         if (kind === 'jpeg') {
             // (Compressed on the chip; 0x4407, the quantisation scale the driver sets: lower is finer.)
-            const qs = this.reg(0x4407) & 0x3f, quality = Math.max(10, Math.min(95, 100 - qs * 2));
+            const qs = this.espConfig ? this.espConfig.quality : this.reg(0x4407) & 0x3f, quality = Math.max(10, Math.min(95, 100 - qs * 2));
             return { kind, width, height, bytes: encodeJpeg(rgb, width, height, quality) };
         }
         return { kind, width, height, bytes: new Uint8Array(0) };

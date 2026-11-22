@@ -46,3 +46,9 @@ const mcu_pin_obj_t *validate_obj_is_free_pin(mp_obj_t obj, qstr arg_name);
 
 // The pin object for a GPIO number (NULL if out of range).
 const mcu_pin_obj_t *mcu_pin_by_number(uint8_t number);
+
+// "No pin", as the ESP port defines it (peripherals/pins.h: GPIO_NUM_NC, -1 in ESP-IDF): the ESP espcamera chip layer
+// gives it for a camera pin not used.
+#ifndef NO_PIN
+#define NO_PIN (-1)
+#endif

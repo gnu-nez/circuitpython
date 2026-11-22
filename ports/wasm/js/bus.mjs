@@ -523,6 +523,21 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // espcamera (port/esp_camera_sim.c): the board's camera part (js/devices/ov5640.mjs) as the esp32-camera driver
+            // sees it: there or not (its probe), its picture's settings, a frame.
+            espcam_probe: () => ((this.cameras || []).length ? 1 : 0),
+            espcam_config: (kind, width, height, quality, flags) => {
+                const cam = (this.cameras || [])[0];
+                if (cam) cam.espConfig = { kind: ['rgb565', 'y8', 'jpeg', 'yuyv'][kind] || 'rgb565', width, height, quality, flags };
+                return 0;
+            },
+            espcam_frame: (ptr, cap) => {
+                const cam = (this.cameras || [])[0];
+                if (!cam) return -1;
+                const f = cam.frame(this.now()), n = Math.min(cap, f.bytes.length);
+                this._bytes(ptr, n).set(f.bytes.subarray(0, n));
+                return n;
+            },
             // usb_host (port/usb_host_sim.c): the USB devices on the board's host port (js/devices/usb_devices.mjs).
             usbh_count: () => (this.usbDevices || []).length,
             usbh_desc: (daddr, type, index, langid, ptr, len) => {

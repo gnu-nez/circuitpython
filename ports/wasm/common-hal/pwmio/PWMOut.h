@@ -16,4 +16,8 @@ typedef struct {
     bool variable_freq;
     uint16_t duty_cycle;
     uint32_t frequency;
+    // (As the ESP port's PWMOut: its LEDC timer and channel, which the ESP espcamera chip layer copies into the
+    // camera's configuration for its master clock; the simulator has no LEDC, so 0.)
+    struct { int timer_num; } tim_handle;
+    struct { int channel; } chan_handle;
 } pwmio_pwmout_obj_t;

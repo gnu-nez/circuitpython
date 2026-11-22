@@ -247,3 +247,14 @@ CFLAGS += -DCIRCUITPY_MAX3421E=1
 SRC_C += shared-bindings/max3421e/__init__.c shared-bindings/max3421e/Max3421E.c shared-module/max3421e/__init__.c \
 	shared-module/max3421e/Max3421E.c common-hal/max3421e/Max3421E.c
 endif
+
+# espcamera (CircuitPython's binding, ports/espressif/bindings/espcamera, and the ESP port's own chip layer,
+# ports/espressif/common-hal/espcamera, compiled as they are) over the simulator's esp32-camera driver API
+# (port/esp_camera_sim.c) and the driver's own sensor.c (its sensors and resolutions); the driver's public headers,
+# with stand-ins first for what they include from ESP-IDF (shims/espcamera).  The camera is the OV5640 part.
+ifneq ($(filter espcamera,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += ports/espressif/esp-camera
+CFLAGS += -DCIRCUITPY_ESPCAMERA=1 -Ishims/espcamera -I../espressif/esp-camera/driver/include -I../espressif/esp-camera/conversions/include
+SRC_C += ports/espressif/bindings/espcamera/__init__.c ports/espressif/bindings/espcamera/Camera.c \
+	ports/espressif/common-hal/espcamera/Camera.c ports/espressif/esp-camera/driver/sensor.c port/esp_camera_sim.c
+endif
