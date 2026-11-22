@@ -28,6 +28,7 @@ import { Esp32Spi } from '../devices/esp32spi.mjs';
 import { NeoKey1x4 } from '../devices/neokey.mjs';
 import { SharpMemoryDisplay } from '../devices/sharp_memory.mjs';
 import { Hub75Panel } from '../devices/hub75.mjs';
+import { UsbKeyboard } from '../devices/usb_devices.mjs';
 import { SpiTft } from '../devices/featherwings.mjs';
 import { LED } from '../devices/led.mjs';
 import { RotaryEncoder } from '../devices/encoder.mjs';
@@ -106,6 +107,11 @@ export const PARTS = {
                     px[o] = ((v >> 11) & 31) * 255 / 31; px[o + 1] = ((v >> 5) & 63) * 255 / 63; px[o + 2] = (v & 31) * 255 / 31; px[o + 3] = 255;
                 }
             } }],
+    },
+    usb_keyboard: {
+        title: 'USB keyboard on the board\'s USB host port (usb_host, max3421e): a boot-protocol HID keyboard', pins: {}, options: {},
+        attach: (bus) => { const k = new UsbKeyboard(); (bus.usbDevices ||= []).push(k); return k; },
+        controls: [{ kind: 'button', label: 'Type "hello"', act: (d) => d.type('hello\n') }],
     },
     hub75: {
         title: 'HUB75 RGB LED matrix (rgbmatrix: Protomatter): 64x32, 32x16, 64x64 or 32x32', pins: {},

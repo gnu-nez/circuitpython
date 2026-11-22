@@ -219,3 +219,23 @@ SRC_C_NO_QSTR += lib/protomatter/src/core.c
 $(BUILD)/lib/protomatter/src/core.o: CFLAGS += -include shims/protomatter/wasm_arch.h -Ilib/protomatter/src -I../../lib/protomatter/src
 LDFLAGS += -Wl,--wrap=_PM_swapbuffer_maybe       # (common-hal/rgbmatrix: the row interrupt's swap, done at once)
 endif
+
+# usb_host (CircuitPython's own bindings and shared code: usb_host.Port, usb.core, usb.util), built on request
+# (WASM_MODULES_ON) for the boards whose firmware has it, over the simulator's TinyUSB host layer (port/
+# usb_host_sim.c; TinyUSB's headers, lib/tinyusb, for its types) and the port's Port (the RP2's rules); the USB
+# devices are parts (js/devices/usb_devices.mjs).  TinyUSB is a submodule: make submodules fetches it.
+ifneq ($(filter usb_host,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += lib/tinyusb
+CFLAGS += -DCIRCUITPY_USB_HOST=1 -DCIRCUITPY_USB_CORE=1 -Ishims/usbhost -I../../lib/tinyusb/src
+SRC_C += shared-bindings/usb_host/__init__.c shared-bindings/usb_host/Port.c \
+	shared-bindings/usb/__init__.c shared-bindings/usb/core/__init__.c shared-bindings/usb/core/Device.c \
+	shared-bindings/usb/util/__init__.c shared-module/usb/__init__.c shared-module/usb/core/__init__.c shared-module/usb/core/Device.c \
+	shared-module/usb/util/__init__.c \
+	shared-module/usb/utf16le.c common-hal/usb_host/Port.c port/usb_host_sim.c \
+	supervisor/shared/usb/host_keyboard.c
+# (CircuitPython's USB keyboard workflow, as the real firmware has it with usb_host: a keyboard types into the console.)
+CFLAGS += -DCIRCUITPY_USB_KEYBOARD_WORKFLOW=1
+# (serial.c reads the workflow's characters into the console; it includes supervisor/usb.h, their declarations, only
+# with CIRCUITPY_TINYUSB, which the simulator hasn't (no TinyUSB device stack): included for that file.)
+$(BUILD)/supervisor/shared/serial.o: CFLAGS += -include supervisor/usb.h
+endif

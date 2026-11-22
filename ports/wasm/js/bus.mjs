@@ -523,6 +523,29 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // usb_host (port/usb_host_sim.c): the USB devices on the board's host port (js/devices/usb_devices.mjs).
+            usbh_count: () => (this.usbDevices || []).length,
+            usbh_desc: (daddr, type, index, langid, ptr, len) => {
+                const d = (this.usbDevices || [])[daddr - 1]?.descriptor(type, index);
+                if (!d) return -1;
+                const n = Math.min(len, d.length); this._bytes(ptr, n).set(d.slice(0, n)); return n;
+            },
+            usbh_ctrl: (daddr, setupPtr, ptr, len) => {
+                const dev = (this.usbDevices || [])[daddr - 1], setup = Array.from(this._bytes(setupPtr, 8));
+                if (!dev) return -1;
+                const r = dev.control(setup, (setup[0] & 0x80) ? null : Array.from(this._bytes(ptr, len)));
+                if (r === null) return -1;
+                if (setup[0] & 0x80) { const n = Math.min(len, r.length); this._bytes(ptr, n).set(r.slice(0, n)); return n; }
+                return len;
+            },
+            usbh_in: (daddr, ep, ptr, len) => {
+                const dev = (this.usbDevices || [])[daddr - 1];
+                if (!dev) return -2;
+                const r = dev.in(ep);
+                if (r === -1) return -1;
+                const n = Math.min(len, r.length); this._bytes(ptr, n).set(r.slice(0, n)); return n;
+            },
+            usbh_out: (daddr, ep, ptr, len) => { const dev = (this.usbDevices || [])[daddr - 1]; return dev ? (dev.out(ep, Array.from(this._bytes(ptr, len))), len) : -2; },
             // rgbmatrix (common-hal): the RGB565 framebuffer a HUB75 panel part shows (js/devices/hub75.mjs), and its end.
             rgbmatrix_open: (ptr, width, len, depth) => { this.rgbmatrix = { ptr, width, height: len / 2 / width, depth }; return 0; },
             rgbmatrix_close: () => { this.rgbmatrix = null; return 0; },

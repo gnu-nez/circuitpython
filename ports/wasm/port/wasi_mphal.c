@@ -53,10 +53,14 @@ const mp_print_t mp_stderr_print = {NULL, stderr_print_strn};
 // On WASI, there are no POSIX signals — interrupt is delivered via
 // the MEMFS rx buffer / background task path.
 
+// The interrupt character, kept as MicroPython's shared/runtime/interrupt_char.c keeps it (CircuitPython sets it to
+// Ctrl-C while a program runs): the USB keyboard workflow compares typed keys with it (supervisor/shared/usb/
+// host_keyboard.c), so Ctrl-C on a USB keyboard interrupts a program, as on a board.  The page's Ctrl-C is still the
+// host's cp_ctrl_c (port/ffi_exports.c): no signal handler on WASI.
+int mp_interrupt_char = -1;
+
 void mp_hal_set_interrupt_char(int c) {
-    (void)c;
-    // No signal handler on WASI.  Ctrl-C is the host's cp_ctrl_c
-    // (port/ffi_exports.c).
+    mp_interrupt_char = c;
 }
 
 bool mp_hal_is_interrupted(void) {

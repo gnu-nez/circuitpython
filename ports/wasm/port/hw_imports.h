@@ -281,3 +281,17 @@ uint32_t hw_rgbmatrix_close(void);
 // rgbmatrix: Protomatter's timer running (1) or stopped (0): the panel lit only while it runs.
 __attribute__((import_module("hw"), import_name("rgbmatrix_running")))
 uint32_t hw_rgbmatrix_running(uint32_t on);
+
+// usb_host (port/usb_host_sim.c): the USB devices on the simulated host port (js/devices/usb_devices.mjs): how many
+// (addresses 1..n); a descriptor (type, index, language) into buf, its length (negative: stall); a control transfer
+// (the 8-byte setup, its data stage in or out); an IN transfer (-1: NAK, nothing yet); an OUT transfer.
+__attribute__((import_module("hw"), import_name("usbh_count")))
+uint32_t hw_usbh_count(void);
+__attribute__((import_module("hw"), import_name("usbh_desc")))
+int32_t hw_usbh_desc(uint32_t daddr, uint32_t type, uint32_t index, uint32_t langid, void *buf, uint32_t len);
+__attribute__((import_module("hw"), import_name("usbh_ctrl")))
+int32_t hw_usbh_ctrl(uint32_t daddr, const uint8_t *setup, void *data, uint32_t len);
+__attribute__((import_module("hw"), import_name("usbh_in")))
+int32_t hw_usbh_in(uint32_t daddr, uint32_t ep, void *buf, uint32_t len);
+__attribute__((import_module("hw"), import_name("usbh_out")))
+int32_t hw_usbh_out(uint32_t daddr, uint32_t ep, const void *buf, uint32_t len);

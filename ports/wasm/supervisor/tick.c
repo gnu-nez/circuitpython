@@ -95,3 +95,8 @@ void supervisor_disable_tick(void) {
 
 // (mp_hal_delay_ms, which supervisor/shared/tick.c has on other ports, is
 // in port/vm_abort.c.)
+
+// (The 32-bit view, as CircuitPython's supervisor/shared/tick.c gives it: usb.core's timeouts use it.)
+uint32_t supervisor_ticks_ms32(void) {
+    return (uint32_t)supervisor_ticks_ms64();
+}

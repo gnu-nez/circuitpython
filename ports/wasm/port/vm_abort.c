@@ -153,7 +153,25 @@ void wasm_background_run_all(void) {
         wasm_audio_refill_paced();
     }
     #endif
+    #if CIRCUITPY_USB_HOST
+    // The USB host's transfers and HID reports (port/usb_host_sim.c: what TinyUSB's host task delivers on a board),
+    // from the outermost run only, as the audio refill.
+    if (background_depth == 1) {
+        extern void wasm_usb_host_task(void);
+        wasm_usb_host_task();
+    }
+    #endif
     background_depth--;
+    // A program waiting in C (CircuitPython's own wait loops: usb.core's transfers, a UART's read timeout) calls the
+    // background tasks round and round and runs no bytecode, so the VM hook never pauses it: the host got no turn
+    // until the wait ended (usb.core's read held the simulator for its whole timeout, a key typed meanwhile never
+    // reaching it).  There, as mp_hal_delay_ms does in C, a host that can suspend the whole stack lets a frame go by
+    // when the frame's budget is spent: only from the outermost run (never inside a background task: the MP3 lesson,
+    // 411), only while a program runs inside the VM (not main.c's run at a frame's end, nor between programs).
+    if (background_depth == 0 && top_cs != NULL && MP_STATE_THREAD(nlr_top) != NULL && budget_soft_expired()
+        && wasm_suspend(0)) {
+        budget_frame_start();
+    }
 }
 
 static bool on_main_chain(mp_code_state_t *cs) {
