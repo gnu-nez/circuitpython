@@ -25,7 +25,7 @@ CIRCUITPY_ALARM_PRESERVE_DIOS = 1
 # builds the rest).
 WASM_MODULES_OFF = bitops paralleldisplaybus i2ctarget
 # frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
-WASM_MODULES_ON = frequencyio ps2io espidf sharpdisplay rgbmatrix max3421e espcamera
+WASM_MODULES_ON = frequencyio ps2io espidf sharpdisplay rgbmatrix max3421e espcamera canio
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiofilewriter audioi2sin

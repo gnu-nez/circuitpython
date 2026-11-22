@@ -258,3 +258,15 @@ CFLAGS += -DCIRCUITPY_ESPCAMERA=1 -Ishims/espcamera -I../espressif/esp-camera/dr
 SRC_C += ports/espressif/bindings/espcamera/__init__.c ports/espressif/bindings/espcamera/Camera.c \
 	ports/espressif/common-hal/espcamera/Camera.c ports/espressif/esp-camera/driver/sensor.c port/esp_camera_sim.c
 endif
+
+# canio (CircuitPython's shared binding and module, and the ESP port's own chip layer, ports/espressif/common-hal/canio,
+# compiled as they are) over the simulator's ESP-IDF TWAI driver (port/twai_sim.c; stand-in headers with ESP-IDF's
+# definitions, shims/twai) and the session's CAN bus (js/devices/can_bus.mjs).
+ifneq ($(filter canio,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_CANIO=1 -Ishims/twai
+SRC_C += shared-bindings/canio/__init__.c shared-bindings/canio/CAN.c shared-bindings/canio/Listener.c \
+	shared-bindings/canio/Match.c shared-bindings/canio/Message.c shared-bindings/canio/RemoteTransmissionRequest.c \
+	shared-module/canio/Match.c shared-module/canio/Message.c shared-module/canio/RemoteTransmissionRequest.c \
+	ports/espressif/common-hal/canio/__init__.c ports/espressif/common-hal/canio/CAN.c \
+	ports/espressif/common-hal/canio/Listener.c port/twai_sim.c
+endif

@@ -305,3 +305,18 @@ __attribute__((import_module("hw"), import_name("espcam_config")))
 uint32_t hw_espcam_config(uint32_t kind, uint32_t width, uint32_t height, uint32_t quality, uint32_t flags);
 __attribute__((import_module("hw"), import_name("espcam_frame")))
 int32_t hw_espcam_frame(void *buf, uint32_t cap);
+
+// canio (port/twai_sim.c, ESP-IDF's TWAI driver): this board's controller as a node on the session's CAN bus
+// (js/devices/can_bus.mjs): join (mode 0 normal, 1 listen-only, 2 no-ACK) and leave; send a frame (flags: extd 1,
+// rtr 2, self 4; returns whether another node acknowledged it); the next frame received (14 bytes: identifier 4,
+// flags 1, dlc 1, data 8; 0 when none); how many are waiting.
+__attribute__((import_module("hw"), import_name("twai_open")))
+uint32_t hw_twai_open(uint32_t mode);
+__attribute__((import_module("hw"), import_name("twai_close")))
+uint32_t hw_twai_close(void);
+__attribute__((import_module("hw"), import_name("twai_send")))
+uint32_t hw_twai_send(uint32_t id, uint32_t flags, uint32_t dlc, const uint8_t *data);
+__attribute__((import_module("hw"), import_name("twai_recv")))
+uint32_t hw_twai_recv(uint8_t *frame);
+__attribute__((import_module("hw"), import_name("twai_pending")))
+uint32_t hw_twai_pending(void);

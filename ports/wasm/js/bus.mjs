@@ -1,3 +1,4 @@
+import { CanNode } from './devices/can_bus.mjs';
 import { dviPixelOf } from './devices/dvi_monitor.mjs';
 // This file is part of the CircuitPython project: https://circuitpython.org
 //
@@ -523,6 +524,19 @@ export class HardwareBus {
             // alarm.touch.TouchAlarm: is a touch pad on this pin touched?
             // countio and frequencyio (common-hal): the edges a pin has had, and its frequency.
             edge_count: (pin, kind) => { this.tick(this.now()); return this.edgeCount(pin, kind); },
+            // canio (port/twai_sim.c): this board's TWAI controller as a node on the session's CAN bus (js/devices/can_bus.mjs).
+            twai_open: (mode) => { (this.canNode ||= new CanNode()).join(mode); return 0; },
+            twai_close: () => { this.canNode?.leave(); return 0; },
+            twai_send: (id, flags, dlc, ptr) => (this.canNode?.send(id >>> 0, flags, dlc, this._bytes(ptr, 8)) ? 1 : 0),
+            twai_recv: (ptr) => {
+                const f = this.canNode?.recv();
+                if (!f) return 0;
+                const b = this._bytes(ptr, 14);
+                b[0] = f.id & 255; b[1] = (f.id >>> 8) & 255; b[2] = (f.id >>> 16) & 255; b[3] = (f.id >>> 24) & 255;
+                b[4] = f.flags; b[5] = f.dlc; b.set(f.data, 6);
+                return 1;
+            },
+            twai_pending: () => this.canNode?.queue.length || 0,
             // espcamera (port/esp_camera_sim.c): the board's camera part (js/devices/ov5640.mjs) as the esp32-camera driver
             // sees it: there or not (its probe), its picture's settings, a frame.
             espcam_probe: () => ((this.cameras || []).length ? 1 : 0),

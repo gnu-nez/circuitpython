@@ -14,7 +14,6 @@ pimoroni_galactic_unicorn|missing|_eve|not simulated: USB classes and hosts, an 
 pimoroni_cosmic_unicorn|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 pimoroni_stellar_unicorn|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 raspberry_pi_pico2_w|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-adafruit_magtag_2.9_grayscale|missing|canio|later: needs a device model or a host side (FUTURE-WORK)
 adafruit_pyportal|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_pyportal_titano|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 adafruit_feather_rp2040_rfm|missing|floppyio|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
