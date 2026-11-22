@@ -220,22 +220,30 @@ $(BUILD)/lib/protomatter/src/core.o: CFLAGS += -include shims/protomatter/wasm_a
 LDFLAGS += -Wl,--wrap=_PM_swapbuffer_maybe       # (common-hal/rgbmatrix: the row interrupt's swap, done at once)
 endif
 
-# usb_host (CircuitPython's own bindings and shared code: usb_host.Port, usb.core, usb.util), built on request
-# (WASM_MODULES_ON) for the boards whose firmware has it, over the simulator's TinyUSB host layer (port/
-# usb_host_sim.c; TinyUSB's headers, lib/tinyusb, for its types) and the port's Port (the RP2's rules); the USB
-# devices are parts (js/devices/usb_devices.mjs).  TinyUSB is a submodule: make submodules fetches it.
-ifneq ($(filter usb_host,$(WASM_MODULES_ON)),)
+# The USB host stack (CircuitPython's usb.core and USB keyboard workflow over the simulator's TinyUSB host layer,
+# port/usb_host_sim.c; TinyUSB's headers, lib/tinyusb, for its types), for usb_host or max3421e, as the real firmware
+# has them with either; the USB devices are parts (js/devices/usb_devices.mjs).  TinyUSB is a submodule.
+ifneq ($(filter usb_host max3421e,$(WASM_MODULES_ON)),)
 GIT_SUBMODULES += lib/tinyusb
-CFLAGS += -DCIRCUITPY_USB_HOST=1 -DCIRCUITPY_USB_CORE=1 -Ishims/usbhost -I../../lib/tinyusb/src
-SRC_C += shared-bindings/usb_host/__init__.c shared-bindings/usb_host/Port.c \
-	shared-bindings/usb/__init__.c shared-bindings/usb/core/__init__.c shared-bindings/usb/core/Device.c \
+CFLAGS += -DCIRCUITPY_USB_CORE=1 -DCIRCUITPY_USB_KEYBOARD_WORKFLOW=1 -Ishims/usbhost -I../../lib/tinyusb/src
+SRC_C += shared-bindings/usb/__init__.c shared-bindings/usb/core/__init__.c shared-bindings/usb/core/Device.c \
 	shared-bindings/usb/util/__init__.c shared-module/usb/__init__.c shared-module/usb/core/__init__.c shared-module/usb/core/Device.c \
-	shared-module/usb/util/__init__.c \
-	shared-module/usb/utf16le.c common-hal/usb_host/Port.c port/usb_host_sim.c \
-	supervisor/shared/usb/host_keyboard.c
-# (CircuitPython's USB keyboard workflow, as the real firmware has it with usb_host: a keyboard types into the console.)
-CFLAGS += -DCIRCUITPY_USB_KEYBOARD_WORKFLOW=1
+	shared-module/usb/util/__init__.c shared-module/usb/utf16le.c port/usb_host_sim.c supervisor/shared/usb/host_keyboard.c
 # (serial.c reads the workflow's characters into the console; it includes supervisor/usb.h, their declarations, only
 # with CIRCUITPY_TINYUSB, which the simulator hasn't (no TinyUSB device stack): included for that file.)
 $(BUILD)/supervisor/shared/serial.o: CFLAGS += -include supervisor/usb.h
+endif
+
+# usb_host (usb_host.Port: PIO USB on the RP2 boards), over the stack above and the port's Port (the RP2's rules).
+ifneq ($(filter usb_host,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_USB_HOST=1
+SRC_C += shared-bindings/usb_host/__init__.c shared-bindings/usb_host/Port.c common-hal/usb_host/Port.c
+endif
+
+# max3421e (a MAX3421E USB host chip on SPI: CircuitPython's binding and shared module), over the stack above; the
+# port's per-port functions (common-hal/max3421e: no interrupt line to wire).
+ifneq ($(filter max3421e,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_MAX3421E=1
+SRC_C += shared-bindings/max3421e/__init__.c shared-bindings/max3421e/Max3421E.c shared-module/max3421e/__init__.c \
+	shared-module/max3421e/Max3421E.c common-hal/max3421e/Max3421E.c
 endif

@@ -153,9 +153,10 @@ void wasm_background_run_all(void) {
         wasm_audio_refill_paced();
     }
     #endif
-    #if CIRCUITPY_USB_HOST
-    // The USB host's transfers and HID reports (port/usb_host_sim.c: what TinyUSB's host task delivers on a board),
-    // from the outermost run only, as the audio refill.
+    #if CIRCUITPY_USB_HOST || CIRCUITPY_MAX3421E
+    // The USB host's transfers and HID reports (port/usb_host_sim.c: what TinyUSB's host task delivers on a board,
+    // for usb_host or a MAX3421E, whose interrupt line sets it going there), from the outermost run only, as the
+    // audio refill.
     if (background_depth == 1) {
         extern void wasm_usb_host_task(void);
         wasm_usb_host_task();

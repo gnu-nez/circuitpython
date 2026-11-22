@@ -21,7 +21,7 @@ printf 'print-circuitpy:\n\t@$(foreach v,$(sort $(filter CIRCUITPY_%%,$(.VARIABL
     | grep -E '^CIRCUITPY_[A-Z0-9_]+=1$' | sed 's/=1$//; s/^CIRCUITPY_//' | tr 'A-Z' 'a-z' | sort -u > $REAL
 grep -o 'MP_QSTR_[A-Za-z0-9_]*)' "$HERE/$BUILD/genhdr/moduledefs.h" | sed 's/MP_QSTR_//; s/)//' | sort -u > $SIM
 # (CircuitPython's settings whose module has another name: the setting's name, as the real list has it.)
-sed -i 's/^adafruit_bus_device$/busdevice/; s/^_pixelmap$/pixelmap/; s/^adafruit_pixelbuf$/pixelbuf/; s/^__future__$/future/' $SIM
+sed -i 's/^adafruit_bus_device$/busdevice/; s/^_pixelmap$/pixelmap/; s/^adafruit_pixelbuf$/pixelbuf/; s/^__future__$/future/; s/^usb$/pyusb/' $SIM
 echo "== on for the real $BOARD ($(wc -l < $REAL) settings), no module registered in $BUILD ($(wc -l < $SIM) modules):"
 while read -r m; do grep -qx "$m" $SIM || grep -qx "_$m" $SIM || printf '%s ' "$m"; done < $REAL; echo
 echo "== registered in $BUILD, not on for the real board:"

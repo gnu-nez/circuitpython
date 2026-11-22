@@ -309,6 +309,40 @@ bool tuh_edpt_xfer(tuh_xfer_t *xfer) {
     return false;
 }
 
+// TinyUSB's host entry points as CircuitPython's max3421e shared module calls them (shared-module/max3421e: its
+// chip's driver, TinyUSB's hcd_max3421.c, is what the simulator's layer stands for): tuh_init (inline) starts the host,
+// tuh_task (inline) runs its task, the interrupt handler has no chip interrupt to serve.
+bool tuh_rhport_init(uint8_t rhport, const tusb_rhport_init_t *rh_init) {
+    (void)rhport;
+    (void)rh_init;
+    wasm_usb_host_start();
+    return true;
+}
+
+bool tuh_deinit(uint8_t rhport) {
+    (void)rhport;
+    wasm_usb_host_stop();
+    return true;
+}
+
+bool tuh_configure(uint8_t rhport, uint32_t cfg_id, const void *cfg_param) {
+    (void)rhport;
+    (void)cfg_id;
+    (void)cfg_param;
+    return true;
+}
+
+void tuh_task_ext(uint32_t timeout_ms, bool in_isr) {
+    (void)timeout_ms;
+    (void)in_isr;
+    wasm_usb_host_task();
+}
+
+void hcd_int_handler(uint8_t rhport, bool in_isr) {
+    (void)rhport;
+    (void)in_isr;
+}
+
 bool tuh_configuration_set(uint8_t daddr, uint8_t config_num, tuh_xfer_cb_t complete_cb, uintptr_t user_data) {
     if (!tuh_ready(daddr)) {
         return false;

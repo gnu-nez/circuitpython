@@ -32,7 +32,19 @@ BOARDS = {   # simulated board: (build folder, variant, the real board, its Circ
     'raspberry_pi_pico2_w': ('build-raspberry_pi_pico2_w-browser', 'browser', 'raspberry_pi_pico2_w', 'raspberrypi'),
 }
 RENAMED = {'busdevice': 'adafruit_bus_device', 'pixelmap': '_pixelmap', 'pixelbuf': 'adafruit_pixelbuf', 'future': '__future__',
-           'bleio': '_bleio', 'eve': '_eve', 'usb_host': 'usb_host'}
+           'bleio': '_bleio', 'eve': '_eve', 'usb_host': 'usb_host', 'pyusb': 'usb'}
+# (The settings whose module is named otherwise, as CircuitPython's py/circuitpy_defns.mk maps them, each known here:
+# by RENAMED, or by the leading '_' that is_module tries.  CIRCUITPY_PYUSB's usb wasn't, until 2026-11-22: the real
+# boards' pyusb was taken for a feature, so usb went unreported as missing, and the simulator's for extra.
+# defns_renames_unknown() finds any CircuitPython adds; main() fails on one.)
+
+
+def defns_renames_unknown():
+    s = open(os.path.join(TOP, 'py', 'circuitpy_defns.mk')).read()
+    pairs = re.findall(r'ifeq \(\$\(CIRCUITPY_([A-Z0-9_]+)\),1\)\s*\nSRC_PATTERNS \+= ([A-Za-z0-9_]+)/%', s)
+    known_settings = {'bleio_native'}      # (the native _bleio: its module's setting is CIRCUITPY_BLEIO, in RENAMED)
+    return [(f, d) for f, d in pairs if f.lower() != d and f.lower() not in known_settings
+            and RENAMED.get(f.lower()) != d and d != '_' + f.lower()]
 PORT_INTERNAL = re.compile(r'^(_sim\w*|_logic|__main__|\w+_dot_\w+)$')
 
 
@@ -125,6 +137,9 @@ def main():
     boards = sys.argv[1:] or list(BOARDS)
     acc = accepted_list()
     used, failures = set(), 0
+    for f, d in defns_renames_unknown():
+        print(f'FAIL CIRCUITPY_{f}\'s module is {d} (py/circuitpy_defns.mk): unknown to the gate (RENAMED, compare_modules.sh)')
+        failures += 1
     for board in boards:
         found = differences(board)
         if found is None:
