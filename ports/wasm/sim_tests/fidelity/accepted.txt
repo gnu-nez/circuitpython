@@ -9,16 +9,6 @@
 *|extra|micropython|core: always present (no CIRCUITPY_* setting)
 *|extra|platform|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
 *|extra|select|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
-adafruit_magtag_2.9_grayscale|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-pimoroni_galactic_unicorn|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-pimoroni_cosmic_unicorn|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-pimoroni_stellar_unicorn|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-raspberry_pi_pico2_w|missing|_eve|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-adafruit_feather_rp2040_rfm|missing|usb_video|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-pimoroni_galactic_unicorn|missing|usb_video|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-pimoroni_cosmic_unicorn|missing|usb_video|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-pimoroni_stellar_unicorn|missing|usb_video|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
-raspberry_pi_pico2_w|missing|usb_video|not simulated: USB classes and hosts, an FT8xx display chip, floppy drives, raw memory
 *|setting|MICROPY_ALLOC_PARSE_CHUNK_INIT|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_COMP_TRIPLE_TUPLE_ASSIGN|an optimisation: not seen by a program
 *|setting|MICROPY_DEBUG_PRINTERS|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program

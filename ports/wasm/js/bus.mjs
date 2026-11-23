@@ -124,6 +124,37 @@ export class HardwareBus {
     // they arrive, samples() as 16-bit signed numbers), stop() closes it; play(pcm) opens the speaker's and feeds it
     // little-endian 16-bit PCM (an Int16Array or bytes); sampleRate() asks the board for its clock's current rate (UAC2
     // GET CUR, answered by CircuitPython's own request handler), or -1 before it has enumerated.
+    // usb_video's host computer (port/usb_video_sim.c): open(intervalMs) commits that frame interval and starts the stream,
+    // close() stops it; frame() the last frame as the board sent it (YUYV 4:2:2), received() how many; state() the
+    // firmware's view (streaming, the frame's width and height from the descriptors, frames taken); rgb(x, y) a pixel of the
+    // last frame decoded from YUYV as a viewer would (BT.601).
+    usbVideoHost() {
+        if (!this.usbVideo) {
+            const v = this.usbVideo = { open: false, intervalMs: 100, last: null, received: 0 };
+            v.api = {
+                open: (intervalMs = 100) => { v.intervalMs = intervalMs; v.open = true; },
+                close: () => { v.open = false; },
+                frame: () => v.last,
+                received: () => v.received,
+                state: () => {
+                    const ex = this._exports;
+                    if (!ex?.usb_video_host_state) return null;
+                    const sp = ex.usb_video_host_state(0, 0) >>> 0;
+                    return { streaming: !!(sp & 1), itf: ((sp >> 8) & 0xff) - 1, width: sp >>> 16 };
+                },
+                rgb: (x, y, width) => {
+                    const f = v.last;
+                    if (!f) return null;
+                    const i = (y * width + (x & ~1)) * 2;
+                    const Y = f[i + ((x & 1) ? 2 : 0)], U = f[i + 1] - 128, V = f[i + 3] - 128;
+                    const c = (n) => Math.max(0, Math.min(255, Math.round(n)));
+                    return [c(Y + 1.402 * V), c(Y - 0.344136 * U - 0.714136 * V), c(Y + 1.772 * U)];
+                },
+            };
+        }
+        return this.usbVideo.api;
+    }
+
     usbAudioHost() {
         if (!this.usbAudio) {
             const a = this.usbAudio = { listen: false, play: false, mic: [], micBytes: 0, speaker: null, speakerPos: 0 };
@@ -628,6 +659,18 @@ export class HardwareBus {
                 if (r.counts) this._bytes(ptr, r.counts.length).set(r.counts);
                 new DataView(this._memory.buffer).setUint32(msPtr, Math.max(0, Math.round(r.ms)) >>> 0, true);
                 return r.counts ? r.counts.length : -1;
+            },
+            // usb_video (port/usb_video_sim.c): the host computer's side, this.usbVideo (usbVideoHost()): whether it streams,
+            // with the frame interval it commits (ms); each frame the board sends (the last kept, and a count).
+            usb_video_host_wants: (intervalPtr) => {
+                const v = this.usbVideo;
+                if (!v || !v.open) return 0;
+                new DataView(this._memory.buffer).setUint32(intervalPtr, v.intervalMs >>> 0, true);
+                return 1;
+            },
+            usb_video_frame: (ptr, len) => {
+                const v = this.usbVideo;
+                if (v) { v.last = this._bytes(ptr, len).slice(); v.received++; }
             },
             // usb_audio (port/usb_audio_sim.c): the host computer's side, this.usbAudio (usbAudioHost()): whether it listens to
             // the board's microphone (bit 0) and plays to its speaker (bit 1); the microphone's frames, kept (mic: chunks of

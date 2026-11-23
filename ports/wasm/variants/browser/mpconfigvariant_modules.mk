@@ -257,8 +257,30 @@ GIT_SUBMODULES += lib/tinyusb
 CFLAGS += -DCIRCUITPY_USB_AUDIO=1 -Ishims/usbhost -I../../lib/tinyusb/src
 SRC_C += shared-bindings/usb_audio/__init__.c shared-bindings/usb_audio/USBMicrophone.c shared-bindings/usb_audio/USBSpeaker.c \
 	shared-module/usb_audio/__init__.c shared-module/usb_audio/USBMicrophone.c shared-module/usb_audio/USBSpeaker.c \
-	port/usb_audio_sim.c
+	port/usb_audio_sim.c port/usb_device_sim.c
 SRC_MOD += lib/tinyusb/src/common/tusb_fifo.c
+endif
+
+# _eve (Bridgetek EVE graphics chips, FT8xx/BT8xx: CircuitPython's binding and shared module, as they are).  It encodes
+# display-list and co-processor commands and hands the bytes to a registered object's write(); it touches no hardware, so
+# nothing of the simulator's sits under it.
+ifneq ($(filter _eve,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY__EVE=1
+SRC_C += shared-bindings/_eve/__init__.c shared-module/_eve/__init__.c
+endif
+
+# usb_video (the board as a USB webcam: CircuitPython's binding and shared module, as the real firmware has them on the
+# RP2 boards), over port/usb_video_sim.c and the shared device layer (port/usb_device_sim.c), with supervisor/supervisor.mk's
+# video settings (bulk streaming); the host computer is the page or a test, bus.usbVideoHost().
+ifneq ($(filter usb_video,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += lib/tinyusb
+CFLAGS += -DCIRCUITPY_USB_VIDEO=1 -Ishims/usbhost -I../../lib/tinyusb/src \
+	-DCFG_TUD_VIDEO=1 -DCFG_TUD_VIDEO_STREAMING=1 -DCFG_TUD_VIDEO_STREAMING_EP_BUFSIZE=256 -DCFG_TUD_VIDEO_STREAMING_BULK=1
+SRC_C += shared-bindings/usb_video/__init__.c shared-bindings/usb_video/USBFramebuffer.c \
+	shared-module/usb_video/__init__.c shared-module/usb_video/USBFramebuffer.c port/usb_video_sim.c
+ifeq ($(filter usb_audio,$(WASM_MODULES_ON)),)
+SRC_C += port/usb_device_sim.c
+endif
 endif
 
 # usb_host (usb_host.Port: PIO USB on the RP2 boards), over the stack above and the port's Port (the RP2's rules).

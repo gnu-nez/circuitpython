@@ -9,9 +9,12 @@
 #define CFG_TUSB_OS OPT_OS_NONE
 // The device side only for usb_audio (port/usb_audio_sim.c implements the TinyUSB audio functions it calls; TinyUSB's
 // device stack itself isn't compiled), with CircuitPython's own audio settings (supervisor/shared/usb/tusb_config.h).
-#if CIRCUITPY_USB_AUDIO
+#if CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO
 #define CFG_TUD_ENABLED 1
 #define CFG_TUD_ENDPOINT0_SIZE 64
+#endif
+// (usb_video's settings come on the command line, as supervisor/supervisor.mk gives them: CFG_TUD_VIDEO and its streaming.)
+#if CIRCUITPY_USB_AUDIO
 #define CFG_TUD_AUDIO 1
 #include "shared-module/usb_audio/usb_audio_descriptors.h"
 #define CFG_TUD_AUDIO_CTRL_BUF_SZ                   64
@@ -21,7 +24,8 @@
 #define CFG_TUD_AUDIO_ENABLE_EP_OUT                 1
 #define CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX          TUD_AUDIO_EP_SIZE(TUD_OPT_HIGH_SPEED, USB_AUDIO_MAX_SAMPLE_RATE, USB_AUDIO_N_BYTES_PER_SAMPLE, USB_AUDIO_N_CHANNELS)
 #define CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ       (16 * CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX)
-#else
+#endif
+#if !(CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO)
 #define CFG_TUD_ENABLED 0
 #endif
 #define CFG_TUH_ENABLED 1

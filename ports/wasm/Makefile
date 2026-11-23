@@ -531,5 +531,15 @@ test-all: build-standard/.release build-browser/.release
 # find_device) goes on.  Only this file sees CIRCUITPY_USB_DEVICE; the port's
 # usb_connected() (supervisor/port.c) returns true.  The USB stack isn't built.
 $(BUILD)/shared-bindings/supervisor/Runtime.o: CFLAGS += -UCIRCUITPY_USB_DEVICE -DCIRCUITPY_USB_DEVICE=1
+# shared-module/_eve/__init__.c has a static write(), which unistd.h's write() (through mpconfigport.h and mphalport.h)
+# would clash with; on a board neither includes unistd.h, so this file is compiled without it (WASM_NO_UNISTD).
+$(BUILD)/shared-module/_eve/__init__.o: CFLAGS += -DWASM_NO_UNISTD=1
+# usb_video's binding and shared module use descriptor_counts_t and usb_add_interface_string without including
+# supervisor/usb.h (usb_audio's include it): on a board it arrives through shared-module/storage/__init__.h, which includes it #if
+# CIRCUITPY_USB_DEVICE, which the simulator leaves off (it has no full device stack); so these four objects get it so.
+ifneq ($(filter usb_video,$(WASM_MODULES_ON)),)
+$(BUILD)/shared-bindings/usb_video/__init__.o $(BUILD)/shared-bindings/usb_video/USBFramebuffer.o \
+$(BUILD)/shared-module/usb_video/__init__.o $(BUILD)/shared-module/usb_video/USBFramebuffer.o: CFLAGS += -include supervisor/usb.h
+endif
 
 # (sys.stdin/stdout/stderr come from shared/runtime/sys_stdio_mphal.c, through the HAL.)

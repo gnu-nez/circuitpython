@@ -344,6 +344,13 @@ uint32_t hw_net_host_mac(uint8_t *mac);
 __attribute__((import_module("hw"), import_name("floppy_flux")))
 int32_t hw_floppy_flux(uint32_t data_pin, uint32_t index_pin, void *buf, uint32_t len, uint32_t rate, uint32_t wait_ms, uint32_t *ms);
 
+// usb_video (port/usb_video_sim.c): the host computer's side, in js (bus.usbVideoHost()): whether it streams (and the
+// frame interval it commits, ms); each frame the board sends.
+__attribute__((import_module("hw"), import_name("usb_video_host_wants")))
+uint32_t hw_usb_video_host_wants(uint32_t *interval_ms);
+__attribute__((import_module("hw"), import_name("usb_video_frame")))
+void hw_usb_video_frame(const void *buf, uint32_t len);
+
 __attribute__((import_module("hw"), import_name("usb_audio_host_flags")))
 uint32_t hw_usb_audio_host_flags(void);
 __attribute__((import_module("hw"), import_name("usb_audio_mic")))

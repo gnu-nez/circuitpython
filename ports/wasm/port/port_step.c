@@ -237,11 +237,11 @@ static void core_init(void) {
 
     mp_init();
 
-    #if CIRCUITPY_USB_AUDIO
+    #if CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO
     // As the supervisor's usb_setup_with_vm (supervisor/shared/usb.c): usb_audio's singletons for this VM; and the
     // host enumerates the board on the first program after boot.py, over USB (port/usb_audio_sim.c).
-    extern void wasm_usb_audio_vm_start(bool after_boot);
-    wasm_usb_audio_vm_start(!_boot_pending);
+    extern void wasm_usb_device_vm_start(bool after_boot);
+    wasm_usb_device_vm_start(!_boot_pending);
     #endif
 
     #if CIRCUITPY_DISPLAYIO
@@ -435,9 +435,9 @@ static void hard_reset(void) {
     #endif
     wasm_drive_reset_owner();           // boot.py decides again who has the drive
     _reset_cause = _reset_asked;
-    #if CIRCUITPY_USB_AUDIO
-    extern void wasm_usb_audio_reset(void);
-    wasm_usb_audio_reset();            // the host sees the board go (port/usb_audio_sim.c)
+    #if CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO
+    extern void wasm_usb_device_reset(void);
+    wasm_usb_device_reset();            // the host sees the board go (port/usb_audio_sim.c)
     #endif
     _boot_pending = true;
     _waking = false;

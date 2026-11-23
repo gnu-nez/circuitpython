@@ -160,12 +160,12 @@ void wasm_background_run_all(void) {
         wasm_ulp_task();
     }
     #endif
-    #if CIRCUITPY_USB_AUDIO
+    #if CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO
     // usb_audio's host computer, a millisecond at a time (port/usb_audio_sim.c), from the outermost run only, as the
     // other tasks.
     if (background_depth == 1) {
-        extern void wasm_usb_audio_host_step(void);
-        wasm_usb_audio_host_step();
+        extern void wasm_usb_device_host_step(void);
+        wasm_usb_device_host_step();
     }
     #endif
     #if CIRCUITPY_ESPNOW

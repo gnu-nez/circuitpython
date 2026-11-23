@@ -20,7 +20,14 @@
 #pragma once
 
 #include <errno.h>
+// (usleep, below.  A file that names something of its own after a POSIX function, as shared-module/_eve/__init__.c's static
+// write() does, is compiled with WASM_NO_UNISTD: on a board no mphalport.h brings unistd.h in.)
+#if WASM_NO_UNISTD
+#include <sys/types.h>
+int usleep(useconds_t usec);
+#else
 #include <unistd.h>
+#endif
 #include <time.h>
 #include <stdbool.h>
 

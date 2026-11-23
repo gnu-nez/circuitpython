@@ -15,8 +15,14 @@
 // defaults in py/mpconfig.h.  The file began as the Unix port's; see
 // mpconfigvariant.h (and mpconfigvariant_common.h) for feature enabling.
 
-// For size_t and ssize_t
+// For size_t and ssize_t (a file compiled with WASM_NO_UNISTD gets them without unistd.h's POSIX functions: see
+// mphalport.h)
+#if WASM_NO_UNISTD
+#include <stddef.h>
+#include <sys/types.h>
+#else
 #include <unistd.h>
+#endif
 
 // Variant-specific definitions.
 #include "mpconfigvariant.h"
