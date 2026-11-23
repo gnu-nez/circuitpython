@@ -20,7 +20,8 @@ SRC_BOARD += \
 	shared-module/adafruit_bus_device/i2c_device/I2CDevice.c \
 	shared-module/adafruit_bus_device/spi_device/SPIDevice.c
 
-# The CPX's small build has no ulab (CIRCUITPY_FULL_BUILD 0), as on the real board.
+# The CPX has no ulab, as on the real board: ports/atmel-samd turns it off on the SAMD21 (the real CPX is a full
+# build, CIRCUITPY_FULL_BUILD 1, with its modules turned off one by one: mpconfigboard.h).
 CIRCUITPY_ULAB = 0
 # The modules the real CPX firmware (10.3.1) doesn't have, so it isn't built with them (as
 # CircuitPython builds a board: its make file's switches); no asyncio is frozen for it either.

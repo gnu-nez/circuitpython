@@ -29,10 +29,14 @@
 // No signals here: Ctrl-C is scheduled into the VM (the host's cp_ctrl_c).
 #define MICROPY_ASYNC_KBD_INTR         (0)
 
-// Enable helpers for printing debugging information.
-#ifndef MICROPY_DEBUG_PRINTERS
-#define MICROPY_DEBUG_PRINTERS         (1)
-#endif
+// As CircuitPython sets them (py/circuitpy_mpconfig.h), where MicroPython's defaults (its extra-features level) would
+// differ: no debugging printers (nothing calls them: the port's first commit enabled them, unused); the parser's first
+// chunk of 16 bytes (MicroPython 128: the heap is used as on a board); neither the triple-tuple assignment nor the
+// mpz bitwise optimisation (the same results, the same code and memory as a board's).
+#define MICROPY_DEBUG_PRINTERS         (0)
+#define MICROPY_ALLOC_PARSE_CHUNK_INIT (16)
+#define MICROPY_COMP_TRIPLE_TUPLE_ASSIGN (0)
+#define MICROPY_OPT_MPZ_BITWISE        (0)
 
 // Floats: single precision, as every CircuitPython port has it
 // (py/circuitpy_mpconfig.h), so the generic board shows what a board would
@@ -105,10 +109,12 @@
 // CircuitPython's time module uses common_hal_time_* from shared-module/time.
 #define CIRCUITPY_TIME                 (1)
 
-// The "select" module is enabled by default, but disable select.select().
-// (WASI's poll constants don't match MP_STREAM_POLL_*: no POSIX optimisations.)
+// select.select() as CircuitPython has it: with select (py/circuitpy_mpconfig.mk: MICROPY_PY_SELECT_SELECT ?=
+// $(MICROPY_PY_SELECT), on every full build).  No POSIX optimisations (WASI's poll constants don't match
+// MP_STREAM_POLL_*): modselect.c's generic path serves.  (The port's first commit turned select.select off, a desktop
+// port's setting; the fidelity gate didn't compare make-set settings then.)
 #define MICROPY_PY_SELECT_POSIX_OPTIMISATIONS (0)
-#define MICROPY_PY_SELECT_SELECT       (0)
+#define MICROPY_PY_SELECT_SELECT       (MICROPY_PY_SELECT)
 
 // Enable the "websocket" module.
 #define MICROPY_PY_WEBSOCKET           (1)

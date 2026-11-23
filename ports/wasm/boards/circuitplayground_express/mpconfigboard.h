@@ -39,4 +39,7 @@
 // modules off one by one instead, the list in mpconfigboard.mk), so the language's features are a full build's
 // (complex, frozenset, str.center, deque, ...: with 0 here the port's CPX had them off, where the board has them).
 #define CIRCUITPY_FULL_BUILD        (1)
+// No async/await on the SAMD21 (ports/atmel-samd/mpconfigport.mk: MICROPY_PY_ASYNC_AWAIT ?= 0), so neither asyncio nor
+// select (mpconfigport.h follows CircuitPython's chain from it).
+#define MICROPY_PY_ASYNC_AWAIT      (0)
 

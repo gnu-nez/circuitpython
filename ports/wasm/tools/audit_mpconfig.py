@@ -23,6 +23,8 @@ TOP = os.path.dirname(os.path.dirname(PORT))
 WASI = os.environ.get("WASI_SDK", "/home/claude/tools/wasi-sdk-34.0-x86_64-linux")
 board, variant, full = sys.argv[1], sys.argv[2], sys.argv[3]
 show_all = "--all" in sys.argv
+# (--real BOARD PORT: the real board, for the settings CircuitPython sets in its make files)
+real = sys.argv[sys.argv.index("--real") + 1:sys.argv.index("--real") + 3] if "--real" in sys.argv else None
 
 # The board's compiler flags, from the qstr preprocessing command make would run.
 build = f"build-{board}-{variant}" if board != "wasm_browser" else f"build-{variant}"
@@ -82,6 +84,21 @@ ref_flags += [f"-DCIRCUITPY_FULL_BUILD={full}", f"-I{ref_dir}", f"-I{TOP}", f"-I
 ref_vals = probe(ref_flags, [], "reference")
 
 rows = [(n, port_vals.get(n, "?"), ref_vals.get(n, "?")) for n in names]
+
+# Settings CircuitPython sets in its make files (py/circuitpy_mpconfig.mk: CFLAGS += -DMICROPY_X=$(MICROPY_X), as
+# MICROPY_PY_ASYNC_AWAIT ?= CIRCUITPY_FULL_BUILD and the chain from it to MICROPY_PY_SELECT_SELECT): circuitpy_mpconfig.h
+# never names them, so the reference above can't see them.  The real board's values from its port's own make files (as
+# tools/compare_modules.sh evaluates its CIRCUITPY_* settings), the port's from its compiler flags as above.
+mk_names = sorted(set(re.findall(r"^CFLAGS \+= -D(MICROPY_[A-Z0-9_]+)=", open(f"{TOP}/py/circuitpy_mpconfig.mk").read(), re.M)) - set(names))
+if real and mk_names:
+    with tempfile.NamedTemporaryFile("w", suffix=".mk", delete=False) as pf:
+        pf.write("print-micropy:\n\t@$(foreach v," + " ".join(mk_names) + ",echo \"$(v)=$($(v))\";)\n")
+    out = subprocess.run(["make", "-f", "Makefile", "-f", pf.name, f"BOARD={real[0]}", "print-micropy"],
+                         cwd=f"{TOP}/ports/{real[1]}", capture_output=True, text=True).stdout
+    os.unlink(pf.name)
+    real_mk = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+    port_mk = probe(cflags, [], "port (make-set MICROPY_*)", mk_names)
+    rows += [(n, port_mk.get(n, "?"), real_mk.get(n, "?").strip() or "?") for n in mk_names]
 diff = [r for r in rows if r[1] != r[2]]
 print(f"{board} ({variant}), CircuitPython reference with CIRCUITPY_FULL_BUILD={full}: "
       f"{len(rows)} settings compared, {len(diff)} differ")

@@ -81,7 +81,19 @@ int console_uart_printf(const char *fmt, ...);
 #endif
 
 #define CIRCUITPY_MICROPYTHON_ADVANCED (1)
+// async/await, and from it asyncio, select and select.select, as CircuitPython's make chain gives them
+// (py/circuitpy_mpconfig.mk: MICROPY_PY_ASYNC_AWAIT ?= $(CIRCUITPY_FULL_BUILD), MICROPY_PY_ASYNCIO ?= ASYNC_AWAIT,
+// MICROPY_PY_SELECT ?= ASYNCIO; select.select: variants/mpconfigvariant_common.h).  A board whose port sets it off says
+// so in its mpconfigboard.h (the CPX: ports/atmel-samd/mpconfigport.mk, MICROPY_PY_ASYNC_AWAIT ?= 0 on the SAMD21).
+#ifndef MICROPY_PY_ASYNC_AWAIT
 #define MICROPY_PY_ASYNC_AWAIT (1)
+#endif
+#ifndef MICROPY_PY_ASYNCIO
+#define MICROPY_PY_ASYNCIO (MICROPY_PY_ASYNC_AWAIT)
+#endif
+#ifndef MICROPY_PY_SELECT
+#define MICROPY_PY_SELECT (MICROPY_PY_ASYNCIO)
+#endif
 #define MICROPY_PY_UCTYPES (0)
 
 #ifndef MICROPY_CONFIG_ROM_LEVEL

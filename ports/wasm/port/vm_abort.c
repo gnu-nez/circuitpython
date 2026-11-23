@@ -315,6 +315,15 @@ void wasm_vm_hook_loop(void *p) {
 
 void wasm_wfe(int timeout_ms) {
     #if MICROPY_ENABLE_VM_ABORT
+    // A wait in C (select.select's, poll's: their loops call this between polls): where the host can suspend the whole
+    // stack (JSPI), its loop runs now (the serial input, the device models) for up to a frame, as a board's interrupts
+    // come in while it waits, and the caller polls again.  (Deferred to the next backwards branch, as below, a C loop
+    // never reached it: select.select spun out its whole timeout while input typed meanwhile waited for it to end.)
+    // Not inside a background task (the MP3 lesson: see mp_hal_delay_ms).
+    if (background_depth == 0 && timeout_ms != 0 && wasm_suspend(timeout_ms < 0 ? 1000 : (uint32_t)timeout_ms)) {
+        budget_frame_start();
+        return;
+    }
     port_mem.wakeup_ms = timeout_ms < 0 ? 0 : mp_hal_ticks_ms() + (uint32_t)timeout_ms;
     if (top_cs == NULL) {
         request_abort(VM_ABORT_WFE);    // legacy path

@@ -25,4 +25,6 @@ sed -i 's/^adafruit_bus_device$/busdevice/; s/^_pixelmap$/pixelmap/; s/^adafruit
 echo "== on for the real $BOARD ($(wc -l < $REAL) settings), no module registered in $BUILD ($(wc -l < $SIM) modules):"
 while read -r m; do grep -qx "$m" $SIM || grep -qx "_$m" $SIM || printf '%s ' "$m"; done < $REAL; echo
 echo "== registered in $BUILD, not on for the real board:"
-while read -r m; do n=${m#_}; grep -qx "$n" $REAL || printf '%s ' "$m"; done < $SIM; echo
+# (a module named as its setting, _eve for CIRCUITPY__EVE, or with one underscore more, _bleio for CIRCUITPY_BLEIO:
+# both forms, as the missing check above tries)
+while read -r m; do n=${m#_}; grep -qx "$m" $REAL || grep -qx "$n" $REAL || printf '%s ' "$m"; done < $SIM; echo

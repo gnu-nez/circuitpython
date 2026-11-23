@@ -124,7 +124,7 @@ def differences(board):
         if not PORT_INTERNAL.match(name):
             found.append(('extra', name))
     a = subprocess.run([sys.executable, os.path.join(HERE, 'tools/audit_mpconfig.py'), board, variant,
-                        real_full_build(real, port)], cwd=HERE, capture_output=True, text=True)
+                        real_full_build(real, port), '--real', real, port], cwd=HERE, capture_output=True, text=True)
     for m in re.finditer(r'^\s+(MICROPY_[A-Z0-9_]+)\s+port\s+(\S+)\s+circuitpython\s+(\S+)', a.stdout, re.M):
         found.append(('setting', m.group(1)))
     if a.returncode and not found:

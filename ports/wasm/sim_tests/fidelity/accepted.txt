@@ -9,9 +9,6 @@
 *|extra|micropython|core: always present (no CIRCUITPY_* setting)
 *|extra|platform|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
 *|extra|select|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
-*|setting|MICROPY_ALLOC_PARSE_CHUNK_INIT|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-*|setting|MICROPY_COMP_TRIPLE_TUPLE_ASSIGN|an optimisation: not seen by a program
-*|setting|MICROPY_DEBUG_PRINTERS|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_ENABLE_DYNRUNTIME|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_FATFS_WINDOW_ALIGNMENT|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_GCREGS_SETJMP|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
@@ -20,7 +17,6 @@
 *|setting|MICROPY_HW_ENABLE_USB_RUNTIME_DEVICE|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_MAX_STACK_USAGE|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
 *|setting|MICROPY_MODULE_WEAK_LINKS|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_OPT_MPZ_BITWISE|an optimisation: not seen by a program
 *|setting|MICROPY_PYEXEC_COMPILE_ONLY|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_PY_BLUETOOTH|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
 *|setting|MICROPY_PY_LWIP_SLIP|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
