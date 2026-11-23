@@ -280,3 +280,29 @@ SRC_C += ports/espressif/bindings/espnow/__init__.c ports/espressif/bindings/esp
 	ports/espressif/bindings/espnow/ESPNowPacket.c ports/espressif/bindings/espnow/Peer.c ports/espressif/bindings/espnow/Peers.c \
 	ports/espressif/common-hal/espnow/__init__.c ports/espressif/common-hal/espnow/ESPNow.c port/espnow_sim.c
 endif
+
+# espulp (CircuitPython's binding, ports/espressif/bindings/espulp, and the ESP port's own chip layer,
+# ports/espressif/common-hal/espulp, compiled as they are) over the simulator's ULP-RISC-V: the RV32IMC interpreter with
+# PicoRV32's interrupt extension (port/rv32_core.c, checked by sim_tests/riscv's riscv-tests run), the co-processor's
+# world (port/ulp_sim.c: RTC slow memory, its registers, RTC GPIO, halt and the wake-up timer, waking the main CPU) and
+# the main CPU's side (port/espulp_sim.c); stand-ins for the ESP-IDF headers the chip layer includes (shims/espulp:
+# its register macros go to the one register model both CPUs share).  RISC-V only for now (the FSM one later).
+ifneq ($(filter espulp,$(WASM_MODULES_ON)),)
+# (The MagTag's build configuration on the command line, as sdkconfig.h gives every file on the ESP port: the target,
+# by which the chip layer picks its chip's ulp.h before including anything, and CircuitPython's S2 ULP settings, which
+# ULP.c and ULPAlarm.c both test: RISC-V only for now, 8144 bytes reserved.)
+CFLAGS += -DCIRCUITPY_ESPULP=1 -DCONFIG_IDF_TARGET_ESP32S2=1 -DCONFIG_ULP_COPROC_ENABLED=1 -DCONFIG_ULP_COPROC_TYPE_RISCV=1 \
+	-DCONFIG_ULP_COPROC_RESERVE_MEM=8144 -DCONFIG_ESP32S2_ULP_COPROC_RESERVE_MEM=8144 -Ishims/espulp
+SRC_C += ports/espressif/bindings/espulp/__init__.c ports/espressif/bindings/espulp/Architecture.c \
+	ports/espressif/bindings/espulp/ULP.c ports/espressif/bindings/espulp/ULPAlarm.c \
+	ports/espressif/common-hal/espulp/__init__.c ports/espressif/common-hal/espulp/ULP.c \
+	ports/espressif/common-hal/espulp/ULPAlarm.c port/rv32_core.c port/ulp_sim.c port/espulp_sim.c
+endif
+
+# memorymap on the MagTag (CircuitPython's binding, shared-bindings/memorymap) over the port's AddressRange with the ESP
+# port's rules (common-hal/memorymap: the S2's RTC slow memory, shared with the ULP co-processor; RTC fast memory; the
+# RTC registers, the model espulp and the co-processor share).  It needs espulp's co-processor (port/ulp_sim.c).
+ifneq ($(filter memorymap,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_MEMORYMAP=1
+SRC_C += shared-bindings/memorymap/__init__.c shared-bindings/memorymap/AddressRange.c common-hal/memorymap/AddressRange.c
+endif

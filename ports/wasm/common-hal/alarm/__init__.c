@@ -50,7 +50,16 @@ const alarm_sleep_memory_obj_t alarm_sleep_memory_obj = {
 #define WASM_INPUT_ONLY_PINS (0)       // pins the chip can't drive (so can't hold)
 #endif
 
-enum { KIND_PIN = 1, KIND_TIME = 2, KIND_TOUCH = 3 };
+enum { KIND_PIN = 1, KIND_TIME = 2, KIND_TOUCH = 3, KIND_ULP = 4 };
+
+#if CIRCUITPY_ESPULP
+// espulp's ULPAlarm (the ESP port's own chip layer, ports/espressif/common-hal/espulp/ULPAlarm.c), hooked in where the
+// ESP port's alarm module calls it: set, reset, the trigger (the co-processor's interrupt, ulp_interrupt's woke_up; in
+// deep sleep its wake-up, esp_sleep_enable_ulp_wakeup), the wake alarm, the preparation for deep sleep.  The
+// co-processor (port/ulp_sim.c) keeps running while the main CPU sleeps.
+#include "port/ulp_sim.h"
+alarm_wake_alarm_union_t alarm_wake_alarm;
+#endif
 
 typedef struct {
     uint8_t kind;
@@ -89,6 +98,10 @@ bool wasm_alarm_usb_power(void) {
 // code.py resets the pins the same way.)
 void wasm_alarm_enter_deep_sleep(void) {
     release_all_pins_for_sleep();
+    #if CIRCUITPY_ESPULP
+    espulp_ulpalarm_prepare_for_deep_sleep();   // (the interrupt off, the co-processor's wake-up on)
+    (void)wasm_ulp_take_wake();                 // (a signal from before the sleep doesn't end it)
+    #endif
 }
 
 // The chip wakes from a real deep sleep (on battery): it resets, so the holds
@@ -136,6 +149,10 @@ static size_t _convert(size_t n_alarms, const mp_obj_t *alarms, wasm_alarm_t *ou
             a->kind = KIND_TOUCH;
             a->pin = t->pin->number;
         #endif
+        #if CIRCUITPY_ESPULP
+        } else if (mp_obj_is_type(alarms[i], &espulp_ulpalarm_type)) {
+            a->kind = KIND_ULP;
+        #endif
         } else {
             mp_raise_TypeError_varg(MP_ERROR_TEXT("Expected an %q"), MP_QSTR_Alarm);
         }
@@ -164,6 +181,12 @@ static int _find_triggered(wasm_alarm_t *alarms, size_t n) {
             if (hw_touch_state(a->pin)) {
                 return i;
             }
+        #if CIRCUITPY_ESPULP
+        } else if (a->kind == KIND_ULP) {
+            if (espulp_ulpalarm_woke_this_cycle() || (wasm_ulp_wakeup_enabled && wasm_ulp_take_wake())) {
+                return i;
+            }
+        #endif
         }
     }
     return -1;
@@ -188,6 +211,11 @@ static mp_obj_t _alarm_object(const wasm_alarm_t *a) {
         alarm_touch_touchalarm_obj_t *t = mp_obj_malloc(alarm_touch_touchalarm_obj_t, &alarm_touch_touchalarm_type);
         t->pin = mcu_pin_by_number(a->pin);
         return MP_OBJ_FROM_PTR(t);
+    }
+    #endif
+    #if CIRCUITPY_ESPULP
+    if (a->kind == KIND_ULP) {
+        return espulp_ulpalarm_record_wake_alarm();
     }
     #endif
     return mp_const_none;
@@ -244,10 +272,16 @@ void common_hal_alarm_set_deep_sleep_alarms(size_t n_alarms, const mp_obj_t *ala
         mp_raise_ValueError(MP_ERROR_TEXT("Can only alarm on one low pin while others alarm high from deep sleep."));
     }
     #endif
+    #if CIRCUITPY_ESPULP
+    espulp_ulpalarm_set_alarm(true, n_alarms, alarms);      // ("Only one ULPAlarm can be set.")
+    #endif
     _n_deep = _convert(n_alarms, alarms, _deep);
 }
 
 bool wasm_alarm_deep_sleep_poll(void) {
+    #if CIRCUITPY_ESPULP
+    wasm_ulp_task();                            // (no background tasks while the main CPU sleeps; the co-processor runs on)
+    #endif
     int i = _find_triggered(_deep, _n_deep);
     if (i < 0) {
         return false;
@@ -312,6 +346,9 @@ void common_hal_alarm_gc_collect(void) {
 }
 
 void alarm_reset(void) {
+    #if CIRCUITPY_ESPULP
+    espulp_ulpalarm_reset();
+    #endif
     _n_deep = 0;
     _n_light = 0;
     MP_STATE_VM(wasm_light_sleep_alarms) = MP_OBJ_NULL;
@@ -341,6 +378,9 @@ static mp_obj_t _light_sleep_fn(void) {
 }
 
 mp_obj_t common_hal_alarm_light_sleep_until_alarms(size_t n_alarms, const mp_obj_t *alarms) {
+    #if CIRCUITPY_ESPULP
+    espulp_ulpalarm_set_alarm(false, n_alarms, alarms);     // (the co-processor's interrupt registered)
+    #endif
     _n_light = _convert(n_alarms, alarms, _light);
     MP_STATE_VM(wasm_light_sleep_alarms) = mp_obj_new_tuple(n_alarms, alarms);
     // Called straight from code.py's frames: pause there, so the browser keeps

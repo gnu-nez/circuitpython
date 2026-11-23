@@ -30,3 +30,13 @@ bool wasm_alarm_deep_sleep_poll(void);   // true once an alarm has fired
 void wasm_alarm_boot(bool from_deep_sleep);  // at the start of every boot
 bool wasm_alarm_woke_this_boot(void);
 const char *wasm_alarm_describe(char *buf, size_t len);
+
+#if CIRCUITPY_ESPULP
+// The wake alarm's storage, as the ESP port's (common-hal/alarm/__init__.h there): the ESP espulp chip layer's
+// ULPAlarm.c records its wake alarm into it.
+#include "bindings/espulp/ULPAlarm.h"
+typedef union {
+    espulp_ulpalarm_obj_t ulp_alarm;
+} alarm_wake_alarm_union_t;
+extern alarm_wake_alarm_union_t alarm_wake_alarm;
+#endif

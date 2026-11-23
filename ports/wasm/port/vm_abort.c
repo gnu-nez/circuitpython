@@ -153,6 +153,13 @@ void wasm_background_run_all(void) {
         wasm_audio_refill_paced();
     }
     #endif
+    #if CIRCUITPY_ESPULP
+    // The ULP co-processor's time at its clock (port/ulp_sim.c), from the outermost run, as the other tasks.
+    if (background_depth == 1) {
+        extern void wasm_ulp_task(void);
+        wasm_ulp_task();
+    }
+    #endif
     #if CIRCUITPY_ESPNOW
     // ESP-NOW's received frames to the chip layer's receive callback (port/espnow_sim.c), as the Wi-Fi task on a board.
     if (background_depth == 1) {
