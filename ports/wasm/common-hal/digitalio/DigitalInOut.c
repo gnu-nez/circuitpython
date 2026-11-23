@@ -219,3 +219,19 @@ const mcu_pin_obj_t *common_hal_digitalio_validate_pin(mp_obj_t obj) {
     return validate_obj_is_free_pin_including_cyw43(obj, MP_QSTR_pin);
 }
 #endif
+
+// A pin's input register, for the code that reads pins directly (shared-module/floppyio's MP_WEAK flux_readinto, which
+// the simulator's own replaces): the word of the port's GPIO memory holding the pin's live level (GPIO_VALUE, the byte
+// devices drive; not digitalio's latch), and that byte's low bit.  Reading only, as the callers use.
+bool common_hal_digitalio_has_reg_op(digitalinout_reg_op_t op) {
+    return op == DIGITALINOUT_REG_READ;
+}
+
+volatile uint32_t *common_hal_digitalio_digitalinout_get_reg(digitalio_digitalinout_obj_t *self, digitalinout_reg_op_t op, uint32_t *mask) {
+    if (op != DIGITALINOUT_REG_READ) {
+        return NULL;
+    }
+    uintptr_t at = (uintptr_t)&gpio_slot(self->pin->number)[GPIO_VALUE];
+    *mask = 1u << (8 * (at & 3));
+    return (volatile uint32_t *)(at & ~(uintptr_t)3);
+}

@@ -234,6 +234,20 @@ SRC_C += shared-bindings/usb/__init__.c shared-bindings/usb/core/__init__.c shar
 $(BUILD)/supervisor/shared/serial.o: CFLAGS += -include supervisor/usb.h
 endif
 
+# floppyio (floppy drives: CircuitPython's binding and shared module, mfm_readinto from lib/adafruit_floppy), over the
+# port's flux_readinto (common-hal/floppyio) and the drive model (js/devices/floppy_drive.mjs); the sample rate the chip's
+# port uses; on SAMD the shared loop's behaviour (WASM_FLOPPYIO_SHARED_LOOP).
+ifneq ($(filter floppyio,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += lib/adafruit_floppy
+CFLAGS += -DCIRCUITPY_FLOPPYIO=1
+ifneq ($(filter samd%,$(WASM_CHIP)),)
+CFLAGS += -DFLOPPYIO_SAMPLERATE=14666667 -DWASM_FLOPPYIO_SHARED_LOOP=1
+else
+CFLAGS += -DFLOPPYIO_SAMPLERATE=24000000
+endif
+SRC_C += shared-bindings/floppyio/__init__.c shared-module/floppyio/__init__.c common-hal/floppyio/__init__.c
+endif
+
 # usb_audio (the board as a USB microphone or speaker: CircuitPython's binding and shared module, as the real firmware
 # has them on the nRF52840 and RP2 boards), over port/usb_audio_sim.c (the TinyUSB device audio functions it calls, over
 # TinyUSB's own FIFO; the host computer is the page or a test, bus.usbAudio) and CircuitPython's audio settings

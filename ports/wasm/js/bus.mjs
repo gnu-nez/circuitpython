@@ -618,6 +618,17 @@ export class HardwareBus {
                 this._bytes(ptr, n).set(f.bytes.subarray(0, n));
                 return n;
             },
+            // floppyio (common-hal/floppyio): the floppy drive on these pins (js/devices/floppy_drive.mjs) captures a
+            // revolution at rate into the buffer (zeroed first, as the shared loop does); the entries, or -1 when no
+            // index pulse comes within waitMs (no drive there, not selected or not spinning); the capture's ms.
+            floppy_flux: (dataPin, indexPin, ptr, len, rate, waitMs, msPtr) => {
+                const drive = this.pinDevices.find((d) => d.flux && d.pins?.rddata === dataPin && d.pins?.index === indexPin);
+                const r = drive ? drive.flux(this.now(), len, rate, waitMs) : { counts: null, ms: waitMs };
+                this._bytes(ptr, len).fill(0);
+                if (r.counts) this._bytes(ptr, r.counts.length).set(r.counts);
+                new DataView(this._memory.buffer).setUint32(msPtr, Math.max(0, Math.round(r.ms)) >>> 0, true);
+                return r.counts ? r.counts.length : -1;
+            },
             // usb_audio (port/usb_audio_sim.c): the host computer's side, this.usbAudio (usbAudioHost()): whether it listens to
             // the board's microphone (bit 0) and plays to its speaker (bit 1); the microphone's frames, kept (mic: chunks of
             // little-endian PCM as the board sent them); the speaker's PCM, from a queue.

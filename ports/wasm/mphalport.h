@@ -55,6 +55,7 @@ void mp_hal_stdio_mode_orig(void);
 #if MICROPY_PY_BUILTINS_INPUT && MICROPY_USE_READLINE == 1
 
 #include "py/misc.h"
+#include "supervisor/shared/tick.h"   // (as the real ports' mphalport.h: supervisor_ticks_ms32 for code that relies on it, shared-module/floppyio)
 #include "shared/readline/readline.h"
 
 #define mp_hal_readline mp_hal_readline
