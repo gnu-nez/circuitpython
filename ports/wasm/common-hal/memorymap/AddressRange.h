@@ -12,4 +12,5 @@ typedef struct {
     mp_obj_base_t base;
     uint8_t *start_address;
     size_t len;
+    uint8_t type;       // (RP2's region type: AddressRange_rp2.c)
 } memorymap_addressrange_obj_t;

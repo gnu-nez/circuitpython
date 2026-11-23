@@ -331,5 +331,17 @@ endif
 # RTC registers, the model espulp and the co-processor share).  It needs espulp's co-processor (port/ulp_sim.c).
 ifneq ($(filter memorymap,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_MEMORYMAP=1
-SRC_C += shared-bindings/memorymap/__init__.c shared-bindings/memorymap/AddressRange.c common-hal/memorymap/AddressRange.c
+SRC_C += shared-bindings/memorymap/__init__.c shared-bindings/memorymap/AddressRange.c
+# (the chip's rules: RP2's and the nRF's, mirrored, with their GPIO registers; otherwise the MagTag's ESP32-S2 RTC memory
+# and registers, as before: the MagTag's WASM_CHIP is the generic one)
+ifneq ($(filter rp2%,$(WASM_CHIP)),)
+SRC_C += common-hal/memorymap/AddressRange_rp2.c common-hal/memorymap/sim_memory.c
+ifneq ($(filter rp2350%,$(WASM_CHIP)),)
+CFLAGS += -DWASM_MEMORYMAP_RP2350=1
+endif
+else ifneq ($(filter nrf52840%,$(WASM_CHIP)),)
+SRC_C += common-hal/memorymap/AddressRange_nrf.c common-hal/memorymap/sim_memory.c
+else
+SRC_C += common-hal/memorymap/AddressRange.c
+endif
 endif
