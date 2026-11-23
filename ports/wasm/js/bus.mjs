@@ -118,6 +118,56 @@ export class HardwareBus {
     // ── setup ──
 
     setMemory(memory) { this._memory = memory; }
+    setExports(exports) { this._exports = exports; }
+
+    // usb_audio's host computer (port/usb_audio_sim.c): listen() opens the board's microphone stream (its frames kept as
+    // they arrive, samples() as 16-bit signed numbers), stop() closes it; play(pcm) opens the speaker's and feeds it
+    // little-endian 16-bit PCM (an Int16Array or bytes); sampleRate() asks the board for its clock's current rate (UAC2
+    // GET CUR, answered by CircuitPython's own request handler), or -1 before it has enumerated.
+    usbAudioHost() {
+        if (!this.usbAudio) {
+            const a = this.usbAudio = { listen: false, play: false, mic: [], micBytes: 0, speaker: null, speakerPos: 0 };
+            a.api = {
+                listen: () => { a.listen = true; },
+                stop: () => { a.listen = false; },
+                // Mono PCM (an Int16Array) goes to every channel the speaker's descriptors give it, as a computer plays
+                // mono to a stereo device; bytes are sent as they are.
+                play: (pcm) => {
+                    const n = a.api.state().spkChannels || 1;
+                    if (pcm instanceof Int16Array && n > 1) {
+                        const wide = new Int16Array(pcm.length * n);
+                        for (let i = 0; i < pcm.length; i++) for (let c = 0; c < n; c++) wide[i * n + c] = pcm[i];
+                        pcm = wide;
+                    }
+                    a.speaker = pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+                    a.speakerPos = 0;
+                    a.play = true;
+                },
+                stopPlaying: () => { a.play = false; },
+                bytes: () => a.micBytes,
+                // One channel of what the microphone sent (interleaved as the descriptors' channel count says), or all of it.
+                samples: (channel = 0) => {
+                    const all = new Uint8Array(a.micBytes);
+                    let o = 0;
+                    for (const c of a.mic) { all.set(c, o); o += c.length; }
+                    const pcm = new Int16Array(all.buffer, 0, all.length >> 1);
+                    const n = a.api.state().micChannels || 1;
+                    if (channel === 'all' || n === 1) return pcm;
+                    const one = new Int16Array(Math.floor(pcm.length / n));
+                    for (let i = 0; i < one.length; i++) one[i] = pcm[i * n + channel];
+                    return one;
+                },
+                clear: () => { a.mic = []; a.micBytes = 0; },
+                sampleRate: () => this._exports?.usb_audio_host_sample_rate ? this._exports.usb_audio_host_sample_rate() : -1,
+                state: () => {
+                    const v = this._exports?.usb_audio_host_state ? this._exports.usb_audio_host_state(0) >>> 0 : 0;
+                    return { enumerated: !!(v & 1), micOpen: !!(v & 2), spkOpen: !!(v & 4), micItf: ((v >> 8) & 0xff) - 1, spkItf: ((v >> 16) & 0xff) - 1,
+                             micChannels: (v >>> 24) & 0xf, spkChannels: (v >>> 28) & 0xf };
+                },
+            };
+        }
+        return this.usbAudio.api;
+    }
 
     attachGpio(ptr, size) {
         this._gpioPtr = ptr;
@@ -566,6 +616,22 @@ export class HardwareBus {
                 if (!cam) return -1;
                 const f = cam.frame(this.now()), n = Math.min(cap, f.bytes.length);
                 this._bytes(ptr, n).set(f.bytes.subarray(0, n));
+                return n;
+            },
+            // usb_audio (port/usb_audio_sim.c): the host computer's side, this.usbAudio (usbAudioHost()): whether it listens to
+            // the board's microphone (bit 0) and plays to its speaker (bit 1); the microphone's frames, kept (mic: chunks of
+            // little-endian PCM as the board sent them); the speaker's PCM, from a queue.
+            usb_audio_host_flags: () => { const a = this.usbAudio; return a ? (a.listen ? 1 : 0) | (a.play ? 2 : 0) : 0; },
+            usb_audio_mic: (ptr, len) => {
+                const a = this.usbAudio;
+                if (a && len) { a.mic.push(this._bytes(ptr, len).slice()); a.micBytes += len; }
+            },
+            usb_audio_spk: (ptr, cap) => {
+                const a = this.usbAudio;
+                if (!a || !a.speaker || a.speakerPos >= a.speaker.length) return 0;
+                const n = Math.min(cap, a.speaker.length - a.speakerPos);
+                this._bytes(ptr, n).set(a.speaker.subarray(a.speakerPos, a.speakerPos + n));
+                a.speakerPos += n;
                 return n;
             },
             // usb_host (port/usb_host_sim.c): the USB devices on the board's host port (js/devices/usb_devices.mjs).

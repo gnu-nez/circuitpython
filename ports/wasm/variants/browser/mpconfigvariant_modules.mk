@@ -234,6 +234,19 @@ SRC_C += shared-bindings/usb/__init__.c shared-bindings/usb/core/__init__.c shar
 $(BUILD)/supervisor/shared/serial.o: CFLAGS += -include supervisor/usb.h
 endif
 
+# usb_audio (the board as a USB microphone or speaker: CircuitPython's binding and shared module, as the real firmware
+# has them on the nRF52840 and RP2 boards), over port/usb_audio_sim.c (the TinyUSB device audio functions it calls, over
+# TinyUSB's own FIFO; the host computer is the page or a test, bus.usbAudio) and CircuitPython's audio settings
+# (shims/usbhost/tusb_config.h).
+ifneq ($(filter usb_audio,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += lib/tinyusb
+CFLAGS += -DCIRCUITPY_USB_AUDIO=1 -Ishims/usbhost -I../../lib/tinyusb/src
+SRC_C += shared-bindings/usb_audio/__init__.c shared-bindings/usb_audio/USBMicrophone.c shared-bindings/usb_audio/USBSpeaker.c \
+	shared-module/usb_audio/__init__.c shared-module/usb_audio/USBMicrophone.c shared-module/usb_audio/USBSpeaker.c \
+	port/usb_audio_sim.c
+SRC_MOD += lib/tinyusb/src/common/tusb_fifo.c
+endif
+
 # usb_host (usb_host.Port: PIO USB on the RP2 boards), over the stack above and the port's Port (the RP2's rules).
 ifneq ($(filter usb_host,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_USB_HOST=1

@@ -63,6 +63,7 @@ export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing
     try { wasi.initialize(instance); } catch { /* a reactor without _initialize */ }
     ex.chassis_init();
     bus.setMemory(ex.memory);
+    bus.setExports?.(ex);              // (usb_audio's host: bus.usbAudioHost().sampleRate())
     const byName = new Map();
     for (const r of regions) {
         const name = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, r.pathPtr, r.pathLen));

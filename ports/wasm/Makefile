@@ -120,7 +120,10 @@ LD  = $(WASI_CC)
 CWARN = -Wall
 CWARN += -Wextra -Wno-unused-parameter -Wpointer-arith -Wdouble-promotion -Wfloat-conversion -Wno-missing-field-initializers
 CWARN += -Wno-incompatible-function-pointer-types
-CFLAGS += $(INC) $(CWARN) -std=gnu99 -I$(VARIANT_DIR) $(CFLAGS_EXTRA)
+# C11 with GNU extensions, as every CircuitPython port compiles (raspberrypi, nordic, atmel-samd, espressif, unix:
+# -std=gnu11): under gnu99, clang (__GNUC__ 4, __STDC_VERSION__ 199901) gets py/misc.h's expression form of
+# MP_STATIC_ASSERT, which CircuitPython's file-scope uses can't compile with (shared-module/usb_audio/USBSpeaker.c).
+CFLAGS += $(INC) $(CWARN) -std=gnu11 -I$(VARIANT_DIR) $(CFLAGS_EXTRA)
 CFLAGS += --target=wasm32-wasip1 --sysroot=$(WASI_SYSROOT)
 CFLAGS += -D_WASI_EMULATED_PROCESS_CLOCKS
 
@@ -440,7 +443,7 @@ CFLAGS += -DMPZ_DIG_SIZE=16
 CFLAGS += -DMICROPY_MODULE_FROZEN_STR
 endif
 
-CXXFLAGS += $(filter-out -Wmissing-prototypes -Wold-style-definition -std=gnu99,$(CFLAGS) $(CXXFLAGS_MOD))
+CXXFLAGS += $(filter-out -Wmissing-prototypes -Wold-style-definition -std=gnu11,$(CFLAGS) $(CXXFLAGS_MOD))
 
 include $(TOP)/py/mkrules.mk
 

@@ -980,6 +980,7 @@ export class CircuitPython {
             if (path === '/port/state') this._statePtr = dataPtr;
         }
         this._bus.setMemory(mem);
+        this._bus.setExports(instance.exports);     // (usb_audio's host: bus.usbAudioHost().sampleRate())
         // The board's devices (options.setupDevices(bus)), attached before the
         // first frame runs board_init().
         if (options.setupDevices) this._devices = options.setupDevices(this._bus);

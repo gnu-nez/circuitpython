@@ -336,3 +336,12 @@ int32_t hw_espnow_recv(uint8_t *src, uint8_t *dest, uint8_t *data, uint32_t cap)
 // The board's own Wi-Fi radio MAC when the run gives one (mcp/simulator.mjs's mac option): 1 and its 6 bytes, else 0.
 __attribute__((import_module("hw"), import_name("net_host_mac")))
 uint32_t hw_net_host_mac(uint8_t *mac);
+
+// usb_audio (port/usb_audio_sim.c): the host computer's side, in js (bus.usbAudio): whether it listens to the
+// microphone (bit 0) and plays to the speaker (bit 1); the microphone's frames to it; its PCM for the speaker.
+__attribute__((import_module("hw"), import_name("usb_audio_host_flags")))
+uint32_t hw_usb_audio_host_flags(void);
+__attribute__((import_module("hw"), import_name("usb_audio_mic")))
+void hw_usb_audio_mic(const void *buf, uint32_t len);
+__attribute__((import_module("hw"), import_name("usb_audio_spk")))
+uint32_t hw_usb_audio_spk(void *buf, uint32_t cap);

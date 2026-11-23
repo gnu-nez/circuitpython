@@ -160,6 +160,14 @@ void wasm_background_run_all(void) {
         wasm_ulp_task();
     }
     #endif
+    #if CIRCUITPY_USB_AUDIO
+    // usb_audio's host computer, a millisecond at a time (port/usb_audio_sim.c), from the outermost run only, as the
+    // other tasks.
+    if (background_depth == 1) {
+        extern void wasm_usb_audio_host_step(void);
+        wasm_usb_audio_host_step();
+    }
+    #endif
     #if CIRCUITPY_ESPNOW
     // ESP-NOW's received frames to the chip layer's receive callback (port/espnow_sim.c), as the Wi-Fi task on a board.
     if (background_depth == 1) {
