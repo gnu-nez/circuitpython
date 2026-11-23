@@ -290,13 +290,13 @@ endif
 ifneq ($(filter espulp,$(WASM_MODULES_ON)),)
 # (The MagTag's build configuration on the command line, as sdkconfig.h gives every file on the ESP port: the target,
 # by which the chip layer picks its chip's ulp.h before including anything, and CircuitPython's S2 ULP settings, which
-# ULP.c and ULPAlarm.c both test: RISC-V only for now, 8144 bytes reserved.)
-CFLAGS += -DCIRCUITPY_ESPULP=1 -DCONFIG_IDF_TARGET_ESP32S2=1 -DCONFIG_ULP_COPROC_ENABLED=1 -DCONFIG_ULP_COPROC_TYPE_RISCV=1 \
+# ULP.c and ULPAlarm.c both test: both co-processors, 8144 bytes reserved.)
+CFLAGS += -DCIRCUITPY_ESPULP=1 -DCONFIG_IDF_TARGET_ESP32S2=1 -DCONFIG_ULP_COPROC_ENABLED=1 -DCONFIG_ULP_COPROC_TYPE_RISCV=1 -DCONFIG_ULP_COPROC_TYPE_FSM=1 \
 	-DCONFIG_ULP_COPROC_RESERVE_MEM=8144 -DCONFIG_ESP32S2_ULP_COPROC_RESERVE_MEM=8144 -Ishims/espulp
 SRC_C += ports/espressif/bindings/espulp/__init__.c ports/espressif/bindings/espulp/Architecture.c \
 	ports/espressif/bindings/espulp/ULP.c ports/espressif/bindings/espulp/ULPAlarm.c \
 	ports/espressif/common-hal/espulp/__init__.c ports/espressif/common-hal/espulp/ULP.c \
-	ports/espressif/common-hal/espulp/ULPAlarm.c port/rv32_core.c port/ulp_sim.c port/espulp_sim.c
+	ports/espressif/common-hal/espulp/ULPAlarm.c port/rv32_core.c port/ulp_fsm_core.c port/ulp_sim.c port/espulp_sim.c
 endif
 
 # memorymap on the MagTag (CircuitPython's binding, shared-bindings/memorymap) over the port's AddressRange with the ESP

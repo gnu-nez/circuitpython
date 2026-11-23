@@ -2,7 +2,7 @@
 // of the S2's RTC registers): each run counts itself in RTC slow memory at 0x1000, drives RTC GPIO 2 high on odd runs
 // and low on even ones (ENABLE_W1TS 0xA410, OUT_W1TS 0xA404, OUT_W1TC 0xA408; the pins from bit 10), wakes the main
 // CPU every third run (RTC_CNTL_SW_CPU_INT, bit 0 of 0x8018), and halts (COCPU_DONE | COCPU_SHUT_RESET_EN in 0x8100),
-// so the ULP timer starts it again after its period.  Built by build_ulp.sh into ulp_blink.bin.
+// so the ULP timer starts it again after its period.  Built by build_ulp.sh into ulp_blink.ulpbin.
     .section .text.init
     .globl _start
 _start:

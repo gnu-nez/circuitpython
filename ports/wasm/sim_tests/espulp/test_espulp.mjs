@@ -1,8 +1,7 @@
 // espulp on the MagTag: CircuitPython's binding and the ESP port's own chip layer (compiled as they are) over the
 // simulator's ULP-RISC-V (the RV32IMC interpreter riscv-tests checks; port/ulp_sim.c's RTC memory, registers, RTC GPIO,
 // halt and wake-up timer; port/espulp_sim.c, the main CPU's side), with a real program (ulp_blink.S: counts its runs,
-// toggles RTC GPIO 2, wakes the main CPU every third run, halts).  The chip layer's checks (FSM not yet in the
-// simulator; "Program too long"; "Already running"; the pin claimed); ULPAlarm ending a light sleep when the
+// toggles RTC GPIO 2, wakes the main CPU every third run, halts).  The chip layer's checks ("Program too long"; "Already running"; the pin claimed); ULPAlarm ending a light sleep when the
 // co-processor wakes the main CPU; GPIO 2 toggled by the co-processor (seen by a device on the bus).
 //   node sim_tests/espulp/test_espulp.mjs        (from ports/wasm, the MagTag built)
 import os from 'node:os';
@@ -15,13 +14,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const drive = mkdtempSync(path.join(os.tmpdir(), 'espulp-'));
-copyFileSync(path.join(here, 'ulp_blink.bin'), path.join(drive, 'ulp.bin'));
+copyFileSync(path.join(here, 'ulp_blink.ulpbin'), path.join(drive, 'ulp.bin'));
 writeFileSync(path.join(drive, 'code.py'), `import alarm, digitalio, espulp, microcontroller, time
 prog = open("/ulp.bin", "rb").read()
-try:
-    espulp.ULP()
-except NotImplementedError:
-    print("fsm: not implemented")
 ulp = espulp.ULP(espulp.Architecture.RISCV)
 try:
     ulp.run(bytes(9000))
@@ -67,7 +62,6 @@ await sim.waitFor({ timeoutMs: 20000, until: () => /(^|\n)done[\r\n]|Error:/.tes
 const out = sim.readConsole({ all: true });
 sim.close();
 check(!/Traceback/.test(out), 'the program runs without an error', out);
-check(/fsm: not implemented/.test(out), 'ULP() (the FSM co-processor by default): not in the simulator yet, NotImplementedError (the chip layer\'s own branch)', out);
 check(/long: Program too long/.test(out), 'a program over 8144 bytes: "Program too long"', out);
 check(/again: Already running/.test(out), 'run while it runs: "Already running" (the ULP timer\'s bit, in the register model both CPUs share)', out);
 check(/pin: GPIO2 in use/.test(out), 'the co-processor\'s pin claimed: "GPIO2 in use"', out);

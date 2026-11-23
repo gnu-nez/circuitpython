@@ -14,7 +14,7 @@ let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 for (const power of ['usb', 'battery']) {
     const drive = mkdtempSync(path.join(os.tmpdir(), 'espulp-deep-'));
-    copyFileSync(path.join(here, 'ulp_blink.bin'), path.join(drive, 'ulp.bin'));
+    copyFileSync(path.join(here, 'ulp_blink.ulpbin'), path.join(drive, 'ulp.bin'));
     writeFileSync(path.join(drive, 'code.py'), `import alarm, espulp, memorymap, microcontroller
 print("boot", microcontroller.cpu.reset_reason, type(alarm.wake_alarm).__name__)
 if alarm.wake_alarm is None:

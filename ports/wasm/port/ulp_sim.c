@@ -19,6 +19,7 @@
 #include <time.h>
 #include "py/mphal.h"
 #include "port/rv32_core.h"
+#include "port/ulp_fsm_core.h"
 #include "port/port_memory.h"
 #include "port/ffi_imports.h"
 #include "port/hw_imports.h"
@@ -34,6 +35,8 @@ uint8_t wasm_rtc_slow_mem[WASM_RTC_SLOW_MEM_SIZE];
 #define CNTL_INT_RAW      0x44
 #define CNTL_INT_ST       0x48
 #define CNTL_COCPU_INT    (1u << 13)
+#define CNTL_ULP_CP_INT   (1u << 5)       // (the FSM's interrupt: RTC_CNTL_ULP_CP_INT_ENA/RAW/ST, bit 5)
+#define CNTL_PC_INIT      0x7FFu          // (RTC_CNTL_ULP_CP_TIMER_REG's PC_INIT: the FSM's entry, in words)
 #define CNTL_ULP_TIMER    0xF8
 #define CNTL_TIMER_EN     (1u << 31)
 #define CNTL_COCPU_CTRL   0x100
@@ -51,6 +54,12 @@ uint8_t wasm_rtc_slow_mem[WASM_RTC_SLOW_MEM_SIZE];
 
 static uint32_t cntl[0x400 / 4], rtcio[0x400 / 4], sens[0x400 / 4];
 static rv32_t core;
+// The FSM co-processor (port/ulp_fsm_core.c: ESP-IDF's hardware tests check it, sim_tests/ulp_fsm): the same RTC slow
+// memory in words; REG_RD/REG_WR by word address from RTC_CNTL (0x3f408000), through the register model the main CPU and
+// RISC-V share; WAKE raising RTC_CNTL_ULP_CP_INT (bit 5); 8 MHz.  When the timer starts it again it begins at PC_INIT,
+// its registers and stage count kept (the TRM doesn't say; an assumption, recorded).
+static ulp_fsm_t fsm;
+static bool use_fsm = false;
 static bool running = false;        // started by the main CPU (wasm_ulp_start), until it halts it
 static bool executing = false;      // the core between its start and its halt
 static uint32_t period_us = 0;      // the ULP timer's wake-up period
@@ -108,6 +117,15 @@ static bool reg_load(uint32_t addr, uint32_t *value) {
         return false;
     }
     return true;
+}
+
+static void raise_int(uint32_t bit) {
+    cntl[CNTL_INT_RAW / 4] |= bit;
+    if (cntl[CNTL_INT_ENA / 4] & bit) {
+        cntl[CNTL_INT_ST / 4] |= bit;
+        wasm_rtc_isr_dispatch(bit);
+        cntl[CNTL_INT_ST / 4] &= ~bit;
+    }
 }
 
 static void halt_core(void) {
@@ -205,11 +223,45 @@ void wasm_rtc_reg_write(uint32_t addr, uint32_t value) {
     reg_store(conv(addr) & ~3u, value);
 }
 
+static bool fsm_load(void *c, uint32_t w, uint32_t *v) {
+    (void)c;
+    return load(NULL, w * 4, 4, v);
+}
+static bool fsm_store(void *c, uint32_t w, uint32_t v) {
+    (void)c;
+    return w * 4 + 4 <= WASM_RTC_SLOW_MEM_SIZE && store(NULL, w * 4, 4, v);
+}
+static uint32_t fsm_reg_read(void *c, uint32_t w) {
+    (void)c;
+    return wasm_rtc_reg_read(0x3f408000u + w * 4);
+}
+static void fsm_reg_write(void *c, uint32_t w, uint32_t v) {
+    (void)c;
+    wasm_rtc_reg_write(0x3f408000u + w * 4, v);
+}
+static void fsm_wake(void *c) {
+    (void)c;
+    woke_main |= 1;
+    raise_int(CNTL_ULP_CP_INT);
+}
+
+// The FSM from its entry (ulp_run: in words; RTC_CNTL_ULP_CP_TIMER_REG's PC_INIT), the ULP timer restarting it there.
+void wasm_ulp_start_fsm(uint32_t entry) {
+    fsm = (ulp_fsm_t) { .load = fsm_load, .store = fsm_store, .reg_read = fsm_reg_read, .reg_write = fsm_reg_write, .wake = fsm_wake };
+    ulp_fsm_reset(&fsm, (uint16_t)entry);
+    use_fsm = true;
+    cntl[CNTL_ULP_TIMER / 4] = (cntl[CNTL_ULP_TIMER / 4] & ~CNTL_PC_INIT) | (entry & CNTL_PC_INIT) | CNTL_TIMER_EN;
+    running = executing = true;
+    trapped = 0;
+    last_us = now_us();
+}
+
 void wasm_ulp_load(const uint8_t *program, size_t len) {
     memcpy(wasm_rtc_slow_mem, program, len < sizeof(wasm_rtc_slow_mem) ? len : sizeof(wasm_rtc_slow_mem));
 }
 
 void wasm_ulp_start(void) {
+    use_fsm = false;
     core = (rv32_t) { .load = load, .store = store };
     rv32_reset(&core, 0);
     core.irq_vector = 0x10;
@@ -251,10 +303,35 @@ void wasm_ulp_task(void) {
     uint64_t now = now_us();
     if (!executing) {
         if ((cntl[CNTL_ULP_TIMER / 4] & CNTL_TIMER_EN) && now >= restart_at_us) {
-            rv32_reset(&core, 0);
-            core.irq_vector = 0x10;
+            if (use_fsm) {
+                fsm.pc = (uint16_t)(cntl[CNTL_ULP_TIMER / 4] & CNTL_PC_INIT);
+            } else {
+                rv32_reset(&core, 0);
+                core.irq_vector = 0x10;
+            }
             executing = true;
             last_us = now;
+        }
+        return;
+    }
+    if (use_fsm) {
+        uint64_t until = fsm.cycles + (now - last_us) * 8;     // (8 MHz RTC_FAST_CLK)
+        last_us = now;
+        if (until - fsm.cycles > 1600000) {
+            until = fsm.cycles + 1600000;
+        }
+        while (fsm.cycles < until) {
+            int r = ulp_fsm_step(&fsm);
+            if (r == FSM_OK) {
+                continue;
+            }
+            if (r == FSM_HALT) {
+                halt_core();
+            } else {
+                executing = false;
+                trapped = 0x100u | (uint32_t)r;     // (an FSM stop: 0x100 | ulp_fsm_core.h's reason)
+            }
+            break;
         }
         return;
     }

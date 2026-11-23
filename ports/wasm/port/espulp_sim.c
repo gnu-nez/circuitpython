@@ -8,6 +8,7 @@
 // ULP wake-up recorded for the alarm module; an RTC interrupt handler (rtc_isr_register), which the co-processor's
 // COCPU interrupt calls (wasm_rtc_isr_dispatch, from port/ulp_sim.c).
 #include <stddef.h>
+#include <string.h>
 #include "esp32s2/ulp.h"
 #include "ulp_riscv.h"
 #include "esp_sleep.h"
@@ -95,4 +96,48 @@ void wasm_rtc_isr_dispatch(uint32_t st) {
 // (supervisor/port.h's; the ULPAlarm interrupt calls it to wake the main task: the simulator's light-sleep poll and
 // deep-sleep poll look at each frame, so there's nothing more to do.)
 void port_wake_main_task_from_isr(void) {
+}
+
+// The FSM co-processor's main-CPU side, as ESP-IDF's (components/ulp/ulp_fsm/ulp.c at 2b900d12): ulp_load_binary takes
+// a program with its header {magic 'ulp\\0', text_offset, text_size, data_size, bss_size}; shorter than the header, or
+// sizes not adding up: ESP_ERR_INVALID_SIZE; a load address past the reserve: ESP_ERR_INVALID_ARG; a wrong magic:
+// ESP_ERR_NOT_SUPPORTED; text and data to RTC slow memory at load_addr words, bss zeroed.  ulp_run(entry, in words).
+typedef struct {
+    uint32_t magic;
+    uint16_t text_offset, text_size, data_size, bss_size;
+} ulp_binary_header_t;
+
+esp_err_t ulp_load_binary(uint32_t load_addr, const uint8_t *program_binary, size_t program_size) {
+    size_t program_size_bytes = program_size * sizeof(uint32_t), load_addr_bytes = load_addr * sizeof(uint32_t);
+    if (program_size_bytes < sizeof(ulp_binary_header_t)) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    if (load_addr_bytes > CONFIG_ULP_COPROC_RESERVE_MEM) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (load_addr_bytes + program_size_bytes > CONFIG_ULP_COPROC_RESERVE_MEM) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    ulp_binary_header_t header;
+    memcpy(&header, program_binary, sizeof(header));
+    if (header.magic != 0x00706c75) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    size_t total = (size_t)header.text_offset + header.text_size + header.data_size;
+    if (total != program_size_bytes) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    size_t text_data = header.text_size + header.data_size;
+    memcpy(wasm_rtc_slow_mem + load_addr_bytes, program_binary + header.text_offset, text_data);
+    memset(wasm_rtc_slow_mem + load_addr_bytes + text_data, 0, header.bss_size);
+    return ESP_OK;
+}
+
+esp_err_t ulp_run(uint32_t entry_point) {
+    wasm_ulp_start_fsm(entry_point);
+    return ESP_OK;
+}
+
+void ulp_timer_stop(void) {
+    CLEAR_PERI_REG_MASK(RTC_CNTL_ULP_CP_TIMER_REG, RTC_CNTL_ULP_CP_SLP_TIMER_EN);
 }

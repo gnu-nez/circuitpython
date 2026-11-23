@@ -12,7 +12,8 @@
 extern uint8_t wasm_rtc_slow_mem[WASM_RTC_SLOW_MEM_SIZE];
 
 void wasm_ulp_load(const uint8_t *program, size_t len);  // into RTC slow memory from 0
-void wasm_ulp_start(void);              // reset at 0 and run; the ULP timer restarts it after each halt
+void wasm_ulp_start(void);
+void wasm_ulp_start_fsm(uint32_t entry);  // the FSM co-processor from its entry (in words)              // reset at 0 and run; the ULP timer restarts it after each halt
 void wasm_ulp_stop(void);               // halted from the main CPU, the timer stopped
 void wasm_ulp_set_period(uint32_t us);  // the wake-up period
 bool wasm_ulp_running(void);
