@@ -32,3 +32,6 @@
 
 // nRF52840 builds use single-precision floats.
 #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)
+
+// sys.stdin.buffer and sys.stdout.buffer, as ports/nordic/mpconfigport.h sets them (the only port here that does).
+#define MICROPY_PY_SYS_STDIO_BUFFER                 (1)

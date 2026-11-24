@@ -33,12 +33,40 @@
 // sys.platform, as on the real chip (libraries check it).
 #define WASM_SYS_PLATFORM           "Atmel SAMD21"
 
-// The SAMD21 build isn't a full build (its mpconfigboard.mk): fewer language
-// features, terse errors, no exception chaining (mpconfigport.h).
-// A full build, as CircuitPython's real CPX is (CIRCUITPY_FULL_BUILD=1: ports/atmel-samd turns the SAMD21's
-// modules off one by one instead, the list in mpconfigboard.mk), so the language's features are a full build's
-// (complex, frozenset, str.center, deque, ...: with 0 here the port's CPX had them off, where the board has them).
+// A full build, as CircuitPython's real CPX is (CIRCUITPY_FULL_BUILD=1: ports/atmel-samd turns the SAMD21's modules off
+// one by one instead, the list in mpconfigboard.mk) ...
 #define CIRCUITPY_FULL_BUILD        (1)
+// ... with the SAMD21's own language settings, as ports/atmel-samd/mpconfigport.h's #ifdef SAMD21 block has them (no
+// complex numbers, NotImplemented, function attributes, reversed special methods, deque or OrderedDict; a short errno
+// list; no exFAT, no FAT32 formatting).  (An earlier comment here said the real CPX has complex and deque: its real
+// configuration, tools/real_mpconfig.py, says not.)
+#define MICROPY_PY_BUILTINS_COMPLEX                 (0)
+#define MICROPY_PY_BUILTINS_NOTIMPLEMENTED          (0)
+#define MICROPY_PY_FUNCTION_ATTRS                   (0)
+#define MICROPY_PY_REVERSE_SPECIAL_METHODS          (0)
+#define MICROPY_PY_COLLECTIONS_DEQUE                (0)
+#define MICROPY_PY_COLLECTIONS_ORDEREDDICT          (0)
+#define MICROPY_PY_BUILTINS_POW3                    (0)     // (the real CPX's: tools/real_mpconfig.py)
+// (py/circuitpy_mpconfig.h defines deque's iteration and subscripts inside its #ifndef MICROPY_PY_COLLECTIONS_DEQUE,
+// which the SAMD21's setting skips, so MicroPython's core-level 0; io.IOBase follows CIRCUITPY_IO_IOBASE, off there.)
+#define MICROPY_PY_COLLECTIONS_DEQUE_ITER           (0)
+#define MICROPY_PY_COLLECTIONS_DEQUE_SUBSCR         (0)
+#define MICROPY_PY_IO_IOBASE                        (0)
+#define MICROPY_PY_ERRNO_LIST \
+    X(EPERM) \
+    X(ENOENT) \
+    X(EIO) \
+    X(EAGAIN) \
+    X(ENOMEM) \
+    X(EACCES) \
+    X(EEXIST) \
+    X(ENODEV) \
+    X(EISDIR) \
+    X(EINVAL) \
+
+#define MICROPY_FATFS_EXFAT                         (0)
+#define MICROPY_FATFS_MKFS_FAT32                    (0)
+#define MICROPY_QSTR_BYTES_IN_HASH                  (0)     // (the real CPX's: tools/real_mpconfig.py)
 // No async/await on the SAMD21 (ports/atmel-samd/mpconfigport.mk: MICROPY_PY_ASYNC_AWAIT ?= 0), so neither asyncio nor
 // select (mpconfigport.h follows CircuitPython's chain from it).
 #define MICROPY_PY_ASYNC_AWAIT      (0)

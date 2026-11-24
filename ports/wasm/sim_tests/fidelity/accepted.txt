@@ -2,27 +2,52 @@
 # accepted, each with its reason (tools/fidelity_gate.py fails on any other).  board|kind|name|reason
 #   kind: missing (the real board has it, the simulated not), extra (the simulated has it, the real not),
 #   setting (a MICROPY_* setting differs, tools/audit_mpconfig.py); board * for every board.
-*|extra|_asyncio|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
-*|extra|builtins|core: always present (no CIRCUITPY_* setting)
-*|extra|gc|core: always present (no CIRCUITPY_* setting)
-*|extra|heapq|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
-*|extra|micropython|core: always present (no CIRCUITPY_* setting)
-*|extra|platform|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
-*|extra|select|a MicroPython module with no CIRCUITPY_* setting; its MICROPY_PY_* switch is equal (the audit)
-*|setting|MICROPY_ENABLE_DYNRUNTIME|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_FATFS_WINDOW_ALIGNMENT|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-*|setting|MICROPY_GCREGS_SETJMP|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-*|setting|MICROPY_HELPER_LEXER_UNIX|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-*|setting|MICROPY_HW_ENABLE_USB|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_HW_ENABLE_USB_RUNTIME_DEVICE|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_MAX_STACK_USAGE|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-*|setting|MICROPY_MODULE_WEAK_LINKS|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_PYEXEC_COMPILE_ONLY|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_PY_BLUETOOTH|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_PY_LWIP_SLIP|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_PY_OS_DUPTERM|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_PY_RANDOM_EXTRA_FUNCS|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_PY___FILE__|undefined here, 0 there (the same in C), or a switch for a MicroPython module the port no longer builds
-*|setting|MICROPY_READER_VFS|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-*|setting|MICROPY_REPL_EVENT_DRIVEN|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
-*|setting|MICROPY_ROM_TEXT_COMPRESSION|the port's own machinery (its reader, lexer, REPL, collector, debug output, buffers): not seen by a program
+*|extra|_asyncio|a MicroPython module switched by MICROPY_PY_ASYNCIO, which CircuitPython sets in its make files (no CIRCUITPY_* setting for the module check): the settings audit compares it with the real board's, equal
+*|extra|select|a MicroPython module switched by MICROPY_PY_SELECT, which CircuitPython sets in its make files (no CIRCUITPY_* setting for the module check): the settings audit compares it with the real board's, equal
+*|extra|gc|a core module, always present on a board (no CIRCUITPY_* setting for the module check)
+*|extra|builtins|a core module, always present on a board (no CIRCUITPY_* setting for the module check)
+*|extra|micropython|a core module, always present on a board (no CIRCUITPY_* setting for the module check)
+*|setting|MICROPY_ALLOC_GC_STACK_SIZE|the port's own machinery, which a program doesn't see: the collector's mark stack (an overflow rescans: the same result)
+*|setting|MICROPY_EMERGENCY_EXCEPTION_BUF_SIZE|the port's own machinery, which a program doesn't see: an exception's room when the heap is full (its message survives a MemoryError)
+*|setting|MICROPY_ENABLE_DYNRUNTIME|undefined here, 0 there, tested only by #if (where undefined is 0): identical
+*|setting|MICROPY_ENABLE_EMERGENCY_EXCEPTION_BUF|the port's own machinery, which a program doesn't see: an exception's room when the heap is full (its message survives a MemoryError)
+*|setting|MICROPY_ENABLE_NATIVE_CODE|WebAssembly can't run native code: the real RP2 boards load native .mpy files (precompiled machine code; no board here enables @micropython.native or @viper), the simulator can't (FUTURE-WORK: native code, to investigate)
+*|setting|MICROPY_ENABLE_VM_ABORT|the port's own machinery, which a program doesn't see: the host's pause and abort of the VM
+*|setting|MICROPY_FATFS_WINDOW_ALIGNMENT|the port's own machinery, which a program doesn't see: the FAT window buffer's alignment, for a board's DMA
+*|setting|MICROPY_GCREGS_SETJMP|the port's own machinery, which a program doesn't see: how the collector finds roots in registers
+*|setting|MICROPY_GC_MEM_FREE_WITHOUT_GROWTH|the port's own machinery, which a program doesn't see: the auto-growing split heap: gc.mem_free() is what's free in it now
+*|setting|MICROPY_HELPER_LEXER_UNIX|the port's own machinery, which a program doesn't see: the lexer from a file
+*|setting|MICROPY_HW_ENABLE_USB|read by nothing compiled: no effect
+*|setting|MICROPY_HW_ENABLE_USB_RUNTIME_DEVICE|undefined here, 0 there, tested only by #if (where undefined is 0): identical
+*|setting|MICROPY_INTERNAL_EVENT_HOOK|the port's own machinery, which a program doesn't see: the port's event hook, CircuitPython's its own
+*|setting|MICROPY_MAX_STACK_USAGE|undefined here, 0 there, tested only by #if (where undefined is 0): identical
+*|setting|MICROPY_MODULE_FROZEN|the port's own machinery, which a program doesn't see: its frozen Python stand-ins (on a board without frozen modules too)
+*|setting|MICROPY_MODULE_FROZEN_MPY|the port's own machinery, which a program doesn't see: its frozen Python stand-ins (on a board without frozen modules too)
+*|setting|MICROPY_MODULE_FROZEN_STR|the port's own machinery, which a program doesn't see: its frozen Python stand-ins (on a board without frozen modules too)
+*|setting|MICROPY_MODULE_OVERRIDE_MAIN_IMPORT|the port's own machinery, which a program doesn't see: running code.py as __main__ in the port's VM
+*|setting|MICROPY_MODULE_WEAK_LINKS|read by nothing compiled: no effect
+*|setting|MICROPY_NLR_THUMB_USE_LONG_JUMP|the port's own machinery, which a program doesn't see: the chip's (Thumb) non-local return
+*|setting|MICROPY_OPT_CACHE_MAP_LOOKUP_IN_BYTECODE|read by nothing compiled: no effect
+*|setting|MICROPY_OPT_COMPUTED_GOTO_SAVE_SPACE|the port's own machinery, which a program doesn't see: the chip's bytecode dispatch, sized for its flash
+*|setting|MICROPY_PERSISTENT_CODE_LOAD_NATIVE|WebAssembly can't run native code: the real RP2 boards load native .mpy files (precompiled machine code; no board here enables @micropython.native or @viper), the simulator can't (FUTURE-WORK: native code, to investigate)
+*|setting|MICROPY_PERSISTENT_CODE_TRACK_FUN_DATA|WebAssembly can't run native code: the real RP2 boards load native .mpy files (precompiled machine code; no board here enables @micropython.native or @viper), the simulator can't (FUTURE-WORK: native code, to investigate)
+*|setting|MICROPY_PORT_BUILTIN_MODULES|the port's own machinery, which a program doesn't see: how a port lists its built-in modules (the modules themselves: the module check)
+*|setting|MICROPY_PORT_BUILTIN_MODULES_STRONG_LINKS|the port's own machinery, which a program doesn't see: how a port lists its built-in modules (the modules themselves: the module check)
+*|setting|MICROPY_PORT_BUILTIN_MODULE_ALT_NAMES|the port's own machinery, which a program doesn't see: how a port lists its built-in modules (the modules themselves: the module check)
+*|setting|MICROPY_PORT_BUILTIN_MODULE_WEAK_LINKS|the port's own machinery, which a program doesn't see: how a port lists its built-in modules (the modules themselves: the module check)
+*|setting|MICROPY_PYEXEC_COMPILE_ONLY|undefined here, 0 there, tested only by #if (where undefined is 0): identical
+*|setting|MICROPY_PY_BLUETOOTH|undefined here, 0 there, tested only by #if (where undefined is 0): identical
+*|setting|MICROPY_PY_LWIP_SLIP|read by nothing compiled: no effect
+*|setting|MICROPY_PY_OPTIMIZE_PROPERTY_FLASH_SIZE|a flash-size optimisation of built-in properties' C layout (getter-only ones smaller): properties behave the same
+*|setting|MICROPY_PY_OS_DUPTERM|undefined here, 0 there, tested only by #if (where undefined is 0): identical
+*|setting|MICROPY_PY_SYS_PATH_ARGV_DEFAULTS|the port's own machinery, which a program doesn't see: the port sets sys.path itself, as CircuitPython's main.c does ('', '/', '.frozen', '/lib')
+*|setting|MICROPY_PY___FILE__|read by nothing compiled (MicroPython no longer reads that name): no effect
+*|setting|MICROPY_READER_VFS|a real, narrow difference: the port's own reader (each file through the logic analyzer's directives) reads the same bytes through the same VFS, but a whole file into the heap at once where a board reads two blocks at a time: a large import on a nearly full heap can raise MemoryError here that a board wouldn't
+*|setting|MICROPY_REPL_EVENT_DRIVEN|the port's own machinery, which a program doesn't see: the REPL fed by the host, a character at a time
+*|setting|MICROPY_ROM_TEXT_COMPRESSION|undefined here, 0 there, tested only by #if (where undefined is 0): identical
+*|setting|MICROPY_STACKLESS|the port's own machinery, which a program doesn't see: calls without the C stack, so the VM can pause between frames
+*|setting|MICROPY_STACKLESS_STRICT|the port's own machinery, which a program doesn't see: calls without the C stack, so the VM can pause between frames
+*|setting|MICROPY_STREAMS_POSIX_API|the port's own machinery, which a program doesn't see: WASI's POSIX streams
+*|setting|MICROPY_USE_INTERNAL_ERRNO|the port's own machinery, which a program doesn't see: errno values MicroPython's own, not WASI's
+*|setting|MICROPY_USE_INTERNAL_PRINTF|the port's own machinery, which a program doesn't see: MicroPython's printf
+*|setting|MICROPY_VFS_ROM|the port's own machinery, which a program doesn't see: the ROM filesystem its frozen stand-ins live in

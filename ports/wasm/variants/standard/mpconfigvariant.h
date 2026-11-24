@@ -10,8 +10,12 @@
 // Hardware modules (digitalio, analogio, busio, etc.) are enabled
 // via mpconfigboard.h, shared with the browser variant.
 
-// Set base feature level.
-#define MICROPY_CONFIG_ROM_LEVEL (MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES)
+// Base feature level: CircuitPython's.  CircuitPython sets none, so MicroPython's default applies, the core features
+// (py/mpconfig.h): at the extra features (as this was, from MicroPython's unix port), MicroPython's defaults gave a board
+// here what no CircuitPython board has (next(it, default), sys.exc_info, math.isclose, heapq, platform, framebuf, ...),
+// found by the fidelity gate on the real configuration (tools/real_mpconfig.py).  What the port's own machinery needs
+// is set by name where it is used.
+#define MICROPY_CONFIG_ROM_LEVEL (MICROPY_CONFIG_ROM_LEVEL_CORE_FEATURES)
 
 // Enable extra Unix features.
 #include "../mpconfigvariant_common.h"

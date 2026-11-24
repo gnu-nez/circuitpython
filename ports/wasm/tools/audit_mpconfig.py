@@ -35,6 +35,22 @@ cflags = shlex.split(line.split(" cflags ", 1)[1].split(" cxxflags ")[0].split("
 cflags = [f for f in cflags if not f.startswith("-M")]
 
 names = sorted(set(re.findall(r"#define (MICROPY_[A-Z0-9_]+)\b", open(f"{TOP}/py/circuitpy_mpconfig.h").read())))
+# (--names A,B: compare these settings too, through the same reference: a setting circuitpy_mpconfig.h doesn't name, whose
+# value on a board is MicroPython's default, py/mpconfig.h's, at CircuitPython's ROM level)
+if "--names" in sys.argv:
+    names = sorted(set(names) | set(sys.argv[sys.argv.index("--names") + 1].split(",")))
+
+# With --real, the reference is the real board's own configuration (tools/real_mpconfig.py: its port's headers and make
+# flags), and every setting py/mpconfig.h defines is compared, not only those circuitpy_mpconfig.h names: CircuitPython
+# leaves most to MicroPython's defaults at its ROM level, and the ports set some themselves.  (The VERSION settings are
+# left out: a real build generates its version, genhdr/mpversion.h, which the reference can't.)
+if real:
+    sys.path.insert(0, os.path.join(PORT, "tools"))
+    import real_mpconfig
+    real_defs = real_mpconfig.macro_dump(real[0], real[1])
+    allnames = set(re.findall(r"^#define (MICROPY_[A-Z0-9_]+)", open(f"{TOP}/py/mpconfig.h").read(), re.M))
+    allnames |= set(re.findall(r"^CFLAGS \+= -D(MICROPY_[A-Z0-9_]+)=", open(f"{TOP}/py/circuitpy_mpconfig.mk").read(), re.M))
+    names[:] = sorted((set(names) | allnames) - {n for n in allnames | set(names) if n.startswith("MICROPY_VERSION")})
 
 def probe(flags, include_dirs, label, names=names):
     with tempfile.TemporaryDirectory() as d:
@@ -81,7 +97,8 @@ ref_flags = [f"-D{n}={v}" for n, v in sorted(port_circ.items()) if re.fullmatch(
 # circuitpy_mpconfig.h turns into MICROPY_LONGINT_IMPL: the reference gets the port's choice so.)
 ref_flags += [{"0": "-DLONGINT_IMPL_NONE", "1": "-DLONGINT_IMPL_LONGLONG", "2": "-DLONGINT_IMPL_MPZ"}.get(port_vals.get("MICROPY_LONGINT_IMPL", "2"), "-DLONGINT_IMPL_MPZ")]
 ref_flags += [f"-DCIRCUITPY_FULL_BUILD={full}", f"-I{ref_dir}", f"-I{TOP}", f"-I{PORT}/{build}"]
-ref_vals = probe(ref_flags, [], "reference")
+ref_vals = ({n: real_mpconfig.value(real_defs, n) for n in names} if real
+            else probe(ref_flags, [], "reference"))
 
 rows = [(n, port_vals.get(n, "?"), ref_vals.get(n, "?")) for n in names]
 
@@ -90,7 +107,7 @@ rows = [(n, port_vals.get(n, "?"), ref_vals.get(n, "?")) for n in names]
 # never names them, so the reference above can't see them.  The real board's values from its port's own make files (as
 # tools/compare_modules.sh evaluates its CIRCUITPY_* settings), the port's from its compiler flags as above.
 mk_names = sorted(set(re.findall(r"^CFLAGS \+= -D(MICROPY_[A-Z0-9_]+)=", open(f"{TOP}/py/circuitpy_mpconfig.mk").read(), re.M)) - set(names))
-if real and mk_names:
+if real and mk_names and False:                           # (with --real the reference has them already)
     with tempfile.NamedTemporaryFile("w", suffix=".mk", delete=False) as pf:
         pf.write("print-micropy:\n\t@$(foreach v," + " ".join(mk_names) + ",echo \"$(v)=$($(v))\";)\n")
     out = subprocess.run(["make", "-f", "Makefile", "-f", pf.name, f"BOARD={real[0]}", "print-micropy"],

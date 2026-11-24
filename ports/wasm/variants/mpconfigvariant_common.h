@@ -60,10 +60,10 @@
 #define MICROPY_STREAMS_POSIX_API      (1)
 
 // REPL conveniences.
-#define MICROPY_REPL_EMACS_WORDS_MOVE  (1)
-#define MICROPY_REPL_EMACS_EXTRA_WORDS_MOVE (1)
+#define MICROPY_REPL_EMACS_WORDS_MOVE  (0)   // (0, as CircuitPython: a MicroPython unix port's setting; the fidelity gate, 2026-11-23)
+#define MICROPY_REPL_EMACS_EXTRA_WORDS_MOVE (0)   // (0, as CircuitPython: a MicroPython unix port's setting; the fidelity gate, 2026-11-23)
 #ifndef MICROPY_READLINE_HISTORY_SIZE
-#define MICROPY_READLINE_HISTORY_SIZE  (50)
+#define MICROPY_READLINE_HISTORY_SIZE  (8)    // (8, MicroPython's default (py/mpconfig.h), which CircuitPython keeps: 50 was a unix port's)
 #endif
 
 // (random is CircuitPython's own, seeded on first use from os.urandom: shared-module/random.)
@@ -86,16 +86,16 @@
 #define MICROPY_OPT_COMPUTED_GOTO      (1)
 
 // Return number of collected objects from gc.collect().
-#define MICROPY_PY_GC_COLLECT_RETVAL   (1)
+#define MICROPY_PY_GC_COLLECT_RETVAL   (0)   // (0, as CircuitPython: a MicroPython unix port's setting; the fidelity gate, 2026-11-23)
 
 // Enable detailed error messages and warnings.
 #define MICROPY_ERROR_REPORTING     (MICROPY_ERROR_REPORTING_DETAILED)
-#define MICROPY_WARNINGS               (1)
-#define MICROPY_PY_STR_BYTES_CMP_WARN  (1)
+#define MICROPY_WARNINGS               (0)   // (0, as CircuitPython: a MicroPython unix port's setting; the fidelity gate, 2026-11-23)
+#define MICROPY_PY_STR_BYTES_CMP_WARN  (0)   // (0, as CircuitPython: a MicroPython unix port's setting; the fidelity gate, 2026-11-23)
 
 // Configure the "sys" module with features not usually enabled on bare-metal.
-#define MICROPY_PY_SYS_ATEXIT          (1)
-#define MICROPY_PY_SYS_EXC_INFO        (1)
+#define MICROPY_PY_SYS_ATEXIT          (0)   // (0, as CircuitPython: a MicroPython unix port's setting; the fidelity gate, 2026-11-23)
+#define MICROPY_PY_SYS_EXC_INFO        (0)   // (0, as CircuitPython: a MicroPython unix port's setting; the fidelity gate, 2026-11-23)
 
 // The "os" module: CircuitPython's own (shared-bindings/os, CIRCUITPY_OS), as on a board:
 // os.getenv() reads settings.toml, os.uname() names the chip (MICROPY_HW_MCU_NAME), and there's
@@ -117,7 +117,95 @@
 #define MICROPY_PY_SELECT_SELECT       (MICROPY_PY_SELECT)
 
 // Enable the "websocket" module.
-#define MICROPY_PY_WEBSOCKET           (1)
+#define MICROPY_PY_WEBSOCKET           (0)   // (0, as CircuitPython: a MicroPython unix port's setting; the fidelity gate, 2026-11-23)
 
 #define MICROPY_VFS_ROM                (1)
 #define MICROPY_VFS_ROM_IOCTL          (0)
+
+// What CircuitPython sets explicitly (py/circuitpy_mpconfig.h, the real ports' headers), which at MicroPython's
+// extra features this port had by default and at the core features (CircuitPython's level, variants/standard) hasn't:
+// the values every real board here has (tools/real_mpconfig.py over the ten, 2026-11-23); PY_BUILTINS_POW3 is off on the
+// CPX (its mpconfigboard.h, force-included first, says so).
+// (Not MICROPY_PY_BUILTINS_CODE or _STR_UNICODE_CHECK: MicroPython derives them, from SYS_SETTRACE and STR_UNICODE,
+// to the boards' values; fixed here they broke the debug variants' settrace, which needs full code objects.)
+#ifndef MICROPY_CAN_OVERRIDE_BUILTINS
+#define MICROPY_CAN_OVERRIDE_BUILTINS (1)
+#endif
+#ifndef MICROPY_COMP_MODULE_CONST
+#define MICROPY_COMP_MODULE_CONST (1)
+#endif
+#ifndef MICROPY_ENABLE_SOURCE_LINE
+#define MICROPY_ENABLE_SOURCE_LINE (1)
+#endif
+#ifndef MICROPY_HELPER_REPL
+#define MICROPY_HELPER_REPL (1)
+#endif
+#ifndef MICROPY_KBD_EXCEPTION
+#define MICROPY_KBD_EXCEPTION (1)
+#endif
+#ifndef MICROPY_MODULE_BUILTIN_INIT
+#define MICROPY_MODULE_BUILTIN_INIT (1)
+#endif
+#ifndef MICROPY_OPT_LOAD_ATTR_FAST_PATH
+#define MICROPY_OPT_LOAD_ATTR_FAST_PATH (1)
+#endif
+#ifndef MICROPY_OPT_MAP_LOOKUP_CACHE
+#define MICROPY_OPT_MAP_LOOKUP_CACHE (1)
+#endif
+#ifndef MICROPY_PY_ARRAY_SLICE_ASSIGN
+#define MICROPY_PY_ARRAY_SLICE_ASSIGN (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_BYTES_HEX
+#define MICROPY_PY_BUILTINS_BYTES_HEX (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_COMPILE
+#define MICROPY_PY_BUILTINS_COMPILE (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_HELP
+#define MICROPY_PY_BUILTINS_HELP (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_HELP_MODULES
+#define MICROPY_PY_BUILTINS_HELP_MODULES (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_INPUT
+#define MICROPY_PY_BUILTINS_INPUT (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_MEMORYVIEW
+#define MICROPY_PY_BUILTINS_MEMORYVIEW (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_POW3
+#define MICROPY_PY_BUILTINS_POW3 (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_ROUND_INT
+#define MICROPY_PY_BUILTINS_ROUND_INT (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_SLICE_ATTRS
+#define MICROPY_PY_BUILTINS_SLICE_ATTRS (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_SLICE_INDICES
+#define MICROPY_PY_BUILTINS_SLICE_INDICES (1)
+#endif
+#ifndef MICROPY_PY_BUILTINS_STR_UNICODE
+#define MICROPY_PY_BUILTINS_STR_UNICODE (1)
+#endif
+#ifndef MICROPY_PY_DESCRIPTORS
+#define MICROPY_PY_DESCRIPTORS (1)
+#endif
+#ifndef MICROPY_PY_ERRNO
+#define MICROPY_PY_ERRNO (1)
+#endif
+#ifndef MICROPY_PY_FSTRINGS
+#define MICROPY_PY_FSTRINGS (1)
+#endif
+#ifndef MICROPY_PY_SYS_MAXSIZE
+#define MICROPY_PY_SYS_MAXSIZE (1)
+#endif
+#ifndef MICROPY_REPL_AUTO_INDENT
+#define MICROPY_REPL_AUTO_INDENT (1)
+#endif
+#ifndef MICROPY_STACK_CHECK
+#define MICROPY_STACK_CHECK (1)
+#endif
+#ifndef MICROPY_STREAMS_NON_BLOCK
+#define MICROPY_STREAMS_NON_BLOCK (1)
+#endif
