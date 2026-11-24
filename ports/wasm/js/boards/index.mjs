@@ -142,7 +142,7 @@ export const BOARDS = [
         libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
         demos: {
             rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
-            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py', 'lib/adafruit_ticks.py', 'lib/adafruit_bitmap_font/__init__.py', 'lib/adafruit_bitmap_font/bdf.py', 'lib/adafruit_bitmap_font/bitmap_font.py', 'lib/adafruit_bitmap_font/glyph_cache.py', 'lib/adafruit_bitmap_font/lvfontbin.py', 'lib/adafruit_bitmap_font/pcf.py', 'lib/adafruit_bitmap_font/ttf.py', 'lib/adafruit_display_text/__init__.py', 'lib/adafruit_display_text/bitmap_label.py', 'lib/adafruit_display_text/label.py', 'lib/adafruit_display_text/outlined_label.py', 'lib/adafruit_display_text/scrolling_label.py', 'lib/adafruit_display_text/text_box.py'] },
         },
     },
     {
@@ -183,7 +183,7 @@ export const BOARDS = [
         libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
         demos: {
             rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
-            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py', 'lib/adafruit_ticks.py', 'lib/adafruit_bitmap_font/__init__.py', 'lib/adafruit_bitmap_font/bdf.py', 'lib/adafruit_bitmap_font/bitmap_font.py', 'lib/adafruit_bitmap_font/glyph_cache.py', 'lib/adafruit_bitmap_font/lvfontbin.py', 'lib/adafruit_bitmap_font/pcf.py', 'lib/adafruit_bitmap_font/ttf.py', 'lib/adafruit_display_text/__init__.py', 'lib/adafruit_display_text/bitmap_label.py', 'lib/adafruit_display_text/label.py', 'lib/adafruit_display_text/outlined_label.py', 'lib/adafruit_display_text/scrolling_label.py', 'lib/adafruit_display_text/text_box.py'] },
         },
     },
     {
@@ -206,7 +206,7 @@ export const BOARDS = [
         libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
         demos: {
             rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
-            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py', 'lib/adafruit_ticks.py', 'lib/adafruit_bitmap_font/__init__.py', 'lib/adafruit_bitmap_font/bdf.py', 'lib/adafruit_bitmap_font/bitmap_font.py', 'lib/adafruit_bitmap_font/glyph_cache.py', 'lib/adafruit_bitmap_font/lvfontbin.py', 'lib/adafruit_bitmap_font/pcf.py', 'lib/adafruit_bitmap_font/ttf.py', 'lib/adafruit_display_text/__init__.py', 'lib/adafruit_display_text/bitmap_label.py', 'lib/adafruit_display_text/label.py', 'lib/adafruit_display_text/outlined_label.py', 'lib/adafruit_display_text/scrolling_label.py', 'lib/adafruit_display_text/text_box.py'] },
         },
     },
     {
@@ -223,7 +223,7 @@ export const BOARDS = [
         options: {},
         demoBase: 'boards/adafruit_feather_rp2040_rfm/demos/',
         demos: {
-            ping: { title: 'LoRa ping: BOOT sends, packets received light the NeoPixel', files: ['code.py'] },
+            ping: { title: 'LoRa ping: BOOT sends, packets received light the NeoPixel', files: ['code.py', 'lib/adafruit_rfm9x.py', 'lib/neopixel.py'] },
         },
     },
     {
@@ -241,7 +241,7 @@ export const BOARDS = [
         attach: { radio: 'rfm69' },   // the same board definition, with the RFM69 version's radio
         demoBase: 'boards/adafruit_feather_rp2040_rfm/demos/',
         demos: {
-            ping69: { title: 'RFM69 ping: BOOT sends, packets received light the NeoPixel', files: ['code.py'] },
+            ping69: { title: 'RFM69 ping: BOOT sends, packets received light the NeoPixel', files: ['code.py', 'lib/adafruit_rfm69.py', 'lib/neopixel.py'] },
         },
     },
     {

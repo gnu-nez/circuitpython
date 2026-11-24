@@ -14,7 +14,8 @@ const B = process.env.CPWASM_BUNDLE_LIB;
 if (!B) { console.log('SKIP (set CPWASM_BUNDLE_LIB to the bundle lib folder)'); process.exit(0); }
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const LIBS = ['adafruit_hx8357.py', 'adafruit_tsc2007.py', 'adafruit_ssd1683.py', 'adafruit_si7021', 'adafruit_max1704x.py', 'adafruit_stcc4.py', 'adafruit_seesaw', 'adafruit_register'];
+// (adafruit_display_text and what it needs: the Feather's real firmware freezes none, D35)
+const LIBS = ['adafruit_hx8357.py', 'adafruit_tsc2007.py', 'adafruit_ssd1683.py', 'adafruit_si7021', 'adafruit_max1704x.py', 'adafruit_stcc4.py', 'adafruit_seesaw', 'adafruit_register', 'adafruit_display_text', 'adafruit_bitmap_font', 'adafruit_ticks.py'];
 
 // snap(parts): looked at once the program has printed "drawn", while it still runs (when a program
 // ends, a display that redraws goes back to the terminal, as on a board).

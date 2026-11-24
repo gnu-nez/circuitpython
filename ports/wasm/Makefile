@@ -438,6 +438,15 @@ SRC_QSTR += $(SRC_C) $(SRC_CXX) $(SHARED_SRC_C)
 WASM_HAS_SDCARDIO := $(if $(and $(FROZEN_MANIFEST),$(shell grep -l sdcard_sim $(FROZEN_MANIFEST) 2>/dev/null)),1,0)
 CFLAGS += -DWASM_HAS_SDCARDIO=$(WASM_HAS_SDCARDIO)
 ifneq ($(FROZEN_MANIFEST),)
+# tools/makemanifest.py regenerates frozen_content.c only when a frozen file is newer than it, so a module removed
+# from a manifest (or from one it includes) stayed frozen in an incremental build.  A stamp of the manifests'
+# contents (the board's, the variants', the base: every one a board's can include) removes the frozen content when
+# any changes, so makemanifest makes it again.
+FROZEN_MANIFEST_FILES := $(sort $(wildcard $(FROZEN_MANIFEST) $(BOARD_DIR)/manifest*.py variants/manifest*.py variants/*/manifest*.py))
+FROZEN_MANIFEST_HASH := $(shell cat $(FROZEN_MANIFEST_FILES) | md5sum | cut -c1-32)
+ifneq ($(FROZEN_MANIFEST_HASH),$(shell cat $(BUILD)/frozen_manifest.stamp 2>/dev/null))
+$(shell mkdir -p $(BUILD) && rm -rf $(BUILD)/frozen_content.c $(BUILD)/frozen_content.o $(BUILD)/frozen_mpy && echo $(FROZEN_MANIFEST_HASH) > $(BUILD)/frozen_manifest.stamp)
+endif
 CFLAGS += -DMICROPY_QSTR_EXTRA_POOL=mp_qstr_frozen_const_pool
 CFLAGS += -DMICROPY_MODULE_FROZEN_MPY
 CFLAGS += -DMPZ_DIG_SIZE=16

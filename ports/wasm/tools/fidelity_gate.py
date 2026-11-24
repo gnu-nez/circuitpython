@@ -12,7 +12,11 @@
 # Every difference must be in sim_tests/fidelity/accepted.txt, with a reason, or the gate fails; an
 # accepted entry that no longer happens is reported, so the list can't go stale.  Lines there:
 #     board|kind|name|reason          kind: missing (the real board has it, the build not), extra (the
-#                                     build has it, the real board not), setting (a MICROPY_* differs);
+#                                     build has it, the real board not), setting (a MICROPY_* differs),
+#                                     frozen-extra (a library frozen here and not into the real firmware: a
+#                                     program finds it here with nothing in /lib), frozen-missing (frozen into
+#                                     the real firmware, not here); the stand-ins for C modules the real
+#                                     board has built in (pulseio, _bleio, ...) aren't libraries;
 #                                     board * for every board.
 #   tools/fidelity_gate.py [board ...]     (from ports/wasm, after building the boards)
 import os, re, subprocess, sys
@@ -78,6 +82,39 @@ def frozen(build):
     return {n[:-4] if n.endswith('.mpy') else n for n in os.listdir(d)} if os.path.isdir(d) else set()
 
 
+def real_frozen_libraries(real, port):
+    """The modules a real board's firmware freezes: each of its port's FROZEN_MPY_DIRS (from its make files), the
+    top-level modules and packages there (as CircuitPython's freezing takes them: not docs, examples, tests, setup.py,
+    conf.py)."""
+    mk = '/tmp/fidelity_frozen.mk'
+    with open(mk, 'w') as f:
+        f.write('print-frozen:\n\t@echo "FROZEN=$(FROZEN_MPY_DIRS)"\n')
+    r = subprocess.run(['make', '-f', 'Makefile', '-f', mk, f'BOARD={real}', 'print-frozen'], cwd=os.path.join(TOP, 'ports', port),
+                       capture_output=True, text=True)
+    m = re.search(r'^FROZEN=(.*)$', r.stdout, re.M)
+    names = set()
+    for d in (m.group(1).split() if m else []):
+        if not os.path.isdir(d):
+            continue
+        for e in os.listdir(d):
+            p = os.path.join(d, e)
+            if e.endswith('.py') and e not in ('setup.py', 'conf.py') and os.path.isfile(p):
+                names.add(e[:-3])
+            elif os.path.isdir(p) and e not in ('docs', 'examples', 'tests') and os.path.isfile(os.path.join(p, '__init__.py')):
+                names.add(e)
+    return names
+
+
+def real_settings_on(real, port):
+    """The CIRCUITPY_* settings on for a real board (its port's make files): which frozen names are stand-ins."""
+    mk = '/tmp/fidelity_print.mk'
+    with open(mk, 'w') as f:
+        f.write('print-circuitpy:\n\t@$(foreach v,$(sort $(filter CIRCUITPY_%,$(.VARIABLES))),echo "$(v)=$($(v))";)\n')
+    r = subprocess.run(['make', '-f', 'Makefile', '-f', mk, f'BOARD={real}', 'print-circuitpy'], cwd=os.path.join(TOP, 'ports', port),
+                       capture_output=True, text=True)
+    return {l.split('=')[0][len('CIRCUITPY_'):].lower() for l in r.stdout.splitlines() if l.endswith('=1')}
+
+
 def real_full_build(real, port):
     mk = '/tmp/fidelity_print.mk'
     with open(mk, 'w') as f:
@@ -129,6 +166,16 @@ def differences(board):
         found.append(('setting', m.group(1)))
     if a.returncode and not found:
         found.append(('setting', '(the audit failed: ' + (a.stdout + a.stderr).strip().splitlines()[-1][:120] + ')'))
+    # Frozen libraries: what the real firmware freezes against what this build froze; a frozen name that's a C module
+    # on the real board (its CIRCUITPY_<NAME> on: _bleio, pulseio, socketpool, ...) is a stand-in, not a library.
+    real_libs = real_frozen_libraries(real, port)
+    on = real_settings_on(real, port)
+    stand_in = lambda n: n.lstrip('_') in on or n in on or RENAMED.get(n, n) in on
+    for n in sorted(here_frozen - real_libs):
+        if not stand_in(n):
+            found.append(('frozen-extra', n))
+    for n in sorted(real_libs - here_frozen):
+        found.append(('frozen-missing', n))
     found += board_name_differences(board, real, port)
     return found
 

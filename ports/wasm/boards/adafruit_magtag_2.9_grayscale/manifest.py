@@ -5,6 +5,21 @@
 # with the browser variant), and wifi/socketpool/ssl/ipaddress
 # (modules/network_sim, D14) standing in for the ESP32-S2's network stack.
 include("$(PORT_DIR)/variants/browser/manifest.py")
+# Frozen into the real firmware (its FROZEN_MPY_DIRS), as the variant's manifest no longer does for every board (D35).
+module("neopixel.py", "../../../../frozen/Adafruit_CircuitPython_NeoPixel", opt=3),
+package(
+    "adafruit_display_text",
+    (
+        "__init__.py",
+        "bitmap_label.py",
+        "label.py",
+        "outlined_label.py",
+        "scrolling_label.py",
+        "text_box.py",
+    ),
+    base_path="../../../../frozen/Adafruit_CircuitPython_Display_Text",
+    opt=3,
+),
 module("adafruit_lis3dh.py", "../../../../frozen/Adafruit_CircuitPython_LIS3DH", opt=3)
 module("adafruit_connection_manager.py", "../../../../frozen/Adafruit_CircuitPython_ConnectionManager", opt=3)
 module("adafruit_requests.py", "../../../../frozen/Adafruit_CircuitPython_Requests", opt=3)
