@@ -95,3 +95,7 @@ SRC_BOARD += shared-bindings/countio/__init__.c shared-bindings/countio/Counter.
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = 
 WASM_AUDIO_OUTS = audioio audiobusio
+
+# CircuitPython's own usb_hid, usb_midi, usb_cdc (usb_device.mk), as the real CPX has them (its make files: each on;
+# usb_midi on by default, the SAMD21 having 8 endpoint pairs).
+WASM_MODULES_ON = usb_hid usb_midi usb_cdc

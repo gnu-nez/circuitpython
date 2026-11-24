@@ -50,6 +50,7 @@ endif
 include $(VARIANT_DIR)/mpconfigvariant.mk
 -include $(BOARD_DIR)/mpconfigboard.mk
 -include $(VARIANT_DIR)/mpconfigvariant_modules.mk   # (the browser variant's full-build modules, after the board's settings)
+include usb_device.mk                               # (the USB device classes, any variant: usb_device.mk)
 include audio_c.mk                                    # (CircuitPython's own audio, for a board with WASM_AUDIO_C: every variant)
 # The board's chip (chips/<chip>/: its pin list and slot count); boards set it
 # in mpconfigboard.mk.

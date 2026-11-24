@@ -7,10 +7,7 @@ module("neopixel.py", "../../../../frozen/Adafruit_CircuitPython_NeoPixel", opt=
 module("adafruit_thermistor.py", "../../../../frozen/Adafruit_CircuitPython_Thermistor", opt=3)
 # (audio: CircuitPython's own, in C, as on the real board: audiocore, audioio, audiobusio with the microphone;
 # WASM_AUDIO_C in mpconfigboard.mk, audio_c.mk.)
-# usb_hid, usb_midi and pulseio: C modules on the real board, Python stand-ins here (modules/usb_sim, pulseio_sim).
-# (usb_hid still the stand-in on the CPX: its standard variant doesn't read mpconfigvariant_modules.mk, where
-# CircuitPython's own is built for the other boards: FUTURE-WORK)
-for name in ("usb_hid", "usb_midi", "usb_cdc"):
-    module(name + ".py", "../../modules/usb_sim", opt=3)
+# pulseio: a C module on the real board, a Python stand-in here (modules/pulseio_sim).
+# (usb_hid, usb_midi, usb_cdc: CircuitPython's own, in C: usb_device.mk, port/usb_*_sim.c)
 module("pulseio.py", "../../modules/pulseio_sim", opt=3)
 module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)

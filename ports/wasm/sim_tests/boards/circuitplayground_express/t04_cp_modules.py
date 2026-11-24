@@ -15,11 +15,12 @@ print("quiet", quiet < 2000, "loud", level() > 10000)
 import usb_hid, usb_midi, pulseio
 from adafruit_hid.keyboard import Keyboard
 from adafruit_hid.keycode import Keycode
+# (CircuitPython's own usb_hid and usb_midi: what a program sees; what reaches the computer: sim_tests/usb_hid, usb_midi)
 Keyboard(usb_hid.devices).send(Keycode.A)
-print("hid reports", len(usb_hid._reports) > 0, usb_hid._reports[0][0])
-usb_midi.ports[1].write(bytes([0x90, 60, 100]))
-usb_midi.ports[1].write(bytes([0x80, 60, 0, 99]), 3)   # a stream: write(buf, size), as adafruit_midi calls it
-print("midi", [list(m) for m in usb_midi._sent])
+print("hid", [(d.usage_page, d.usage) for d in usb_hid.devices])
+a = usb_midi.ports[1].write(bytes([0x90, 60, 100]))
+b = usb_midi.ports[1].write(bytes([0x80, 60, 0, 99]), 3)   # a stream: write(buf, size), as adafruit_midi calls it
+print("midi wrote", a, b)
 from adafruit_bus_device.i2c_device import I2CDevice
 print("bus_device", type(I2CDevice) is type)   # (no class __name__ on a small build, as on the CPX)
 pulseio.PulseOut(board.IR_TX, frequency=38000).send(array.array("H", [9000, 4500]))
