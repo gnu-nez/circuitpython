@@ -526,6 +526,8 @@ else
 	$(ECHO) "WASM-OPT $(WASM_OPT_FLAGS) --strip-debug -> $(PROG) (release)"
 	$(Q)$(WASM_OPT) $(WASM_OPT_FLAGS) --strip-debug --strip-producers $(BUILD)/circuitpython.linked.wasm -o $<
 endif
+	@# What the board has without anything in /lib (modules.json), for the library installer (js/libinstall.mjs)
+	$(Q)python3 tools/board_modules.py $(BUILD) > /dev/null
 	$(Q)touch $@
 
 test: $(BUILD)/.release

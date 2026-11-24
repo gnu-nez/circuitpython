@@ -16,6 +16,7 @@
 
 import { readCustomBoard } from '../js/custom/board.mjs';
 import { standIn, assetsMentioned } from '../js/standins.mjs';
+import { importsOf, missingLibraries, installLibraries } from '../js/libinstall.mjs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -138,6 +139,32 @@ async function installDemo(boardId, name, dir) {
     }
     return d.files;
 }
+// The library installer (D35, js/libinstall.mjs): the bundle's libraries code.py imports that the board hasn't built in
+// (its build's modules.json, beside the firmware) and the drive hasn't, from libraries/ (tools/make_library_index.py):
+// reported always; installed into /lib when asked (nothing there replaced).  Silent when either list is missing.
+async function libraryCheck(sim, install) {
+    let index, mods, src;
+    try { index = JSON.parse(await readFile(path.join(PORT_DIR, 'libraries/index.json'), 'utf8')); } catch { return {}; }
+    try { mods = JSON.parse(await readFile(path.join(path.dirname(sim.wasmPath), 'modules.json'), 'utf8')); } catch { return {}; }
+    try { src = (await sim.readDrive('code.py')).toString(); } catch { return {}; }
+    const driveHas = async (n) => {
+        for (const r of [`lib/${n}.mpy`, `lib/${n}.py`, `lib/${n}/__init__.mpy`, `lib/${n}/__init__.py`, `${n}.py`]) {
+            try { await sim.readDrive(r); return true; } catch { /* not this one */ }
+        }
+        return false;
+    };
+    const { install: needed, notInBundle } = await missingLibraries(importsOf(src), index,
+        { boardHas: new Set([...mods.builtin, ...mods.frozen]), driveHas });
+    const report = notInBundle.length ? { libraries_not_in_bundle: notInBundle } : {};
+    if (!needed.length) return report;
+    if (!install) return { ...report, libraries_needed: needed, libraries_hint: 'install_libraries=true installs them into /lib' };
+    const r = await installLibraries(needed, index, {
+        fetchFile: (f) => readFile(path.join(PORT_DIR, 'libraries', f)),
+        readFile: async (p) => { try { return await sim.readDrive(p.replace(/^\/+/, '')); } catch { return null; } },
+        writeFile: (p, b) => sim.writeDriveFile(p.replace(/^\/+/, ''), b, { internal: true }) });
+    return { ...report, libraries_installed: needed, libraries_files_written: r.written.length, libraries_kept: r.kept.length ? r.kept : undefined };
+}
+
 // The libraries a board's programs need (its registry entry's libs), where the drive has none:
 // a copy the user put there stays.
 async function installLibs(boardId, dir) {
@@ -171,6 +198,7 @@ server.registerTool('launch', {
         run: z.boolean().default(true).describe('run code.py after power-on'),
         wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
         custom_board: z.union([z.string(), z.record(z.any())]).optional().describe('a custom board: a base board with parts wired to its pins (js/custom/board.mjs: {format: "cpwasm-custom-board/1", name, base, parts: [{type, pins, options, address, i2c}]}), as an object, its JSON, or a .json file\'s path; it decides the board (its base), and the result lists its parts and any warnings'),
+        install_libraries: z.boolean().default(false).describe("the libraries code.py imports that the board hasn't built in and the drive's /lib hasn't are always reported (libraries_needed); true installs them into /lib from the Adafruit bundle as .mpy, as the page's Install does (as circup would; nothing already in /lib is replaced)"),
         standins: z.boolean().default(false).describe('make up stand-in files (placeholders: a bitmap, a sound, a font) for those code.py names that the drive lacks, as a guide often expects files its download doesn\'t include; the result lists them'),
         drive_image: z.string().optional().describe('CIRCUITPY (a FAT drive, as on a board) as an image file on this computer: loaded if it exists (then it is the drive: the drive folder is not copied in), made otherwise; saved when the board closes or power-cycles, and with the drive tool'),
         panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
@@ -179,7 +207,7 @@ server.registerTool('launch', {
         speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
         network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
     },
-}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, drive_image, standins, custom_board }) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, drive_image, standins, custom_board, install_libraries }) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -238,13 +266,14 @@ server.registerTool('launch', {
             if (data) { await sim.writeDriveFile(rel, data, { internal: true }); standinsMade.push('/' + rel); }
         }
     }
+    const libraryReport = await libraryCheck(sim, install_libraries);
     let started = false;
     if (run) {
         try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
     }
     await sim.waitFor({ timeoutMs: 300 });
     return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath,
-        demo_files: demo ? demoFiles : undefined, standins_made: standinsMade.length ? standinsMade : undefined,
+        demo_files: demo ? demoFiles : undefined, standins_made: standinsMade.length ? standinsMade : undefined, ...libraryReport,
         custom_board: sim.custom ? { name: `CUSTOM - ${sim.custom.name}`, base: sim.custom.base, parts: sim.custom.parts.map((p) => `${p.id} (${p.type})`), warnings: sim.customWarnings.length ? sim.customWarnings : undefined } : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined,
         shared_drive: sim.driveShared ? 'on: code and this server both may write CIRCUITPY, NOT like a board' : undefined, running_code_py: started, console: sim.readConsole() });
 }));

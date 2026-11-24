@@ -24,6 +24,7 @@ cd ports/wasm
 make VARIANT=browser submodules
 make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale submodules
 make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=/path/to/wasi-sdk-34.0 WASM_OPT=/path/to/wasm-opt
+python3 tools/make_library_index.py --bundle /path/to/adafruit-circuitpython-bundle-py-YYYYMMDD   # optional: the library installer's files
 python3 -m http.server 8000        # then open http://localhost:8000/board.html
 ```
 
@@ -78,6 +79,27 @@ Through MCP: `analyzer` (start, stop, clear, status: which buses the program set
 - **Not captured yet:** pins driven by an rp2pio state machine, the 8-bit parallel display bus, and the IR carrier inside each mark (the marks and spaces are exact). These say "not captured" rather than show a flat line.
 - **A hatched band** means more edges than the view can draw: zoom in to see each one (the recording has them all).
 - **One timeline:** the program is single-threaded, so nothing it does after a bus call (a pin change, a mark, the next transaction) is placed before that call's drawn end: a chip select raised after an SPI write rises after the write, as on a board.
+
+## Libraries
+
+Each simulated board has built in, frozen into its firmware, exactly the libraries its real firmware does (its
+port's `FROZEN_MPY_DIRS`: the MagTag and PyPortals seven, the CPX five, the Pico 2 W, Feather, Bluefruit and Unicorns
+none), so a program needs in `/lib` what it would need on the board.  The fidelity gate compares them
+(`tools/fidelity_gate.py`: frozen-extra, frozen-missing).  CircuitPython's own `asyncio` is a library like the others.
+
+The page's library installer (`js/libinstall.mjs`): with "offer libraries" on (it is by default), Run looks at what
+`code.py` imports that the board hasn't built in and its `/lib` hasn't, and offers those libraries from the Adafruit
+bundle, with what they need, in one dialog: Install writes them into `/lib` as `.mpy` files, as `circup` installs them
+on a board; Cancel runs the program as it is.  Nothing already in `/lib` is replaced.  A program that stops with
+`ImportError` for a library in the bundle is offered it the same way.  Adding libraries yourself (the Drive card)
+works as before.  The MCP server's `start` reports what `code.py` needs (`libraries_needed`) and installs it with
+`install_libraries: true`.
+
+The installer's files come from the bundle: `tools/make_library_index.py --bundle <unzipped py bundle>` writes
+`libraries/` (each library as `.mpy`, compiled by CircuitPython's own `mpy-cross`, and `index.json` with each one's
+files and requirements, from the bundle's own requirements files), served beside the page; the archive carries it as
+`libraries.zip`.  Each build writes `modules.json` beside its firmware (`tools/board_modules.py`): what the board has
+built in, so the installer offers only what's missing.  Without either, the page offers nothing.
 
 ## Release and debug-info builds
 

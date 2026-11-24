@@ -203,6 +203,7 @@
         <select id="demo"></select>
         <button class="primary" id="run">Run code.py</button>
         <label class="muted" style="font-size:13px" title="Before Run: stand-ins (placeholders) for fonts, images and sounds code.py names that aren't on the drive, each listed in the console. A guide often expects files its download doesn't include."><input type="checkbox" id="standins"> make up missing files</label>
+        <label class="muted" style="font-size:13px" title="Before Run: the libraries code.py imports that this board hasn't built in and its drive's /lib hasn't, from the Adafruit bundle, offered to install into /lib (Install or Cancel: nothing there is replaced). After an ImportError, the library it names, the same way."><input type="checkbox" id="libinstall" checked> offer libraries</label>
         <button type="button" id="copyToDrive" hidden title="Copy this demo, with your edits, onto the drive you keep: its code.py replaces the drive's code.py. Demos run on a scratch drive; this puts one on yours.">Copy to drive</button>
         <label id="soundWrap" hidden title="Play the board's speaker through this computer"><input type="checkbox" id="sound" checked> sound
           <input type="range" id="volume" min="0" max="100" value="80" style="width:70px;vertical-align:middle" title="Volume" aria-label="Volume"></label>
@@ -230,9 +231,18 @@
     </div>
   </section>
 </main>
+<dialog id="libDialog" aria-labelledby="libDialogTitle">
+  <p id="libDialogTitle" style="margin-top:0"><b>Libraries this program needs</b></p>
+  <p id="libDialogText"></p>
+  <ul id="libDialogList"></ul>
+  <p class="muted" id="libDialogNote" style="font-size:13px"></p>
+  <button class="primary" id="libDialogInstall">Install into /lib</button>
+  <button id="libDialogCancel">Cancel</button>
+</dialog>
 <script type="module">
 import { loadImage, saveImage, removeImage, loadKept, saveKept, removeKept } from './js/fat-store.mjs';
 import { standIn, assetsMentioned } from './js/standins.mjs';
+import { importsOf, missingLibraries, installLibraries, importErrorModule } from './js/libinstall.mjs';
 import { CircuitPython } from './js/board.mjs';
 import { attachHighlight, languageOf, HIGHLIGHT_CSS } from './js/ui/highlight.mjs';
 import { BOARDS, byId, filterBoards } from './js/boards/index.mjs';
@@ -289,6 +299,7 @@ function writeConsole(text) {
     for (const f of consoleListeners) f(text);
     const clean = text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
     log.push(clean);
+    if (clean.includes('ImportError') && $('libinstall')?.checked) offerLibraryForImportError(log.slice(-20).join(''));
     const c = $('console');
     c.textContent += clean;
     c.scrollTop = c.scrollHeight;
@@ -577,6 +588,7 @@ async function run() {
     const madeUp = $('standins').checked ? await makeStandIns() : [];
     $('console').textContent = '';
     if (madeUp.length) writeConsole(`[page] Made up ${madeUp.length} stand-in file${madeUp.length > 1 ? 's' : ''} (placeholders, not the real ones): ${madeUp.join(', ')}\n`);
+    if ($('libinstall').checked) await offerLibrariesForCode();
     setStatus('Running code.py');
     board.execFile('/code.py');
 }
@@ -584,6 +596,75 @@ async function run() {
 // Stand-ins for the fonts, images and sounds code.py names that aren't on the drive (an image the
 // size of the board's display, as the guide survey makes them).
 const STANDIN_DISPLAY = { 'adafruit_magtag_2.9_grayscale': { width: 296, height: 128 }, adafruit_pyportal: { width: 320, height: 240 }, adafruit_pyportal_titano: { width: 480, height: 320 } };
+// The library installer (D35: js/libinstall.mjs): the bundle's libraries as tools/make_library_index.py serves them
+// (libraries/), and what this board has without anything in /lib (its build's modules.json, beside its firmware).
+// Nothing is offered when either is missing (an override firmware, a site without libraries/): no guessing.
+let libIndex, libBoardHas, libOffered = new Set();
+async function libContext() {
+    if (libIndex === undefined) {
+        try { const r = await fetch('libraries/index.json'); libIndex = r.ok ? await r.json() : null; } catch { libIndex = null; }
+    }
+    if (libBoardHas === undefined) {
+        try {
+            const url = (await firstAvailable(entry.wasm)).replace(/circuitpython\.wasm$/, 'modules.json');
+            const r = await fetch(url);
+            const m = r.ok ? await r.json() : null;
+            libBoardHas = m ? new Set([...m.builtin, ...m.frozen]) : null;
+        } catch { libBoardHas = null; }
+    }
+    return libIndex && libBoardHas ? { index: libIndex, boardHas: libBoardHas } : null;
+}
+async function libOnDrive(name) {
+    for (const p of [`/lib/${name}.mpy`, `/lib/${name}.py`, `/lib/${name}/__init__.mpy`, `/lib/${name}/__init__.py`, `/${name}.py`])
+        if (await board.readFile(p)) return true;
+    return false;
+}
+// The dialog: resolves true for Install, false for Cancel (or Escape).
+function libAsk(names, index, why) {
+    const d = $('libDialog');
+    $('libDialogText').textContent = why;
+    $('libDialogList').replaceChildren(...names.map((n) => Object.assign(document.createElement('li'), { textContent: n })));
+    $('libDialogNote').textContent = `From the Adafruit bundle (${index.bundle}), as .mpy files, into the drive's /lib, as circup installs them on a board. A file already in /lib is kept, not replaced. Cancel leaves the drive as it is.`;
+    return new Promise((resolve) => {
+        const done = (v) => { d.close(); $('libDialogInstall').onclick = $('libDialogCancel').onclick = d.oncancel = null; resolve(v); };
+        $('libDialogInstall').onclick = () => done(true);
+        $('libDialogCancel').onclick = () => done(false);
+        d.oncancel = () => done(false);
+        d.showModal();
+    });
+}
+async function libInstall(names, index) {
+    const r = await installLibraries(names, index, {
+        fetchFile: async (f) => new Uint8Array(await (await fetch('libraries/' + f)).arrayBuffer()),
+        readFile: (p) => board.readFile(p), writeFile: (p, b) => board.writeFile(p, b) });
+    writeConsole(`[page] Installed ${names.join(', ')} into /lib (${r.written.length} file${r.written.length === 1 ? '' : 's'})` +
+        (r.kept.length ? `; kept what was already there: ${r.kept.join(', ')}` : '') + '.\n');
+}
+// Before Run: what code.py imports that the board and its drive haven't, offered at once.
+async function offerLibrariesForCode() {
+    const ctx = await libContext();
+    const src = ctx && await board.readFile('/code.py');
+    if (!src) return;
+    const { install } = await missingLibraries(importsOf(new TextDecoder().decode(src)), ctx.index, { boardHas: ctx.boardHas, driveHas: libOnDrive });
+    const fresh = install.filter((n) => !libOffered.has(n));
+    if (!fresh.length) return;
+    fresh.forEach((n) => libOffered.add(n));
+    if (await libAsk(install, ctx.index, "code.py imports libraries this board doesn't have built in, and its /lib doesn't have them (each after what it needs):")) await libInstall(install, ctx.index);
+}
+// After an ImportError: the library it names, if the bundle has it (offered once a page).
+async function offerLibraryForImportError(text) {
+    const name = importErrorModule(text);
+    if (!name || libOffered.has(name)) return;
+    const ctx = await libContext();
+    if (!ctx || !ctx.index.libraries[name]) return;
+    libOffered.add(name);
+    const { install } = await missingLibraries([name], ctx.index, { boardHas: ctx.boardHas, driveHas: libOnDrive });
+    if (install.length && await libAsk(install, ctx.index, `The program stopped: no module named '${name}'. The bundle has it:`)) {
+        await libInstall(install, ctx.index);
+        writeConsole('[page] Run again to use it.\n');
+    }
+}
+
 async function makeStandIns() {
     const src = await board.readFile('/code.py');
     if (!src) return [];
