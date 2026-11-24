@@ -57,4 +57,3 @@ endif
 ifdef WASM_USB_DEVICE_SIM
 SRC_C += port/usb_device_sim.c
 endif
-

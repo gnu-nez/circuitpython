@@ -264,13 +264,15 @@ typedef struct {
     const void *ip;         // just past the call instruction
     void *sp;               // stack slot that receives the result; sp[0] is the callee
     uint32_t exc_sp_idx;    // try/except stack depth at the call
+    uint32_t unum;          // the call's argument counts (positional in the low byte, keyword in the next)
 } wasm_call_site_t;
 extern wasm_call_site_t wasm_call_site;
 #define MICROPY_VM_HOOK_CALL \
     wasm_call_site.code_state = code_state; \
     wasm_call_site.ip = ip; \
     wasm_call_site.sp = sp; \
-    wasm_call_site.exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp);
+    wasm_call_site.exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp); \
+    wasm_call_site.unum = unum;
 
 // Background callbacks: CircuitPython's own queue (supervisor/shared/background_callback.c), run
 // through the port's wasm_background_run_all (port/vm_abort.c), which lets the pause code know

@@ -82,3 +82,20 @@ package(
     opt=3,
 )
 require("argparse")
+# CircuitPython's own asyncio (frozen/Adafruit_CircuitPython_asyncio, the bundle's 3.1.1), as a user installs it on a
+# board: frozen here for CircuitPython's own tests (the generic build: no board's firmware freezes one, D35).
+package(
+    "asyncio",
+    (
+        "__init__.py",
+        "core.py",
+        "event.py",
+        "funcs.py",
+        "lock.py",
+        "stream.py",
+        "task.py",
+        "traceback.py",
+    ),
+    base_path="../../../../frozen/Adafruit_CircuitPython_asyncio",
+    opt=3,
+)

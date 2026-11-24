@@ -2,7 +2,7 @@
 // MICROPY_PY_SELECT, which follows MICROPY_PY_ASYNCIO and MICROPY_PY_ASYNC_AWAIT, which follows CIRCUITPY_FULL_BUILD).
 // The port had it off until the fidelity gate compared make-set settings (tools/audit_mpconfig.py --real).  On the
 // MagTag: select.select exists; with nothing to wait on it returns three empty lists; sys.stdin isn't readable while the
-// serial is idle, and is once the host types; select.poll agrees.
+// serial is idle, and is once the host types, during the wait, on every host; select.poll agrees.
 //   node sim_tests/select/test_select.mjs [board]       (from ports/wasm, the board built; the MagTag by default)
 import os from 'node:os';
 import path from 'node:path';
@@ -40,12 +40,8 @@ check(!/Traceback/.test(out), 'the program runs without an error', out);
 check(/has select.select: True/.test(out), 'select.select exists (a full build: MICROPY_PY_SELECT_SELECT follows MICROPY_PY_SELECT)', out);
 check(/empty: \(\[\], \[\], \[\]\)/.test(out), 'select.select([], [], [], 0) returns three empty lists', out);
 check(/stdin idle readable: 0/.test(out) && /poll idle: 0/.test(out), 'sys.stdin isn\'t readable while the serial is idle (select and poll)', out);
-// A key typed while select.select waits in C: only a host that can suspend the whole stack (JSPI) gets a turn then.
-if (typeof WebAssembly.Suspending === 'function') {
-    check(/stdin typed readable: 1 True/.test(out) && /poll typed: 1/.test(out) && /got: k/.test(out), 'JSPI: typed while select.select waits, sys.stdin is readable in that wait (the wait gives the host its frames), poll agrees, the character reads', out);
-} else {
-    check(/poll typed: 1/.test(out) && /got: k/.test(out), 'the typed character is there after the wait (poll sees it, read gets it)', out);
-    console.log('SKIP sys.stdin readable during select.select\'s wait: this host can\'t suspend (no JSPI), so the wait spins in C, as time.sleep does there');
-}
+// A key typed while select.select waits: on every host now (with JSPI the wait gives the host its frames; without, the
+// call pauses and is asked again each frame, port/vm_abort.c's select pause), as a board's USB input arrives mid-wait.
+check(/stdin typed readable: 1 True/.test(out) && /poll typed: 1/.test(out) && /got: k/.test(out), `typed while select.select waits, sys.stdin is readable in that wait (${typeof WebAssembly.Suspending === 'function' ? 'JSPI: the host gets frames' : 'no JSPI: the call paused and asked again'}), poll agrees, the character reads`, out);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);

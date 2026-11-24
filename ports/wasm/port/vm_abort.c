@@ -313,6 +313,120 @@ void wasm_vm_hook_loop(void *p) {
 // value we can't supply, so the pause is deferred to the next safe
 // backwards branch; wakeup_ms gates the resume.
 
+// select's waits where the host can't suspend (no JSPI): a wait in modselect.c's C loop (select.select,
+// poll.poll, poll.ipoll, called straight from Python with positional arguments) spun out its timeout, the page frozen
+// through it (asyncio's idle waits: CircuitPython's asyncio waits in poller.ipoll).  Paused at the call instead (as
+// time.sleep is), the same call is asked again with a timeout of 0 each frame, and returns as soon as something is
+// ready or at its deadline: the result the call would have given.  (wasm_call_site: sp[0] the callee; CALL_METHOD's
+// [fn, self or NULL, args], CALL_FUNCTION's [fn, args]; unum the counts.)  Anything else waits as before.
+#include "py/objtype.h"
+bool wasm_vm_pause_call(mp_obj_t callee, mp_obj_t (*poll)(void));
+static mp_obj_t sel_fn, sel_self;
+static mp_obj_t sel_args[6];
+static size_t sel_n, sel_timeout_idx;
+static int sel_kind;                    // 1 select.select, 2 poll.poll, 3 poll.ipoll
+static int64_t sel_deadline;            // -1: none (no timeout)
+
+static mp_obj_t select_attr(const char *name_unused, qstr q, mp_obj_t obj) {
+    (void)name_unused;
+    mp_obj_t dest[2] = { MP_OBJ_NULL, MP_OBJ_NULL };
+    mp_load_method_maybe(obj, q, dest);
+    return dest[0];
+}
+
+static mp_obj_t sel_call(mp_obj_t fn, bool with_self, size_t n, const mp_obj_t *args) {
+    mp_obj_t a[8];
+    size_t k = 0;
+    if (with_self) {
+        a[k++] = sel_self;
+    }
+    for (size_t i = 0; i < n && k < 8; i++) {
+        a[k++] = args[i];
+    }
+    return mp_call_function_n_kw(fn, k, 0, a);
+}
+
+static mp_obj_t select_wait_poll(void) {
+    bool due = sel_deadline >= 0 && (int64_t)mp_hal_ticks_ms() >= sel_deadline;
+    mp_obj_t args[6];
+    memcpy(args, sel_args, sizeof(args));
+    size_t n = sel_n;
+    if (sel_timeout_idx >= n) {                  // no timeout given (wait forever): asked again with one of 0
+        n = sel_timeout_idx + 1;
+    }
+    args[sel_timeout_idx] = MP_OBJ_NEW_SMALL_INT(0);
+    if (sel_kind == 1) {
+        mp_obj_t r = sel_call(sel_fn, false, n, args);
+        size_t len;
+        mp_obj_t *t;
+        mp_obj_get_array(r, &len, &t);
+        bool ready = false;
+        for (size_t i = 0; i < len; i++) {
+            ready = ready || mp_obj_get_int(mp_obj_len(t[i])) > 0;
+        }
+        return (ready || due) ? r : MP_OBJ_NULL;
+    }
+    mp_obj_t poll_fn = select_attr(NULL, MP_QSTR_poll, sel_self);
+    mp_obj_t zero = MP_OBJ_NEW_SMALL_INT(0);
+    mp_obj_t events = sel_call(poll_fn, true, 1, &zero);      // (the poll type's own function: self first)
+    bool ready = mp_obj_get_int(mp_obj_len(events)) > 0;
+    if (!ready && !due) {
+        return MP_OBJ_NULL;
+    }
+    return sel_kind == 2 ? events : sel_call(sel_fn, true, n, args);
+}
+
+static bool try_pause_select(int timeout_ms) {
+    #if MICROPY_ENABLE_VM_ABORT
+    mp_obj_t *sp = wasm_call_site.sp;
+    if (sp == NULL || top_cs == NULL || background_depth > 0 || ((wasm_call_site.unum >> 8) & 0xff) != 0) {
+        return false;
+    }
+    size_t n = wasm_call_site.unum & 0xff;
+    mp_obj_t fn = sp[0];
+    static mp_obj_t select_select_fn = MP_OBJ_NULL, poll_type = MP_OBJ_NULL;
+    if (select_select_fn == MP_OBJ_NULL) {
+        mp_obj_t mod = mp_import_name(MP_QSTR_select, mp_const_none, MP_OBJ_NEW_SMALL_INT(0));
+        select_select_fn = select_attr(NULL, MP_QSTR_select, mod);
+        mp_obj_t poller = mp_call_function_0(select_attr(NULL, MP_QSTR_poll, mod));
+        poll_type = MP_OBJ_FROM_PTR(mp_obj_get_type(poller));
+    }
+    sel_kind = 0;
+    const mp_obj_t *args;
+    if (fn == select_select_fn) {                          // select.select(r, w, x[, timeout])
+        bool method_form = sp[1] == MP_OBJ_NULL;
+        args = method_form ? sp + 2 : sp + 1;
+        if (n < 3 || n > 4) {
+            return false;
+        }
+        sel_kind = 1;
+        sel_timeout_idx = 3;
+    } else if (sp[1] != MP_OBJ_NULL && MP_OBJ_FROM_PTR(mp_obj_get_type(sp[1])) == poll_type) {
+        // (poller.poll(...) / poller.ipoll(...): LOAD_METHOD left the poll type's own function in sp[0])
+        mp_obj_t pf = select_attr(NULL, MP_QSTR_poll, sp[1]), ipf = select_attr(NULL, MP_QSTR_ipoll, sp[1]);
+        sel_kind = fn == pf ? 2 : fn == ipf ? 3 : 0;
+        args = sp + 2;
+        if (sel_kind == 0 || n > 2) {
+            return false;
+        }
+        sel_timeout_idx = 0;
+        sel_self = sp[1];
+    } else {
+        return false;
+    }
+    sel_fn = fn;
+    sel_n = n;
+    for (size_t i = 0; i < n; i++) {
+        sel_args[i] = args[i];
+    }
+    sel_deadline = timeout_ms < 0 ? -1 : (int64_t)mp_hal_ticks_ms() + timeout_ms;
+    return wasm_vm_pause_call(fn, select_wait_poll);     // doesn't return when it pauses
+    #else
+    (void)timeout_ms;
+    return false;
+    #endif
+}
+
 void wasm_wfe(int timeout_ms) {
     #if MICROPY_ENABLE_VM_ABORT
     // A wait in C (select.select's, poll's: their loops call this between polls): where the host can suspend the whole
@@ -322,6 +436,10 @@ void wasm_wfe(int timeout_ms) {
     // Not inside a background task (the MP3 lesson: see mp_hal_delay_ms).
     if (background_depth == 0 && timeout_ms != 0 && wasm_suspend(timeout_ms < 0 ? 1000 : (uint32_t)timeout_ms)) {
         budget_frame_start();
+        return;
+    }
+    // Without JSPI: a wait in select's or poll's C loop pauses the call (above).
+    if (timeout_ms != 0 && try_pause_select(timeout_ms)) {
         return;
     }
     port_mem.wakeup_ms = timeout_ms < 0 ? 0 : mp_hal_ticks_ms() + (uint32_t)timeout_ms;

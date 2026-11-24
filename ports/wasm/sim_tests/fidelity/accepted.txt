@@ -51,4 +51,3 @@
 *|setting|MICROPY_USE_INTERNAL_ERRNO|the port's own machinery, which a program doesn't see: errno values MicroPython's own, not WASI's
 *|setting|MICROPY_USE_INTERNAL_PRINTF|the port's own machinery, which a program doesn't see: MicroPython's printf
 *|setting|MICROPY_VFS_ROM|the port's own machinery, which a program doesn't see: the ROM filesystem its frozen stand-ins live in
-*|frozen-extra|asyncio|the simulator's own asyncio (modules/asyncio, MicroPython's adapted to pause with time.sleep), only until select.poll's waits pause on every host and CircuitPython's own asyncio from /lib replaces it (D35, step 3): no real board here freezes one

@@ -13,7 +13,8 @@ const B = process.env.CPWASM_BUNDLE_LIB;
 if (!B) { console.log('SKIP (set CPWASM_BUNDLE_LIB to the bundle lib folder)'); process.exit(0); }
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const LIBS = ['adafruit_circuitplayground', 'adafruit_lis3dh.py', 'adafruit_thermistor.py', 'adafruit_ble'];
+// (neopixel too: adafruit_circuitplayground requires it, and the Bluefruit's real firmware freezes none, D35)
+const LIBS = ['adafruit_circuitplayground', 'adafruit_lis3dh.py', 'adafruit_thermistor.py', 'adafruit_ble', 'neopixel.py'];
 
 async function board(code, name = 'circuitplayground_bluefruit') {
     const drive = await mkdtemp(path.join(os.tmpdir(), 'cpb-'));

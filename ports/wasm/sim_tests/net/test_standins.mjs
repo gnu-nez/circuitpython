@@ -74,8 +74,9 @@ if (failed) console.log(out);
 // (404, so the guide makes it), made, sent to, read back; and the key checked.
 const drive2 = await mkdtemp(path.join(os.tmpdir(), 'standins-io-'));
 await mkdir(path.join(drive2, 'lib'));
-// (adafruit_io's adafruit_minimqtt needs adafruit_ticks: the Pico 2 W's real firmware freezes none, D35)
-for (const l of ['adafruit_requests.py', 'adafruit_connection_manager.py', 'adafruit_ahtx0.py', 'adafruit_io', 'adafruit_ticks.py']) await cp(path.join(lib, l), path.join(drive2, 'lib', l), { recursive: true });
+// (adafruit_io's adafruit_minimqtt needs adafruit_ticks, adafruit_ahtx0 adafruit_register: the Pico 2 W's real firmware
+// freezes none, D35)
+for (const l of ['adafruit_requests.py', 'adafruit_connection_manager.py', 'adafruit_ahtx0.py', 'adafruit_register', 'adafruit_io', 'adafruit_ticks.py']) await cp(path.join(lib, l), path.join(drive2, 'lib', l), { recursive: true });
 for (const l of ['adafruit_minimqtt', 'adafruit_bus_device']) await cp(path.join(lib, l), path.join(drive2, 'lib', l), { recursive: true }).catch(() => {});
 const io = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive2, network: { backend: 'standins' },
     custom: { format: 'cpwasm-custom-board/1', name: 'Pico 2 W with an AHT20', base: 'raspberry_pi_pico2_w',
@@ -180,7 +181,7 @@ if (!/\bdone\b/.test(out3) || !/streamed: True True True/.test(out3)) console.lo
 // hub, its telemetry received and kept by the hub's stand-in.
 const drive4 = await mkdtemp(path.join(os.tmpdir(), 'standins-azure-'));
 await mkdir(path.join(drive4, 'lib'));
-for (const l of ['adafruit_ntp.py', 'adafruit_azureiot', 'adafruit_minimqtt', 'adafruit_logging.py', 'adafruit_ahtx0.py', 'adafruit_connection_manager.py', 'adafruit_ticks.py', 'adafruit_binascii.py']) {
+for (const l of ['adafruit_ntp.py', 'adafruit_azureiot', 'adafruit_minimqtt', 'adafruit_logging.py', 'adafruit_ahtx0.py', 'adafruit_register', 'adafruit_connection_manager.py', 'adafruit_ticks.py', 'adafruit_binascii.py']) {
     await cp(path.join(lib, l), path.join(drive4, 'lib', l), { recursive: true }).catch(() => {});
 }
 const az = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive4, network: { backend: 'standins' },

@@ -10,6 +10,7 @@ GIT_SUBMODULES += \
 	frozen/Adafruit_CircuitPython_NeoPixel \
 	frozen/Adafruit_CircuitPython_framebuf \
 	frozen/Adafruit_CircuitPython_Ticks \
+	frozen/Adafruit_CircuitPython_asyncio \
 	frozen/Adafruit_CircuitPython_BusDevice \
 	frozen/Adafruit_CircuitPython_Display_Shapes \
 	frozen/Adafruit_CircuitPython_Display_Text \
