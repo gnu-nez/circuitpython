@@ -26,7 +26,20 @@
 // (No port_serial_early_init or port_serial_init: the rings are part of
 // port_mem and ready from the start.)
 
+// The page's terminal plays the host's USB serial terminal on the console's CDC interface; with usb_cdc's console off
+// (boot.py's usb_cdc.enable(console=False)) a board's USB serial shows nothing of the REPL and takes nothing typed, as
+// supervisor/shared/serial.c skips the CDC there (its other outputs, a display's terminal, are its own).
+#if CIRCUITPY_USB_CDC
+#include "shared-module/usb_cdc/__init__.h"
+#define USB_CONSOLE_OFF (!usb_cdc_console_enabled())
+#else
+#define USB_CONSOLE_OFF (0)
+#endif
+
 bool port_serial_connected(void) {
+    if (USB_CONSOLE_OFF) {
+        return false;
+    }
     // The JS host is always present.  On a real board this would
     // check USB cable state; for us, if WASM is running then JS
     // is connected.
@@ -34,6 +47,9 @@ bool port_serial_connected(void) {
 }
 
 uint32_t port_serial_bytes_available(void) {
+    if (USB_CONSOLE_OFF) {
+        return 0;
+    }
     return (uint32_t)serial_rx_available();
 }
 
@@ -52,5 +68,8 @@ char port_serial_read(void) {
 }
 
 void port_serial_write_substring(const char *text, uint32_t length) {
+    if (USB_CONSOLE_OFF) {
+        return;
+    }
     serial_tx_write((const uint8_t *)text, length);
 }

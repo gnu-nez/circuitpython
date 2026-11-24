@@ -288,6 +288,37 @@ SRC_C += shared-bindings/usb_hid/__init__.c shared-bindings/usb_hid/Device.c \
 WASM_USB_DEVICE_SIM = 1
 endif
 
+# usb_cdc (CircuitPython's binding and shared module, as every real board here has them: the console on by default,
+# data off, py/circuitpy_mpconfig.mk; CFG_TUD_CDC 2, supervisor/supervisor.mk; its endpoints in order,
+# py/circuitpy_mpconfig.h's 0s), over port/usb_cdc_sim.c: the console's interface is the port's serial path, data a
+# stream to the host (bus.usbCdcHost()).  (The boards' manifests no longer freeze the old Python stand-in.)
+ifneq ($(filter usb_cdc,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += lib/tinyusb
+CFLAGS += -DCIRCUITPY_USB_CDC=1 -DCIRCUITPY_USB_CDC_CONSOLE_ENABLED_DEFAULT=1 -DCIRCUITPY_USB_CDC_DATA_ENABLED_DEFAULT=0 \
+	-DUSB_CDC_EP_NUM_NOTIFICATION=0 -DUSB_CDC_EP_NUM_DATA_OUT=0 -DUSB_CDC_EP_NUM_DATA_IN=0 \
+	-DUSB_CDC2_EP_NUM_NOTIFICATION=0 -DUSB_CDC2_EP_NUM_DATA_OUT=0 -DUSB_CDC2_EP_NUM_DATA_IN=0 \
+	-DUSB_INTERFACE_NAME='"CircuitPython"' -Ishims/usbhost -I../../lib/tinyusb/src
+SRC_C += shared-bindings/usb_cdc/__init__.c shared-bindings/usb_cdc/Serial.c \
+	shared-module/usb_cdc/__init__.c shared-module/usb_cdc/Serial.c port/usb_cdc_sim.c
+WASM_USB_DEVICE_SIM = 1
+endif
+
+# usb_midi (CircuitPython's binding and shared module, as every real board here has them), over port/usb_midi_sim.c
+# (TinyUSB's own stream functions: the USB-MIDI wire as a board's) and the shared device layer; the host computer is
+# the page or a test, bus.usbMidiHost().  (The boards' manifests no longer freeze the old Python stand-in.)
+ifneq ($(filter usb_midi,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += lib/tinyusb
+# (enabled by default where the chip has 8 or more endpoint pairs, py/circuitpy_mpconfig.mk: every real board here but
+# the MagTag, whose ESP32-S2 hasn't (its mpconfigboard.mk: 0; tools/real_mpconfig.py); endpoints in order,
+# py/circuitpy_mpconfig.h's USB_MIDI_EP_NUM_IN/OUT 0)
+WASM_USB_MIDI_ENABLED_DEFAULT ?= 1
+CFLAGS += -DCIRCUITPY_USB_MIDI=1 -DCIRCUITPY_USB_MIDI_ENABLED_DEFAULT=$(WASM_USB_MIDI_ENABLED_DEFAULT) \
+	-DUSB_MIDI_EP_NUM_IN=0 -DUSB_MIDI_EP_NUM_OUT=0 -DUSB_INTERFACE_NAME='"CircuitPython"' -Ishims/usbhost -I../../lib/tinyusb/src
+SRC_C += shared-bindings/usb_midi/__init__.c shared-bindings/usb_midi/PortIn.c shared-bindings/usb_midi/PortOut.c \
+	shared-module/usb_midi/__init__.c shared-module/usb_midi/PortIn.c shared-module/usb_midi/PortOut.c port/usb_midi_sim.c
+WASM_USB_DEVICE_SIM = 1
+endif
+
 # usb_video (the board as a USB webcam: CircuitPython's binding and shared module, as the real firmware has them on the
 # RP2 boards), over port/usb_video_sim.c and the shared device layer (port/usb_device_sim.c), with supervisor/supervisor.mk's
 # video settings (bulk streaming); the host computer is the page or a test, bus.usbVideoHost().

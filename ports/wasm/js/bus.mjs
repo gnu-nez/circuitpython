@@ -128,6 +128,85 @@ export class HardwareBus {
     // close() stops it; frame() the last frame as the board sent it (YUYV 4:2:2), received() how many; state() the
     // firmware's view (streaming, the frame's width and height from the descriptors, frames taken); rgb(x, y) a pixel of the
     // last frame decoded from YUYV as a viewer would (BT.601).
+    // usb_cdc.data's host computer (port/usb_cdc_sim.c): open() a terminal program opening the port (DTR: the board's
+    // usb_cdc.data.connected), close(); write(bytes or text) what it sends; received() and text() what the board wrote;
+    // state() {console, data, dtr} from the firmware.
+    usbCdcHost() {
+        if (!this.usbCdc) {
+            const h = this.usbCdc = { received: [], outbox: [], dtr: false };
+            h.api = {
+                open: () => { h.dtr = true; },
+                close: () => { h.dtr = false; },
+                write: (data) => { h.outbox.push(...(typeof data === 'string' ? new TextEncoder().encode(data) : data)); },
+                received: () => Uint8Array.from(h.received),
+                text: () => new TextDecoder().decode(Uint8Array.from(h.received)),
+                clear: () => { h.received = []; },
+                state: () => {
+                    const ex = this._exports;
+                    if (!ex?.usb_cdc_host_state) return null;
+                    const f = ex.usb_cdc_host_state(0);
+                    return { console: !!(f & 1), data: !!(f & 2), dtr: !!(f & 4) };
+                },
+            };
+        }
+        return this.usbCdc.api;
+    }
+
+    // usb_midi's host computer (port/usb_midi_sim.c): packets() the USB-MIDI event packets the board sent ({bytes, t});
+    // messages() them as MIDI messages, by each packet's code index number (USB MIDI 1.0's table: how many of its three
+    // bytes are MIDI), SysEx pieces joined; send(bytes) MIDI messages to the board, as USB-MIDI packets on cable 0 (a
+    // channel message's code index its status's high nibble; SysEx in 3-byte pieces, its end by how many are left).
+    usbMidiHost() {
+        if (!this.usbMidi) {
+            const h = this.usbMidi = { packets: [], outbox: [] };
+            const LEN = [0, 0, 2, 3, 3, 1, 2, 3, 3, 3, 3, 3, 2, 2, 3, 1];      // bytes by code index number (0, 1: none here)
+            h.api = {
+                packets: () => h.packets,
+                clear: () => { h.packets = []; },
+                messages: () => {
+                    const out = [];
+                    let sysex = null;
+                    for (const { bytes } of h.packets) {
+                        const cin = bytes[0] & 0x0f;
+                        const data = [...bytes.subarray(1, 1 + LEN[cin])];
+                        if (cin === 0x4) { sysex = (sysex || []).concat(data); continue; }
+                        if (cin >= 0x5 && cin <= 0x7 && sysex) { out.push(sysex.concat(data)); sysex = null; continue; }
+                        if (LEN[cin]) out.push(data);
+                    }
+                    return out;
+                },
+                send: (bytes) => {
+                    const b = [...bytes];
+                    for (let i = 0; i < b.length;) {
+                        const st = b[i];
+                        if (st === 0xf0) {
+                            let j = i;
+                            while (j < b.length && b[j] !== 0xf7) j++;
+                            const sx = b.slice(i, j + 1);
+                            for (let k = 0; k < sx.length; k += 3) {
+                                const piece = sx.slice(k, k + 3);
+                                const last = k + 3 >= sx.length;
+                                const cin = last ? (piece.length === 1 ? 0x5 : piece.length === 2 ? 0x6 : 0x7) : 0x4;
+                                h.outbox.push(Uint8Array.from([cin, ...piece, 0, 0, 0].slice(0, 4)));
+                            }
+                            i = j + 1;
+                        } else {
+                            const hi = st >> 4;
+                            const n = (hi === 0xc || hi === 0xd) ? 2 : 3;
+                            h.outbox.push(Uint8Array.from([hi & 0x0f, ...b.slice(i, i + n), 0, 0].slice(0, 4)));
+                            i += n;
+                        }
+                    }
+                },
+                state: () => {
+                    const ex = this._exports;
+                    return ex?.usb_midi_host_state ? { interface: ex.usb_midi_host_state(0) - 1 } : null;
+                },
+            };
+        }
+        return this.usbMidi.api;
+    }
+
     // usb_hid's host computer (port/usb_hid_sim.c): reports() what the board sent ({instance, reportId, bytes, t});
     // keys(reportId) a keyboard's reports (CircuitPython's default keyboard: report 1, [modifiers, 0, six keycodes]) as
     // the keys pressed, and text() as typed with a US layout (HID usage tables 0x04-0x38; shift from modifiers 0x02 or
@@ -707,6 +786,33 @@ export class HardwareBus {
                 if (r.counts) this._bytes(ptr, r.counts.length).set(r.counts);
                 new DataView(this._memory.buffer).setUint32(msPtr, Math.max(0, Math.round(r.ms)) >>> 0, true);
                 return r.counts ? r.counts.length : -1;
+            },
+            // usb_cdc (port/usb_cdc_sim.c): the host's side of usb_cdc.data, this.usbCdc (usbCdcHost()): what the board
+            // writes, kept; what the host sends it, from a queue, and its DTR (flags bit 0).
+            usb_cdc_data: (ptr, len) => {
+                const h = this.usbCdc;
+                if (h) h.received.push(...this._bytes(ptr, len));
+            },
+            usb_cdc_take: (ptr, cap, flagsPtr) => {
+                const h = this.usbCdc;
+                new DataView(this._memory.buffer).setUint32(flagsPtr, h && h.dtr ? 1 : 0, true);
+                if (!h || !h.outbox.length) return 0;
+                const n = Math.min(cap, h.outbox.length);
+                this._bytes(ptr, n).set(h.outbox.splice(0, n));
+                return n;
+            },
+            // usb_midi (port/usb_midi_sim.c): the host computer's side, this.usbMidi (usbMidiHost()): each USB-MIDI event
+            // packet the board sends, kept; a packet for the board, from a queue (1 copied, 0 none).
+            usb_midi_packet: (ptr) => {
+                const h = this.usbMidi;
+                if (h) h.packets.push({ bytes: this._bytes(ptr, 4).slice(), t: this.now() });
+            },
+            usb_midi_take: (ptr) => {
+                const h = this.usbMidi;
+                const pk = h && h.outbox.shift();
+                if (!pk) return 0;
+                this._bytes(ptr, 4).set(pk);
+                return 1;
             },
             // usb_hid (port/usb_hid_sim.c): the host computer's side, this.usbHid (usbHidHost()): each report the board
             // sends, kept; an output report for the board (a keyboard's LEDs), from a queue: its bytes, meta = instance |

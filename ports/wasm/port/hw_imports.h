@@ -348,6 +348,20 @@ int32_t hw_floppy_flux(uint32_t data_pin, uint32_t index_pin, void *buf, uint32_
 // frame interval it commits, ms); each frame the board sends.
 // usb_hid (port/usb_hid_sim.c): the host computer's side, in js (bus.usbHidHost()): each report the board sends; an
 // output report it has for the board (its bytes into buf, *meta = instance | report_id << 8; the length, 0 for none).
+// usb_cdc (port/usb_cdc_sim.c): the host computer's side of usb_cdc.data, in js (bus.usbCdcHost()): what the board
+// writes; what the host sends it (into buf: the count) with *flags bit 0 its DTR (a terminal has the port open).
+__attribute__((import_module("hw"), import_name("usb_cdc_data")))
+void hw_usb_cdc_data(const void *buf, uint32_t len);
+__attribute__((import_module("hw"), import_name("usb_cdc_take")))
+uint32_t hw_usb_cdc_take(void *buf, uint32_t cap, uint32_t *flags);
+
+// usb_midi (port/usb_midi_sim.c): the host computer's side, in js (bus.usbMidiHost()): each USB-MIDI event packet the
+// board sends (4 bytes); a packet it has for the board (into p: 1, or 0 for none).
+__attribute__((import_module("hw"), import_name("usb_midi_packet")))
+void hw_usb_midi_packet(const uint8_t *packet);
+__attribute__((import_module("hw"), import_name("usb_midi_take")))
+uint32_t hw_usb_midi_take(uint8_t *p);
+
 __attribute__((import_module("hw"), import_name("usb_hid_report")))
 void hw_usb_hid_report(uint32_t instance, uint32_t report_id, const void *buf, uint32_t len);
 __attribute__((import_module("hw"), import_name("usb_hid_output")))

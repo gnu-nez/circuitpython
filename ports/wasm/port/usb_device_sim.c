@@ -23,6 +23,12 @@
 #if CIRCUITPY_USB_HID
 #include "shared-module/usb_hid/__init__.h"
 #endif
+#if CIRCUITPY_USB_MIDI
+#include "shared-module/usb_midi/__init__.h"
+#endif
+#if CIRCUITPY_USB_CDC
+#include "shared-module/usb_cdc/__init__.h"
+#endif
 #include "port/usb_device_sim.h"
 
 // Over USB power or on battery: the alarm module's setting (common-hal/alarm); a board without alarm has no battery mode
@@ -77,8 +83,14 @@ const char *wasm_usb_interface_string(uint8_t index) {
 
 static bool any_class_enabled(void) {
     bool any = false;
+    #if CIRCUITPY_USB_CDC
+    any = any || usb_cdc_console_enabled() || usb_cdc_data_enabled();
+    #endif
     #if CIRCUITPY_USB_HID
     any = any || usb_hid_enabled();
+    #endif
+    #if CIRCUITPY_USB_MIDI
+    any = any || usb_midi_enabled();
     #endif
     #if CIRCUITPY_USB_VIDEO
     any = any || usb_video_enabled();
@@ -95,10 +107,23 @@ static void enumerate(void) {
     descriptor_counts_t counts = { .current_interface = 0, .current_endpoint = 1, .num_in_endpoints = 1, .num_out_endpoints = 1 };
     uint8_t string_index = 3;                       // (1 the manufacturer, 2 the product)
     size_t len = 0;
+    #if CIRCUITPY_USB_CDC
+    if (usb_cdc_console_enabled()) {             // (usb_desc.c: CDC first, the console then data)
+        len += usb_cdc_add_descriptor(desc + len, &counts, &string_index, true);
+    }
+    if (usb_cdc_data_enabled()) {
+        len += usb_cdc_add_descriptor(desc + len, &counts, &string_index, false);
+    }
+    #endif
     #if CIRCUITPY_USB_HID
     if (usb_hid_enabled()) {                    // (usb_desc.c: the report descriptor's length, then after the
         len += usb_hid_add_descriptor(desc + len, &counts, &string_index,     // descriptors usb.c builds it)
             usb_hid_report_descriptor_length(), usb_hid_boot_device());
+    }
+    #endif
+    #if CIRCUITPY_USB_MIDI
+    if (usb_midi_enabled()) {
+        len += usb_midi_add_descriptor(desc + len, &counts, &string_index);
     }
     #endif
     #if CIRCUITPY_USB_VIDEO
@@ -114,6 +139,9 @@ static void enumerate(void) {
     #if CIRCUITPY_USB_HID
     usb_hid_build_report_descriptor();
     wasm_usb_hid_found(desc, len);
+    #endif
+    #if CIRCUITPY_USB_MIDI
+    wasm_usb_midi_found(desc, len);
     #endif
     #if CIRCUITPY_USB_VIDEO
     wasm_usb_video_found(desc, len);
@@ -132,11 +160,24 @@ void wasm_usb_device_vm_start(bool after_boot) {
         usb_hid_set_defaults();                 // (supervisor/shared/usb.c's usb_set_defaults, before boot.py)
     }
     #endif
+    #if CIRCUITPY_USB_MIDI
+    if (!after_boot && !enumerated) {
+        usb_midi_set_defaults();
+    }
+    #endif
+    #if CIRCUITPY_USB_CDC
+    if (!after_boot && !enumerated) {
+        usb_cdc_set_defaults();
+    }
+    #endif
     if (after_boot && !enumerated && any_class_enabled() && wasm_alarm_usb_power()) {
         enumerate();
     }
     #if CIRCUITPY_USB_HID
     usb_hid_setup_devices();                    // (usb_setup_with_vm)
+    #endif
+    #if CIRCUITPY_USB_MIDI
+    usb_midi_setup_ports();                     // (usb_setup_with_vm)
     #endif
     #if CIRCUITPY_USB_AUDIO
     wasm_usb_audio_vm_start();
@@ -157,6 +198,12 @@ void wasm_usb_device_reset(void) {
     #if CIRCUITPY_USB_HID
     wasm_usb_hid_reset();
     #endif
+    #if CIRCUITPY_USB_MIDI
+    wasm_usb_midi_reset();
+    #endif
+    #if CIRCUITPY_USB_CDC
+    wasm_usb_cdc_reset();
+    #endif
     #if CIRCUITPY_USB_VIDEO
     wasm_usb_video_reset();
     #endif
@@ -169,8 +216,14 @@ void wasm_usb_device_reset(void) {
 // supervisor's order (usb.c: usb_video_task, then usb_audio_task).
 void wasm_usb_device_host_step(void) {
     if (enumerated) {
+        #if CIRCUITPY_USB_CDC
+        wasm_usb_cdc_host_step();
+        #endif
         #if CIRCUITPY_USB_HID
         wasm_usb_hid_host_step();
+        #endif
+        #if CIRCUITPY_USB_MIDI
+        wasm_usb_midi_host_step();
         #endif
         #if CIRCUITPY_USB_VIDEO
         wasm_usb_video_host_step();

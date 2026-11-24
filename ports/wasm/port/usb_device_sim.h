@@ -30,3 +30,12 @@ void wasm_usb_video_host_step(void);
 void wasm_usb_hid_found(const uint8_t *desc, size_t len);
 void wasm_usb_hid_reset(void);
 void wasm_usb_hid_host_step(void);
+
+// usb_midi (port/usb_midi_sim.c)
+void wasm_usb_midi_found(const uint8_t *desc, size_t len);
+void wasm_usb_midi_reset(void);
+void wasm_usb_midi_host_step(void);
+
+// usb_cdc (port/usb_cdc_sim.c)
+void wasm_usb_cdc_reset(void);
+void wasm_usb_cdc_host_step(void);

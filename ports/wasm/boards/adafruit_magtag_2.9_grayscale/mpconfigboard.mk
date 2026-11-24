@@ -25,7 +25,7 @@ CIRCUITPY_ALARM_PRESERVE_DIOS = 1
 # builds the rest).
 WASM_MODULES_OFF = bitops paralleldisplaybus i2ctarget
 # frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
-WASM_MODULES_ON = frequencyio ps2io espidf sharpdisplay rgbmatrix max3421e espcamera canio espnow espulp memorymap _eve usb_hid
+WASM_MODULES_ON = frequencyio ps2io espidf sharpdisplay rgbmatrix max3421e espcamera canio espnow espulp memorymap _eve usb_hid usb_midi usb_cdc
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiofilewriter audioi2sin
@@ -33,3 +33,7 @@ WASM_AUDIO_OUTS = audioio audiobusio
 WASM_AUDIO_BUSIO = i2sout
 # The MagTag's ESP32-S2 module has 2 MB of PSRAM (CircuitPython's CIRCUITPY_ESP_PSRAM_SIZE = 2MB): espidf.get_total_psram().
 WASM_ESP_PSRAM_SIZE = 2097152
+
+# usb_midi not enabled by default, as the real MagTag: the ESP32-S2 has fewer than 8 USB endpoint pairs
+# (py/circuitpy_mpconfig.mk: CIRCUITPY_USB_MIDI_ENABLED_DEFAULT ?= USB_NUM_ENDPOINT_PAIRS_8_OR_GREATER); boot.py enables it.
+WASM_USB_MIDI_ENABLED_DEFAULT = 0

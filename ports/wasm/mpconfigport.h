@@ -437,4 +437,4 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 
 // Any USB device class built (the shared device layer, port/usb_device_sim.c, and its hooks: port_step.c, vm_abort.c):
 // one name for the condition, so a class added later can't be missed at one hook.
-#define WASM_USB_DEVICE (CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO || CIRCUITPY_USB_HID)
+#define WASM_USB_DEVICE (CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO || CIRCUITPY_USB_HID || CIRCUITPY_USB_MIDI || CIRCUITPY_USB_CDC)
