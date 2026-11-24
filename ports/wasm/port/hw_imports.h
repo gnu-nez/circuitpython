@@ -346,6 +346,13 @@ int32_t hw_floppy_flux(uint32_t data_pin, uint32_t index_pin, void *buf, uint32_
 
 // usb_video (port/usb_video_sim.c): the host computer's side, in js (bus.usbVideoHost()): whether it streams (and the
 // frame interval it commits, ms); each frame the board sends.
+// usb_hid (port/usb_hid_sim.c): the host computer's side, in js (bus.usbHidHost()): each report the board sends; an
+// output report it has for the board (its bytes into buf, *meta = instance | report_id << 8; the length, 0 for none).
+__attribute__((import_module("hw"), import_name("usb_hid_report")))
+void hw_usb_hid_report(uint32_t instance, uint32_t report_id, const void *buf, uint32_t len);
+__attribute__((import_module("hw"), import_name("usb_hid_output")))
+uint32_t hw_usb_hid_output(void *buf, uint32_t cap, uint32_t *meta);
+
 __attribute__((import_module("hw"), import_name("usb_video_host_wants")))
 uint32_t hw_usb_video_host_wants(uint32_t *interval_ms);
 __attribute__((import_module("hw"), import_name("usb_video_frame")))

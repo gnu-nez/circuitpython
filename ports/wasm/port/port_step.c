@@ -237,7 +237,7 @@ static void core_init(void) {
 
     mp_init();
 
-    #if CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO
+    #if WASM_USB_DEVICE
     // As the supervisor's usb_setup_with_vm (supervisor/shared/usb.c): usb_audio's singletons for this VM; and the
     // host enumerates the board on the first program after boot.py, over USB (port/usb_audio_sim.c).
     extern void wasm_usb_device_vm_start(bool after_boot);
@@ -435,7 +435,7 @@ static void hard_reset(void) {
     #endif
     wasm_drive_reset_owner();           // boot.py decides again who has the drive
     _reset_cause = _reset_asked;
-    #if CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO
+    #if WASM_USB_DEVICE
     extern void wasm_usb_device_reset(void);
     wasm_usb_device_reset();            // the host sees the board go (port/usb_audio_sim.c)
     #endif
@@ -726,6 +726,12 @@ static uint32_t step_code(void) {
             }
             boot_output_end();
         }
+        #if WASM_USB_DEVICE
+        // The boot step done (boot.py or none): the host enumerates the board now if it hasn't (with no boot.py the
+        // program runs in this VM, started before it: usb_hid's devices are on by default).
+        extern void wasm_usb_device_boot_done(void);
+        wasm_usb_device_boot_done();
+        #endif
         _has_run = true;
         _vm_ran_program = true;
         _code_state = (_code_path[0] != '\0')

@@ -105,6 +105,10 @@ static void collect_now(bool scan_stack) {
     // SPI object or an e-paper display's sequences that the program kept no name for would be
     // freed while the display went on using them.
     background_callback_gc_collect();   // a queued callback's data
+    #if CIRCUITPY_USB_HID
+    extern void usb_hid_gc_collect(void);
+    usb_hid_gc_collect();               // usb_hid's devices (main.c's gc_collect)
+    #endif
     #if CIRCUITPY_ATEXIT
     atexit_gc_collect();                // the functions registered with atexit
     #endif

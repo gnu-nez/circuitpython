@@ -434,3 +434,7 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 // sys.exit(n)'s code through pyexec, as CircuitPython sets it for every board (py/circuitpy_mpconfig.h): the REPL's
 // SystemExit comes back as PYEXEC_FORCED_EXIT with the code beside it (port/port_step.c tests the flag, as before).
 #define MICROPY_PYEXEC_ENABLE_EXIT_CODE_HANDLING (1)
+
+// Any USB device class built (the shared device layer, port/usb_device_sim.c, and its hooks: port_step.c, vm_abort.c):
+// one name for the condition, so a class added later can't be missed at one hook.
+#define WASM_USB_DEVICE (CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO || CIRCUITPY_USB_HID)

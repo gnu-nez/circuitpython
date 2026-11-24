@@ -160,7 +160,7 @@ void wasm_background_run_all(void) {
         wasm_ulp_task();
     }
     #endif
-    #if CIRCUITPY_USB_AUDIO || CIRCUITPY_USB_VIDEO
+    #if WASM_USB_DEVICE
     // usb_audio's host computer, a millisecond at a time (port/usb_audio_sim.c), from the outermost run only, as the
     // other tasks.
     if (background_depth == 1) {

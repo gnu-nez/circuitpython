@@ -257,7 +257,8 @@ GIT_SUBMODULES += lib/tinyusb
 CFLAGS += -DCIRCUITPY_USB_AUDIO=1 -Ishims/usbhost -I../../lib/tinyusb/src
 SRC_C += shared-bindings/usb_audio/__init__.c shared-bindings/usb_audio/USBMicrophone.c shared-bindings/usb_audio/USBSpeaker.c \
 	shared-module/usb_audio/__init__.c shared-module/usb_audio/USBMicrophone.c shared-module/usb_audio/USBSpeaker.c \
-	port/usb_audio_sim.c port/usb_device_sim.c
+	port/usb_audio_sim.c
+WASM_USB_DEVICE_SIM = 1
 SRC_MOD += lib/tinyusb/src/common/tusb_fifo.c
 endif
 
@@ -269,6 +270,24 @@ CFLAGS += -DCIRCUITPY__EVE=1
 SRC_C += shared-bindings/_eve/__init__.c shared-module/_eve/__init__.c
 endif
 
+# usb_hid (keyboards, mice, consumer control: CircuitPython's binding and shared module, as every real board here has
+# them), over port/usb_hid_sim.c and the shared device layer; the host computer is the page or a test,
+# bus.usbHidHost().  (The boards' manifests no longer freeze the old Python stand-in.)
+ifneq ($(filter usb_hid,$(WASM_MODULES_ON)),)
+GIT_SUBMODULES += lib/tinyusb
+# (the real boards' values, tools/real_mpconfig.py: on by default, py/circuitpy_mpconfig.mk's ?= by the endpoint
+# count; 6 report IDs a descriptor, py/circuitpy_mpconfig.h)
+# (its endpoints allocated in order, py/circuitpy_mpconfig.h's USB_HID_EP_NUM_IN/OUT 0; the interface named as
+# supervisor/supervisor.mk's USB_INTERFACE_NAME, "CircuitPython": "CircuitPython HID")
+CFLAGS += -DCIRCUITPY_USB_HID=1 -DCIRCUITPY_USB_HID_ENABLED_DEFAULT=1 -DCIRCUITPY_USB_HID_MAX_REPORT_IDS_PER_DESCRIPTOR=6 \
+	-DUSB_HID_EP_NUM_IN=0 -DUSB_HID_EP_NUM_OUT=0 -DUSB_INTERFACE_NAME='"CircuitPython"' \
+	-Ishims/usbhost -I../../lib/tinyusb/src
+SRC_C += shared-bindings/usb_hid/__init__.c shared-bindings/usb_hid/Device.c \
+	shared-module/usb_hid/__init__.c shared-module/usb_hid/Device.c shared-module/usb_hid/report_descriptors.c \
+	port/usb_hid_sim.c
+WASM_USB_DEVICE_SIM = 1
+endif
+
 # usb_video (the board as a USB webcam: CircuitPython's binding and shared module, as the real firmware has them on the
 # RP2 boards), over port/usb_video_sim.c and the shared device layer (port/usb_device_sim.c), with supervisor/supervisor.mk's
 # video settings (bulk streaming); the host computer is the page or a test, bus.usbVideoHost().
@@ -278,9 +297,12 @@ CFLAGS += -DCIRCUITPY_USB_VIDEO=1 -Ishims/usbhost -I../../lib/tinyusb/src \
 	-DCFG_TUD_VIDEO=1 -DCFG_TUD_VIDEO_STREAMING=1 -DCFG_TUD_VIDEO_STREAMING_EP_BUFSIZE=256 -DCFG_TUD_VIDEO_STREAMING_BULK=1
 SRC_C += shared-bindings/usb_video/__init__.c shared-bindings/usb_video/USBFramebuffer.c \
 	shared-module/usb_video/__init__.c shared-module/usb_video/USBFramebuffer.c port/usb_video_sim.c
-ifeq ($(filter usb_audio,$(WASM_MODULES_ON)),)
-SRC_C += port/usb_device_sim.c
+WASM_USB_DEVICE_SIM = 1
 endif
+
+# The shared USB device layer, once, for whichever device classes a board has (port/usb_device_sim.c).
+ifdef WASM_USB_DEVICE_SIM
+SRC_C += port/usb_device_sim.c
 endif
 
 # usb_host (usb_host.Port: PIO USB on the RP2 boards), over the stack above and the port's Port (the RP2's rules).

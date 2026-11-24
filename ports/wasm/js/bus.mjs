@@ -128,6 +128,54 @@ export class HardwareBus {
     // close() stops it; frame() the last frame as the board sent it (YUYV 4:2:2), received() how many; state() the
     // firmware's view (streaming, the frame's width and height from the descriptors, frames taken); rgb(x, y) a pixel of the
     // last frame decoded from YUYV as a viewer would (BT.601).
+    // usb_hid's host computer (port/usb_hid_sim.c): reports() what the board sent ({instance, reportId, bytes, t});
+    // keys(reportId) a keyboard's reports (CircuitPython's default keyboard: report 1, [modifiers, 0, six keycodes]) as
+    // the keys pressed, and text() as typed with a US layout (HID usage tables 0x04-0x38; shift from modifiers 0x02 or
+    // 0x20), a key counted on the report that first holds it; output(instance, reportId, bytes) an output report for the
+    // board (CircuitPython's keyboard's LEDs: report 1, a byte: 1 Num, 2 Caps, 4 Scroll Lock); reportDescriptor(i) an
+    // interface's report descriptor, read as a host reads it; state() {interfaces, reports} from the firmware.
+    usbHidHost() {
+        if (!this.usbHid) {
+            const h = this.usbHid = { reports: [], outbox: [] };
+            const US = 'abcdefghijklmnopqrstuvwxyz1234567890\n\x1b\b\t -=[]\\#;\'`,./';
+            const SH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\n\x1b\b\t _+{}|~:"~<>?';
+            h.api = {
+                reports: () => h.reports,
+                clear: () => { h.reports = []; },
+                output: (instance, reportId, bytes) => { h.outbox.push({ instance, reportId, bytes: Uint8Array.from(bytes) }); },
+                keys: (reportId = 1) => {
+                    const out = [];
+                    let held = new Set();
+                    for (const r of h.reports.filter((x) => x.reportId === reportId && x.bytes.length >= 8)) {
+                        const now = new Set([...r.bytes.subarray(2, 8)].filter((k) => k));
+                        for (const k of now) if (!held.has(k)) out.push({ key: k, mod: r.bytes[0] });
+                        held = now;
+                    }
+                    return out;
+                },
+                text: (reportId = 1) => h.api.keys(reportId).map(({ key, mod }) => {
+                    const i = key - 0x04;
+                    if (i < 0 || i >= US.length) return '';
+                    return (mod & 0x22) ? SH[i] : US[i];
+                }).join(''),
+                reportDescriptor: (instance = 0) => {
+                    const ex = this._exports;
+                    if (!ex?.usb_hid_host_report_descriptor || !ex.malloc) return null;
+                    const p = ex.malloc(512);
+                    const n = ex.usb_hid_host_report_descriptor(instance, p, 512);
+                    const d = this._bytes(p, n).slice();
+                    ex.free?.(p);
+                    return d;
+                },
+                state: () => {
+                    const ex = this._exports;
+                    return ex?.usb_hid_host_state ? { interfaces: ex.usb_hid_host_state(0) } : null;
+                },
+            };
+        }
+        return this.usbHid.api;
+    }
+
     usbVideoHost() {
         if (!this.usbVideo) {
             const v = this.usbVideo = { open: false, intervalMs: 100, last: null, received: 0 };
@@ -659,6 +707,22 @@ export class HardwareBus {
                 if (r.counts) this._bytes(ptr, r.counts.length).set(r.counts);
                 new DataView(this._memory.buffer).setUint32(msPtr, Math.max(0, Math.round(r.ms)) >>> 0, true);
                 return r.counts ? r.counts.length : -1;
+            },
+            // usb_hid (port/usb_hid_sim.c): the host computer's side, this.usbHid (usbHidHost()): each report the board
+            // sends, kept; an output report for the board (a keyboard's LEDs), from a queue: its bytes, meta = instance |
+            // report_id << 8.
+            usb_hid_report: (instance, reportId, ptr, len) => {
+                const h = this.usbHid;
+                if (h) h.reports.push({ instance, reportId, bytes: this._bytes(ptr, len).slice(), t: this.now() });
+            },
+            usb_hid_output: (ptr, cap, metaPtr) => {
+                const h = this.usbHid;
+                const o = h && h.outbox.shift();
+                if (!o) return 0;
+                const n = Math.min(cap, o.bytes.length);
+                this._bytes(ptr, n).set(o.bytes.subarray(0, n));
+                new DataView(this._memory.buffer).setUint32(metaPtr, (o.instance | (o.reportId << 8)) >>> 0, true);
+                return n;
             },
             // usb_video (port/usb_video_sim.c): the host computer's side, this.usbVideo (usbVideoHost()): whether it streams,
             // with the frame interval it commits (ms); each frame the board sends (the last kept, and a count).
