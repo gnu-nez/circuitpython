@@ -1286,7 +1286,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     if (first) await page.evaluate((t) => sim.analyzer.show(t - 0.05, t + 1.5), first.t0);
     await page.waitForTimeout(400);
     await page.locator('.card:has(.la-canvas)').scrollIntoViewIfNeeded();
-    await page.locator('.card:has(.la-canvas)').screenshot({ path: `${shots}/39-logic-analyzer-i2c.png` });
+    if (shots) await page.locator('.card:has(.la-canvas)').screenshot({ path: path.join(shots, '39-logic-analyzer-i2c.png') });   // (as shot() does: only when a folder is given)
     const rows = await page.evaluate(() => sim.analyzer.state().rows.map((r) => r.kind + ':' + (r.label || '')));
     const notes = await page.evaluate(() => document.querySelector('.la-notes').textContent);
     // A trigger on the LIS3DH's address, armed, then the board reset: it fires on the first transaction.
@@ -1375,7 +1375,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await page.waitForTimeout(500);
     const listed = await page.evaluate(() => [...document.querySelectorAll('.la-list tbody tr')].map((tr) => tr.textContent.replace(/\s+/g, ' ').trim()));
     await page.locator('.card:has(.la-canvas)').scrollIntoViewIfNeeded();
-    await page.locator('.card:has(.la-canvas)').screenshot({ path: `${shots}/41-logic-analyzer-filter.png` });
+    if (shots) await page.locator('.card:has(.la-canvas)').screenshot({ path: path.join(shots, '41-logic-analyzer-filter.png') });   // (as shot() does: only when a folder is given)
     await page.selectOption('.la-dev', '');
     await page.waitForTimeout(500);
     const all = await page.evaluate(() => [...document.querySelectorAll('.la-list tbody tr')].map((tr) => tr.textContent.replace(/\s+/g, ' ').trim()));

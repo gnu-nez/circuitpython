@@ -599,20 +599,36 @@ const STANDIN_DISPLAY = { 'adafruit_magtag_2.9_grayscale': { width: 296, height:
 // The library installer (D35: js/libinstall.mjs): the bundle's libraries as tools/make_library_index.py serves them
 // (libraries/), and what this board has without anything in /lib (its build's modules.json, beside its firmware).
 // Nothing is offered when either is missing (an override firmware, a site without libraries/): no guessing.
-let libIndex, libBoardHas, libOffered = new Set();
-async function libContext() {
+let libIndex, libBoardHas, libWasmUrl = null, libOffered = new Set();
+// What the board has without anything in /lib: its build's modules.json, beside the firmware it runs (none for a
+// firmware the user supplied: nothing is offered then).
+async function libBoard() {
+    if (libBoardHas === undefined) {
+        libBoardHas = null;
+        if (libWasmUrl) {
+            try {
+                const r = await fetch(libWasmUrl.replace(/circuitpython(\.debuginfo)?\.wasm$/, 'modules.json'));
+                const m = r.ok ? await r.json() : null;
+                if (m) libBoardHas = new Set([...m.builtin, ...m.frozen]);
+            } catch { /* nothing offered */ }
+        }
+    }
+    return libBoardHas;
+}
+// The bundle's index, fetched only once a program needs something the board and its drive haven't (a site without
+// libraries/ then answers 404 once, and the console says why nothing can be offered).
+async function libIndexFor(names) {
     if (libIndex === undefined) {
         try { const r = await fetch('libraries/index.json'); libIndex = r.ok ? await r.json() : null; } catch { libIndex = null; }
+        if (!libIndex) writeConsole(`[page] Not on this board: ${names.join(', ')}.  This site serves no libraries (libraries/, made by tools/make_library_index.py), so none can be offered.\n`);
     }
-    if (libBoardHas === undefined) {
-        try {
-            const url = (await firstAvailable(entry.wasm)).replace(/circuitpython\.wasm$/, 'modules.json');
-            const r = await fetch(url);
-            const m = r.ok ? await r.json() : null;
-            libBoardHas = m ? new Set([...m.builtin, ...m.frozen]) : null;
-        } catch { libBoardHas = null; }
-    }
-    return libIndex && libBoardHas ? { index: libIndex, boardHas: libBoardHas } : null;
+    return libIndex;
+}
+// The imports neither the board nor its drive has.
+async function libMissing(imports, boardHas) {
+    const out = [];
+    for (const n of imports) if (!boardHas.has(n) && !(await libOnDrive(n))) out.push(n);
+    return out;
 }
 async function libOnDrive(name) {
     for (const p of [`/lib/${name}.mpy`, `/lib/${name}.py`, `/lib/${name}/__init__.mpy`, `/lib/${name}/__init__.py`, `/${name}.py`])
@@ -642,10 +658,14 @@ async function libInstall(names, index) {
 }
 // Before Run: what code.py imports that the board and its drive haven't, offered at once.
 async function offerLibrariesForCode() {
-    const ctx = await libContext();
-    const src = ctx && await board.readFile('/code.py');
+    const boardHas = await libBoard();
+    const src = boardHas && await board.readFile('/code.py');
     if (!src) return;
-    const { install } = await missingLibraries(importsOf(new TextDecoder().decode(src)), ctx.index, { boardHas: ctx.boardHas, driveHas: libOnDrive });
+    const missing = await libMissing(importsOf(new TextDecoder().decode(src)), boardHas);
+    const index = missing.length && await libIndexFor(missing);
+    if (!index) return;
+    const ctx = { index, boardHas };
+    const { install } = await missingLibraries(missing, index, { boardHas, driveHas: libOnDrive });
     const fresh = install.filter((n) => !libOffered.has(n));
     if (!fresh.length) return;
     fresh.forEach((n) => libOffered.add(n));
@@ -655,8 +675,10 @@ async function offerLibrariesForCode() {
 async function offerLibraryForImportError(text) {
     const name = importErrorModule(text);
     if (!name || libOffered.has(name)) return;
-    const ctx = await libContext();
-    if (!ctx || !ctx.index.libraries[name]) return;
+    const boardHas = await libBoard();
+    const index = boardHas && !boardHas.has(name) && await libIndexFor([name]);
+    if (!index || !index.libraries[name]) return;
+    const ctx = { index, boardHas };
     libOffered.add(name);
     const { install } = await missingLibraries([name], ctx.index, { boardHas: ctx.boardHas, driveHas: libOnDrive });
     if (install.length && await libAsk(install, ctx.index, `The program stopped: no module named '${name}'. The bundle has it:`)) {
@@ -900,14 +922,16 @@ async function start() {
         if (u && u.origin !== 'null' && u.origin === location.origin) ownWasm = u.href;
         else writeConsole(`[page] ?wasm= ignored: only this site's own builds are loaded (not ${params.get('wasm').slice(0, 120)}). The board's own build is used.\n`);
     }
+    const wasmUrl = ownWasm || debugUrl || await firstAvailable(entry.wasm);
+    libWasmUrl = ownWasm ? null : wasmUrl;     // (the library installer: this build's modules.json)
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
-        board = await createRemoteBoard({ wasmUrl: ownWasm || debugUrl || await firstAvailable(entry.wasm), entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
+        board = await createRemoteBoard({ wasmUrl, entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
             onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl) });
         audioBus = board.bus;
         if (board.network) network = board.network;     // the Network card configures the worker's bridge
     } else board = await CircuitPython.create({
-        wasmUrl: ownWasm || debugUrl || await firstAvailable(entry.wasm),
+        wasmUrl,
         canvas,
         fatImage: storedDrive,
         persist: false,

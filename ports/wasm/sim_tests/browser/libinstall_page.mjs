@@ -21,8 +21,11 @@ execFileSync('python3', [path.join(root, 'tools/make_library_index.py'), '--bund
 // The page from the port's folder, and libraries/ from the made folder (as a site serves it beside the page).
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',
     '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.png': 'image/png' };
+let serveLibraries = true, indexHits = 0;              // (a site without libraries/: serveLibraries false)
 const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (rel === '/libraries/index.json') indexHits++;
+    if (rel.startsWith('/libraries/') && !serveLibraries) { res.writeHead(404); res.end(); return; }
     const file = rel.startsWith('/libraries/') ? path.join(libs, rel.slice('/libraries/'.length)) : path.join(root, rel);
     if (!(file.startsWith(root) || file.startsWith(libs)) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
@@ -49,6 +52,25 @@ const dialogList = async () => {
     await page.waitForFunction(() => document.getElementById('libDialog').open, null, { timeout: 30000 });
     return page.evaluate(() => [...document.querySelectorAll('#libDialogList li')].map((l) => l.textContent));
 };
+
+// A program the board has everything for: no request for the index at all (440's page fetched it before every Run,
+// so a site without libraries/ showed a 404 in the console each time; the verification's browser test caught it).
+const plain = 'import board, time\nprint("done")\n';
+await page.goto(`${base}/board.html?board=raspberry_pi_pico2_w&worker=0`); await ready();
+await page.evaluate((s) => { const c = document.getElementById('code'); c.value = s; c.dispatchEvent(new Event('input')); }, plain);
+indexHits = 0;
+await page.click('#run');
+await page.waitForFunction(() => /(^|\n)done[\r\n]/.test(window.sim.log.join('')), null, { timeout: 30000 }).catch(() => {});
+check(indexHits === 0 && !(await page.evaluate(() => document.getElementById('libDialog').open)), 'a program needing nothing the board lacks: the index never fetched, no dialog', indexHits);
+
+// A site that serves no libraries: a program needing one gets the console's note, and no dialog.
+serveLibraries = false;
+await openWithProgram();
+await page.click('#run');
+await page.waitForFunction(() => /serves no libraries/.test(window.sim.log.join('')), null, { timeout: 30000 }).catch(() => {});
+const noLibs = await consoleText();
+check(/Not on this board: neopixel, asyncio\.\s+This site serves no libraries/.test(noLibs) && !(await page.evaluate(() => document.getElementById('libDialog').open)), 'a site without libraries/: the console says so, no dialog', noLibs.slice(0, 300));
+serveLibraries = true;
 
 // Cancel: the dialog's list; the program runs and stops at its import; nothing written.
 await openWithProgram();
