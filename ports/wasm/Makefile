@@ -437,6 +437,17 @@ SRC_QSTR += $(SRC_C) $(SRC_CXX) $(SHARED_SRC_C)
 # real firmware has CircuitPython's): a fresh CIRCUITPY gets /sd, as filesystem_init makes it with sdcardio built.
 WASM_HAS_SDCARDIO := $(if $(and $(FROZEN_MANIFEST),$(shell grep -l sdcard_sim $(FROZEN_MANIFEST) 2>/dev/null)),1,0)
 CFLAGS += -DWASM_HAS_SDCARDIO=$(WASM_HAS_SDCARDIO)
+# A generated header left empty by an interrupted build is newer than its inputs, so make would trust it and the
+# build would fail much later (translate.c without mchar_t: a machine restart while
+# compressed_translations.generated.h was written, 2026-11-25).  CircuitPython's .DELETE_ON_ERROR covers a recipe
+# that fails or is interrupted, not a process killed outright; most of these headers come from a shell redirect, which
+# creates the file before its generator runs.  None is empty when complete, so an empty one is removed and made again.
+EMPTY_GENHDR := $(shell find $(BUILD)/genhdr -maxdepth 1 -name '*.h' -empty 2>/dev/null)
+ifneq ($(EMPTY_GENHDR),)
+$(info Removing empty generated headers (an interrupted build): $(notdir $(EMPTY_GENHDR)))
+$(shell rm -f $(EMPTY_GENHDR))
+endif
+
 ifneq ($(FROZEN_MANIFEST),)
 # tools/makemanifest.py regenerates frozen_content.c only when a frozen file is newer than it, so a module removed
 # from a manifest (or from one it includes) stayed frozen in an incremental build.  A stamp of the manifests'
