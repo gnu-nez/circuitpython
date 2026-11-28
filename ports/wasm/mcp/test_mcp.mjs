@@ -12,6 +12,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -386,7 +387,25 @@ if (process.env.CPWASM_BUNDLE_LIB) {
         `speed board: the CPX at ${lps} loops a second (target ${l2.json?.speed?.target}); sleeps ${st.json?.sleeps?.count}, early ${st.json?.sleeps?.early}`);
     await call('close', { name: 'slow' });
 }
-await client.close();
+// A board launched without a drive gets a temporary folder, removed when it's closed; and the server, which exits when
+// its client closes its input, removes those of the boards still running.  (Each used to stay in the temp
+// directory: 52 were found there, 2026-11-28.)
+{
+    const t = await call('launch', { name: 'tmpdrive', board: 'raspberry_pi_pico2_w' });
+    const dir = t.json?.drive, during = Boolean(dir) && existsSync(dir);
+    await call('close', { name: 'tmpdrive' });
+    check(during && !existsSync(dir), `a board launched without a drive: its temporary folder there while it runs, removed when it's closed (${dir})`);
+}
+// (A board of its own, running when the client closes: the unnamed launches above replace one another, and a
+// replacement removes the folder it had, so the first one's is long gone by now.)
+const stays = await call('launch', { name: 'stays', board: 'raspberry_pi_pico2_w' });
+const staysDrive = stays.json?.drive, staysThere = Boolean(staysDrive) && existsSync(staysDrive);
+const closing = Date.now();
+await client.close();          // (the SDK closes the server's input, waits 2 s for it to exit, then sends SIGTERM)
+const closeMs = Date.now() - closing;
+for (let i = 0; i < 50 && existsSync(staysDrive); i++) await new Promise((r) => setTimeout(r, 100));
+check(staysThere && !existsSync(staysDrive) && closeMs < 1500,
+    `the client closing its input ends the server by itself (in ${closeMs} ms, before the SDK's SIGTERM at 2 s), which removes the temporary folders of boards still running (${staysDrive})`);
 
 // A second server, started by "the user" with the network allowed for 127.0.0.1 only.
 const http = await import('node:http');

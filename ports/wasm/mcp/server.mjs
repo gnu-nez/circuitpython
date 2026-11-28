@@ -21,6 +21,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { readdir, readFile, writeFile, stat, cp, mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Simulator, BOARDS, PORT_DIR, findBuild } from './simulator.mjs';
@@ -52,6 +53,17 @@ const NETWORK_POLICY = {
 const DEMOS_DIR = path.join(PORT_DIR, 'boards/adafruit_magtag_2.9_grayscale/demos');
 let sim = null;                 // the board the tools act on: the one launched or selected last, or the one a tool's target names
 const sims = new Map();         // every running board, by its launch name
+// A temporary drive this server made for a board launched without `drive` (by the launch name): removed when that board
+// stops or is replaced, and when the server exits (a client ends it with SIGTERM, or closes its input).  A folder the
+// user named as `drive` is theirs and never removed.  (Every launch without one used to leave its folder in the temp
+// directory: found 2026-11-28, 52 left folders on a disk with 3.1 GB free.)
+const tempDrives = new Map();
+function dropTempDrive(name) {
+    const d = tempDrives.get(name);
+    if (d) { try { rmSync(d, { recursive: true, force: true }); } catch { /* (gone already) */ } tempDrives.delete(name); }
+}
+process.on('exit', () => { for (const name of [...tempDrives.keys()]) dropTempDrive(name); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0));
 // The tools a board on a browser page answers (attach_page, mcp/page-bridge.mjs).
 const PAGE_TOOLS = new Set(['state', 'console', 'run_file', 'exec', 'send_line', 'stop', 'list_files', 'read_file', 'write_file', 'button', 'display', 'wait']);
 let pageBridge = null;
@@ -186,7 +198,7 @@ server.registerTool('launch', {
         + 'Boards running here share the air: Bluetooth LE (_bleio) and LoRa/RFM69 radios hear each other; link_ir shares IR. '
         + 'Give `code` to write code.py, or `demo` (one of the board\'s demos: see boards) to copy a demo onto the drive. '
         + 'The libraries the board\'s programs need (the Unicorns\' galactic_unicorn) are put in lib/ unless the drive has them (libs=false: never). '
-        + 'Without `drive`, a new temporary folder is used.',
+        + 'Without `drive`, a new temporary folder is used, removed when the board stops or the server exits (name a `drive` to keep its files).',
     inputSchema: {
         name: z.string().regex(/^[\w-]{1,32}$/).default('board').describe('a name for this running board (target=<name> in the other tools)'),
         board: z.enum(Object.keys(BOARDS)).default('adafruit_magtag_2.9_grayscale'),
@@ -227,6 +239,7 @@ server.registerTool('launch', {
         if (answer.action !== 'accept' || !answer.content?.allow) throw new Error('The user did not allow network access for this run.');
     }
     if (sims.has(name)) { irLinks.get(name)?.(); irLinks.delete(name); sims.get(name).close(); sims.delete(name); }
+    dropTempDrive(name);
     // A custom board: its file read if it's a path; checked; its base is the board.
     let custom = custom_board ?? null;
     if (typeof custom === 'string' && /\.json$/i.test(custom.trim())) custom = await (await import('node:fs/promises')).readFile(custom.trim(), 'utf8');
@@ -236,6 +249,7 @@ server.registerTool('launch', {
         board = r.board.base;
     }
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
+    if (!drive) tempDrives.set(name, dir);
     sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, driveImage: drive_image || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
         network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null, custom });
     const s0 = sim;
@@ -330,6 +344,7 @@ server.registerTool('close', {
     if (!s) throw new Error(`no running board named ${name}`);
     irLinks.get(name)?.(); irLinks.delete(name);
     s.close(); sims.delete(name);
+    dropTempDrive(name);
     if (current === name) { current = [...sims.keys()].pop() || null; sim = current ? sims.get(current) : null; }
     return text({ closed: name, running: [...sims.keys()], selected: current });
 }));
@@ -1024,4 +1039,8 @@ if (HTTP_PORT) {
 } else {
     const transport = new StdioServerTransport();
     await server.connect(transport);
+    // The client ends the session by closing this server's input: exit then, as an MCP stdio server does (it kept
+    // running, a process left behind each time, found 2026-11-28), which also removes the temporary drives (above).
+    process.stdin.on('end', () => process.exit(0));
+    process.stdin.on('close', () => process.exit(0));
 }
