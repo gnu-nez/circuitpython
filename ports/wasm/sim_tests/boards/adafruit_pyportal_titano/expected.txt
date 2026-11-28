@@ -1,1 +1,2 @@
 t01_display_touch|pyportal_titano 480 320;touch True;[display] 480x320 on true madctl 0x60 pixels 0,0,0 255,0,0 0,255,0 0,0,255
+t02_chip_pins|USB pins listed: False False;in use: ['PA08 in use', 'PA09 in use', 'PA10 in use', 'PA11 in use', 'PB10 in use', 'PB11 in use'];free: ['free', 'free'];again: PA08 in use;[display] not seen while the program ran

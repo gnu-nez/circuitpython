@@ -6,3 +6,4 @@ t05_mixer|mixing True True True;one voice False True;stopped True
 t06_display_keeps_group|Group 1 Group 1 TileGrid;refreshed
 t07_status_bar|console True display True;console False display False;console True display True
 t08_display_after_end|red;[display] red at 16 of 16 points while the program ran, at 0 of 16 after it ended
+t09_chip_pins|USB pins listed: False False;in use: ['PA08 in use', 'PA09 in use', 'PA10 in use', 'PA11 in use', 'PB10 in use', 'PB11 in use'];free: ['free', 'free'];again: PA08 in use

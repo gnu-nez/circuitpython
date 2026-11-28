@@ -25,3 +25,10 @@
 
 // An SD card slot: a fresh drive gets /sd, the mount point (port/port_step.c).
 #define WASM_SD_SLOT (1)
+
+// As the real board's mpconfigboard.h: the USB pins aren't in microcontroller.pin.
+#define IGNORE_PIN_PA24     1
+#define IGNORE_PIN_PA25     1
+// The pins the real board keeps in use from the start (common-hal/microcontroller/Pin.c: in use through every
+// reset, so claiming one raises "... in use"): the QSPI flash (ports/atmel-samd/supervisor/qspi_flash.c: PA08-PA11 data, PB10 clock, PB11 chip select, given to the QSPI peripheral, so pin_number_is_free sees them in use).
+#define CHIP_PIN_MASK_RESET_FORBIDDEN ((0xFULL << 8) | (1ULL << (32 + 10)) | (1ULL << (32 + 11)))

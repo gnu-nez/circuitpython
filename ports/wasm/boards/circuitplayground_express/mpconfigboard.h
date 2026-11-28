@@ -71,3 +71,9 @@
 // select (mpconfigport.h follows CircuitPython's chain from it).
 #define MICROPY_PY_ASYNC_AWAIT      (0)
 
+// As the real board's mpconfigboard.h: the USB pins aren't in microcontroller.pin.
+#define IGNORE_PIN_PA24     1
+#define IGNORE_PIN_PA25     1
+// The pins the real board keeps in use from the start (common-hal/microcontroller/Pin.c: in use through every
+// reset, so claiming one raises "... in use"): the SPI flash, as its supervisor keeps it (SPI_FLASH_MISO PA16, MOSI PA20, SCK PA21: the bus never reset; CS PB22: an output never reset).
+#define CHIP_PIN_MASK_RESET_FORBIDDEN ((1ULL << 16) | (1ULL << 20) | (1ULL << 21) | (1ULL << (32 + 22)))
