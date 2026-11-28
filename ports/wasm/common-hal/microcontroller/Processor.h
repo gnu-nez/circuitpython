@@ -10,7 +10,9 @@
 
 #include "py/obj.h"
 
-#define COMMON_HAL_MCU_PROCESSOR_UID_LENGTH 16
+#include WASM_CHIP_H
+// The chip's own length (chips/<chip>/chip.h): 16 SAMD, 8 RP2 and nRF, 6 an ESP32-S2.
+#define COMMON_HAL_MCU_PROCESSOR_UID_LENGTH CHIP_UID_LENGTH
 
 typedef struct {
     mp_obj_base_t base;

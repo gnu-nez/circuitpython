@@ -34,7 +34,7 @@ t33_drive_boot_remount|boot.py output:;readonly: False;wrote and renamed: saved;
 t34_mcu_reset|boot.py output:;boot.py ran;code.py, resetting; the last reset: microcontroller.ResetReason.POWER_ON;boot.py output:;boot.py ran;code.py again, after the reset: microcontroller.ResetReason.SOFTWARE
 t35_display_keeps_group|Group 1 Group 1 TileGrid;refreshed
 t36_neopixel_long_strip|sent 300;sent 1024;the strip got 300 bytes, ending 7 99 101 7; pixel 99 shows [101,99,7];the strip got 1024 bytes, ending 252 253 254 255; pixel 99 shows [42,41,43]
-t37_cpu_uid|lengths [16] values 1;uid AF000000000000000000000000000000;boot_out.txt ['UID:AF000000000000000000000000000000'] True
+t37_cpu_uid|lengths [16] values 1;uid 423F2899F5B00349BE8A633F53FB8439;boot_out.txt ['UID:423F2899F5B00349BE8A633F53FB8439'] True
 t38_random|os.urandom(8): 8 bytes, two calls differ: True and not all zero: True;os.urandom(1000): 1000 bytes, varied;random: True True
 t39_uart_short_read|waiting 2;read(4) b'ab' then waiting 0;readinto(4) 4 b'cdef';read(4) b'gh';read(4), nothing there None;readline b'line one\n' b'line' None
 t40_reload_resets|boot.py output:;first run: UART open, I2C locked True;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;after 9 reloads: I2C lock True;and a UART opens

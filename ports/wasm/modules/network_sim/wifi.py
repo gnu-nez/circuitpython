@@ -40,7 +40,11 @@ class Radio:
             # An Espressif-style MAC (made up), and the ESP port's default hostname (ports/espressif/common-hal/wifi/
             # __init__.c): "cpy-", the board ID's end (trimmed to fit 32 characters with the MAC, a leading "_"
             # skipped), "-", the whole MAC in hex: the MagTag's "cpy-2.9_grayscale-7cdfa1005e01".
-            self._mac = _simnet.host_mac() or b"\x7c\xdf\xa1\x00\x5e\x01"   # (the run's own, when given)
+            # The station MAC is the chip's base MAC, which is also microcontroller.cpu.uid on an ESP32-S2
+            # (ports/espressif: esp_efuse_mac_get_default): the run's own when given, else 7c:df:a1:00:5e:01
+            # (common-hal/microcontroller/Processor.c), one source for both, as on the chip.
+            import microcontroller
+            self._mac = bytes(microcontroller.cpu.uid)
             import board
             bid = board.board_id
             keep = min(32 - (6 * 2 + 6), len(bid))

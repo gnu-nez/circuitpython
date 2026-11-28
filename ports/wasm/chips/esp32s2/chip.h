@@ -17,3 +17,7 @@
 #ifndef CHIP_PIN_MASK_RESET_FORBIDDEN
 #define CHIP_PIN_MASK_RESET_FORBIDDEN ((1ULL << 19) | (1ULL << 20) | (0x7FULL << 26))
 #endif
+
+// microcontroller.cpu.uid's length (and the USB serial number's): the chip's base MAC (ports/espressif: 6, esp_efuse_mac_get_default): the same bytes as the Wi-Fi station MAC.
+#define CHIP_UID_LENGTH 6
+#define CHIP_UID_IS_BASE_MAC 1

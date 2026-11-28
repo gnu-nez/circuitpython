@@ -5,3 +5,6 @@
 #else
 #define GPIO_MAX_PINS 32
 #endif
+
+// microcontroller.cpu.uid's length (and the USB serial number's): the flash chip's unique ID (ports/raspberrypi: PICO_UNIQUE_BOARD_ID_SIZE_BYTES, 8).
+#define CHIP_UID_LENGTH 8
