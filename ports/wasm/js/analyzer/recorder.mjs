@@ -46,6 +46,8 @@ export class LogicRecorder {
         this.bus = bus;
         this.seconds = seconds;
         this.maxEvents = maxEvents;      // a tight loop toggling a pin can make many: the oldest go
+        // (A memory guard, not a window: a pin change held here is about 114 bytes, measured, so 2,000,000 is about 220 MB
+        // at most.  The window, seconds, is the user's setting; raising the cap with it would let a tight loop fill a tab.)
         this.dropped = 0;
         this._uncaptured = new Map();    // pin -> why it isn't captured
         this._pio = new Map();           // rp2pio state machine -> { program, cfg, t, initial, cache } (drawn by running it)
@@ -101,6 +103,12 @@ export class LogicRecorder {
 
     /** The latest time recorded (now while running). */
     now() { return this.running ? this._at() : this.t1; }
+
+    /** The recording window, the user's setting (1 s to 10 min); the event cap stays (a memory guard). */
+    setLimits({ seconds } = {}) {
+        if (Number.isFinite(seconds)) this.seconds = Math.max(1, Math.min(600, seconds));
+        return { seconds: this.seconds, maxEvents: this.maxEvents };
+    }
 
     _push(e) {
         const t = this._at();
@@ -277,7 +285,14 @@ export class LogicRecorder {
         else if (r.kind === 'parallel') out.push(`Parallel display bus ${r.line}: drawn from each transfer (every byte exact) at the bus's write frequency, a WR strobe a byte; data past a transfer's first 65,536 bytes is a band.`);
         else if (r.kind === 'pio') out.push(`rp2pio state machine ${r.sm} (${r.line}): drawn by running its program (js/analyzer/pio-emu.mjs) on the words written, at its clock; each write starts from the machine's starting state, a looping write is one pass of its buffer repeated; WAITs on pins or IRQs pass at once, and IRQs aren't modelled.`);
         else if (r.kind === 'analog') out.push('An analog input: the level as the device model sets it.');
-        else out.push('Real changes, timed as the simulator makes them: sleeps are real time, but code between two changes runs at the simulator\'s speed, not the chip\'s.');
+        else {
+            out.push('Real changes, timed as the simulator makes them: sleeps are real time, but code between two changes runs at the simulator\'s speed, not the chip\'s.');
+            // In a browser the clock's precision depends on the page: cross-origin isolated (tools/serve.py serves it so) about
+            // 5 us, else coarsened to about 0.1 ms.  (Not said where there's no such page: Node, the MCP server, the tests.)
+            const iso = globalThis.crossOriginIsolated;
+            if (iso === true) out.push('The browser\'s clock is precise here (the page is cross-origin isolated): about 5 µs.');
+            else if (iso === false) out.push('The browser\'s clock is coarsened here to about 0.1 ms: changes closer than that blur.  Served by tools/serve.py, the page is cross-origin isolated and the clock precise to about 5 µs.');
+        }
         if (this.dropped) out.push(`The recording was full: its ${this.dropped} oldest events were dropped.`);
         return out;
     }

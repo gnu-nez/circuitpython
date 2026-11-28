@@ -751,7 +751,7 @@ async function mountAnalyzerCard(wiringDesc) {
     let client;
     if (board.remote) {
         const a = (op, ...args) => board.analyzer(op, ...args);
-        client = { start: () => a('start'), stop: () => a('stop'), clear: () => a('clear'), status: () => a('status'),
+        client = { start: () => a('start'), stop: () => a('stop'), clear: () => a('clear'), status: () => a('status'), limits: (o) => a('limits', o),
             view: (p, ta, tb, w, o) => a('view', p, ta, tb, w, o), findTrigger: (c, s) => a('findTrigger', c, s),
             devices: () => a('devices'), matching: (f) => a('matching', f), nextMatch: (f, t, d) => a('nextMatch', f, t, d), transactions: (f, n) => a('transactions', f, n) };
         board.onLogic = (d) => analyzerUi?.directive(d);       // the worker did the recorder's part

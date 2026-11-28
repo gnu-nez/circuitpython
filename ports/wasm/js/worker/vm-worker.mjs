@@ -171,7 +171,8 @@ self.onmessage = async (e) => {
             analyzer.rebind(board.bus);
             const a = m.args || [];
             const r = m.op === 'start' ? analyzer.start() : m.op === 'stop' ? analyzer.stop() : m.op === 'clear' ? analyzer.clear()
-                : m.op === 'status' ? { running: analyzer.running, t0: analyzer.t0, now: analyzer.now(), dropped: analyzer.dropped }
+                : m.op === 'status' ? { running: analyzer.running, t0: analyzer.t0, now: analyzer.now(), dropped: analyzer.dropped, seconds: analyzer.seconds, maxEvents: analyzer.maxEvents }
+                : m.op === 'limits' ? analyzer.setLimits(a[0] || {})
                 : m.op === 'view' ? analyzer.view(a[0], a[1], a[2], a[3], a[4] || {}).map((v) => ({ ...v, clock: analyzer.clockFor(v.pin) }))
                 : m.op === 'devices' ? analyzer.devices()
                 : m.op === 'matching' ? analyzer.matching(a[0])

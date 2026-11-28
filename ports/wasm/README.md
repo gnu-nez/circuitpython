@@ -25,7 +25,10 @@ make VARIANT=browser submodules
 make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale submodules
 make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=/path/to/wasi-sdk-34.0 WASM_OPT=/path/to/wasm-opt
 python3 tools/make_library_index.py --bundle /path/to/adafruit-circuitpython-bundle-py-YYYYMMDD   # optional: the library installer's files
-python3 -m http.server 8000        # then open http://localhost:8000/board.html
+python3 tools/serve.py 8000         # then open http://localhost:8000/board.html
+                                    # (it adds the two headers that make the page cross-origin isolated, for
+                                    # a precise browser clock in the logic analyzer: about 5 us, not 0.1 ms;
+                                    # `python3 -m http.server 8000` serves it too, with the coarser clock)
 ```
 
 The archive this port comes with has a full walkthrough (`WALKTHROUGH.md`)

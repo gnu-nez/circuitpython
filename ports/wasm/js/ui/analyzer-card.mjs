@@ -41,6 +41,8 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
       <div class="la-controls" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px">
         <button type="button" class="la-rec" title="Start or stop recording (the last 10 seconds are kept)">● Record</button>
         <button type="button" class="la-clear" title="Forget what was recorded">Clear</button>
+        <label class="la-keep-l" style="display:inline-flex;gap:4px;align-items:center">Keep
+          <select class="la-keep"><option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option></select></label>
         <span style="margin-left:6px">Zoom</span>
         <button type="button" class="la-in" title="Zoom in (or the mouse wheel)">+</button>
         <button type="button" class="la-out" title="Zoom out">−</button>
@@ -116,6 +118,27 @@ export function mountAnalyzer(card, { client, pins, print = () => {} }) {
         refresh();
     }
     $('.la-rec').onclick = () => record(!running);
+    // How much the recording keeps: the last N seconds (the user's choice, remembered; 10 s by default), or the last
+    // 2,000,000 changes if there are more (a memory guard, about 220 MB at most, whatever the window).
+    const KEEP_KEY = 'cpwasm-analyzer-keep-s';
+    const keepSel = $('.la-keep');
+    const applyKeep = async (s) => {
+        const r = await client.limits?.({ seconds: s });
+        const cap = (r?.maxEvents ?? 2_000_000).toLocaleString('en-US');
+        const words = s >= 60 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`;
+        $('.la-rec').title = `Start or stop recording (the last ${words} are kept, or the last ${cap} changes if there are more)`;
+        $('.la-keep-l').title = `The recording keeps the last ${words}, or its last ${cap} changes if there are more: a tight loop toggling a pin can make that many (about 220 MB at most).`;
+    };
+    let keepS = 10;
+    try { keepS = Number(localStorage.getItem(KEEP_KEY)) || 10; } catch { /* (storage refused: the default) */ }
+    if (![...keepSel.options].some((o) => Number(o.value) === keepS)) keepS = 10;
+    keepSel.value = String(keepS);
+    applyKeep(keepS);
+    keepSel.onchange = () => {
+        const s = Number(keepSel.value);
+        try { localStorage.setItem(KEEP_KEY, String(s)); } catch { /* (not remembered) */ }
+        applyKeep(s);
+    };
     $('.la-clear').onclick = async () => { await client.clear(); triggered = null; armTrigger(); refresh(); };
     const zoom = (f, at = null) => {
         const centre = at ?? (live ? tb : tb - span / 2);
