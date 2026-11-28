@@ -11,6 +11,12 @@
 
 static uint8_t _sleep_mem[WASM_ALARM_SLEEP_MEMORY_LENGTH];
 
+// Kept through a chip reset by the chip's rule (port/chip_reset.c, chips/<chip>/chip.h).
+void *wasm_alarm_sleep_memory_region(size_t *n) {
+    *n = sizeof(_sleep_mem);
+    return _sleep_mem;
+}
+
 // A reset (the RESET button, microcontroller.reset()) clears it: it survives deep sleep only.
 void wasm_alarm_sleep_memory_clear(void) {
     memset(_sleep_mem, 0, sizeof(_sleep_mem));

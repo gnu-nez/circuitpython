@@ -10,14 +10,14 @@
 #include <string.h>
 #include "shared-bindings/nvm/ByteArray.h"
 
-static uint8_t nvm_store[CIRCUITPY_INTERNAL_NVM_SIZE];
-static bool nvm_erased;
+// Erased flash reads 0xFF: the store starts so (a static initialiser, not a lazy erase with a flag, which a chip reset
+// would put back to "not yet" and so erase what NVM keeps: D36, found by the watchdog test).
+static uint8_t nvm_store[CIRCUITPY_INTERNAL_NVM_SIZE] = { [0 ... CIRCUITPY_INTERNAL_NVM_SIZE - 1] = 0xFF };
 
-static void nvm_init(void) {
-    if (!nvm_erased) {
-        memset(nvm_store, 0xFF, sizeof(nvm_store));
-        nvm_erased = true;
-    }
+// Flash: kept through a chip reset (port/chip_reset.c).
+void *wasm_nvm_region(size_t *n) {
+    *n = sizeof(nvm_store);
+    return nvm_store;
 }
 
 uint32_t common_hal_nvm_bytearray_get_length(const nvm_bytearray_obj_t *self) {
@@ -25,7 +25,6 @@ uint32_t common_hal_nvm_bytearray_get_length(const nvm_bytearray_obj_t *self) {
 }
 
 bool common_hal_nvm_bytearray_set_bytes(const nvm_bytearray_obj_t *self, uint32_t start_index, uint8_t *values, uint32_t len) {
-    nvm_init();
     if (start_index > self->len || len > self->len - start_index) {
         return false;
     }
@@ -34,6 +33,5 @@ bool common_hal_nvm_bytearray_set_bytes(const nvm_bytearray_obj_t *self, uint32_
 }
 
 void common_hal_nvm_bytearray_get_bytes(const nvm_bytearray_obj_t *self, uint32_t start_index, uint32_t len, uint8_t *values) {
-    nvm_init();
     memcpy(values, nvm_store + start_index, len);
 }

@@ -8,6 +8,7 @@
 // console, the REPL, and power cycling.  The MCP server (server.mjs) drives
 // one of these.  The drive (CIRCUITPY) is a folder on the host, seen as "/".
 
+import { powerOnSnapshot, chipResetIfPending } from '../js/chip-reset.mjs';
 import { readCustomBoard, attachCustomParts } from '../js/custom/board.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { fatHost } from '../js/fat-host.mjs';
@@ -186,6 +187,7 @@ export class Simulator {
         }
         this.started = performance.now();
         this._applyPose();
+        this._powerOn = powerOnSnapshot(ex);       // the memory's power-on image, for a chip reset (D36)
         await this._frame();
         if (this._clockFromHost) this.setClockFromHost();   // a power cycle loses the time; set it again
     }
@@ -196,6 +198,12 @@ export class Simulator {
         const localSeconds = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 1000);
         this._ex.wasm_rtc_set_unix?.(localSeconds);
         this._clockFromHost = true;
+    }
+
+    /** The board's RESET button (as the page's Reset): a chip reset (D36: the memory back to its power-on image, what
+     *  the chip keeps kept, by its rule), then boot.py and the drive's code.py. */
+    pressReset() {
+        this._ex.cp_hard_reset();
     }
 
     /** Power off and on: a fresh chip; device models restart, the e-paper image stays. */
@@ -305,6 +313,13 @@ export class Simulator {
     _afterFrame(result = 0) {
         this.frames++;
         this._drain();
+        // A chip reset the firmware asked for (D36: js/chip-reset.mjs): the memory back to its power-on image, what the
+        // chip keeps kept; then this run's own settings again, and code.py's end announced as a board's (if it's there).
+        if (chipResetIfPending(this._ex, this._powerOn)) {
+            this._ex.wasm_set_power?.(this.power === 'battery' ? 0 : 1);
+            if (this.driveShared) this._ex.cp_drive_set_shared?.(1);
+            this._announceEnd = existsSync(path.join(this.drive, 'code.py'));
+        }
         // An error that nothing handled has stopped the board (port/main.c stop_board, review
         // finding R35): the build has printed it; it runs nothing more.
         if (((result >> 16) & 0xFF) === 5 && !this.stopped) {

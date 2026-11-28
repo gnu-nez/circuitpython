@@ -23,6 +23,7 @@
 //   design/behavior/05-vm-lifecycle.md     (cleanup_after_vm, start_mp)
 //   design/behavior/06-runtime-environments.md (frame budget, abort-resume)
 
+#include "port/chip_reset.h"             // (every board: a chip reset, D36)
 #if CIRCUITPY_ATEXIT
 #include "shared-module/atexit/__init__.h"
 #endif
@@ -410,6 +411,19 @@ static uint8_t _reset_asked, _reset_cause;
 uint8_t wasm_reset_cause(void) {
     return _reset_cause;
 }
+// After the host has put the memory back (port/chip_reset.c's cp_chip_power_on): what a board knows after its reset.
+static bool _start_after_reset;
+void wasm_set_reset_cause(uint8_t cause) {
+    _reset_cause = cause;
+}
+// (A deep-sleep wake's chip reset: the alarm module is told it woke, _woke_reset, while the program starts as at any
+// power-on, its file copied in.  _waking means something else: the same chip going on after a pretended sleep, which
+// re-runs the program already loaded, _code_path, empty after the memory was put back.)
+static bool _woke_reset;
+void wasm_power_on_after_reset(bool waking) {
+    _woke_reset = waking;
+    _start_after_reset = true;
+}
 
 static void schedule_reset(uint8_t cause) {
     if (wasm_board_stopped()) {
@@ -422,32 +436,29 @@ static void schedule_reset(uint8_t cause) {
     }
 }
 
-static void hard_reset(void) {
+// The part of a chip reset the host sees, done before the memory is put back (D36): the pins' roles released, held
+// pins let go on battery, the USB host told the board went.  What hard_reset() did besides (a fresh heap, VM and board,
+// the watchdog off, alarm_reset, sleep memory cleared, the drive's owner, boot.py pending) the restored memory does by
+// itself, and sleep memory now by the chip's rule (chips/<chip>/chip.h: an ESP32-S2 keeps it through
+// microcontroller.reset() and the watchdog, which hard_reset() cleared).
+static void chip_reset_teardown(void) {
     port_step_soft_reboot();            // the pins, a paused program's state; idle
-    vm_restart();                       // a fresh heap, VM and board
-    #if CIRCUITPY_WATCHDOG
-    wasm_watchdog_after_run(false);     // a chip reset leaves the watchdog off
-    #endif
     #if CIRCUITPY_ALARM
     alarm_reset();
     wasm_alarm_wake_reset();            // held pins go
-    wasm_alarm_sleep_memory_clear();
     #endif
-    wasm_drive_reset_owner();           // boot.py decides again who has the drive
-    _reset_cause = _reset_asked;
     #if WASM_USB_DEVICE
     extern void wasm_usb_device_reset(void);
     wasm_usb_device_reset();            // the host sees the board go (port/usb_audio_sim.c)
     #endif
-    _boot_pending = true;
-    _waking = false;
     port_step_go_idle();
 }
 
 // For cp_state(): a reset that's on its way counts as running, so a host doesn't take the
 // moment between the program's end and the restart for the program having finished.
 bool wasm_reset_pending(void) {
-    return _reset_pending;
+    extern uint32_t cp_chip_reset_pending(void);       // (and a chip reset, until the program starts again: D36)
+    return _reset_pending || _start_after_reset || cp_chip_reset_pending() != 0;
 }
 
 // microcontroller.reset(): common-hal/microcontroller.
@@ -738,7 +749,8 @@ static uint32_t step_code(void) {
             ? cp_compile_file(_code_path)
             : NULL;
         #if CIRCUITPY_ALARM
-        wasm_alarm_boot(_waking);
+        wasm_alarm_boot(_waking || _woke_reset);
+        _woke_reset = false;
         #if CIRCUITPY_ALARM
         shared_alarm_save_wake_alarm(common_hal_alarm_record_wake_alarm());
         #endif
@@ -875,11 +887,15 @@ static uint32_t step_code(void) {
         if (wasm_alarm_usb_power()) {
             mp_printf(&mp_plat_print, "Woken up by alarm.\n");
         }
-        alarm_reset();
-        wasm_alarm_wake_reset();        // on battery the chip resets: pin holds go
         if (!wasm_alarm_usb_power()) {
-            _boot_pending = true;       // ... and so boot.py runs again first
+            // On battery the chip resets (D36): its host-visible part here, then the host puts the memory back,
+            // keeping RTC memory and the wake by the chip's rule (port/chip_reset.c); boot.py, then code.py.
+            chip_reset_teardown();
+            wasm_chip_reset_begin(CHIP_RESET_DEEP_SLEEP, 0);
+            return RC_YIELD;
         }
+        alarm_reset();                  // over USB CircuitPython only pretends to sleep: the same chip goes on
+        wasm_alarm_wake_reset();
         vm_restart();                   // a fresh heap, VM and board
         _waking = true;
         port_mem.state.sub_phase = SUB_START_MP;
@@ -1045,7 +1061,13 @@ uint32_t port_step(void) {
     // A reset waits for the program to have ended (its SystemExit), then happens here.
     if (_reset_pending && port_mem.state.phase != PHASE_CODE) {
         _reset_pending = false;
-        hard_reset();
+        chip_reset_teardown();
+        wasm_chip_reset_begin(_reset_asked, _reset_asked);   // the host puts the memory back (D36: port/chip_reset.c)
+        return RC_YIELD;
+    }
+    // After a chip reset, power-on as a board's after any reset: boot.py (pending), then the drive's code.py.
+    if (_start_after_reset) {
+        _start_after_reset = false;
         if (mp_import_stat("/code.py") == MP_IMPORT_STAT_FILE) {
             strcpy(port_input_buf(), "/code.py");
             port_step_start_code();

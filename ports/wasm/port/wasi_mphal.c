@@ -89,6 +89,12 @@ mp_uint_t mp_hal_ticks_ms(void) {
 
 // ── The supervisor's clock ──
 
+// The tick count's origin: the first read after power-on (a chip reset starts it again: port/chip_reset.c).
+static uint64_t power_on_subticks;
+void wasm_ticks_restart(void) {
+    power_on_subticks = 0;
+}
+
 // port_get_raw_ticks: return time in 1/1024-second ticks, from
 // CLOCK_MONOTONIC.
 uint64_t port_get_raw_ticks(uint8_t *subticks) {
@@ -103,7 +109,6 @@ uint64_t port_get_raw_ticks(uint8_t *subticks) {
     // Count from power-on (the first call), as a board does, rather than
     // from the host's boot: time.monotonic() starts near 0, and the 64-bit
     // tick count doesn't need truncating.
-    static uint64_t power_on_subticks;
     if (power_on_subticks == 0) {
         power_on_subticks = total_subticks;
     }

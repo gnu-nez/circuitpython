@@ -31,7 +31,7 @@ t29_struct_half_float|0.0 b'\x00\x00' 0.0 0.0;1.5 b'\x00>' 1.5 1.5;-2.25 b'\x80\
 t31_star_args|star-args calls: 1440000;nested star-args recursion: 0
 t32_drive_readonly|readonly: True;open w refused: True;mkdir refused: True;rename refused: True;remove refused: True;[sim] storage.remount() outside boot.py: allowed here, but a board with USB connected refuses it (RuntimeError: Cannot remount path when visible via USB.);remount allowed;read: True
 t33_drive_boot_remount|boot.py output:;readonly: False;wrote and renamed: saved;removed: True
-t34_mcu_reset|boot.py output:;boot.py ran;code.py, resetting; the last reset: microcontroller.ResetReason.POWER_ON;boot.py output:;boot.py ran;code.py again, after the reset: microcontroller.ResetReason.SOFTWARE
+t34_mcu_reset|boot.py output:;boot.py ran;code.py, resetting; the last reset: microcontroller.ResetReason.POWER_ON;boot.py output:;boot.py ran;code.py again, after the reset: microcontroller.ResetReason.SOFTWARE;Code done running.;Press any key to enter the REPL. Use CTRL-D to reload.
 t35_display_keeps_group|Group 1 Group 1 TileGrid;refreshed
 t36_neopixel_long_strip|sent 300;sent 1024;the strip got 300 bytes, ending 7 99 101 7; pixel 99 shows [101,99,7];the strip got 1024 bytes, ending 252 253 254 255; pixel 99 shows [42,41,43]
 t37_cpu_uid|lengths [16] values 1;uid 423F2899F5B00349BE8A633F53FB8439;boot_out.txt ['UID:423F2899F5B00349BE8A633F53FB8439'] True

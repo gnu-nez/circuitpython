@@ -22,6 +22,18 @@ static int64_t _since_power_on_s(void) {
     return (int64_t)(common_hal_time_monotonic_ms() / 1000);
 }
 
+// A chip reset (port/chip_reset.c): the board's time where the chip keeps it, and the offset where the chip keeps that.
+int64_t wasm_rtc_board_time_s(void) {
+    return _since_power_on_s() + _offset_s;
+}
+void wasm_rtc_set_board_time_s(int64_t s) {
+    _offset_s = s - _since_power_on_s();
+}
+void *wasm_rtc_offset_region(size_t *n) {
+    *n = sizeof(_offset_s);
+    return &_offset_s;
+}
+
 void common_hal_rtc_get_time(timeutils_struct_time_t *tm) {
     int64_t s = _since_power_on_s() + _offset_s;
     timeutils_seconds_since_2000_to_struct_time(s < 0 ? 0 : (mp_uint_t)s, tm);

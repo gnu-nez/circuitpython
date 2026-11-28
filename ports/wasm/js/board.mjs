@@ -20,6 +20,7 @@
  */
 
 import { WasiMemfs, IdbBackend, seedDrive } from './wasi.js';
+import { powerOnSnapshot, chipResetIfPending } from './chip-reset.mjs';
 import { env } from './env.mjs';
 import { Fwip } from './fwip.js';
 import { Display } from './display.mjs';
@@ -306,6 +307,7 @@ export class CircuitPython {
 
     /** Set supervisor debug verbosity level (0=off, 1=on). */
     setDebug(level) {
+        this._debugLevel = level;
         this._exports?.cp_set_debug(level);
     }
 
@@ -367,7 +369,7 @@ export class CircuitPython {
     }
 
     /** The board's power: true over USB (CircuitPython pretends to deep sleep), false on battery (it really sleeps). */
-    setPower(usb) { this._exports?.wasm_set_power?.(usb ? 1 : 0); return Boolean(usb); }
+    setPower(usb) { this._usbPower = Boolean(usb); this._exports?.wasm_set_power?.(usb ? 1 : 0); return Boolean(usb); }
 
     /** The VM's microseconds for each 1/60 s (the board speed setting; 0 or 8000: full speed); each
      *  frame gets its part by the time since the last one (js/speed.mjs frameBudget). */
@@ -967,6 +969,8 @@ export class CircuitPython {
         // Initialize the supervisor (core init only — no auto-lifecycle).
         // JS orchestrates boot.py → code.py → REPL via runBoardLifecycle().
         this._exports.chassis_init();
+        // The memory's power-on image, for a chip reset (D36: js/chip-reset.mjs): the setup done, no program run yet.
+        this._powerOn = powerOnSnapshot(this._exports);
 
         // Flush deferred memfs.register calls — create live Uint8Array
         // views into WASM linear memory for each registered region.
@@ -1323,6 +1327,16 @@ export class CircuitPython {
         if (vm === WASM_VM_STOPPED) {       // what it printed is out (above): no frames after this
             this._stopped('an error that nothing handles (above)');
             return;
+        }
+        // A chip reset the firmware asked for (D36): its output drained above, the memory back to its power-on image
+        // with what the chip keeps; then this page's own settings again, and code.py's end announced if it's there.
+        if (chipResetIfPending(this._exports, this._powerOn)) {
+            if (this._driveShared) this._exports.cp_drive_set_shared?.(1);
+            if (this._usbPower !== undefined) this._exports.wasm_set_power?.(this._usbPower ? 1 : 0);
+            if (this._debugLevel !== undefined) this._exports.cp_set_debug(this._debugLevel);
+            const fat = this._fatFor('/code.py');
+            this._ctx0IsCode = fat ? (fat.list('/') || []).some((f) => !f.dir && f.name.toLowerCase() === 'code.py')
+                : Boolean(this._wasi?.readFile('/code.py'));
         }
 
         // A program run with execFile has ended (not into a deep sleep, which

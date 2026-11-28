@@ -88,6 +88,17 @@ void wasm_set_power(uint32_t usb) {
     _usb_power = usb != 0;
 }
 
+// Through a chip reset (port/chip_reset.c): the board's power always (a physical condition, not the chip's state);
+// on a deep-sleep wake the alarm that woke it, so alarm.wake_alarm and the reset reason say so after boot.
+void wasm_alarm_keep_regions(void (*keep)(const void *, size_t), bool wake) {
+    keep(&_usb_power, sizeof(_usb_power));
+    if (wake) {
+        keep(&_wake, sizeof(_wake));
+        keep(&_wake_pending, sizeof(_wake_pending));
+        keep(&_woke_this_boot, sizeof(_woke_this_boot));
+    }
+}
+
 bool wasm_alarm_usb_power(void) {
     return _usb_power;
 }

@@ -53,6 +53,14 @@ uint8_t wasm_rtc_slow_mem[WASM_RTC_SLOW_MEM_SIZE];
 #define RTC_GPIOS         22
 
 static uint32_t cntl[0x400 / 4], rtcio[0x400 / 4], sens[0x400 / 4];
+
+// The RTC domain's memory and registers: kept through a chip reset as sleep_memory is (port/chip_reset.c).
+void wasm_ulp_keep_regions(void (*keep)(const void *, size_t)) {
+    keep(wasm_rtc_slow_mem, sizeof(wasm_rtc_slow_mem));
+    keep(cntl, sizeof(cntl));
+    keep(rtcio, sizeof(rtcio));
+    keep(sens, sizeof(sens));
+}
 static rv32_t core;
 // The FSM co-processor (port/ulp_fsm_core.c: ESP-IDF's hardware tests check it, sim_tests/ulp_fsm): the same RTC slow
 // memory in words; REG_RD/REG_WR by word address from RTC_CNTL (0x3f408000), through the register model the main CPU and
