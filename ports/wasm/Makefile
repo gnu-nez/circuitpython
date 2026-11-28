@@ -571,3 +571,12 @@ $(BUILD)/shared-module/usb_video/__init__.o $(BUILD)/shared-module/usb_video/USB
 endif
 
 # (sys.stdin/stdout/stderr come from shared/runtime/sys_stdio_mphal.c, through the HAL.)
+
+# Floating constants as every real port builds them (py/circuitpy_defns.mk: gcc's -fsingle-precision-constant): an
+# unsuffixed constant meeting a float is single precision, so CircuitPython's code and the libraries compute as on a
+# board.  Clang has no such option for C; its OpenCL one sets the same rule (measured 2026-11-28: x * 0.1 and
+# a / 12. - 3 compile to float operations with it, through double without; without it 37% of synthio.voct_to_hz's
+# inputs gave another last bit than a board).  The port's own files (the simulated hardware, written for C's usual
+# double constants) are left out: an object is the port's own when its source is in this folder.
+PORT_OWN_OBJ := $(addprefix $(BUILD)/, $(patsubst %.c,%.o,$(wildcard $(SRC_C) $(SRC_C_NO_QSTR))))
+$(filter-out $(PORT_OWN_OBJ),$(OBJ)): CFLAGS += -cl-single-precision-constant
