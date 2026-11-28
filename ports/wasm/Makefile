@@ -439,15 +439,17 @@ SRC_QSTR += $(SRC_C) $(SRC_CXX) $(SHARED_SRC_C)
 # real firmware has CircuitPython's): a fresh CIRCUITPY gets /sd, as filesystem_init makes it with sdcardio built.
 WASM_HAS_SDCARDIO := $(if $(and $(FROZEN_MANIFEST),$(shell grep -l sdcard_sim $(FROZEN_MANIFEST) 2>/dev/null)),1,0)
 CFLAGS += -DWASM_HAS_SDCARDIO=$(WASM_HAS_SDCARDIO)
-# A generated header left empty by an interrupted build is newer than its inputs, so make would trust it and the
-# build would fail much later (translate.c without mchar_t: a machine restart while
-# compressed_translations.generated.h was written, 2026-11-25).  CircuitPython's .DELETE_ON_ERROR covers a recipe
-# that fails or is interrupted, not a process killed outright; most of these headers come from a shell redirect, which
-# creates the file before its generator runs.  None is empty when complete, so an empty one is removed and made again.
-EMPTY_GENHDR := $(shell find $(BUILD)/genhdr -maxdepth 1 -name '*.h' -empty 2>/dev/null)
+# A generated file left empty by an interrupted build is newer than its inputs, so make would trust it and the build
+# would fail later (translate.c without mchar_t, 440; makemoduledefs.py's assert mod_defs from an empty
+# moduledefs.collected, 445).  CircuitPython's .DELETE_ON_ERROR covers a recipe that fails or is interrupted, not a
+# process killed outright; most of these files come from a shell redirect, which creates them before their generator
+# runs.  The headers (*.h) and the collected lists (*.collected) are never empty when complete; when one is, the
+# per-source pieces it came from can't be trusted either, so genhdr is removed and made again from the sources (as a
+# change of settings already does, CONFIG_STAMP).  The stamps (*.split, qstr.i.last) are empty by design.
+EMPTY_GENHDR := $(shell find $(BUILD)/genhdr -maxdepth 1 \( -name '*.h' -o -name '*.collected' \) -empty 2>/dev/null)
 ifneq ($(EMPTY_GENHDR),)
-$(info Removing empty generated headers (an interrupted build): $(notdir $(EMPTY_GENHDR)))
-$(shell rm -f $(EMPTY_GENHDR))
+$(info Removing $(BUILD)/genhdr: an interrupted build left empty $(notdir $(EMPTY_GENHDR)))
+$(shell rm -rf $(BUILD)/genhdr)
 endif
 
 ifneq ($(FROZEN_MANIFEST),)
