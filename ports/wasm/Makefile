@@ -62,6 +62,7 @@ WASM_NVM_SIZE_rp2350 = 4096
 WASM_NVM_SIZE_samd21g18 = 256
 WASM_NVM_SIZE_samd51j20 = 8192
 WASM_NVM_SIZE_nrf52840 = 8192
+WASM_NVM_SIZE_esp32s2 = 8192
 WASM_NVM_SIZE_generic = 8192
 CFLAGS += -DCIRCUITPY_INTERNAL_NVM_SIZE=$(or $(WASM_NVM_SIZE_$(WASM_CHIP)),0)
 # watchdog's rules (common-hal/watchdog): the chip family's port's (1 RP2, 2 SAMD, 3 ESP32, 4 nRF).
@@ -70,6 +71,7 @@ WASM_WDT_FAMILY_rp2350 = 1
 WASM_WDT_FAMILY_samd21g18 = 2
 WASM_WDT_FAMILY_samd51j20 = 2
 WASM_WDT_FAMILY_nrf52840 = 4
+WASM_WDT_FAMILY_esp32s2 = 3
 WASM_WDT_FAMILY_generic = 3
 CFLAGS += -DWASM_WDT_FAMILY=$(or $(WASM_WDT_FAMILY_$(WASM_CHIP)),1)
 ifneq ($(wildcard $(BOARD_DIR)/mpconfigboard.h),)

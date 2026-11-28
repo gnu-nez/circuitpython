@@ -354,7 +354,7 @@ ifneq ($(filter memorymap,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_MEMORYMAP=1
 SRC_C += shared-bindings/memorymap/__init__.c shared-bindings/memorymap/AddressRange.c
 # (the chip's rules: RP2's and the nRF's, mirrored, with their GPIO registers; otherwise the MagTag's ESP32-S2 RTC memory
-# and registers, as before: the MagTag's WASM_CHIP is the generic one)
+# and registers, as before: the MagTag's chip, esp32s2)
 ifneq ($(filter rp2%,$(WASM_CHIP)),)
 SRC_C += common-hal/memorymap/AddressRange_rp2.c common-hal/memorymap/sim_memory.c
 ifneq ($(filter rp2350%,$(WASM_CHIP)),)

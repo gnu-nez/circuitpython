@@ -1,6 +1,8 @@
 # Adafruit MagTag 2.9" Grayscale, simulated.  Build with:
 #   make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale
 
+# The ESP32-S2's pins (chips/esp32s2: GPIO0-21, 26-46; USB, PSRAM and flash pins kept in use, as CircuitPython does)
+WASM_CHIP = esp32s2
 ifneq ($(VARIANT),browser)
 $(error The MagTag needs the browser variant (displayio): add VARIANT=browser)
 endif

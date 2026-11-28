@@ -1,0 +1,19 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+// ESP32-S2: GPIO0-21 and GPIO26-46 (pins.h).
+#define GPIO_MAX_PINS 48
+
+// The pins CircuitPython never lets go of on an ESP32-S2 (ports/espressif/common-hal/microcontroller/Pin.c's
+// pin_mask_reset_forbidden, as the MagTag's release firmware builds it): in use from the start and through every
+// reset, so claiming one raises "... in use".  USB D- and D+, GPIO19 and GPIO20 (CIRCUITPY_USB_DEVICE); the PSRAM's
+// chip select, GPIO26 (the MagTag's 2 MB PSRAM: CONFIG_SPIRAM, which ESP-IDF also defines under the name Pin.c tests,
+// CONFIG_ESP32S2_SPIRAM_SUPPORT, through components/esp_hw_support/sdkconfig.rename.esp32s2); the SPI flash, GPIO27-32.
+// Not the console UART's GPIO43 and GPIO44 (the release firmware has no console: CONFIG_ESP_CONSOLE_NONE, in
+// sdkconfig-opt.defaults) nor octal PSRAM's GPIO33-37 (the MagTag's is quad).  A board whose chip differs (no PSRAM)
+// defines its own before this.
+#ifndef CHIP_PIN_MASK_RESET_FORBIDDEN
+#define CHIP_PIN_MASK_RESET_FORBIDDEN ((1ULL << 19) | (1ULL << 20) | (0x7FULL << 26))
+#endif

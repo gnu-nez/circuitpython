@@ -69,6 +69,16 @@ static bool pin_never_reset[GPIO_MAX_PINS];
 // lets go, and so does a reset of the chip (pin_release_holds).
 static uint64_t _held_mask;
 
+// Pins the chip never lets go of (chips/<chip>/chip.h's CHIP_PIN_MASK_RESET_FORBIDDEN: an ESP32-S2's USB, PSRAM and
+// flash pins), as CircuitPython's Espressif port's pin_mask_reset_forbidden: in use from the start and through every
+// reset (reset_all_pins claims them), never released by a reset of the pin, untouched by deep sleep.  0 elsewhere.
+#ifndef CHIP_PIN_MASK_RESET_FORBIDDEN
+#define CHIP_PIN_MASK_RESET_FORBIDDEN 0
+#endif
+static bool pin_number_is_reset_forbidden(uint8_t pin_number) {
+    return pin_number < 64 && ((((uint64_t)(CHIP_PIN_MASK_RESET_FORBIDDEN)) >> pin_number) & 1);
+}
+
 bool pin_number_is_held(uint8_t pin_number) {
     return pin_number < 64 && ((_held_mask >> pin_number) & 1);
 }
@@ -93,7 +103,12 @@ void pin_release_holds(void) {
 
 void reset_all_pins(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
-        if (pin_table[i] != NULL && !pin_never_reset[i]) {
+        if (pin_table[i] == NULL) {
+            continue;
+        }
+        if (pin_number_is_reset_forbidden(i)) {
+            pin_claimed[i] = true;      // (as the Espressif port's _in_use_pin_mask = ... | pin_mask_reset_forbidden)
+        } else if (!pin_never_reset[i]) {
             pin_claimed[i] = false;
         }
     }
@@ -113,6 +128,9 @@ void release_unclaimed_pin_roles(void) {
 // Reset one pin to its quiescent state (the chip's reset state: hal_release_pin),
 // letting go of a hold on it first, as CircuitPython's reset_pin_number does.
 void reset_pin_number(uint8_t pin_number) {
+    if (pin_number_is_reset_forbidden(pin_number)) {
+        return;                         // (the Espressif port's _reset_pin: never these)
+    }
     if (pin_number < GPIO_MAX_PINS && pin_table[pin_number] != NULL) {
         pin_claimed[pin_number] = false;
         pin_never_reset[pin_number] = false;
@@ -132,7 +150,7 @@ void never_reset_pin_number(uint8_t pin_number) {
 // do; never-reset pins (a display's, preserve_dios) keep theirs.
 void release_all_pins_for_sleep(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
-        if (pin_table[i] != NULL && !pin_never_reset[i] && !pin_number_is_held(i)) {
+        if (pin_table[i] != NULL && !pin_never_reset[i] && !pin_number_is_held(i) && !pin_number_is_reset_forbidden(i)) {
             pin_claimed[i] = false;
             hal_release_pin(i);
         }
