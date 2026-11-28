@@ -1,7 +1,8 @@
 // The OV5640 camera part (js/devices/ov5640.mjs) and imagecapture (CircuitPython's own binding over the port's
 // common-hal, the RP2's rules) on a Pico 2 W, wired as the PiCowbell Camera guide, through the bundle's own
 // adafruit_ov5640 driver (its autofocus firmware loaded, the camera's microcontroller started): the chip ID, an RGB565
-// QQVGA capture (160x120, 38400 bytes) with the test pattern's pixels (white bar, red bar); YUYV; JPEG, decoded on the
+// QQVGA capture (160x120, 38400 bytes) with the test pattern's pixels (white bar, red bar); YUYV; JPEG (its quality the
+// datasheet's power-on default, 12, and the driver's buffer size from it), decoded on the
 // board by CircuitPython's own jpegio back to the pattern.
 //   node sim_tests/camera/test_ov5640.mjs        (from ports/wasm, the Pico 2 W built; CPWASM_BUNDLE_LIB the bundle's lib)
 import os from 'node:os';
@@ -33,7 +34,10 @@ yuv = bytearray(cam.capture_buffer_size)
 cam.capture(yuv)
 print("yuv", len(yuv), "white Y", yuv[4], "black Y", yuv[(2 * cam.width + 155) * 2])
 cam.colorspace = adafruit_ov5640.OV5640_COLOR_JPEG
-jpg = cam.capture(bytearray(cam.capture_buffer_size))
+print("jpeg default quality", cam.quality, "buffer", cam.capture_buffer_size)
+# (Into a buffer large enough: whether a real camera's JPEG at its default scale fits the driver's own buffer is
+# unknown here, the model's scale-to-size mapping being its own: FUTURE-WORK.)
+jpg = cam.capture(bytearray(4 * cam.capture_buffer_size))
 print("jpeg", bytes(jpg[:2]) == b"\\xff\\xd8", bytes(jpg[-2:]) == b"\\xff\\xd9")
 import displayio, jpegio
 d = jpegio.JpegDecoder()
@@ -56,6 +60,7 @@ check(/chip 0x5640/.test(out), 'the driver reads the chip ID (0x5640) and loads 
 check(/size 160 120 38400/.test(out), 'QQVGA in RGB565 from the driver\'s registers: 160x120, a 38400-byte buffer', out);
 check(/white 0xffff red 0xf800/.test(out) && cam.captures === 3, 'one capture through imagecapture: the test pattern\'s white and red bars', out);
 check(/yuv 38400 white Y 255 black Y 0/.test(out), 'YUV (YUYV) at QQVGA: 38400 bytes, white Y 255, black Y 0', out);
+check(/jpeg default quality 12 buffer 3200\b/.test(out), 'JPEG quality as the datasheet\'s power-on default (0x4407 JPEG CTRL07 0x0C: 12), so capture_buffer_size 2*160*120//12, 3200 (the model said 4 and 9600 before)', out);
 check(/jpeg True True/.test(out) && /decoded 160 120 white \(248, 252, 248\) red \(248, 0, 0\) blue \(0, 0, 248\)/.test(out),
     'JPEG (encoded on the camera, js/devices/jpeg_encoder.mjs): FF D8 to FF D9, decoded by CircuitPython\'s own jpegio to the pattern', out);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
