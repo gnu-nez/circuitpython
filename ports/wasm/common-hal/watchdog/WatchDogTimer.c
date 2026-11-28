@@ -55,9 +55,9 @@ mp_float_t common_hal_watchdog_get_timeout(watchdog_watchdogtimer_obj_t *self) {
 
 void common_hal_watchdog_set_timeout(watchdog_watchdogtimer_obj_t *self, mp_float_t new_timeout) {
     #if WASM_WDT_FAMILY == 1
-    mp_arg_validate_int_max(new_timeout, 8, MP_QSTR_timeout);
+    mp_arg_validate_int_max((mp_int_t)new_timeout, 8, MP_QSTR_timeout);   // (truncated, as the real port's implicit conversion)
     #elif WASM_WDT_FAMILY == 2
-    mp_arg_validate_int_max(new_timeout, 16, MP_QSTR_timeout);
+    mp_arg_validate_int_max((mp_int_t)new_timeout, 16, MP_QSTR_timeout);   // (truncated, as the real port's implicit conversion)
     #elif WASM_WDT_FAMILY == 3
     if ((uint64_t)(new_timeout * 1000) > UINT32_MAX) {
         mp_raise_ValueError_varg(MP_ERROR_TEXT("%q must be <= %u"), MP_QSTR_timeout, UINT32_MAX / 1000);
