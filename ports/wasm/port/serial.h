@@ -46,6 +46,9 @@ int serial_rx_peek(size_t offset);
 
 // Move spilled TX output into the ring (call once JS may have drained it).
 void serial_tx_flush_pending(void);
+// Output still waiting to go into the ring: a program's end waits for it (port_step.c), as a board's print waits for
+// USB to take the bytes.
+bool serial_tx_spill_pending(void);
 
 // True while spilled TX output is waiting for ring space.
 bool serial_tx_pending(void);

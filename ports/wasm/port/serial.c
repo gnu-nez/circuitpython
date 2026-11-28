@@ -101,6 +101,10 @@ size_t serial_tx_write(const uint8_t *data, size_t len) {
     return len;     // everything was accepted (ring or spill)
 }
 
+bool serial_tx_spill_pending(void) {
+    return tx_spill_len > 0;
+}
+
 void serial_tx_flush_pending(void) {
     if (tx_spill_len == 0) {
         return;

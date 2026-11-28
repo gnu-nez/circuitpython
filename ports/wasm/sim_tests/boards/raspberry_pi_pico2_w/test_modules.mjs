@@ -33,6 +33,11 @@ for (const t of upstream) {
     const out = trim(sim.readConsole({ all: true }).slice(before));
     const exp = trim(await readFile(path.join(T, `${t}.py.exp`), 'utf8'));
     check(out === exp, `CircuitPython's own ${t}: its output is its .exp exactly (${exp.split('\n').length} lines)`);
+    if (out !== exp) {           // where it differs (an intermittent difference has to be caught with its evidence)
+        const a = out.split('\n'), b = exp.split('\n');
+        const i = a.findIndex((l, k) => l !== b[k]);
+        console.log(`   first difference at line ${i + 1} of ${b.length} (got ${a.length}):\n     expected: ${JSON.stringify(b[i])}\n     got:      ${JSON.stringify(a[i])}`);
+    }
 }
 await sim.writeDriveFile('t.py', [
     'import atexit, io, board, busio, digitalio, displayio, bitbangio, bitops, codeop, gifio, qrio, tilepalettemapper, lvfontio, _pixelmap, adafruit_pixelbuf',

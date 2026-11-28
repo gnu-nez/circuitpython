@@ -24,6 +24,7 @@
 //   design/behavior/06-runtime-environments.md (frame budget, abort-resume)
 
 #include "port/chip_reset.h"             // (every board: a chip reset, D36)
+#include "port/serial.h"                 // (every board: a program's end waits for its queued output)
 #if CIRCUITPY_ATEXIT
 #include "shared-module/atexit/__init__.h"
 #endif
@@ -969,6 +970,22 @@ static uint32_t step_code(void) {
         }
         filesystem_flush();
         wasm_card_export();
+        // As a board's serial, whose print waits for USB to take the bytes: all of the program's output is out
+        // before it ends.  What the ring couldn't take in the last frame is in the spill (port/serial.c), moved
+        // into the ring each frame; until the host has read it, the program hasn't ended (a long final burst was
+        // cut short for whoever read the console as the program ended: CircuitPython's bitmapfilter_ironbow).
+        if (serial_tx_spill_pending()) {
+            port_mem.state.sub_phase = SUB_FLUSH_OUTPUT;
+            return RC_YIELD;
+        }
+        port_step_go_idle();
+        return RC_DONE;
+
+    case SUB_FLUSH_OUTPUT:
+        serial_tx_flush_pending();
+        if (serial_tx_spill_pending()) {
+            return RC_YIELD;
+        }
         port_step_go_idle();
         return RC_DONE;
 
