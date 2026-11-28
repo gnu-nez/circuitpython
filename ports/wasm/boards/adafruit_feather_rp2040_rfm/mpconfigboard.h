@@ -28,7 +28,8 @@
 #define CIRCUITPY_BOARD_SPI_PIN     {{ .clock = DEFAULT_SPI_BUS_SCK, .mosi = DEFAULT_SPI_BUS_MOSI, .miso = DEFAULT_SPI_BUS_MISO }}
 #define CIRCUITPY_BOARD_UART        (1)
 #define CIRCUITPY_BOARD_UART_PIN    {{ .tx = DEFAULT_UART_BUS_TX, .rx = DEFAULT_UART_BUS_RX }}
-#define CIRCUITPY_BUSDEVICE         (1)
+// (CIRCUITPY_BUSDEVICE comes from the board's modules, variants/browser/mpconfigvariant_modules.mk, as every board's: a
+// definition here too was redefined in each of 1,317 files, -Wmacro-redefined, found by the warning census 2026-11-28.)
 
 // RP2040 builds use single-precision floats.
 #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)

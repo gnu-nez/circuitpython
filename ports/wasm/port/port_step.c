@@ -420,9 +420,15 @@ void wasm_set_reset_cause(uint8_t cause) {
 // (A deep-sleep wake's chip reset: the alarm module is told it woke, _woke_reset, while the program starts as at any
 // power-on, its file copied in.  _waking means something else: the same chip going on after a pretended sleep, which
 // re-runs the program already loaded, _code_path, empty after the memory was put back.)
+#if CIRCUITPY_ALARM
 static bool _woke_reset;
+#endif
 void wasm_power_on_after_reset(bool waking) {
-    _woke_reset = waking;
+    #if CIRCUITPY_ALARM
+    _woke_reset = waking;               // (a board without alarm has no deep sleep to wake from)
+    #else
+    (void)waking;
+    #endif
     _start_after_reset = true;
 }
 
