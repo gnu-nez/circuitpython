@@ -3,6 +3,7 @@
 // the DFLL 48 MHz, DPLL0 120 MHz from it (through GCLK5), the CPU 120 MHz from DPLL0, USB 48 MHz from the DFLL, the
 // RTC 32768 Hz from OSCULP32K, no XOSC0; 53 clocks.
 //   node sim_tests/samd/test_samd.mjs        (from ports/wasm, the PyPortal built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'samd-'));
+const drive = await tempDir('samd-');
 await writeFile(path.join(drive, 'code.py'), `import samd
 c = samd.clock
 for n in ("DFLL", "DPLL0", "XOSC0", "OSCULP32K", "USB", "CPU", "RTC"):

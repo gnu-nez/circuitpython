@@ -6,6 +6,7 @@
 // time.sleep, which pauses on every host); where the host can suspend (JSPI), a key typed while a read waits in C
 // arriving in that read (port/vm_abort.c: the wait gives the host its frames).
 //   node sim_tests/usb_host/test_usb_host.mjs        (from ports/wasm, the Pico 2 W built; CPWASM_BUNDLE_LIB)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('== skipped: CPWASM_BUNDLE_LIB (the bundle\'s lib) not set'); process.exit(0); }
-const drive = mkdtempSync(path.join(os.tmpdir(), 'usbhost-'));
+const drive = tempDir('usbhost-');
 for (const l of ['adafruit_usb_host_descriptors.mpy', 'adafruit_usb_host_descriptors.py']) { try { cpSync(path.join(lib, l), path.join(drive, 'lib', l)); } catch {} }
 writeFileSync(path.join(drive, 'code.py'), `import array, time, board, usb.core, usb_host
 import adafruit_usb_host_descriptors as descriptors
@@ -68,7 +69,7 @@ const out = sim.readConsole({ all: true });
 sim.close();
 // CircuitPython's USB keyboard workflow (supervisor/shared/usb/host_keyboard.c), on with usb_host as on a board: with
 // nothing detached, the keyboard types into the console (input()).
-const drive2 = mkdtempSync(path.join(os.tmpdir(), 'usbhost-'));
+const drive2 = tempDir('usbhost-');
 writeFileSync(path.join(drive2, 'code.py'), `import board, usb_host
 port = usb_host.Port(board.GP26, board.GP27)
 print("typing")
@@ -97,7 +98,7 @@ check(/reports \[\[0, 0, 11, 0, 0, 0, 0, 0\], \[0, 0, 0, 0, 0, 0, 0, 0\], \[0, 0
 check(!/Traceback/.test(out2) && /typed 'Hello 42'/.test(out2), 'not detached, the keyboard types into the console: input() gets "Hello 42" (CircuitPython\'s USB keyboard workflow)', out2);
 // A key typed while a read waits in C: only a host that can suspend the whole stack (JSPI) gets a turn then.
 if (typeof WebAssembly.Suspending === 'function') {
-    const drive3 = mkdtempSync(path.join(os.tmpdir(), 'usbhost-'));
+    const drive3 = tempDir('usbhost-');
     writeFileSync(path.join(drive3, 'code.py'), `import array, board, usb.core, usb_host
 port = usb_host.Port(board.GP26, board.GP27)
 k = list(usb.core.find(find_all=True))[0]

@@ -3,6 +3,7 @@
 // freezes no library): what a program needs (its build's modules.json for what the board has), installed into the
 // drive's /lib as .mpy, and the program then runs with adafruit_display_text and asyncio from /lib.
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/libinstall/test_libinstall.mjs      (from ports/wasm; the Pico 2 W built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +16,7 @@ if (!LIB) { console.log('SKIP (set CPWASM_BUNDLE_LIB to the bundle lib folder)')
 const BUILD = 'build-raspberry_pi_pico2_w-browser';
 let failed = 0;
 const check = (ok, what, got) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log('   got:', JSON.stringify(got)); } };
-const out = mkdtempSync(path.join(os.tmpdir(), 'libindex-'));
+const out = tempDir('libindex-');
 execFileSync('python3', ['tools/make_library_index.py', '--bundle', path.dirname(LIB), '--out', out,
     '--only', 'adafruit_display_text,asyncio,adafruit_io,neopixel'], { stdio: 'pipe' });
 const index = JSON.parse(readFileSync(path.join(out, 'index.json'), 'utf8'));
@@ -46,7 +47,7 @@ check(!mt.install.includes('neopixel') && !mt.install.includes('adafruit_display
 check(importErrorModule("ImportError: no module named 'adafruit_display_text.label'") === 'adafruit_display_text', "an ImportError's module, at its top level", null);
 
 // End to end: a drive whose /lib already has an adafruit_ticks.mpy of the user's own (kept, not replaced).
-const drive = mkdtempSync(path.join(os.tmpdir(), 'libinstall-'));
+const drive = tempDir('libinstall-');
 mkdirSync(path.join(drive, 'lib'));
 const own = readFileSync(path.join(out, 'adafruit_ticks.mpy'));
 writeFileSync(path.join(drive, 'lib', 'adafruit_ticks.mpy'), own);

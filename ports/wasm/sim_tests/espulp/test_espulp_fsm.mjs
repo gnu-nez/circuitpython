@@ -5,6 +5,7 @@
 // toggles RTC GPIO 2 by REG_WR, WAKEs the main CPU every third run and halts: a bad header refused ("Invalid program");
 // the default ULP() runs it; its WAKE ends a light sleep (ULPAlarm); GPIO 2 toggled; memorymap reads its count.
 //   node sim_tests/espulp/test_espulp_fsm.mjs        (from ports/wasm, the MagTag built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = mkdtempSync(path.join(os.tmpdir(), 'espulp-fsm-'));
+const drive = tempDir('espulp-fsm-');
 copyFileSync(path.join(here, 'ulp_fsm_blink.ulpbin'), path.join(drive, 'ulp.bin'));
 writeFileSync(path.join(drive, 'code.py'), `import alarm, espulp, memorymap, microcontroller, time
 prog = open("/ulp.bin", "rb").read()

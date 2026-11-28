@@ -3,6 +3,7 @@
 // output: what the host receives (its pitch: a 400 Hz sine, a whole number of cycles a loop), a one-shot sample ending on time, pause and resume, stop, a WaveFile
 // from the drive, an MP3 decoded by CircuitPython's own decoder (lib/mp3), and a Mixer.
 //   node sim_tests/audio/test_audio_c.mjs        (from ports/wasm, the Pico 2 W built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile, copyFile } from 'node:fs/promises';
@@ -11,7 +12,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const here = path.dirname(new URL(import.meta.url).pathname);
-const drive = await mkdtemp(path.join(os.tmpdir(), 'audio-c-'));
+const drive = await tempDir('audio-c-');
 for (const f of ['tone440.mp3', 'tone660.wav']) await copyFile(path.join(here, f), path.join(drive, f));
 await writeFile(path.join(drive, 'code.py'), `import audiocore, audiopwmio, audiomixer, audiomp3, array, math, time, board
 out = audiopwmio.PWMAudioOut(board.GP0)

@@ -6,6 +6,7 @@
 // rates the buses were set up with) and the waveforms' shape (a START: SDA falls while SCL is
 // high; SCK idles high in mode 2; the PWM's period and duty).
 //   node sim_tests/analyzer/test_recorder.mjs
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +17,7 @@ let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
 async function runOn(board, code, wasmPath, setup) {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'la-'));
+    const drive = tempDir('la-');
     writeFileSync(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board, drive, wasmPath });
     await sim.start();

@@ -3,6 +3,7 @@
 // touch), the 4.2" SSD1683 e-ink (adafruit_ssd1683, black, white and red),
 // and the Si7021, MAX17048, STCC4 and Mini I2C Gamepad.
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/featherwings/test_featherwings.mjs
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, mkdir, writeFile, cp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +21,7 @@ const LIBS = ['adafruit_hx8357.py', 'adafruit_tsc2007.py', 'adafruit_ssd1683.py'
 // snap(parts): looked at once the program has printed "drawn", while it still runs (when a program
 // ends, a display that redraws goes back to the terminal, as on a board).
 async function run(code, attach, snap = null) {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'wing-'));
+    const drive = await tempDir('wing-');
     await mkdir(path.join(drive, 'lib'));
     for (const l of LIBS) await cp(path.join(B, l), path.join(drive, 'lib', l), { recursive: true });
     await writeFile(path.join(drive, 'code.py'), code.join('\n'));

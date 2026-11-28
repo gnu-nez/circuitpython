@@ -1,6 +1,7 @@
 // The MagTag's speaker: PWM on board.SPEAKER (js/devices/pwm-speaker.mjs),
 // heard while SPEAKER_ENABLE is high: pwmio at 440 then 880 Hz, then
 // silence; and, with the bundle (CPWASM_BUNDLE_LIB), simpleio.tone().
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile, cp, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { Simulator } from '../../../mcp/simulator.mjs';
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 async function run(code, libs = []) {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'beep-'));
+    const drive = await tempDir('beep-');
     await mkdir(path.join(drive, 'lib'));
     for (const l of libs) await cp(path.join(process.env.CPWASM_BUNDLE_LIB, l), path.join(drive, 'lib', l));
     await writeFile(path.join(drive, 'code.py'), code);

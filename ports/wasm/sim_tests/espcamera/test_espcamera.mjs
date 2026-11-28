@@ -4,6 +4,7 @@
 // ESP port reports as "Flash error 0x20001"); with one: the sensor's name from the driver's table, the size, an RGB565
 // take as a Bitmap (the camera's big-endian RGB565: red reads 0xf8), the horizontal mirror, reconfigure to JPEG.
 //   node sim_tests/espcamera/test_espcamera.mjs        (from ports/wasm, the MagTag built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { copyFileSync, mkdtempSync } from 'node:fs';
@@ -14,7 +15,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const run = async (withCam) => {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'espcam-'));
+    const drive = tempDir('espcam-');
     copyFileSync(path.join(here, 'camera_program.py'), path.join(drive, 'code.py'));
     const parts = withCam ? [{ id: 'cam', type: 'ov5640', pins: { data0: 'GPIO38', pclk: 'GPIO2', vsync: 'GPIO46', href: 'A1' } }] : [];
     const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive,

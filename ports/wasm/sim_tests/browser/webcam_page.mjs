@@ -2,6 +2,7 @@
 // as a person uses it: opened from the picker, parts added and their pins chosen, a clash said, the
 // file exported, saved and opened (the page becomes the custom board, the picker lists it), a file imported.
 //   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/custom_builder.mjs   (it serves the page itself)
+import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
@@ -24,6 +25,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
 const { _electron: electron } = require('playwright-core');
+adoptNew('playwright-artifacts-');      // (Playwright's own folder for this app: removed when the test exits)
 const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
 

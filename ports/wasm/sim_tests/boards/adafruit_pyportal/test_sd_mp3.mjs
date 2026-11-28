@@ -3,6 +3,7 @@
 // at /sd with storage.VfsFat, its files listed and read, a file written to
 // it; and an MP3 from it played with audiomp3 and audioio for its length (decoded by CircuitPython's own decoder).
 //   node sim_tests/boards/adafruit_pyportal/test_sd_mp3.mjs
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,7 +37,7 @@ const code = [
 ].join('\n');
 
 async function run(withCard) {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'ppsd-'));
+    const drive = await tempDir('ppsd-');
     await writeFile(path.join(drive, 'code.py'), code);
     await mkdir(path.join(drive, 'sd'));               // the mount point, as guides keep one
     if (withCard) {

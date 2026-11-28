@@ -2,6 +2,7 @@
 // mkfs.exfat (exfatprogs) is the card (/.sdcard.img, port/sim_card.c); the program mounts it with CircuitPython's
 // own VfsFat, writes a file with a long name and reads it back; then fsck.exfat checks the image the board wrote.
 //   node sim_tests/sdcard/test_exfat.mjs        (from ports/wasm, the PyPortal built; mkfs.exfat and fsck.exfat)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +17,7 @@ const tool = (name) => ['/usr/sbin/' + name, '/sbin/' + name, '/usr/bin/' + name
 const mkfs = tool('mkfs.exfat'), fsck = tool('fsck.exfat');
 if (!mkfs || !fsck) { console.log('== skipped: mkfs.exfat and fsck.exfat (exfatprogs) not found'); process.exit(0); }
 
-const drive = await mkdtemp(path.join(os.tmpdir(), 'exfat-'));
+const drive = await tempDir('exfat-');
 const img = path.join(drive, '.sdcard.img');
 await writeFile(img, Buffer.alloc(8 * 1024 * 1024));
 execFileSync(mkfs, ['-L', 'EXFATCARD', img], { stdio: 'ignore' });

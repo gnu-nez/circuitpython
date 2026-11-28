@@ -5,6 +5,7 @@
 // offset; SAMD and RP2 start again at 2000), NVM (flash: written before, read after every kind of reset; a lazy erase
 // with a flag once lost it, found by the watchdog test), and on a deep-sleep wake alarm.wake_alarm.
 //   node sim_tests/chip_reset/test_chip_reset.mjs [board ...]        (from ports/wasm; the boards built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { Simulator } from '../../mcp/simulator.mjs';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -36,7 +37,7 @@ const HOW = {
     button: 'print("WAIT")\n    while True:\n        time.sleep(0.1)',
 };
 async function run(board, kind) {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'chip-reset-'));
+    const drive = tempDir('chip-reset-');
     try {
         writeFileSync(path.join(drive, 'code.py'), program(HOW[kind]));
         const sim = new Simulator({ board, drive });

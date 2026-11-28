@@ -4,6 +4,7 @@
 // 2026-11-23), with CircuitPython's documented units applied (Vertex2f in pixels at the default vertex format, 1/16 px;
 // PointSize a diameter and LineWidth a width in pixels, EVE's 1/16 px radius and half-width: x 8); little-endian words.
 //   node sim_tests/_eve/test_eve.mjs [board]        (from ports/wasm, the board built; the Pico 2 W by default)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -41,7 +42,7 @@ const cases = [
     ['End()', gd2.End()],
     ['Display()', gd2.Display()],
 ];
-const drive = mkdtempSync(path.join(os.tmpdir(), 'eve-'));
+const drive = tempDir('eve-');
 writeFileSync(path.join(drive, 'code.py'), `import _eve
 class Sink:
     def __init__(self):

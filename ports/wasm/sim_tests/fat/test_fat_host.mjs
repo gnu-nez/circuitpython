@@ -2,6 +2,7 @@
 // file the running board reads; the board's code (boot.py gave it the drive) writes one the host
 // reads; the drive's listing, boot_out.txt among it.
 //   node sim_tests/fat/test_fat_host.mjs [build-standard-sdk34/circuitpython.wasm]
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,7 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
 
 // The host writes; the board reads.
 {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'fat-a-'));
+    const drive = await tempDir('fat-a-');
     await writeFile(path.join(drive, 'code.py'), 'print("read:", open("/hello.txt").read())\n');
     const sim = new Simulator({ board: 'generic', drive, wasmPath: wasm });
     await sim.start();
@@ -29,7 +30,7 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
 }
 // The board writes (boot.py gave its code the drive); the host reads.
 {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'fat-b-'));
+    const drive = await tempDir('fat-b-');
     await writeFile(path.join(drive, 'boot.py'), 'import storage\nstorage.remount("/", readonly=False)\n');
     await writeFile(path.join(drive, 'code.py'), 'import os\nos.mkdir("/logs")\nwith open("/logs/out.txt", "w") as f:\n    f.write("from the board")\nprint("written")\n');
     const sim = new Simulator({ board: 'generic', drive, wasmPath: wasm });
@@ -51,8 +52,8 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
 // The drive as an image file: what one board wrote is the next one's drive (the folder's copy off),
 // through a power cycle too; exported to a folder.
 {
-    const img = path.join(await mkdtemp(path.join(os.tmpdir(), 'fat-img-')), 'CIRCUITPY-generic.img');
-    const da = await mkdtemp(path.join(os.tmpdir(), 'fat-c-'));
+    const img = path.join(await tempDir('fat-img-'), 'CIRCUITPY-generic.img');
+    const da = await tempDir('fat-c-');
     await writeFile(path.join(da, 'boot.py'), 'import storage\nstorage.remount("/", readonly=False)\n');
     await writeFile(path.join(da, 'code.py'), 'open("/notes.txt", "w").write("first")\nprint("noted")\n');
     const a = new Simulator({ board: 'generic', drive: da, wasmPath: wasm, driveImage: img });
@@ -62,7 +63,7 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
     a.close();                                    // saves the image
     const { statSync } = await import('node:fs');
     const size = statSync(img).size;
-    const db = await mkdtemp(path.join(os.tmpdir(), 'fat-d-'));
+    const db = await tempDir('fat-d-');
     await writeFile(path.join(db, 'code.py'), 'print("the folder B code.py")\n');
     const b = new Simulator({ board: 'generic', drive: db, wasmPath: wasm, driveImage: img });
     await b.start();
@@ -72,7 +73,7 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
     b.fat.write('/extra.txt', 'kept');
     await b.powerCycle();
     check(b.fat.readText('/extra.txt') === 'kept', 'a file the host wrote survives a power cycle (the image saved and loaded again)');
-    const out = await mkdtemp(path.join(os.tmpdir(), 'fat-out-'));
+    const out = await tempDir('fat-out-');
     const files = await b.exportDrive(out);
     const { readFileSync, existsSync } = await import('node:fs');
     check(files.includes('/notes.txt') && readFileSync(path.join(out, 'notes.txt'), 'utf8') === 'first' && existsSync(path.join(out, 'boot_out.txt')) && !existsSync(path.join(out, '.fseventsd')),
@@ -83,7 +84,7 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
 // does, between two frames).  The listing mustn't need the VM's heap: an allocation that fails
 // there, outside the VM, has no one to catch its MemoryError (review finding R1).
 {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'fat-full-'));
+    const drive = await tempDir('fat-full-');
     await writeFile(path.join(drive, 'code.py'), [
         'import time', 'x = []',
         'for size in (1 << 20, 1 << 14, 256, 16):',
@@ -114,7 +115,7 @@ const waitFor = async (sim, re, ms = 10000) => { const t0 = Date.now(); while (!
     const { readFileSync } = await import('node:fs');
     const { bootBuild } = await import('../../js/node-host.mjs');
     const { HardwareBus } = await import('../../js/bus.mjs');
-    const root = await mkdtemp(path.join(os.tmpdir(), 'fat-early-'));
+    const root = await tempDir('fat-early-');
     await writeFile(path.join(root, 'code.py'), 'print("on the drive")\n');
     const wasm = new URL('../../build-standard-sdk34/circuitpython.wasm', import.meta.url).pathname;
     const { ex } = await bootBuild(await WebAssembly.compile(readFileSync(wasm)), { root, bus: new HardwareBus(), jspi: false });

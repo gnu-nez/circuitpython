@@ -5,6 +5,7 @@
 // console.write() and print() one stream, in order.  With no boot.py: data None (off by default, as every real board
 // here), the console there.  With boot.py's console=False: the REPL's output reaches no USB terminal, data still works.
 //   node sim_tests/usb_cdc/test_usb_cdc.mjs [board]     (from ports/wasm, the board built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ const BOARD = process.argv[2] || 'raspberry_pi_pico2_w';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 async function run(boot, code, hostSide) {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'usb-cdc-'));
+    const drive = tempDir('usb-cdc-');
     writeFileSync(path.join(drive, 'code.py'), code);
     if (boot) writeFileSync(path.join(drive, 'boot.py'), boot);
     const sim = new Simulator({ board: BOARD, drive });

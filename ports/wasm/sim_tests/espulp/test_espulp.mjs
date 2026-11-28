@@ -4,6 +4,7 @@
 // toggles RTC GPIO 2, wakes the main CPU every third run, halts).  The chip layer's checks ("Program too long"; "Already running"; the pin claimed); ULPAlarm ending a light sleep when the
 // co-processor wakes the main CPU; GPIO 2 toggled by the co-processor (seen by a device on the bus).
 //   node sim_tests/espulp/test_espulp.mjs        (from ports/wasm, the MagTag built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = mkdtempSync(path.join(os.tmpdir(), 'espulp-'));
+const drive = tempDir('espulp-');
 copyFileSync(path.join(here, 'ulp_blink.ulpbin'), path.join(drive, 'ulp.bin'));
 writeFileSync(path.join(drive, 'code.py'), `import alarm, digitalio, espulp, microcontroller, time
 prog = open("/ulp.bin", "rb").read()

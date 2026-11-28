@@ -8,6 +8,7 @@
 // loop's debug line on each flux read (ISSUES-adafruit-circuitpython.md U), on RP2 none.
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/floppyio/test_floppyio.mjs [board]   (from ports/wasm, the board built;
 //   the Pico 2 W by default)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -42,7 +43,7 @@ for (let c = 0; c < HD.cylinders; c++) for (let h = 0; h < HD.heads; h++) for (l
 const bpb = [[0, [0xeb, 0x3c, 0x90]], [3, [...'MSDOS5.0'].map((c) => c.charCodeAt(0))], [0x0b, [0x00, 0x02]], [0x0d, [1]], [0x0e, [1, 0]],
     [0x10, [2]], [0x11, [0xe0, 0x00]], [0x13, [0x40, 0x0b]], [0x15, [0xf0]], [0x16, [9, 0]], [0x18, [18, 0]], [0x1a, [2, 0]], [510, [0x55, 0xaa]]];
 for (const [at, bytes] of bpb) image.set(bytes, at);
-const drive = mkdtempSync(path.join(os.tmpdir(), 'floppyio-'));
+const drive = tempDir('floppyio-');
 mkdirSync(path.join(drive, 'lib'));
 for (const lib of ['adafruit_floppy.py', 'adafruit_ticks.py']) copyFileSync(path.join(BUNDLE, lib), path.join(drive, 'lib', lib));
 writeFileSync(path.join(drive, 'code.py'), `import board, microcontroller, floppyio, adafruit_floppy

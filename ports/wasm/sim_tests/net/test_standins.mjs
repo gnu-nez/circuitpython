@@ -8,6 +8,7 @@
 //     a reply in a constructor (from C): socketpool's send() now waits for a whole HTTP request's reply.
 // Run under Node 22 (no JSPI) the second fault shows; under Node 26 (JSPI) the waits pause anyway.
 //   node sim_tests/net/test_standins.mjs     (from ports/wasm, after building the Pico 2 W)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, mkdir, cp } from 'node:fs/promises';
@@ -42,7 +43,7 @@ const program = [
     'print("done")',
 ].join('\n');
 
-const drive = await mkdtemp(path.join(os.tmpdir(), 'standins-'));
+const drive = await tempDir('standins-');
 await mkdir(path.join(drive, 'lib'));
 for (const l of ['adafruit_requests.py', 'adafruit_connection_manager.py']) await cp(path.join(lib, l), path.join(drive, 'lib', l));
 const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive, network: { backend: 'standins' } });
@@ -72,7 +73,7 @@ if (failed) console.log(out);
 // Adafruit IO, as the Pico W guide uses it (adafruit_io's IO_HTTP), on a Pico 2 W with an AHT20 on GP0
 // and GP1 (the custom board's parts catalog, read through adafruit_ahtx0): a feed that isn't there
 // (404, so the guide makes it), made, sent to, read back; and the key checked.
-const drive2 = await mkdtemp(path.join(os.tmpdir(), 'standins-io-'));
+const drive2 = await tempDir('standins-io-');
 await mkdir(path.join(drive2, 'lib'));
 // (adafruit_io's adafruit_minimqtt needs adafruit_ticks, adafruit_ahtx0 adafruit_register: the Pico 2 W's real firmware
 // freezes none, D35)
@@ -121,7 +122,7 @@ if (!/\bdone\b/.test(out2) || failed) console.log(out2);
 // from iter_content, "data:" events, the tokens in choices[0].delta.content, [DONE]) and not, and
 // without a key; and an SSD1306 OLED on the Pico 2 W's STEMMA I2C, through i2cdisplaybus and
 // adafruit_displayio_ssd1306, read back pixel by pixel.
-const drive3 = await mkdtemp(path.join(os.tmpdir(), 'standins-ai-'));
+const drive3 = await tempDir('standins-ai-');
 await mkdir(path.join(drive3, 'lib'));
 for (const l of ['adafruit_requests.py', 'adafruit_connection_manager.py', 'adafruit_displayio_ssd1306.py']) await cp(path.join(lib, l), path.join(drive3, 'lib', l));
 const ai = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive3, network: { backend: 'standins' },
@@ -179,7 +180,7 @@ if (!/\bdone\b/.test(out3) || !/streamed: True True True/.test(out3)) console.lo
 // they're there without JSPI too), setting the board's clock to the computer's; and adafruit_azureiot
 // with an ssl_context (the guide's fix: candidate issue I), provisioned over MQTT, connected to the
 // hub, its telemetry received and kept by the hub's stand-in.
-const drive4 = await mkdtemp(path.join(os.tmpdir(), 'standins-azure-'));
+const drive4 = await tempDir('standins-azure-');
 await mkdir(path.join(drive4, 'lib'));
 for (const l of ['adafruit_ntp.py', 'adafruit_azureiot', 'adafruit_minimqtt', 'adafruit_logging.py', 'adafruit_ahtx0.py', 'adafruit_register', 'adafruit_connection_manager.py', 'adafruit_ticks.py', 'adafruit_binascii.py']) {
     await cp(path.join(lib, l), path.join(drive4, 'lib', l), { recursive: true }).catch(() => {});

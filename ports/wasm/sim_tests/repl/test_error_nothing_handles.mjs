@@ -5,6 +5,7 @@
 // raises): on a board that ends in nlr_jump_fail, a restart into safe mode.  The simulator prints
 // it, says so, and stops the board for good: it runs nothing more, from code.py or the prompt.
 //   node sim_tests/repl/test_error_nothing_handles.mjs
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const BAD = 'class Bad:\n    def __repr__(self):\n        raise ValueError("bad repr")\n';
 const board = async (code) => {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'r35-'));
+    const drive = await tempDir('r35-');
     await writeFile(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board: 'generic', drive });
     await sim.start();

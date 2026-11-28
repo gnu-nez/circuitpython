@@ -3,6 +3,7 @@
 // the board's come back; a second load_packet before the first is clocked raises as the SAMD port does; and
 // wait_transfer with nothing coming gives False at its timeout.
 //   node sim_tests/spitarget/test_spitarget.mjs        (from ports/wasm, the PyPortal built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'spitarget-'));
+const drive = await tempDir('spitarget-');
 await writeFile(path.join(drive, 'code.py'), `import board, spitarget, time
 with spitarget.SPITarget(sck=board.D3, mosi=board.D4, miso=board.D13, ss=board.SCL) as t:
     print("ready")

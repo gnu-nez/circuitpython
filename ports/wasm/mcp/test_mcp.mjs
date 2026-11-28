@@ -7,6 +7,7 @@
 // MagTag, including the dishwasher guide's wake-on-flip driven only through
 // MCP.  Run from ports/wasm/mcp after building the MagTag:  node test_mcp.mjs
 
+import { tempDir } from '../sim_tests/tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import path from 'node:path';
@@ -226,7 +227,7 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
     const { existsSync, readFileSync } = await import('node:fs');
     if (!existsSync(fatWasm)) console.log('SKIP the drive image (no build-standard-sdk34)');
     else {
-        const img = path.join(await mkdtemp(path.join(os.tmpdir(), 'mcp-img-')), 'CIRCUITPY.img');
+        const img = path.join(await tempDir('mcp-img-'), 'CIRCUITPY.img');
         await call('launch', { name: 'fa', board: 'generic', wasm: fatWasm, drive_image: img, run: false });
         await call('write_file', { target: 'fa', path: 'boot.py', content: 'import storage\nstorage.remount("/", readonly=False)\n' });
         await call('write_file', { target: 'fa', path: 'code.py', content: 'with open("/log.txt", "w") as f:\n    f.write("logged")\nprint("done")\n' });
@@ -237,7 +238,7 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         await call('close', { name: 'fa' });
         await call('launch', { name: 'fb', board: 'generic', wasm: fatWasm, drive_image: img, run: false });
         const log = await call('read_file', { target: 'fb', path: 'log.txt' });
-        const out = await mkdtemp(path.join(os.tmpdir(), 'mcp-out-'));
+        const out = await tempDir('mcp-out-');
         const ex = await call('drive', { target: 'fb', action: 'export', path: out });
         check(saved.json?.bytes > 0 && log.text === 'logged' && ex.json?.files?.includes('/log.txt') && readFileSync(path.join(out, 'log.txt'), 'utf8') === 'logged',
             `a FAT build's drive image through MCP: saved (${saved.json?.bytes} bytes), the next board's /log.txt "${log.text}", exported (${ex.json?.files?.length} files)`);

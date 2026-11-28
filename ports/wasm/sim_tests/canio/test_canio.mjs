@@ -5,6 +5,7 @@
 // hardware filter: one listener, one match); a standard match (0x100 with mask 0x700) letting through two messages
 // and a remote transmission request, and not a fourth frame outside it.
 //   node sim_tests/canio/test_canio.mjs        (from ports/wasm, the MagTag built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const PINS = 'import canio, microcontroller, time\nP = lambda n: getattr(microcontroller.pin, "GPIO%d" % n)\n';
 const start = async (code, mark) => {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'canio-'));
+    const drive = tempDir('canio-');
     writeFileSync(path.join(drive, 'code.py'), PINS + code);
     const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive });
     await sim.start();

@@ -3,6 +3,7 @@
 // REPL, whose serial input is the mirror's transport: so the raw REPL answering is CircuitPython's
 // own.  Its LEDs on GP15 and GP16 show what the mirror did to its pins.
 //   node sim_tests/realpins/test_mirror.mjs     (from ports/wasm, after building the Pico 2 W)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp } from 'node:fs/promises';
@@ -14,7 +15,7 @@ let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
 // B: the "real" board, at its REPL, with LEDs where the mirror will drive.
-const real = new Simulator({ board: 'raspberry_pi_pico2_w', drive: await mkdtemp(path.join(os.tmpdir(), 'real-')),
+const real = new Simulator({ board: 'raspberry_pi_pico2_w', drive: await tempDir('real-'),
     custom: { format: 'cpwasm-custom-board/1', name: 'the real board', base: 'raspberry_pi_pico2_w',
         parts: [{ id: 'led15', type: 'led', pins: { pin: 'GP15' } }, { id: 'led16', type: 'led', pins: { pin: 'GP16' } }] } });
 await real.start();
@@ -34,7 +35,7 @@ const r2 = await repl.exec('1/0');
 check(/ZeroDivisionError/.test(r2.err), 'the raw REPL: an error comes back as the error part');
 
 // A: the simulated board, its program blinking GP15, then GP16 on, then GP16 released.
-const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive: await mkdtemp(path.join(os.tmpdir(), 'sim-')) });
+const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive: await tempDir('sim-') });
 await sim.start();
 const mirror = new PinMirror(repl, { pins: { 15: 'GP15', 16: 'GP16' } });
 await mirror.start();

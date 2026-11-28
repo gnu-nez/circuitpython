@@ -5,6 +5,7 @@
 // clock's precision (about 5 us isolated, about 0.1 ms not).  And the recording window, the user's setting: set to 30 s,
 // the recorder keeps 30 s (its event cap unchanged, a memory guard), and a reload remembers it.
 //   ELECTRON_DIR=... node sim_tests/browser/isolation_page.mjs        (from ports/wasm, the generic browser build built)
+import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -23,6 +24,7 @@ async function serve(isolated) {
 }
 const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
 const { _electron: electron } = require('playwright-core');
+adoptNew('playwright-artifacts-');      // (Playwright's own folder for this app: removed when the test exits)
 const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
 await page.setViewportSize({ width: 1300, height: 1000 });

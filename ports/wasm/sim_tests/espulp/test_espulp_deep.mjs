@@ -3,6 +3,7 @@
 // ulp_blink.S does), alarm.wake_alarm is a ULPAlarm, and the RTC slow memory the co-processor counts in is kept
 // through the sleep (read with memorymap afterwards).
 //   node sim_tests/espulp/test_espulp_deep.mjs        (from ports/wasm, the MagTag built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 for (const power of ['usb', 'battery']) {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'espulp-deep-'));
+    const drive = tempDir('espulp-deep-');
     copyFileSync(path.join(here, 'ulp_blink.ulpbin'), path.join(drive, 'ulp.bin'));
     writeFileSync(path.join(drive, 'code.py'), `import alarm, espulp, memorymap, microcontroller
 print("boot", microcontroller.cpu.reset_reason, type(alarm.wake_alarm).__name__)

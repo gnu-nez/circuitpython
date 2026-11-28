@@ -80,6 +80,8 @@ def probe(flags, include_dirs, label, names=names):
 port_vals = probe(cflags, [], "port")
 # The reference: a stand-in port whose mpconfigport.h is circuitpy_mpconfig.h.
 ref_dir = tempfile.mkdtemp()
+import atexit, shutil
+atexit.register(shutil.rmtree, ref_dir, True)   # (it was left in the temp directory, one a board each run: 2026-11-28)
 open(os.path.join(ref_dir, "mpconfigport.h"), "w").write(
     '#pragma once\n#include <stdint.h>\ntypedef intptr_t mp_int_t;\ntypedef uintptr_t mp_uint_t;\ntypedef long mp_off_t;\n'
     '#define MICROPY_HW_BOARD_NAME "ref"\n#define MICROPY_HW_MCU_NAME "ref"\n'

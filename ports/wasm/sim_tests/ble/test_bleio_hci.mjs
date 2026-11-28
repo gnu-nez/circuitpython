@@ -4,6 +4,7 @@
 // Bluefruit (its adapter built in; a new one refused); an AirLift part started in Bluetooth mode by the bundle's own
 // adafruit_airlift (its boot banner on the UART, CS low at reset) making a Pico 2 W's adapter work.
 //   node sim_tests/ble/test_bleio_hci.mjs        (from ports/wasm, the Pico 2 W and Bluefruit built; CPWASM_BUNDLE_LIB)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`
 const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('== skipped: CPWASM_BUNDLE_LIB (the bundle\'s lib) not set'); process.exit(0); }
 const run = async (board, code, parts = []) => {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'bleio-'));
+    const drive = tempDir('bleio-');
     for (const l of ['adafruit_airlift', 'adafruit_ble']) cpSync(path.join(lib, l), path.join(drive, 'lib', l), { recursive: true });
     writeFileSync(path.join(drive, 'code.py'), code);
     const custom = parts.length ? { format: 'cpwasm-custom-board/1', name: 'b', base: board, parts } : undefined;

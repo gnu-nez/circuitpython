@@ -4,6 +4,7 @@
 // mounted at /sd, a file written lands in the drive's .sdcard folder, the card), and audiopwmio playing.
 // The PiCowbell Adalogger guide's set-up.  CPWASM_BUNDLE_LIB: the bundle's lib/.
 //   node sim_tests/boards/raspberry_pi_pico2_w/test_parts.mjs     (from ports/wasm, after building the Pico 2 W)
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, mkdir, cp, readFile } from 'node:fs/promises';
@@ -13,7 +14,7 @@ let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('FAIL CPWASM_BUNDLE_LIB is not set (the Adafruit bundle\'s lib/)'); process.exit(1); }
-const drive = await mkdtemp(path.join(os.tmpdir(), 'pico2w-parts-'));
+const drive = await tempDir('pico2w-parts-');
 await mkdir(path.join(drive, 'lib')); await mkdir(path.join(drive, '.sdcard')); await mkdir(path.join(drive, 'sd'));
 for (const l of ['adafruit_mcp9808.py', 'adafruit_pcf8523', 'adafruit_bus_device', 'adafruit_register']) await cp(path.join(lib, l), path.join(drive, 'lib', l), { recursive: true }).catch(() => {});
 const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive, custom: { format: 'cpwasm-custom-board/1', name: 'Pico 2 W, the Adalogger set-up', base: 'raspberry_pi_pico2_w',

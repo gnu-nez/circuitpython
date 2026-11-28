@@ -3,6 +3,7 @@
 // peaks 100 samples apart, as long as a board takes), 8-bit samples, loop=True filling in the background; and
 // keypad_demux there (CircuitPython's own C over digitalio).
 //   node sim_tests/analogbufio/test_analogbufio.mjs        (from ports/wasm, the Pico 2 W built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'analogbufio-'));
+const drive = await tempDir('analogbufio-');
 await writeFile(path.join(drive, 'code.py'), `import analogbufio, array, board, time, keypad_demux
 adc = analogbufio.BufferedIn(board.GP26, sample_rate=10000)
 buf = array.array("H", [0] * 1000)

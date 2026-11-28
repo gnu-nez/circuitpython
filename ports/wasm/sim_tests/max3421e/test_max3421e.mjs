@@ -3,6 +3,7 @@
 // its chip select and interrupt pins; the keyboard found (usb.core) and read after detaching it from CircuitPython's USB
 // keyboard workflow (on with max3421e in real firmware); not detached, the keyboard typing into the console.
 //   node sim_tests/max3421e/test_max3421e.mjs        (from ports/wasm, the PyPortal built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const run = async (code, type, at) => {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'max3421e-'));
+    const drive = tempDir('max3421e-');
     writeFileSync(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board: 'adafruit_pyportal', drive, custom: { format: 'cpwasm-custom-board/1', name: 'usb', base: 'adafruit_pyportal',
         parts: [{ id: 'kbd', type: 'usb_keyboard', pins: {} }] } });

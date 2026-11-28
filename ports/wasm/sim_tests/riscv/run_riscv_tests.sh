@@ -7,6 +7,7 @@ set -u
 T=${1:?the riscv-tests checkout}
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$(mktemp -d)
+trap 'rm -rf "$OUT"' EXIT        # (it was left in the temp directory: 2026-11-28)
 gcc -O2 -Wall -o "$OUT/rv32_run" "$HERE/rv32_run.c" "$HERE/../../port/rv32_core.c" || exit 2
 pass=0; fail=0; failed=""
 run() {   # suite test march

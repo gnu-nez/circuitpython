@@ -5,6 +5,7 @@
 // (candidate issue R): the program releases displays between, as a real one must.  When code.py ends CircuitPython shows
 // its terminal there: the pixels are read while the program's picture is up.
 //   node sim_tests/picodvi/test_picodvi.mjs        (from ports/wasm, the Pico 2 W built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -12,7 +13,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'picodvi-'));
+const drive = await tempDir('picodvi-');
 await writeFile(path.join(drive, 'code.py'), `import board, picodvi, framebufferio, displayio, time
 pins = dict(clk_dp=board.GP14, clk_dn=board.GP15, red_dp=board.GP12, red_dn=board.GP13,
             green_dp=board.GP18, green_dn=board.GP19, blue_dp=board.GP16, blue_dn=board.GP17)

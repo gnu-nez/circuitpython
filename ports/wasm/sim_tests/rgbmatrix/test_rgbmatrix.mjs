@@ -5,6 +5,7 @@
 // program runs; the program must run without an error (its stage waits stop at one, so it's checked).  RGBMatrix's
 // binding has deinit, brightness, refresh, width and height, no more.
 //   node sim_tests/rgbmatrix/test_rgbmatrix.mjs        (from ports/wasm, the Pico 2 W built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -12,7 +13,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'rgbmatrix-'));
+const drive = await tempDir('rgbmatrix-');
 await writeFile(path.join(drive, 'code.py'), `import board, displayio, framebufferio, rgbmatrix, time
 displayio.release_displays()
 P = lambda *n: [getattr(board, "GP%d" % i) for i in n]

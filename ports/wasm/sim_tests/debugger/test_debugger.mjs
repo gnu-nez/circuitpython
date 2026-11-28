@@ -2,6 +2,7 @@
 // simulator: a breakpoint in a function, the stack with its arguments, an
 // expression, step over, step out, globals, and running on to the end.
 //   node sim_tests/debugger/test_debugger.mjs [build-standard-debug/circuitpython.wasm]
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +13,7 @@ if (!(typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promisi
 const WASM = process.argv[2] || 'build-standard-debug/circuitpython.wasm';
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'dbg-'));
+const drive = await tempDir('dbg-');
 await writeFile(path.join(drive, 'code.py'), [
     'def add(a, b):',              // 1
     '    c = a + b',               // 2

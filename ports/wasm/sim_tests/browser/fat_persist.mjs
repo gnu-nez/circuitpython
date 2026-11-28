@@ -2,6 +2,7 @@
 // page wrote survives a reload (the drive from the browser's own storage, js/fat-store.mjs), and a demo's
 // files don't stay on it (back to the drive's code.py, the board starts again from the stored drive).
 //   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/fat_persist.mjs   (it serves the page itself)
+import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
@@ -24,6 +25,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
 const { _electron: electron } = require('playwright-core');
+adoptNew('playwright-artifacts-');      // (Playwright's own folder for this app: removed when the test exits)
 const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();
 const workerLines = await watchWorkerLines(app);   // the worker's own messages, printed under a failing check

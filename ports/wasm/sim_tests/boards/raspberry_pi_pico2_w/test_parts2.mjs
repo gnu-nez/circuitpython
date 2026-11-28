@@ -3,6 +3,7 @@
 // seen), an MCP2515 CAN controller in loopback (a standard and an extended message back, and a listener's
 // filter taking one ID and refusing another).  CPWASM_BUNDLE_LIB: the bundle's lib/.
 //   node sim_tests/boards/raspberry_pi_pico2_w/test_parts2.mjs     (from ports/wasm, after building the Pico 2 W)
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, mkdir, cp } from 'node:fs/promises';
@@ -12,7 +13,7 @@ let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('FAIL CPWASM_BUNDLE_LIB is not set (the Adafruit bundle\'s lib/)'); process.exit(1); }
-const drive = await mkdtemp(path.join(os.tmpdir(), 'pico2w-parts2-'));
+const drive = await tempDir('pico2w-parts2-');
 await mkdir(path.join(drive, 'lib'));
 for (const l of ['adafruit_ssd1327.py', 'adafruit_aw9523.py', 'adafruit_is31fl3731', 'adafruit_mcp2515', 'adafruit_bus_device', 'adafruit_register']) {
     await cp(path.join(lib, l), path.join(drive, 'lib', l), { recursive: true }).catch(() => {});

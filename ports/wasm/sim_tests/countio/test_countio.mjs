@@ -4,6 +4,7 @@
 // edge=RISE, the count set and reset, a pin in use refused.  The PyPortal: FrequencyIn of a 2 kHz
 // generator and of a PWM output jumpered to it, paused and resumed.
 //   node sim_tests/countio/test_countio.mjs       (from ports/wasm, the Pico 2 W and PyPortal built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -12,7 +13,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 async function run(base, parts, code) {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'countio-'));
+    const drive = await tempDir('countio-');
     await writeFile(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board: base, drive, custom: { format: 'cpwasm-custom-board/1', name: 'edges', base, parts } });
     await sim.start();

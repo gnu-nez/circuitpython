@@ -3,6 +3,7 @@
 // send_report waits up to 2 seconds for the interface to be ready, then raises OSError "USB busy", as on a board running
 // from a battery.
 //   node sim_tests/usb_hid/test_usb_hid_battery.mjs [board]      (from ports/wasm; a board with alarm, the MagTag by default)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 const BOARD = process.argv[2] || 'adafruit_magtag_2.9_grayscale';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = mkdtempSync(path.join(os.tmpdir(), 'usb-hid-battery-'));
+const drive = tempDir('usb-hid-battery-');
 writeFileSync(path.join(drive, 'code.py'), `import time, usb_hid
 print("devices", len(usb_hid.devices))
 t0 = time.monotonic()

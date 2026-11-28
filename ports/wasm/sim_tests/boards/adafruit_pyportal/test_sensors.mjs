@@ -3,6 +3,7 @@
 // MCP9600 thermocouple amplifier (adafruit_mcp9600: temperature,
 // ambient_temperature), values set from the host part-way through.
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/boards/adafruit_pyportal/test_sensors.mjs
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, mkdir, writeFile, cp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +15,7 @@ const B = process.env.CPWASM_BUNDLE_LIB;
 if (!B) { console.log('SKIP (set CPWASM_BUNDLE_LIB to the bundle lib folder)'); process.exit(0); }
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'sensors-'));
+const drive = await tempDir('sensors-');
 await mkdir(path.join(drive, 'lib'));
 for (const l of ['adafruit_seesaw', 'adafruit_mcp9600.py', 'adafruit_register']) await cp(path.join(B, l), path.join(drive, 'lib', l), { recursive: true });
 await writeFile(path.join(drive, 'code.py'), [

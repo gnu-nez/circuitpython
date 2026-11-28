@@ -5,6 +5,7 @@
 // ESP_ERR_ESPNOW_NOT_FOUND, which the ESP port reports as "ESP-NOW error 0x3069"; a broadcast and a unicast arrive with
 // the sender's MAC; a unicast to a board not there counts as a send failure.
 //   node sim_tests/espnow/test_espnow.mjs        (from ports/wasm, the MagTag built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const start = async (code, mac, mark) => {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'espnow-'));
+    const drive = tempDir('espnow-');
     writeFileSync(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive, mac });
     await sim.start();

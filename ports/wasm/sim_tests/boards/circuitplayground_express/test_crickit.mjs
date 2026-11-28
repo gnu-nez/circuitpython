@@ -3,6 +3,7 @@
 // servos, motors, a drive, the NeoPixels, a signal input and a touch pad,
 // on the simulated CPX, which attaches the Crickit when the program looks for it.
 //   CPWASM_BUNDLE_LIB=... node sim_tests/boards/circuitplayground_express/test_crickit.mjs
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, cp, mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +13,7 @@ const B = process.env.CPWASM_BUNDLE_LIB;
 if (!B) { console.log('SKIP (set CPWASM_BUNDLE_LIB to an Adafruit bundle lib/ folder)'); process.exit(0); }
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'crickit-'));
+const drive = await tempDir('crickit-');
 await mkdir(path.join(drive, 'lib'));
 for (const l of ['adafruit_crickit.py', 'adafruit_seesaw', 'adafruit_motor', 'adafruit_pixelbuf.py']) await cp(path.join(B, l), path.join(drive, 'lib', l), { recursive: true });
 await writeFile(path.join(drive, 'code.py'), [
@@ -42,7 +43,7 @@ sim.close();
 
 // Steppers with adafruit_crickit (adafruit_motor's stepper): 10 steps forward
 // and 4 back on the motor terminals, and 6 interleaved half steps on the drives.
-const drive2 = await mkdtemp(path.join(os.tmpdir(), 'crickit-'));
+const drive2 = await tempDir('crickit-');
 await mkdir(path.join(drive2, 'lib'));
 for (const l of ['adafruit_crickit.py', 'adafruit_seesaw', 'adafruit_motor', 'adafruit_pixelbuf.py']) await cp(path.join(B, l), path.join(drive2, 'lib', l), { recursive: true });
 await writeFile(path.join(drive2, 'code.py'), [

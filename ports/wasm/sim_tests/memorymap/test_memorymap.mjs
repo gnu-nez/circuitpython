@@ -8,6 +8,7 @@
 //   nRF (the Bluefruit): past the peripherals refused; flash reads 0 and ignores writes; IN reads a driven pin; DIRSET and
 //   OUTSET drive a pin no peripheral holds.
 //   node sim_tests/memorymap/test_memorymap.mjs [board]       (from ports/wasm, the board built; the Pico 2 W by default)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ const nrf = BOARD === 'circuitplayground_bluefruit';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const levels = {};
-const drive = mkdtempSync(path.join(os.tmpdir(), 'memorymap-'));
+const drive = tempDir('memorymap-');
 const SIO = BOARD === 'raspberry_pi_pico2_w'
     ? { IN: 0x04, OUT_SET: 0x18, OUT_CLR: 0x20, OE_SET: 0x38 }          // RP2350 (hardware/regs/sio.h)
     : { IN: 0x04, OUT_SET: 0x14, OUT_CLR: 0x18, OE_SET: 0x24 };         // RP2040

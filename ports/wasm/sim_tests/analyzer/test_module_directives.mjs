@@ -3,6 +3,7 @@
 // lib/probe_mod.py, whose function has directives; they reach the host with the module's file and
 // lines, a mark lands in the recording there, and code.py's own still work.
 //   node sim_tests/analyzer/test_module_directives.mjs [build-standard-sdk34/circuitpython.wasm]
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +17,7 @@ const wasmPath = path.resolve(root, process.argv[2] || 'build-adafruit_magtag_2.
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
-const drive = mkdtempSync(path.join(os.tmpdir(), 'lm-'));
+const drive = tempDir('lm-');
 mkdirSync(path.join(drive, 'lib'));
 writeFileSync(path.join(drive, 'lib', 'probe_mod.py'), [
     'import time',

@@ -4,6 +4,7 @@
 // WiFi only, one Server at a time, the RP2's hostname cpy- and the MAC's last bytes, the ESP's the interface's
 // (cpy-2.9_grayscale- and the MAC), the ESP rejecting txt_records, the binding's own txt_records check.
 //   node sim_tests/mdns/test_mdns.mjs        (from ports/wasm, the Pico 2 W and MagTag built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -12,7 +13,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const run = async (board, code, mark) => {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'mdns-'));
+    const drive = await tempDir('mdns-');
     await writeFile(path.join(drive, 'code.py'), code);
     // (The simulated access point's credentials, as the network tests give them: sim_tests/net/test_server.mjs.)
     await writeFile(path.join(drive, 'settings.toml'), 'CIRCUITPY_WIFI_SSID = "simnet"\nCIRCUITPY_WIFI_PASSWORD = "simpassword"\n');

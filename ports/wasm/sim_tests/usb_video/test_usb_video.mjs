@@ -5,6 +5,7 @@
 // framebufferio; the host finds the streaming interface and the frame's width in the descriptors, commits a 50 ms
 // interval, receives frames about that often (YUYV 4:2:2, 128 x 96 x 2 bytes), and decodes the left red, the right blue.
 //   node sim_tests/usb_video/test_usb_video.mjs [board]       (from ports/wasm, the board built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 const BOARD = process.argv[2] || 'raspberry_pi_pico2_w';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = mkdtempSync(path.join(os.tmpdir(), 'usb-video-'));
+const drive = tempDir('usb-video-');
 writeFileSync(path.join(drive, 'boot.py'), 'import usb_video\nusb_video.enable_framebuffer(128, 96)\nprint("boot enabled")\n');
 writeFileSync(path.join(drive, 'code.py'), `import displayio, framebufferio, time, usb_video
 try:

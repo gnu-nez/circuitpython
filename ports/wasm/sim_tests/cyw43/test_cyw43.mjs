@@ -3,6 +3,7 @@
 // PM_PERFORMANCE 10555714, PM_AGGRESSIVE 17, PM_DISABLED 16); power management set and read back; the LED as a
 // DigitalInOut; PWMOut refusing a CywPin (CircuitPython's message); a GPIO still a Pin.
 //   node sim_tests/cyw43/test_cyw43.mjs        (from ports/wasm, the Pico 2 W built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'cyw43-'));
+const drive = await tempDir('cyw43-');
 await writeFile(path.join(drive, 'code.py'), `import board, cyw43, digitalio, pwmio
 print("type", type(board.LED).__name__, board.LED)
 print("pm", cyw43.PM_STANDARD, cyw43.PM_PERFORMANCE, cyw43.PM_AGGRESSIVE, cyw43.PM_DISABLED)
@@ -41,7 +42,7 @@ check(/led True/.test(out), 'the LED as a DigitalInOut', out);
 check(/pwm refuses: TypeError pin must be of type Pin, not CywPin/.test(out), 'PWMOut refuses a CywPin (CircuitPython\'s own message)', out);
 check(/gp15 Pin/.test(out), 'a GPIO pin is still a Pin', out);
 // The Galactic Unicorn (a Pico W, an RP2040): its CYW43 pins, as the kit's real board definition names them.
-const drive2 = await mkdtemp(path.join(os.tmpdir(), 'cyw43-gu-'));
+const drive2 = await tempDir('cyw43-gu-');
 await writeFile(path.join(drive2, 'code.py'), `import board, cyw43, digitalio
 print("type", type(board.LED).__name__, type(board.SMPS_MODE).__name__, type(board.VBUS_SENSE).__name__)
 print("pm", cyw43.PM_STANDARD)

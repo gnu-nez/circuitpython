@@ -4,6 +4,7 @@
 // audiopwmio, the microphone; and BLE: adafruit_ble's UART service advertised
 // and a central (another board in this process) reading it.
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/boards/circuitplayground_bluefruit/test_cpb.mjs
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, mkdir, writeFile, cp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +18,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if
 const LIBS = ['adafruit_circuitplayground', 'adafruit_lis3dh.py', 'adafruit_thermistor.py', 'adafruit_ble', 'neopixel.py'];
 
 async function board(code, name = 'circuitplayground_bluefruit') {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'cpb-'));
+    const drive = await tempDir('cpb-');
     await mkdir(path.join(drive, 'lib'));
     for (const l of LIBS) await cp(path.join(B, l), path.join(drive, 'lib', l), { recursive: true });
     await writeFile(path.join(drive, 'code.py'), code.join('\n'));

@@ -6,6 +6,7 @@
 // slower after idling between frames, the 16 ms frames 20 to 30% slower, with noise on top: 0.77
 // to 1.57 times as fast in 12 runs on the two-core VM.)
 //   node sim_tests/boards/circuitplayground_express/test_speed.mjs
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +14,7 @@ import { Simulator } from '../../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'cpx-speed-'));
+const drive = await tempDir('cpx-speed-');
 await writeFile(path.join(drive, 'code.py'), '');
 const sim = new Simulator({ board: 'circuitplayground_express', drive });
 await sim.start();

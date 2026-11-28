@@ -2,6 +2,7 @@
 // checks, a link, and a program on a custom board (a Pico 2 W with parts wired on) through MCP's
 // simulator and the Node runner.
 //   node sim_tests/custom/test_custom_board.mjs
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
@@ -38,7 +39,7 @@ check(readCustomBoard(good).ok && JSON.stringify(await decodeCustomBoard(await e
 
 // A program on it, in MCP's simulator: the parts answer as wired.
 {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'cb-'));
+    const drive = tempDir('cb-');
     writeFileSync(path.join(drive, 'code.py'), readFileSync(path.join(here, 'parts_code.py')));
     const sim = new Simulator({ drive, custom: good });
     await sim.start();

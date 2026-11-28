@@ -3,6 +3,7 @@
 // network.  adafruit_httpserver (the bundle's: CPWASM_BUNDLE_LIB), as the Pico W HTTP Server guide
 // uses it; a raw socket server; and listen refused with the network off, as on a board.
 //   node sim_tests/net/test_server.mjs     (from ports/wasm, after building the Pico 2 W)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, mkdir, cp } from 'node:fs/promises';
@@ -16,7 +17,7 @@ const WIFI = 'CIRCUITPY_WIFI_SSID = "simnet"\nCIRCUITPY_WIFI_PASSWORD = "simpass
 const show = (r) => r.split('\r\n').filter((l) => /^HTTP|<p>/.test(l)).join(' ');
 
 // adafruit_httpserver: a page, a form, its own log.
-const drive = await mkdtemp(path.join(os.tmpdir(), 'server-'));
+const drive = await tempDir('server-');
 await mkdir(path.join(drive, 'lib'));
 await cp(path.join(lib, 'adafruit_httpserver'), path.join(drive, 'lib', 'adafruit_httpserver'), { recursive: true });
 const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive, network: { backend: 'standins' } });
@@ -89,7 +90,7 @@ const raw = (net) => [
     'conn.close(); s.close()',
     'print("served", addr[0])',
 ].join('\n');
-const drive2 = await mkdtemp(path.join(os.tmpdir(), 'server-raw-'));
+const drive2 = await tempDir('server-raw-');
 const sim2 = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive2, network: { backend: 'standins' } });
 await sim2.start();
 await sim2.writeDriveFile('settings.toml', WIFI);
@@ -109,7 +110,7 @@ check(r3 === 'echo: hello', `a blocking accept waits for the visitor; what it se
 check(/served 192\.168\.4\.10/.test(out2) && echo.closed, 'the connection closed by the program; accept gave the visitor\'s address');
 check(afterClose === '[]', `the listening socket closed by the program's s.close() (listening: ${afterClose})`);
 
-const drive3 = await mkdtemp(path.join(os.tmpdir(), 'server-off-'));
+const drive3 = await tempDir('server-off-');
 const sim3 = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive3 });
 await sim3.start();
 await sim3.writeDriveFile('t.py', raw(false));

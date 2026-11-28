@@ -3,6 +3,7 @@
 // IDFError and MemoryError, the binding's own types; the heap figures consistent (free within total, the largest
 // block within free).  Those are the simulator's own C heap for now, not a MagTag's (FUTURE-WORK: measured values).
 //   node sim_tests/espidf/test_espidf.mjs        (from ports/wasm, the MagTag built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'espidf-'));
+const drive = await tempDir('espidf-');
 await writeFile(path.join(drive, 'code.py'), `import espidf
 t = espidf.heap_caps_get_total_size()
 f = espidf.heap_caps_get_free_size()

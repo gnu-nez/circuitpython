@@ -3,6 +3,7 @@
 // 2 (Shift around the capital, each key's make and break); and a port with nothing on it, whose command fails
 // as a board's does when nobody pulls the clock low (RuntimeError; clear_errors 0x100).
 //   node sim_tests/ps2io/test_ps2io.mjs        (from ports/wasm, the PyPortal built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'ps2io-'));
+const drive = await tempDir('ps2io-');
 await writeFile(path.join(drive, 'code.py'), `import board, ps2io, time
 kbd = ps2io.Ps2(board.D4, board.D3)
 print("reset", hex(kbd.sendcmd(0xFF)), hex(kbd.popleft()))

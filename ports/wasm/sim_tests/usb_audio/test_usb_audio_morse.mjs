@@ -5,6 +5,7 @@
 //   2. With that one argument removed (the test checks the change is exactly that): the paddle on A1 (active low) sends
 //      the guide's tone, note 60 (261.6 Hz), to the host while held and nothing after; button A plays its Morse message.
 //   node sim_tests/usb_audio/test_usb_audio_morse.mjs        (from ports/wasm, the Bluefruit built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,7 +26,7 @@ const boot = readFileSync(path.join(here, 'guide_cpb_morse', 'boot.py'), 'utf8')
 const code = readFileSync(path.join(here, 'guide_cpb_morse', 'code.py'), 'utf8');
 
 async function run(bootText, body) {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'usb-audio-morse-'));
+    const drive = tempDir('usb-audio-morse-');
     writeFileSync(path.join(drive, 'boot.py'), bootText);
     writeFileSync(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board: 'circuitplayground_bluefruit', drive });

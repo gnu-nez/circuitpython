@@ -9,6 +9,7 @@
 // the archive's candidate issue Q), synthio_biquad (one window of 64 follows sin/cos's last bit, which maths
 // libraries differ in; a board's newlib too).
 //   node sim_tests/upstream/test_synthio_upstream.mjs [build]     (from ports/wasm; default build-browser-sdk34)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -17,7 +18,7 @@ import { mkdtempSync, mkdirSync, copyFileSync, readdirSync, readFileSync } from 
 
 const here = path.dirname(new URL(import.meta.url).pathname), port = path.resolve(here, '../..'), top = path.resolve(port, '../..');
 const build = process.argv[2] || 'build-browser-sdk34';
-const drive = mkdtempSync(path.join(os.tmpdir(), 'synthio-upstream-'));
+const drive = tempDir('synthio-upstream-');
 mkdirSync(path.join(drive, 'lib'));
 for (const f of readdirSync(path.join(top, 'tests/testlib'))) if (f.endsWith('.py')) copyFileSync(path.join(top, 'tests/testlib', f), path.join(drive, 'lib', f));
 const STEP = 1 / 32768;

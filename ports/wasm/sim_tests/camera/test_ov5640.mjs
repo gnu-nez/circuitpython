@@ -5,6 +5,7 @@
 // datasheet's power-on default, 12, and the driver's buffer size from it), decoded on the
 // board by CircuitPython's own jpegio back to the pattern.
 //   node sim_tests/camera/test_ov5640.mjs        (from ports/wasm, the Pico 2 W built; CPWASM_BUNDLE_LIB the bundle's lib)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('== skipped: CPWASM_BUNDLE_LIB (the bundle\'s lib) not set'); process.exit(0); }
-const drive = mkdtempSync(path.join(os.tmpdir(), 'ov5640-'));
+const drive = tempDir('ov5640-');
 cpSync(path.join(lib, 'adafruit_ov5640'), path.join(drive, 'lib', 'adafruit_ov5640'), { recursive: true });
 writeFileSync(path.join(drive, 'code.py'), `import board, busio, digitalio, adafruit_ov5640
 i2c = busio.I2C(board.GP5, board.GP4)

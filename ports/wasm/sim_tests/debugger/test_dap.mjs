@@ -2,6 +2,7 @@
 // the Debug Adapter Protocol: launch, a breakpoint, the stack, scopes and
 // variables, evaluate, step over, continue to the end.
 //   node sim_tests/debugger/test_dap.mjs   (needs build-standard-debug: make VARIANT=standard DEBUGGER=1 BUILD=build-standard-debug)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -13,7 +14,7 @@ if (!(typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promisi
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'dap-'));
+const drive = await tempDir('dap-');
 const code = path.join(drive, 'code.py');
 await writeFile(code, 'def greet(name):\n    msg = "hi " + name\n    return msg\n\nfor who in ("ada", "bob"):\n    print(greet(who))\n');
 

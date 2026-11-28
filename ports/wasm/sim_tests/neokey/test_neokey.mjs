@@ -2,6 +2,7 @@
 // on a Pico 2 W: the chip ID the seesaw driver accepts (0x87), a held key read pressed, a key's NeoPixel set red (the
 // driver's brightness 0.2: 50).  The RP2040_PiCowbell_Timelapse guide uses it (with the OV5640 and ST7789 parts).
 //   node sim_tests/neokey/test_neokey.mjs        (from ports/wasm, the Pico 2 W built; CPWASM_BUNDLE_LIB the bundle's lib)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { cpSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
@@ -11,7 +12,7 @@ let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('== skipped: CPWASM_BUNDLE_LIB (the bundle\'s lib) not set'); process.exit(0); }
-const drive = mkdtempSync(path.join(os.tmpdir(), 'neokey-'));
+const drive = tempDir('neokey-');
 for (const l of ['adafruit_neokey', 'adafruit_seesaw', 'adafruit_bus_device', 'neopixel.mpy', 'neopixel.py', 'adafruit_pixelbuf.mpy', 'adafruit_pixelbuf.py'])
     if (existsSync(path.join(lib, l))) cpSync(path.join(lib, l), path.join(drive, 'lib', l), { recursive: true });
 writeFileSync(path.join(drive, 'code.py'), `import board, busio, time

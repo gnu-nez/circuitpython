@@ -7,6 +7,7 @@
 // its whole length.  Run with a Node that has JSPI (25+) to test it; with one
 // that hasn't (22), it checks that nothing changed.
 //   node sim_tests/jspi/test_nested_pause.mjs [build/circuitpython.wasm]
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,7 @@ import { bootBuild, serialDrain, startFile } from '../../js/node-host.mjs';
 import { JSPI } from '../../js/jspi.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(process.argv[2] || 'build-standard-sdk34/circuitpython.wasm'));
-const root = mkdtempSync(path.join(os.tmpdir(), 'jspi-'));
+const root = tempDir('jspi-');
 writeFileSync(path.join(root, 'code.py'), `import time
 def slow_gen():
     for i in range(3):

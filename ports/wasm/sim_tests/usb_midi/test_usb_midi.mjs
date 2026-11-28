@@ -5,6 +5,7 @@
 // message written a byte at a time arriving whole (TinyUSB's packetising); SysEx across packets; the host's NoteOn and
 // NoteOff received by midi.receive() (the old stand-in could never receive).
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/usb_midi/test_usb_midi.mjs [board]     (from ports/wasm, the board built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ if (!BUNDLE) { console.log('SKIP (set CPWASM_BUNDLE_LIB to the bundle lib folder
 const BOARD = process.argv[2] || 'raspberry_pi_pico2_w';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = mkdtempSync(path.join(os.tmpdir(), 'usb-midi-'));
+const drive = tempDir('usb-midi-');
 mkdirSync(path.join(drive, 'lib'));
 cpSync(path.join(BUNDLE, 'adafruit_midi'), path.join(drive, 'lib', 'adafruit_midi'), { recursive: true });
 writeFileSync(path.join(drive, 'code.py'), `import time, usb_midi, adafruit_midi

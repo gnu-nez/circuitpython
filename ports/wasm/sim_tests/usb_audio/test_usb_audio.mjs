@@ -5,6 +5,7 @@
 // a synthio note through the microphone reaching the host at its pitch; the host's tone through the speaker read by the
 // board (USBSpeaker.read(destination, length)) at its pitch.
 //   node sim_tests/usb_audio/test_usb_audio.mjs [board]        (from ports/wasm, the board built; the Bluefruit by default)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ const freq = (s, rate) => {        // zero crossings upward, over the samples af
     }
     return n > 1 ? (n - 1) * rate / (last - first) : 0;
 };
-const drive = mkdtempSync(path.join(os.tmpdir(), 'usb-audio-'));
+const drive = tempDir('usb-audio-');
 writeFileSync(path.join(drive, 'boot.py'), `import usb_audio
 try:
     usb_audio.enable(microphone=False, speaker=False)

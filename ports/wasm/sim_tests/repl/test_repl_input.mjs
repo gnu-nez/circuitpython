@@ -14,6 +14,7 @@
 //   not rewritten when unchanged, written without a boot.py too, and cut at
 //   512 bytes.
 //   node sim_tests/repl/test_repl_input.mjs [build-standard-sdk34/circuitpython.wasm]
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile, readFile, stat, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +24,7 @@ const wasm = process.argv[2];
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const drive = await mkdtemp(path.join(os.tmpdir(), 'repl-'));
+const drive = await tempDir('repl-');
 await writeFile(path.join(drive, 'code.py'), 'name = input("Name? ")\nprint("Hello", name)\nn = input("Number? ")\nprint("double", int(n) * 2)\n');
 await writeFile(path.join(drive, 'boot.py'), 'import time\nprint("boot.py starts")\ntime.sleep(0.3)\nboot_value = 42\nprint("boot.py done")\n');
 // A FAT build's drive is the board's, not the folder: boards that share a drive share an image
@@ -72,7 +73,7 @@ const before = fatBuild ? await readFile(img1) : (await stat(path.join(drive, 'b
     again.close();
 }
 const unchanged = fatBuild ? Buffer.compare(await readFile(img1), before) === 0 : (await stat(path.join(drive, 'boot_out.txt'))).mtimeMs === before;
-const drive2 = await mkdtemp(path.join(os.tmpdir(), 'boot-'));
+const drive2 = await tempDir('boot-');
 await writeFile(path.join(drive2, 'code.py'), 'print("hi")\n');
 await writeFile(path.join(drive2, 'boot.py'), 'for i in range(40):\n    print("line", i, "of boot.py output")\n');
 {
@@ -221,7 +222,7 @@ sim.close();
     const file = path.resolve(wasm || new URL('../../build-standard-sdk34/circuitpython.wasm', import.meta.url).pathname);
     const module = await WebAssembly.compile(await readFile(file));
     const early = async (ask, code = 'print("ran before the first frame")\n') => {
-        const root = await mkdtemp(path.join(os.tmpdir(), 'early-'));
+        const root = await tempDir('early-');
         await writeFile(path.join(root, 'code.py'), code);
         const { ex } = await bootBuild(module, { root, bus: new HardwareBus(), jspi: false });
         const drain = serialDrain(ex);
@@ -247,7 +248,7 @@ sim.close();
 // R43).  The VM used to be kept when a program ended, so the prompt saw the program's globals; and
 // a program started after the REPL had been used at power-on ran in the REPL's VM.
 {
-    const d2 = await mkdtemp(path.join(os.tmpdir(), 'repl-vm-'));
+    const d2 = await tempDir('repl-vm-');
     await writeFile(path.join(d2, 'code.py'), 'secret = 42\nprint("program: repl_value seen", "repl_value" in globals())\n');
     const s2 = new Simulator({ board: 'generic', drive: d2, driveImage: d2 + '.img', ...(wasm ? { wasm } : {}) });
     await s2.start();
@@ -276,7 +277,7 @@ sim.close();
 // good.  Now the host keeps what doesn't fit and pushes it as the board takes what's there, and
 // input() takes the line out of the serial input as it arrives.  Then a short line, as before.
 {
-    const d3 = await mkdtemp(path.join(os.tmpdir(), 'repl-long-'));
+    const d3 = await tempDir('repl-long-');
     await writeFile(path.join(d3, 'code.py'), 's = input("Long? ")\nprint("got", len(s), s[:3], s[-3:])\nt = input("Short? ")\nprint("then", t)\n');
     const s3 = new Simulator({ board: 'generic', drive: d3, driveImage: d3 + '.img', ...(wasm ? { wasm } : {}) });
     await s3.start();

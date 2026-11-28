@@ -2,6 +2,7 @@
 // CircuitPython's CIRCUITPY_USB_MIDI_ENABLED_DEFAULT is 0 there (py/circuitpy_mpconfig.mk): with no boot.py,
 // usb_midi.ports is empty; with boot.py calling usb_midi.enable(), the host enumerates MIDI and both ports work.
 //   node sim_tests/usb_midi/test_usb_midi_boot.mjs [board]     (from ports/wasm; the MagTag by default)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ if usb_midi.ports:
 print("done")
 `;
 async function run(withBoot) {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'usb-midi-boot-'));
+    const drive = tempDir('usb-midi-boot-');
     writeFileSync(path.join(drive, 'code.py'), code);
     if (withBoot) writeFileSync(path.join(drive, 'boot.py'), 'import usb_midi\nusb_midi.enable()\n');
     const sim = new Simulator({ board: BOARD, drive });

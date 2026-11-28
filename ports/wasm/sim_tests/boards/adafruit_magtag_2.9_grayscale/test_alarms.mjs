@@ -13,6 +13,7 @@
 //   resets it (the status LED is pulled down: off); on battery the chip
 //   reset, so the hold is gone and the LED can be written.
 // And, with the display: Ctrl-C while its background task finishes a refresh (at the end).
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,7 +43,7 @@ const program = [
 ].join('\n');
 
 for (const power of ['usb', 'battery']) {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'alarm-'));
+    const drive = await tempDir('alarm-');
     await writeFile(path.join(drive, 'code.py'), program);
     const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive });
     await sim.start();
@@ -83,7 +84,7 @@ for (const power of ['usb', 'battery']) {
 // "FATAL: uncaught NLR", then abort(), the board dead (review finding R33).  The interrupt is
 // delivered here from the stop sequence's own first transfer, so it arrives at exactly that moment.
 {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'magtag-stop-'));
+    const drive = await tempDir('magtag-stop-');
     await writeFile(path.join(drive, 'code.py'), 'import board, displayio, time\nd = board.DISPLAY\nd.root_group = displayio.Group()\ntime.sleep(d.time_to_refresh + 0.05)\nd.refresh()\nprint("refresh started")\nwhile True:\n    time.sleep(0.05)\n');
     const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive });
     let crash = null, sent = false, armed = false;
@@ -111,7 +112,7 @@ for (const power of ['usb', 'battery']) {
 // at its first check, which in an import of a Python library is in the middle of the import:
 // "KeyError: __main__" (review finding R53).
 {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'magtag-rerun-'));
+    const drive = await tempDir('magtag-rerun-');
     await writeFile(path.join(drive, 'code.py'), 'import board, displayio\nd = board.DISPLAY\nd.root_group = displayio.Group()\nd.refresh()\nprint("refreshing, and ending")\n');
     await writeFile(path.join(drive, 'two.py'), 'import neopixel\nprint("second run: imported")\n');
     const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive });

@@ -4,6 +4,7 @@
 // most 16, RAISE not implemented), ESP32-S2 (the MagTag: RAISE raises WatchDogTimeout) and nRF52840 (the
 // Bluefruit: RAISE, and RESET's timeout can't change).
 //   node sim_tests/watchdog/test_watchdog.mjs        (from ports/wasm, after building those boards)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -12,7 +13,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 async function run(board, code, until, ms = 6000) {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'watchdog-'));
+    const drive = await tempDir('watchdog-');
     await writeFile(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board, drive });
     await sim.start();

@@ -4,6 +4,7 @@
 // SUB_FLUSH_OUTPUT).  Read the moment the program is reported ended, the whole of it is there, every time.
 // (It was cut short there before: CircuitPython's bitmapfilter_ironbow, 4 of 10 runs.)
 //   node sim_tests/serial/test_final_burst.mjs        (from ports/wasm; the Pico 2 W built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { Simulator } from '../../mcp/simulator.mjs';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -11,7 +12,7 @@ import path from 'node:path';
 
 let failed = 0;
 const check = (ok, what, got) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log('   got:', got); } };
-const drive = mkdtempSync(path.join(os.tmpdir(), 'final-burst-'));
+const drive = tempDir('final-burst-');
 try {
     // 500 lines of 80 block characters (3 bytes each in UTF-8): about 120 KB in one print, then the end.
     writeFileSync(path.join(drive, 'burst.py'), 'print("\\n".join("%03d " % i + "\\u2588" * 76 for i in range(500)))\nprint("END")\n');

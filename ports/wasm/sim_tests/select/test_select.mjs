@@ -4,6 +4,7 @@
 // MagTag: select.select exists; with nothing to wait on it returns three empty lists; sys.stdin isn't readable while the
 // serial is idle, and is once the host types, during the wait, on every host; select.poll agrees.
 //   node sim_tests/select/test_select.mjs [board]       (from ports/wasm, the board built; the MagTag by default)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 const BOARD = process.argv[2] || 'adafruit_magtag_2.9_grayscale';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = mkdtempSync(path.join(os.tmpdir(), 'select-'));
+const drive = tempDir('select-');
 writeFileSync(path.join(drive, 'code.py'), `import select, sys
 print("has select.select:", hasattr(select, "select"))
 print("empty:", select.select([], [], [], 0))

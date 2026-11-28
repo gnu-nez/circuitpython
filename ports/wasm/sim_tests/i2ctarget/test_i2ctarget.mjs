@@ -3,6 +3,7 @@
 // peripheral does; the controller writes a register's index and reads two bytes through a repeated start,
 // writes a register and reads it back, and finds nobody at 0x41; a request that times out raises ETIMEDOUT.
 //   node sim_tests/i2ctarget/test_i2ctarget.mjs        (from ports/wasm, the Pico 2 W built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { Simulator } from '../../mcp/simulator.mjs';
 
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
-const drive = await mkdtemp(path.join(os.tmpdir(), 'i2ctarget-'));
+const drive = await tempDir('i2ctarget-');
 await writeFile(path.join(drive, 'code.py'), `import board, i2ctarget, time
 regs = bytearray(b"\\x11\\x22\\x33\\x44")
 index = 0

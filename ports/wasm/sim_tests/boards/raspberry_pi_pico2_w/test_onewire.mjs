@@ -3,6 +3,7 @@
 // adafruit_onewire's ROM search and read by adafruit_ds18x20, as the Pico W HTTP Server guide does
 // (on GP6).  From the bundle: CPWASM_BUNDLE_LIB.
 //   node sim_tests/boards/raspberry_pi_pico2_w/test_onewire.mjs     (from ports/wasm, after building the Pico 2 W)
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, mkdir, cp } from 'node:fs/promises';
@@ -13,7 +14,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if
 const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('FAIL CPWASM_BUNDLE_LIB is not set (the Adafruit bundle\'s lib/)'); process.exit(1); }
 
-const drive = await mkdtemp(path.join(os.tmpdir(), 'onewire-'));
+const drive = await tempDir('onewire-');
 await mkdir(path.join(drive, 'lib'));
 for (const l of ['adafruit_onewire', 'adafruit_ds18x20.py']) await cp(path.join(lib, l), path.join(drive, 'lib', l), { recursive: true });
 const sim = new Simulator({ board: 'raspberry_pi_pico2_w', drive, custom: { format: 'cpwasm-custom-board/1', name: 'Pico 2 W with a DS18B20', base: 'raspberry_pi_pico2_w',

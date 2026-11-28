@@ -2,6 +2,7 @@
 // reaches the other (js/devices/ir.mjs linkIr), as in Adafruit's IR treasure
 // hunt and zombie game guides.  And a rotary encoder's push switch.
 //   node sim_tests/boards/circuitplayground_express/test_two_boards.mjs
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +13,7 @@ import { attachPart } from '../../../js/boards/circuitplayground_express.mjs';
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const board = async (code) => {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'cpx2-'));
+    const drive = await tempDir('cpx2-');
     await writeFile(path.join(drive, 'code.py'), code);
     const sim = new Simulator({ board: 'circuitplayground_express', drive });
     await sim.start();

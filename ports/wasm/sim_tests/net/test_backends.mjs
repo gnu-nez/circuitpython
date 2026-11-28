@@ -4,6 +4,7 @@
 // adafruit_requests, an NTP query over UDP (Node and relay), and a blocked
 // host.  Also: the network off (the default), and on with the relay down.
 //   node sim_tests/net/test_backends.mjs     (from ports/wasm, after building the MagTag)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import http from 'node:http';
 import dgram from 'node:dgram';
 import os from 'node:os';
@@ -52,7 +53,7 @@ const program = (udp) => [
 ].join('\n');
 
 async function run(label, network, udp = true) {
-    const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive: await mkdtemp(path.join(os.tmpdir(), 'net-')), network });
+    const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive: await tempDir('net-'), network });
     await sim.start();
     await sim.writeDriveFile('t.py', program(udp));
     sim.runFile('/t.py');
@@ -110,7 +111,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
         sock.on('error', () => {});
     });
     await new Promise((r) => broker.listen(0, '127.0.0.1', r));
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'mqtt-'));
+    const drive = await tempDir('mqtt-');
     for (const lib of ['adafruit_minimqtt', 'adafruit_ticks.py']) await copy(path.join(process.env.CPWASM_BUNDLE_LIB, lib), path.join(drive, 'lib', lib), { recursive: true });
     const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive, network: { allow: ['127.0.0.1'] } });
     await sim.start();
@@ -134,7 +135,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
 // The PyPortal: the same through its ESP32 coprocessor (adafruit_esp32spi,
 // frozen on the board), on the Node backend and through the relay.
 for (const [label, network] of [['PyPortal ESP32, node', { allow: ['127.0.0.1'] }], ['PyPortal ESP32, relay', { backend: 'relay', relayUrl: relay.url, allow: ['127.0.0.1'] }]]) {
-    const sim = new Simulator({ board: 'adafruit_pyportal', drive: await mkdtemp(path.join(os.tmpdir(), 'pp-')), network });
+    const sim = new Simulator({ board: 'adafruit_pyportal', drive: await tempDir('pp-'), network });
     await sim.start();
     await sim.writeDriveFile('t.py', [
         'import board, busio, adafruit_connection_manager, adafruit_requests',

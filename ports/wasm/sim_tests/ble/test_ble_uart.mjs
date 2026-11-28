@@ -3,6 +3,7 @@
 // Nordic UART service, a central that scans for it, connects, writes a line,
 // and reads the peripheral's answer (the line in capitals) as a notification.
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/ble/test_ble_uart.mjs [wasm]
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, mkdir, writeFile, cp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,7 @@ let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
 async function board(code) {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'ble-'));
+    const drive = await tempDir('ble-');
     await mkdir(path.join(drive, 'lib'));
     await cp(path.join(B, 'adafruit_ble'), path.join(drive, 'lib', 'adafruit_ble'), { recursive: true });
     await writeFile(path.join(drive, 'code.py'), code.join('\n'));

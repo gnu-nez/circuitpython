@@ -5,6 +5,7 @@
 // be their .exp exactly.  (bitmapfilter_blend is left out: its .exp is the Unix port's, in double precision; a
 // board, and this port, compute in single, and one line's rounding differs.)  Then the others, briefly.
 //   node sim_tests/boards/raspberry_pi_pico2_w/test_modules.mjs     (from ports/wasm, after building the Pico 2 W)
+import { tempDir } from '../../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, mkdir, cp, readFile, readdir } from 'node:fs/promises';
@@ -16,7 +17,7 @@ const here = path.dirname(new URL(import.meta.url).pathname), top = path.resolve
 const T = path.join(top, 'tests/circuitpython'), LIB = path.join(top, 'tests/testlib');
 const trim = (s) => s.replace(/\r/g, '').replace(/\n+$/, '');
 
-const drive = await mkdtemp(path.join(os.tmpdir(), 'pico2w-modules-'));
+const drive = await tempDir('pico2w-modules-');
 await mkdir(path.join(drive, 'lib'));
 for (const f of await readdir(LIB)) if (/\.(py|jpg)$/.test(f)) await cp(path.join(LIB, f), path.join(drive, 'lib', f));
 const upstream = ['bitmapfilter_ironbow', 'bitmapfilter_lookup', 'bitmapfilter_mix', 'bitmapfilter_morph', 'bitmapfilter_solar', 'jpegio_decompress'];

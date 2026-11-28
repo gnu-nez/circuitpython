@@ -8,6 +8,7 @@
 // stopped, review finding R35's landing).  On the page that was the Run button, stopping a
 // running program, now and then (Electron 33: the CPX Crickit check, about 1 run in 20).
 //   node sim_tests/repl/test_stack_top.mjs [build board]
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,7 +35,7 @@ const cases = [
     ['the VM started by the first frame', Simulator],
 ];
 for (const [label, Sim] of cases) {
-    const drive = await mkdtemp(path.join(os.tmpdir(), 'stack-'));
+    const drive = await tempDir('stack-');
     await writeFile(path.join(drive, 'code.py'), 'import time\nprint("running")\nwhile True:\n    time.sleep(0.005)\n');
     const sim = new Sim({ board: boardName, drive, wasmPath });
     await sim.start();

@@ -8,6 +8,7 @@
 // ELECTRON_DIR pointing at the folder holding node_modules (default: cwd).
 // Run from ports/wasm after building BOARD=adafruit_magtag_2.9_grayscale.
 
+import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import http from 'node:http';
 import { watchWorkerLines } from './worker_lines.mjs';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -65,6 +66,7 @@ function identify(levels) {
     const { homedir } = await import('node:os');
     for (const d of ['Cache', 'Code Cache']) rmSync(`${homedir()}/.config/Electron/${d}`, { recursive: true, force: true });
 }
+adoptNew('playwright-artifacts-');      // (Playwright's own folder for this app: removed when the test exits)
 const app = await electron.launch({ executablePath: electronPath, args: ['--no-sandbox', '--disable-gpu',
     path.join(root, 'sim_tests/browser/electron-main.cjs')] });
 const page = await app.firstWindow();

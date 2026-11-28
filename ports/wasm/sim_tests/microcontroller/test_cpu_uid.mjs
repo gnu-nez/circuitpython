@@ -3,6 +3,7 @@
 // stable from boot to boot (a chip's never changes), different between boards, and on the MagTag equal to its Wi-Fi MAC
 // and following a run's own MAC (the MCP gives each simulated board one).  Never the host's.
 //   node sim_tests/microcontroller/test_cpu_uid.mjs        (from ports/wasm; the boards built)
+import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import { Simulator } from '../../mcp/simulator.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -11,7 +12,7 @@ import path from 'node:path';
 let failed = 0;
 const check = (ok, what, got) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log('   got:', JSON.stringify(got)); } };
 async function run(board, { mac = null, wifi = false } = {}) {
-    const drive = mkdtempSync(path.join(os.tmpdir(), 'uid-'));
+    const drive = tempDir('uid-');
     writeFileSync(path.join(drive, 'code.py'), 'import microcontroller\nprint("uid", bytes(microcontroller.cpu.uid).hex())\n'
         + (wifi ? 'import wifi\nprint("mac", bytes(wifi.radio.mac_address).hex())\n' : '') + 'print("done")\n');
     const sim = new Simulator({ board, drive, mac });
