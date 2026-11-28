@@ -28,7 +28,9 @@ python3 tools/make_library_index.py --bundle /path/to/adafruit-circuitpython-bun
 python3 tools/serve.py 8000         # then open http://localhost:8000/board.html
                                     # (it adds the two headers that make the page cross-origin isolated, for
                                     # a precise browser clock in the logic analyzer: about 5 us, not 0.1 ms;
-                                    # `python3 -m http.server 8000` serves it too, with the coarser clock)
+                                    # `python3 -m http.server 8000` serves it too, with the coarser clock;
+                                    # add --bind 0.0.0.0 to open it from other devices, as http.server allows:
+                                    # isolated only over https or on localhost, a browser's rule)
 ```
 
 The archive this port comes with has a full walkthrough (`WALKTHROUGH.md`)
