@@ -1,5 +1,5 @@
 #!/bin/bash
-# The settings stamp covers the flags given object by object (Makefile: FLOAT_CONST_FLAGS, D38's single-precision
+# The settings stamp covers the flags given object by object (Makefile: BOARD_FLOAT_FLAGS, D38's single-precision
 # constants), not only CFLAGS: a build made with other per-object flags is cleaned, so every object is made again.  (It
 # covered CFLAGS only, so D38's flag left a build's old objects in place: 456, found 2026-11-28 by reasoning before a
 # verification would have packaged them; this test is so the next one is found by a test.)  As test_manifest_stamp.sh:
@@ -16,6 +16,6 @@ present() { [ -e "$B/genhdr/qstrdefs.generated.h" ]; }
 failed=0
 check() { if [ "$1" = 0 ]; then echo "PASS $2"; else echo "FAIL $2"; failed=$((failed + 1)); fi; }
 run; made; run; present; check $? "the same per-object flags: the build's generated files kept"
-run FLOAT_CONST_FLAGS=-DCHANGED_FOR_THE_TEST; present; [ $? -ne 0 ]; check $? "other per-object flags: the build cleaned (every object made again)"
-grep -q '^\$(filter-out \$(PORT_OWN_OBJ),\$(OBJ)): CFLAGS += \$(FLOAT_CONST_FLAGS)$' Makefile; check $? "the per-object rule gives the variable the stamp covers (not the flag written out)"
+run BOARD_FLOAT_FLAGS=-DCHANGED_FOR_THE_TEST; present; [ $? -ne 0 ]; check $? "other per-object flags: the build cleaned (every object made again)"
+grep -q '^\$(filter-out \$(PORT_OWN_OBJ),\$(OBJ)): CFLAGS += \$(BOARD_FLOAT_FLAGS)$' Makefile; check $? "the per-object rule gives the variable the stamp covers (not the flag written out)"
 if [ $failed = 0 ]; then echo "== all passed (0 failed)"; exit 0; else echo "== FAILED ($failed failed)"; exit 1; fi

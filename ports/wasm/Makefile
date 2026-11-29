@@ -414,11 +414,13 @@ CONFIG_STAMP = $(BUILD)/config.stamp
 # generator keeps a source file's old module registration when its new one is empty, so the module table
 # kept MicroPython's zlib after it was turned off; a clean rebuild on any such change can't go stale.)
 CONFIG_HEADERS = mpconfigport.h mpconfigboard.h variants/mpconfigvariant_common.h $(wildcard $(BOARD_DIR)/mpconfigboard.h $(VARIANT_DIR)/mpconfigvariant.h)
-# The flags given to objects one by one (not in CFLAGS, so named here for the stamp): the single-precision
-# constants of D38, at the end of this file.  A change to them makes every object again, as CFLAGS's do (the stamp
+# The flags given to objects one by one (not in CFLAGS, so named here for the stamp): floating point as a
+# board's gcc compiles it: the single-precision constants of D38, at the end of this file.  A change to them makes every object again, as CFLAGS's do (the stamp
 # covered CFLAGS only, so D38's per-object flag left 453's objects in place: found 2026-11-28 before a verification).
-FLOAT_CONST_FLAGS := -cl-single-precision-constant
-CONFIG_TEXT = $(CFLAGS) | $(FLOAT_CONST_FLAGS) | $(sort $(SRC_C) $(SHARED_SRC_C) $(SRC_MOD)) | $(FROZEN_MANIFEST) | $(shell cat $(CONFIG_HEADERS) 2>/dev/null | cksum)
+# And clang turns powf with a literal 2 into exp2f (gcc on a board keeps powf: found by the link audit, 2026-11-29),
+# which took synthio's and audiodelays' pitch to wasi-libc's exp2f rather than lib/libm's powf: -fno-builtin-powf.
+BOARD_FLOAT_FLAGS := -cl-single-precision-constant -fno-builtin-powf
+CONFIG_TEXT = $(CFLAGS) | $(BOARD_FLOAT_FLAGS) | $(sort $(SRC_C) $(SHARED_SRC_C) $(SRC_MOD)) | $(FROZEN_MANIFEST) | $(shell cat $(CONFIG_HEADERS) 2>/dev/null | cksum)
 # (Not in a dry run, make -n: tools/audit_mpconfig.py's would have cleared a build's generated headers.)
 ifeq ($(filter clean submodules print-%,$(MAKECMDGOALS))$(findstring n,$(firstword -$(MAKEFLAGS))),)
 CONFIG_CHANGED := $(shell mkdir -p $(BUILD); printf '%s\n' '$(subst ','"'"',$(CONFIG_TEXT))' > $(CONFIG_STAMP).new; \
@@ -609,4 +611,4 @@ endif
 # inputs gave another last bit than a board).  The port's own files (the simulated hardware, written for C's usual
 # double constants) are left out: an object is the port's own when its source is in this folder.
 PORT_OWN_OBJ := $(addprefix $(BUILD)/, $(patsubst %.c,%.o,$(wildcard $(SRC_C) $(SRC_C_NO_QSTR))))
-$(filter-out $(PORT_OWN_OBJ),$(OBJ)): CFLAGS += $(FLOAT_CONST_FLAGS)
+$(filter-out $(PORT_OWN_OBJ),$(OBJ)): CFLAGS += $(BOARD_FLOAT_FLAGS)
