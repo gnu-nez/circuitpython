@@ -18,4 +18,7 @@ check() { if [ "$1" = 0 ]; then echo "PASS $2"; else echo "FAIL $2"; failed=$((f
 run; made; run; present; check $? "the same per-object flags: the build's generated files kept"
 run BOARD_FLOAT_FLAGS=-DCHANGED_FOR_THE_TEST; present; [ $? -ne 0 ]; check $? "other per-object flags: the build cleaned (every object made again)"
 grep -q '^\$(filter-out \$(PORT_OWN_OBJ),\$(OBJ)): CFLAGS += \$(BOARD_FLOAT_FLAGS)$' Makefile; check $? "the per-object rule gives the variable the stamp covers (not the flag written out)"
+# picolibc's maths objects (the MagTag, D39) depend on no generated header, so the stamp's cleaning doesn't reach them:
+# their rule depends on the stamp file instead (without it sf_sin.o kept the old flags' code, 2026-11-29).
+grep -q '^\$(BUILD)/\$(PICOLIBC_DIR)/%.o: \$(PICOLIBC_DIR)/%.c \$(CONFIG_STAMP)$' Makefile; check $? "picolibc's objects depend on the settings stamp (they depend on no generated header)"
 if [ $failed = 0 ]; then echo "== all passed (0 failed)"; exit 0; else echo "== FAILED ($failed failed)"; exit 1; fi

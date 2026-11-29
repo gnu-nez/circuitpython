@@ -5,7 +5,7 @@
 // Python float's 2 lowest bits refilled from bits 2-3: py/obj.h), in sim_tests/libm/reference.c.  For 400 inputs, ten
 // functions (sin, cos, tan, exp, log, pow, atan2, asin, atan, sqrt) bit for bit on one board of each such chip.  Before
 // lib/libm here (wasi-libc's maths functions, which no board uses) the Pico 2 W gave 68 of 4,000 results another last bit.
-// (The MagTag's ESP32-S2 links its toolchain's picolibc, ESP-IDF 6.0's: not this test's.)  Needs gcc; skipped without it.
+// The MagTag (ESP32-S2) links its toolchain's picolibc 1.8.8 (D39): checked against that, built as the board's build builds it.  Needs gcc; skipped without it.
 //   node sim_tests/libm/test_libm_exact.mjs        (from ports/wasm; the boards built)
 import { Simulator } from '../../mcp/simulator.mjs';
 import { tempDir } from '../tmpdir.mjs';
@@ -32,6 +32,23 @@ const hex = (x) => { f32[0] = x; return u32[0].toString(16).padStart(8, '0'); };
 const inputs = [...Array(250)].map(() => hex(rnd() * 200 - 100)).concat([...Array(100)].map(() => hex(rnd() * 8 - 4)), [...Array(50)].map((_, k) => hex((k + 1) * Math.PI / 4)));
 const ref = spawnSync(path.join(T, 'ref'), { input: inputs.join('\n') + '\n', encoding: 'utf8' }).stdout.trim().split('\n').map((l) => l.split(' '));
 const nan = (v) => /^[7f]fc00000$/.test(v);
+// The MagTag's (D39): picolibc 1.8.8's maths, vendored in lib/picolibc-libm, compiled with gcc as the board's build
+// compiles picolibc (its own headers, port/picolibc/picolibc.h, gcc's own __FLOAT_WORD_ORDER__; exactly SOURCES.txt),
+// archived, and linked with the same driver and no -lm: a function picolibc lacked fails the link, not taken from the host.
+const PL = path.join(here, '../../lib/picolibc-libm');
+const gccInc = spawnSync('gcc', ['-print-file-name=include'], { encoding: 'utf8' }).stdout.trim();
+const plObjs = [];
+for (const [i, src] of readFileSync(path.join(PL, 'SOURCES.txt'), 'utf8').trim().split('\n').entries()) {
+    const o = path.join(T, `pl${i}.o`);
+    const r = spawnSync('gcc', ['-O2', '-fno-builtin', '-ffp-contract=off', '-w', '-nostdinc', '-isystem', gccInc, '-I', path.join(here, '../../port/picolibc'),
+        '-I', path.join(PL, 'newlib/libc/include'), '-I', path.join(PL, 'newlib/libm/common'), '-c', path.join(PL, src), '-o', o], { encoding: 'utf8' });
+    if (r.status !== 0) { check(false, `picolibc's ${src} compiles for the reference`, r.stderr.slice(0, 300)); process.exit(1); }
+    plObjs.push(o);
+}
+spawnSync('ar', ['rcs', path.join(T, 'libpl.a'), ...plObjs]);
+const ccp = spawnSync('gcc', ['-O2', '-ffp-contract=off', '-fno-builtin', '-w', '-o', path.join(T, 'refpl'), path.join(here, 'reference.c'), path.join(T, 'libpl.a')], { encoding: 'utf8' });
+if (ccp.status !== 0) { check(false, 'the picolibc reference links (no -lm: every function picolibc\'s)', ccp.stderr.slice(0, 600)); process.exit(1); }
+const refPl = spawnSync(path.join(T, 'refpl'), { input: inputs.join('\n') + '\n', encoding: 'utf8' }).stdout.trim().split('\n').map((l) => l.split(' '));
 const program = `import math, struct
 def b(v): return "%08x" % struct.unpack("<I", struct.pack("<f", v))[0]
 for h in "${inputs.join(' ')}".split():
@@ -41,8 +58,9 @@ for h in "${inputs.join(' ')}".split():
 print("done")
 `;
 const names = ['sin', 'cos', 'tan', 'exp', 'log', 'pow', 'atan2', 'asin', 'atan', 'sqrt'];
-for (const [board, chip] of [['adafruit_feather_rp2040_rfm', 'RP2040'], ['circuitplayground_express', 'SAMD21'], ['raspberry_pi_pico2_w', 'RP2350'],
-    ['adafruit_pyportal', 'SAMD51'], ['circuitplayground_bluefruit', 'nRF52840']]) {
+for (const [board, chip, rr, lib] of [['adafruit_feather_rp2040_rfm', 'RP2040', ref, 'lib/libm'], ['circuitplayground_express', 'SAMD21', ref, 'lib/libm'],
+    ['raspberry_pi_pico2_w', 'RP2350', ref, 'lib/libm'], ['adafruit_pyportal', 'SAMD51', ref, 'lib/libm'], ['circuitplayground_bluefruit', 'nRF52840', ref, 'lib/libm'],
+    ['adafruit_magtag_2.9_grayscale', 'ESP32-S2', refPl, 'picolibc 1.8.8']]) {
     const drive = tempDir('libm-drive-');
     writeFileSync(path.join(drive, 'code.py'), program);
     const sim = new Simulator({ board, drive });
@@ -50,10 +68,10 @@ for (const [board, chip] of [['adafruit_feather_rp2040_rfm', 'RP2040'], ['circui
     await sim.waitFor({ timeoutMs: 120000, until: () => /(^|\n)done|Traceback/.test(sim.readConsole({ all: true })) });
     const got = sim.readConsole({ all: true }).split('\n').map((l) => l.trim()).filter((l) => /^[0-9a-f]{8}( [0-9a-f]{8}){9}$/.test(l)).map((l) => l.split(' '));
     sim.close();
-    const diff = names.map((_, k) => got.filter((r, i) => ref[i] && r[k] !== ref[i][k] && !(nan(r[k]) && nan(ref[i][k]))).length);
+    const diff = names.map((_, k) => got.filter((r, i) => rr[i] && r[k] !== rr[i][k] && !(nan(r[k]) && nan(rr[i][k]))).length);
     const total = diff.reduce((a, b) => a + b, 0);
-    check(got.length === ref.length && total === 0, `${board} (${chip}): the ten functions bit for bit as lib/libm on a board, 400 inputs`,
-        got.length !== ref.length ? `${got.length} lines of ${ref.length}` : names.map((n, k) => diff[k] ? `${n} ${diff[k]}` : '').filter(Boolean).join(', '));
+    check(got.length === rr.length && total === 0, `${board} (${chip}): the ten functions bit for bit as ${lib} on a board, 400 inputs`,
+        got.length !== rr.length ? `${got.length} lines of ${rr.length}` : names.map((n, k) => diff[k] ? `${n} ${diff[k]}` : '').filter(Boolean).join(', '));
 }
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);

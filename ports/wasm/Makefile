@@ -63,6 +63,19 @@ WASM_CHIP ?= generic
 # functions a last bit or two from lib/libm's (found 2026-11-29: CircuitPython's own synthio tests).
 WASM_INTERNAL_LIBM_esp32s2 = 0
 WASM_INTERNAL_LIBM := $(or $(WASM_INTERNAL_LIBM_$(WASM_CHIP)),1)
+# The MagTag's maths library: picolibc 1.8.8's (D39), as its real firmware links it.  CircuitPython's ESP-IDF defaults to
+# picolibc under gcc, and its toolchain packages picolibc 1.8.8, built with no maths options: the traditional,
+# fdlibm-derived float code.  Vendored in lib/picolibc-libm (tools/vendor_picolibc_libm.py; MANIFEST.txt), compiled as
+# that build compiles picolibc: its own headers and flags, none of CircuitPython's (gcc's __FLOAT_WORD_ORDER__ given, as
+# clang lacks it: ieeefp.h takes the byte order from it; a predefined __IEEE_LITTLE_ENDIAN would skip that whole header,
+# __OBSOLETE_MATH's defaults too, and so the newer code for sinf, cosf, expf, logf, powf) (so not D38's single-precision
+# constants, which picolibc's build doesn't have; port/picolibc/picolibc.h stands for the header its meson generates),
+# archived, and linked after every object, so the linker takes from it what the board's linker takes.
+WASM_PICOLIBC_LIBM_esp32s2 = 1
+WASM_PICOLIBC_LIBM := $(or $(WASM_PICOLIBC_LIBM_$(WASM_CHIP)),0)
+PICOLIBC_DIR := lib/picolibc-libm
+PICOLIBC_CFLAGS = --target=wasm32-wasip1 -nostdinc -isystem $(shell $(CC) -print-resource-dir)/include -Iport/picolibc \
+	-I$(PICOLIBC_DIR)/newlib/libc/include -I$(PICOLIBC_DIR)/newlib/libm/common -D__FLOAT_WORD_ORDER__=__ORDER_LITTLE_ENDIAN__ -O2 -fno-builtin -w
 WASM_NVM_SIZE_rp2040 = 4096
 WASM_NVM_SIZE_rp2350 = 4096
 WASM_NVM_SIZE_samd21g18 = 256
@@ -423,6 +436,10 @@ BOARD_FLOAT_FLAGS := -cl-single-precision-constant -fno-builtin-powf
 CONFIG_TEXT = $(CFLAGS) | $(BOARD_FLOAT_FLAGS) | $(sort $(SRC_C) $(SHARED_SRC_C) $(SRC_MOD)) | $(FROZEN_MANIFEST) | $(shell cat $(CONFIG_HEADERS) 2>/dev/null | cksum)
 # (Not in a dry run, make -n: tools/audit_mpconfig.py's would have cleared a build's generated headers.)
 ifeq ($(filter clean submodules print-%,$(MAKECMDGOALS))$(findstring n,$(firstword -$(MAKEFLAGS))),)
+# (picolibc's flags too, where it's built: changing them makes its objects again, as CFLAGS's do for the rest.)
+ifeq ($(WASM_PICOLIBC_LIBM),1)
+CONFIG_TEXT += | picolibc: $(PICOLIBC_CFLAGS)
+endif
 CONFIG_CHANGED := $(shell mkdir -p $(BUILD); printf '%s\n' '$(subst ','"'"',$(CONFIG_TEXT))' > $(CONFIG_STAMP).new; \
     if cmp -s $(CONFIG_STAMP).new $(CONFIG_STAMP); then rm -f $(CONFIG_STAMP).new; \
     else if [ -e $(CONFIG_STAMP) ] || [ -d $(BUILD)/genhdr ]; then rm -rf $(BUILD)/genhdr $(BUILD)/frozen_content.c $(BUILD)/frozen_mpy; echo yes; fi; mv -f $(CONFIG_STAMP).new $(CONFIG_STAMP); fi)
@@ -452,6 +469,31 @@ SRC_C_NO_QSTR += $(SRC_LIBM)
 # (What lib/libm needs from the port: CIRCUITPY_FULL_BUILD as the board has it, and newlib's three internal integer
 # names, lib/libm having been written for newlib's headers: port/libm_config.h.)
 $(patsubst %.c,$(BUILD)/%.o,$(SRC_LIBM)): CFLAGS += -Wno-missing-prototypes -include port/libm_config.h
+endif
+
+# picolibc's maths, for a chip whose port links it (above): its objects into an archive, which the link takes after
+# every object (LDFLAGS follows the objects in py/mkrules.mk's link): an archive before them would give nothing, and
+# wasi-libc's functions would be taken instead, silently.
+ifeq ($(WASM_PICOLIBC_LIBM),1)
+# (Exactly the sources picolibc's build compiles, SOURCES.txt: some .c files there are only #included, the newer code
+# among them, which compiled alone would define expf, cosf and others a second time, the archive then holding both.)
+PICOLIBC_SRC := $(addprefix $(PICOLIBC_DIR)/,$(shell cat $(PICOLIBC_DIR)/SOURCES.txt))
+PICOLIBC_A := $(BUILD)/libpicolibc-libm.a
+# (Its objects depend on the settings stamp, which changes only when the settings do, picolibc's flags among them:
+# the stamp's cleaning makes CircuitPython's objects again through the generated headers they depend on, which these
+# don't, so without it they'd keep the old flags (found 2026-11-29: sf_sin.o kept the newer code after the flags
+# changed, as 456 found for D38's flag).  And -MD, for the headers they include, port/picolibc/picolibc.h among them.)
+$(BUILD)/$(PICOLIBC_DIR)/%.o: $(PICOLIBC_DIR)/%.c $(CONFIG_STAMP)
+	$(ECHO) "CC $<"
+	$(Q)mkdir -p $(dir $@)
+	$(Q)$(CC) $(PICOLIBC_CFLAGS) -MD -c -o $@ $<
+-include $(patsubst %.c,$(BUILD)/%.d,$(PICOLIBC_SRC))
+$(PICOLIBC_A): $(patsubst %.c,$(BUILD)/%.o,$(PICOLIBC_SRC))
+	$(ECHO) "AR $@"
+	$(Q)rm -f $@
+	$(Q)$(WASI_SDK)/bin/llvm-ar rcs $@ $^
+$(BUILD)/$(PROG): $(PICOLIBC_A)
+LDFLAGS += $(PICOLIBC_A)
 endif
 
 OBJ = $(PY_O)
