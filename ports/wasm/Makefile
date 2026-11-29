@@ -57,6 +57,12 @@ include audio_c.mk                                    # (CircuitPython's own aud
 WASM_CHIP ?= generic
 # nvm's size (microcontroller.nvm), as CircuitPython's port for each chip family has it: a flag, so every
 # file sees it (shared-bindings/microcontroller offers nvm only when it's above 0).
+# The maths library as each chip's real port has it (its mpconfigport.mk): MicroPython's lib/libm where the port sets
+# INTERNAL_LIBM = 1 (SAMD, RP2, nRF), the toolchain's own where it doesn't (Espressif: picolibc there, ESP-IDF 6.0's, wasi-libc's here,
+# the nearest this build has).  Without it every board used wasi-libc's, which no board does: its single-precision
+# functions a last bit or two from lib/libm's (found 2026-11-29: CircuitPython's own synthio tests).
+WASM_INTERNAL_LIBM_esp32s2 = 0
+WASM_INTERNAL_LIBM := $(or $(WASM_INTERNAL_LIBM_$(WASM_CHIP)),1)
 WASM_NVM_SIZE_rp2040 = 4096
 WASM_NVM_SIZE_rp2350 = 4096
 WASM_NVM_SIZE_samd21g18 = 256
@@ -429,6 +435,23 @@ SRC_C += port/ram_flash.c port/fat_seed.c port/fat_drive.c port/sim_card.c port/
 SRC_C += port/chip_reset.c     # a chip reset: the memory back to its power-on image (D36)
 SHARED_SRC_C += lib/oofatfs/ff.c lib/oofatfs/ffunicode.c supervisor/shared/fatfs.c   # (extmod/vfs_fat*.c are always in, through extmod.mk)
 SHARED_SRC_C += supervisor/shared/flash.c supervisor/shared/filesystem.c shared-module/storage/__init__.c
+# MicroPython's maths library, as py/circuitpy_defns.mk's SRC_LIBM compiles it for a port with INTERNAL_LIBM = 1 (that
+# file isn't included here; this list is its copy, to keep in step).  Its objects take the place of wasi-libc's
+# functions of the same names (an object before an archive), and get D38's single-precision constants as on a board.
+ifeq ($(WASM_INTERNAL_LIBM),1)
+SRC_LIBM = $(addprefix lib/,libm/math.c libm/roundf.c libm/fabsf.c libm/fmodf.c libm/nearbyintf.c libm/ef_sqrt.c \
+	libm/kf_rem_pio2.c libm/kf_sin.c libm/kf_cos.c libm/kf_tan.c libm/ef_rem_pio2.c libm/sf_sin.c libm/sf_cos.c \
+	libm/sf_tan.c libm/sf_frexp.c libm/sf_modf.c libm/sf_ldexp.c libm/asinfacosf.c libm/atanf.c libm/atan2f.c)
+ifeq ($(CIRCUITPY_ULAB),1)
+SRC_LIBM += $(addprefix lib/,libm/acoshf.c libm/asinhf.c libm/atanhf.c libm/erf_lgamma.c libm/log1pf.c libm/sf_erf.c \
+	libm/wf_lgamma.c libm/wf_tgamma.c)
+endif
+SRC_C_NO_QSTR += $(SRC_LIBM)
+# (What lib/libm needs from the port: CIRCUITPY_FULL_BUILD as the board has it, and newlib's three internal integer
+# names, lib/libm having been written for newlib's headers: port/libm_config.h.)
+$(patsubst %.c,$(BUILD)/%.o,$(SRC_LIBM)): CFLAGS += -Wno-missing-prototypes -include port/libm_config.h
+endif
+
 OBJ = $(PY_O)
 OBJ += $(addprefix $(BUILD)/, $(SRC_C:.c=.o))
 OBJ += $(addprefix $(BUILD)/, $(SRC_CXX:.cpp=.o))

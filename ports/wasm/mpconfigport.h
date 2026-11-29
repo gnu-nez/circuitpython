@@ -329,13 +329,10 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 // This port began as MicroPython's Unix port and doesn't include
 // py/circuitpy_mpconfig.h, so the settings that change what Python code can
 // do are set here with CircuitPython's own formulas (tools/audit_mpconfig.py
-// compares them).  Most depend on CIRCUITPY_FULL_BUILD: 1 for boards such as
-// the MagTag, 0 for small builds such as the Circuit Playground Express (its
-// mpconfigboard.h), where str.center(), OrderedDict, complex numbers,
-// exception chaining and more don't exist, as on the real board.
-#ifndef CIRCUITPY_FULL_BUILD
-#define CIRCUITPY_FULL_BUILD (1)
-#endif
+// compares them).  Most depend on CIRCUITPY_FULL_BUILD, 1 on every simulated board as on the real ones
+// (port/full_build.h: CircuitPython's default; the CPX's SAMD21 port turns modules off one by one instead of
+// making a small build).
+#include "port/full_build.h"
 #undef MICROPY_ERROR_REPORTING
 #define MICROPY_ERROR_REPORTING (CIRCUITPY_FULL_BUILD ? MICROPY_ERROR_REPORTING_NORMAL : MICROPY_ERROR_REPORTING_TERSE)
 #undef MICROPY_CPYTHON_COMPAT
