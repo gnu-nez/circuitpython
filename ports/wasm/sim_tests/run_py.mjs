@@ -68,7 +68,19 @@ await sim.start();
 sim.pause();                                      // this runner runs the frames, one at a time
 sim.setBudget(Number(budgetArg || 8000));          // ~8 ms a frame, as in the browser
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
-const frame = async () => { await sim.step(); await sleep(1); };
+// A frame that doesn't end says so, as a [runner] line (left out of what a suite compares, shown when it fails): how
+// long it's been in flight, whether it's still suspending (JSPI: each suspension waits up to 16 ms), the board's state
+// and the output's end.  (Under Node 26 a run now and then stays in a frame with little CPU: FUTURE-WORK.)
+let frameStart = 0, lastSusp = 0;
+const frame = async () => { frameStart = performance.now(); await sim.step(); frameStart = 0; await sleep(1); };
+const watch = setInterval(() => {
+    if (!frameStart || performance.now() - frameStart < 15000) return;
+    const n = sim._jspi?.suspensions?.() ?? 0;
+    console.log(`[runner] stuck: a frame in flight ${Math.round((performance.now() - frameStart) / 1000)} s; suspensions ${n} (+${n - lastSusp} ${lastSusp || n === 0 ? 'in 5 s' : 'since the start'}); ` +
+        `state ${sim._ex.cp_state()}; frames ${sim.frames}; output's end ${JSON.stringify(out.slice(-60))}`);
+    lastSusp = n;
+}, 5000);
+watch.unref();
 if (devices && runFor === null && devices.runFor) runFor = devices.runFor({ program: programFile }) ?? null;
 for (const w of custom ? [...custom.warnings, ...sim.customWarnings.filter((w) => !custom.warnings.includes(w))] : []) console.log(`[runner] ${w}`);
 await frame();
