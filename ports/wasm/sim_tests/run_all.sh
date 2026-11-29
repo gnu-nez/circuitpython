@@ -7,6 +7,11 @@
 WASM=$1/circuitpython.wasm
 DIR=${2:-sim_tests}
 pass=0; fail=0
+# A test past its time: SIGUSR2 first, for node's diagnostic report (its JS and native stacks, its live handles), then
+# SIGKILL 5 s later.  (A program that finished but whose process didn't exit, under Node 26 now and then: FUTURE-WORK.)
+REPORTS=${SIM_REPORTS:-${TMPDIR:-/tmp}}
+LIMIT=${SIM_TIMEOUT:-60}
+NODE_REPORT="--report-on-signal --report-signal=SIGUSR2 --report-directory=$REPORTS"
 while IFS='|' read -r name expect; do
   dev=""; [ -f "$DIR/devices.mjs" ] && dev="--devices $DIR/devices.mjs"
   [ -f "$DIR/$name.devices.mjs" ] && dev="--devices $DIR/$name.devices.mjs"
@@ -14,15 +19,21 @@ while IFS='|' read -r name expect; do
   # needs, such as a library another suite keeps (the runner puts the program's own folder there).
   [ -f "$DIR/stage.txt" ] && while read -r extra; do [ -n "$extra" ] && dev="$dev --stage $extra"; done < "$DIR/stage.txt"
   if [ -d "$DIR/$name" ]; then   # a whole CIRCUITPY folder: run its code.py
-    out=$(timeout 60 node sim_tests/run_py.mjs $dev --root "$DIR/$name" "$WASM" /code.py 2>/dev/null)
+    out=$(timeout -s USR2 -k 5 "$LIMIT" node $NODE_REPORT sim_tests/run_py.mjs $dev --root "$DIR/$name" "$WASM" /code.py 2>/dev/null)
   else
-    out=$(timeout 60 node sim_tests/run_py.mjs $dev "$WASM" "$DIR/$name.py" 2>/dev/null)
+    out=$(timeout -s USR2 -k 5 "$LIMIT" node $NODE_REPORT sim_tests/run_py.mjs $dev "$WASM" "$DIR/$name.py" 2>/dev/null)
   fi
   rc=$?
   got=$(echo "$out" | grep -v '^\[runner\]' | sed '/^$/d' | paste -sd';' -)
   info=$(echo "$out" | grep '^\[runner\]')
   if [ "$got" == "$expect" ] && [ $rc -eq 0 ]; then echo "PASS $name"; pass=$((pass+1));
-  else echo "FAIL $name (rc=$rc) $info"; echo "     expected: $expect"; echo "     got:      $got"; fail=$((fail+1)); fi
+  else echo "FAIL $name (rc=$rc) $info"; echo "     expected: $expect"; echo "     got:      $got"; fail=$((fail+1))
+    if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+      r=$(ls -t "$REPORTS"/report.*.json 2>/dev/null | head -1)
+      case "$info" in *finished=true*) w="finished but didn't exit";; *) w="past its ${LIMIT} s";; esac
+      echo "     ($w: node's diagnostic report ${r:-not written})"
+    fi
+  fi
 done < "${SIM_EXPECTED:-$DIR/expected.txt}"
 echo "== $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
