@@ -12,12 +12,14 @@ run() { make -f Makefile -f "$P" VARIANT=browser BOARD=raspberry_pi_pico2_w BUIL
 run > /dev/null      # (a new build folder: the settings and manifest stamps are written first, which clean genhdr)
 failed=0
 check() { if [ "$1" = 0 ]; then echo "PASS $2"; else echo "FAIL $2"; failed=$((failed + 1)); fi; }
-plant() { rm -rf "$B/genhdr"; mkdir -p "$B/genhdr"; echo '#define X 1' > "$B/genhdr/full.h"; echo 'Q(x)' > "$B/genhdr/qstrdefs.collected"; : > "$B/genhdr/qstr.split"; : > "$B/genhdr/qstr.i.last"; }
+plant() { rm -rf "$B/genhdr"; mkdir -p "$B/genhdr"; echo '#define X 1' > "$B/genhdr/full.h"; echo 'Q(x)' > "$B/genhdr/qstrdefs.collected"; : > "$B/genhdr/qstr.split"; : > "$B/genhdr/qstr.i.last"; mkdir -p "$B/genhdr/module"; echo x > "$B/genhdr/module/a.c.module"; }
 plant; : > "$B/genhdr/moduledefs.h"; out=$(run)
 [ ! -e "$B/genhdr" ]; check $? "an empty header: genhdr removed, to be made again from the sources"
 echo "$out" | grep -q "Removing $B/genhdr: an interrupted build left empty moduledefs.h"; check $? "make says which file was empty"
 plant; : > "$B/genhdr/moduledefs.collected"; run > /dev/null
 [ ! -e "$B/genhdr" ]; check $? "an empty collected list (moduledefs.collected, as 445's verification met): genhdr removed"
+plant; rm -f "$B/genhdr/module/a.c.module"; run > /dev/null
+[ ! -e "$B/genhdr" ]; check $? "an empty split folder (module/, made before it's filled: the verification at 460 after a restart): genhdr removed"
 plant; run > /dev/null
-[ -s "$B/genhdr/full.h" ] && [ -e "$B/genhdr/qstr.split" ] && [ -e "$B/genhdr/qstr.i.last" ]; check $? "only the stamps empty (by design): nothing removed"
+[ -s "$B/genhdr/full.h" ] && [ -e "$B/genhdr/qstr.split" ] && [ -e "$B/genhdr/qstr.i.last" ]; check $? "only the stamps empty (by design), the split folder filled: nothing removed"
 if [ $failed = 0 ]; then echo "== all passed (0 failed)"; exit 0; else echo "== FAILED ($failed failed)"; exit 1; fi

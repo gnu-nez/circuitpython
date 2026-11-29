@@ -474,7 +474,10 @@ CFLAGS += -DWASM_HAS_SDCARDIO=$(WASM_HAS_SDCARDIO)
 # runs.  The headers (*.h) and the collected lists (*.collected) are never empty when complete; when one is, the
 # per-source pieces it came from can't be trusted either, so genhdr is removed and made again from the sources (as a
 # change of settings already does, CONFIG_STAMP).  The stamps (*.split, qstr.i.last) are empty by design.
-EMPTY_GENHDR := $(shell find $(BUILD)/genhdr -maxdepth 1 \( -name '*.h' -o -name '*.collected' \) -empty 2>/dev/null)
+# (And an empty folder there: the split outputs, qstr/, module/, root_pointer/, are made before they're filled, so a
+# build stopped between leaves them empty; the next one collected nothing from them, an empty moduledefs.collected and
+# makemoduledefs.py's assertion: the verification at 460, after a restart.  In a whole build each holds 93 files or more.)
+EMPTY_GENHDR := $(shell find $(BUILD)/genhdr -mindepth 1 -maxdepth 1 \( \( -type f \( -name '*.h' -o -name '*.collected' \) \) -o -type d \) -empty 2>/dev/null)
 ifneq ($(EMPTY_GENHDR),)
 $(info Removing $(BUILD)/genhdr: an interrupted build left empty $(notdir $(EMPTY_GENHDR)))
 $(shell rm -rf $(BUILD)/genhdr)
