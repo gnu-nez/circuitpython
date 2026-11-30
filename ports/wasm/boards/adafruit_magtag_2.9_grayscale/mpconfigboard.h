@@ -54,3 +54,7 @@
 
 // sys.platform, as on the real chip (libraries check it).
 #define WASM_SYS_PLATFORM           "Espressif"
+
+// The board's pool (the memory model, TODO M): PROVISIONAL, 2 MB (its PSRAM), until the user's measurement on a real
+// MagTag (TODO, needs you): its ESP-IDF heap and PSRAM can't be read from the firmware's symbols as the Arm boards' were.
+#define CIRCUITPY_WASM_POOL_SIZE (2 * 1024 * 1024)

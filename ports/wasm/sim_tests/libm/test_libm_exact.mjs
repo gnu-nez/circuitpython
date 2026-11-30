@@ -51,7 +51,9 @@ if (ccp.status !== 0) { check(false, 'the picolibc reference links (no -lm: ever
 const refPl = spawnSync(path.join(T, 'refpl'), { input: inputs.join('\n') + '\n', encoding: 'utf8' }).stdout.trim().split('\n').map((l) => l.split(' '));
 const program = `import math, struct
 def b(v): return "%08x" % struct.unpack("<I", struct.pack("<f", v))[0]
-for h in "${inputs.join(' ')}".split():
+s = "${inputs.join('')}"
+for i in range(0, len(s), 8):
+    h = s[i:i + 8]
     x = struct.unpack("<f", struct.pack("<I", int(h, 16)))[0]
     a = abs(x)
     print(" ".join(b(v) for v in (math.sin(x), math.cos(x), math.tan(x), math.exp(x / 8), math.log(a), math.pow(a, 0.37), math.atan2(x, 1.5), math.asin(x / 64), math.atan(x), math.sqrt(a))))
@@ -62,6 +64,8 @@ for (const [board, chip, rr, lib] of [['adafruit_feather_rp2040_rfm', 'RP2040', 
     ['raspberry_pi_pico2_w', 'RP2350', ref, 'lib/libm'], ['adafruit_pyportal', 'SAMD51', ref, 'lib/libm'], ['circuitplayground_bluefruit', 'nRF52840', ref, 'lib/libm'],
     ['adafruit_magtag_2.9_grayscale', 'ESP32-S2', refPl, 'picolibc 1.8.8']]) {
     const drive = tempDir('libm-drive-');
+    // (The inputs as one string, sliced 8 characters at a time: split into a 400-item list they're more than a CPX's
+    // heap holds, with the memory model, as on a real CPX; and a CPX has no open() to read them from a file.)
     writeFileSync(path.join(drive, 'code.py'), program);
     const sim = new Simulator({ board, drive });
     await sim.start(); sim.runFile('/code.py');

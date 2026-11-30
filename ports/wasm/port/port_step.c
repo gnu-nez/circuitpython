@@ -78,6 +78,9 @@ bool wasm_drive_shared(void);
 
 #if MICROPY_ENABLE_PYSTACK
 #include "py/pystack.h"
+#include "supervisor/shared/safe_mode.h"
+#include "supervisor/port_heap.h"
+#include "supervisor/shared/settings.h"
 #endif
 
 #include "supervisor/filesystem.h"
@@ -213,6 +216,84 @@ uint32_t port_step_phase(void) {
 // Called once from step_init on the first chassis_frame after port_init.
 // The VM persists across code/REPL transitions (Option B).
 
+// Power-on, as CircuitPython's main(): CIRCUITPY made and mounted (filesystem_init, static structures, no heap), a
+// fresh drive's markers written, the host's folder copied in, before the first VM is sized from settings.toml
+// (start_mp reads its CIRCUITPY_PYSTACK_SIZE and CIRCUITPY_HEAP_START_SIZE; here the first VM's sizes were read
+// before the drive was there: found 2026-11-30 by the memory model's test).  A chip reset runs it again (D36).
+static bool fat_mounted;
+static void power_on_mount(void) {
+    bool fresh = wasm_fat_image_blank();
+    filesystem_init(true, false);
+    fs_user_mount_t *v = filesystem_circuitpy();
+    fat_mounted = true;
+    // A fresh drive gets the markers CircuitPython's filesystem_init writes on a board with USB (all ten have
+    // it): empty files that tell a computer mounting the drive not to keep a change journal (macOS's
+    // .fseventsd/no_log), index it (.metadata_never_index) or put a trash on it (.Trashes, .Trash-1000), so it
+    // fills no small drive with junk.  Here they matter when a saved drive image (.img) is mounted by a host;
+    // folder exports leave them out (the page's drive panel and MCP's export hide them: js/board.mjs,
+    // mcp/simulator.mjs), so a program's os.listdir("/") is a board's.
+    if (fresh && v) {
+        FIL fp;
+        static const char *const markers[] = { "/.fseventsd/no_log", "/.metadata_never_index", "/.Trashes", "/.Trash-1000" };
+        f_mkdir(&v->fatfs, "/.fseventsd");
+        for (size_t i = 0; i < MP_ARRAY_SIZE(markers); i++) {
+            if (f_open(&v->fatfs, &fp, markers[i], FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+                f_close(&fp);
+            }
+        }
+    }
+    #if WASM_HAS_SDCARDIO
+    // A fresh drive on a board with sdcardio gets /sd (and its placeholder.txt), as CircuitPython's
+    // filesystem_init makes it when built with its sdcardio (this port's sdcardio is a stand-in): the
+    // mount point storage.mount needs.  Whether the board has a card slot or not (a Pico 2 W hasn't;
+    // the PiCowbell Camera guides mount a card at /sd): it was WASM_SD_SLOT, the slot, until 405.
+    if (fresh && v) {
+        FIL fp;
+        UINT w;
+        static const char note[] = "SD cards mounted at /sd will hide this file from Python.\n";
+        f_mkdir(&v->fatfs, "/sd");
+        if (f_open(&v->fatfs, &fp, "/sd/placeholder.txt", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+            f_write(&fp, note, sizeof(note) - 1, &w);
+            f_close(&fp);
+        }
+    }
+    #endif
+    wasm_fat_seed();                // the host's folder, once (the host writes the drive itself later)
+    filesystem_set_internal_writable_by_usb(!wasm_drive_shared());
+}
+
+// The VM's memory as CircuitPython's main.c has it (the memory model, TODO M): the port heap (supervisor/shared/port.c,
+// TLSF over the board's pool) set up once from power-on (main()'s port_heap_init; a chip reset restores this flag's
+// power-on value, so it's set up again, as on a board), and each VM's Python stack and GC heap taken from it as
+// start_mp's _allocate_memory takes them (CIRCUITPY_PYSTACK_SIZE, CIRCUITPY_HEAP_START_SIZE, or settings.toml's),
+// given back as stop_mp gives them (vm_restart).
+static bool _port_heap_ready;
+static uint8_t *_vm_heap, *_vm_pystack;
+static size_t _vm_pystack_size;
+
+static uint8_t *vm_allocate(const char *env_key, size_t default_size, size_t *final_size) {
+    *final_size = default_size;
+    #if CIRCUITPY_SETTINGS_TOML
+    mp_int_t size;
+    if (settings_get_int(env_key, &size) == SETTINGS_OK && size > 0) {
+        *final_size = size;
+    }
+    #else
+    (void)env_key;                          // (a board without settings.toml, the CPX: its build's sizes, as main.c)
+    #endif
+    uint8_t *ptr = port_malloc(*final_size, false);
+    #if CIRCUITPY_SETTINGS_TOML
+    if (ptr == NULL) {
+        *final_size = default_size;         // main.c: the build's size, if the setting's didn't fit
+        ptr = port_malloc(default_size, false);
+    }
+    #endif
+    if (ptr == NULL) {
+        reset_into_safe_mode(SAFE_MODE_NO_HEAP);
+    }
+    return ptr;
+}
+
 static void core_init(void) {
     // The C stack check's limit: half of the 512 KB WebAssembly stack
     // (Makefile -z stack-size).  The Unix port's 40 KB was too tight here:
@@ -229,12 +310,24 @@ static void core_init(void) {
     mp_uint_t stack_size = 256 * 1024;
     mp_cstack_init_with_top(&__stack_high, stack_size);
 
-    gc_init(port_gc_heap(), port_gc_heap() + port_gc_heap_size());
+    if (!_port_heap_ready) {
+        port_heap_init();
+        _port_heap_ready = true;
+    }
+    if (!fat_mounted) {
+        power_on_mount();
+    }
+    #if MICROPY_ENABLE_PYSTACK
+    _vm_pystack = vm_allocate("CIRCUITPY_PYSTACK_SIZE", CIRCUITPY_PYSTACK_SIZE, &_vm_pystack_size);
+    #endif
+    size_t heap_size = 0;
+    _vm_heap = vm_allocate("CIRCUITPY_HEAP_START_SIZE", CIRCUITPY_HEAP_START_SIZE, &heap_size);
+    gc_init(_vm_heap, _vm_heap + heap_size);
     extern void port_gc_vm_started(void);       // gccollect.c
     port_gc_vm_started();
 
     #if MICROPY_ENABLE_PYSTACK
-    mp_pystack_init(port_pystack(), port_pystack_end());
+    mp_pystack_init(_vm_pystack, _vm_pystack + _vm_pystack_size);
     #endif
 
     mp_init();
@@ -259,56 +352,18 @@ static void core_init(void) {
     #endif
 
     // CIRCUITPY as on a board: CircuitPython's own FAT filesystem on its flash (here RAM:
-    // port/ram_flash.c), made and mounted by filesystem_init; the host's folder copied in.
-    // CircuitPython mounts it once, at power-on (main.c); here each VM start re-mounts it (mp_init
-    // cleared the mount table), keeping who has the drive (what boot.py decided) and its files.
+    // port/ram_flash.c), made and mounted at power-on (power_on_mount, before the VM is sized, as
+    // main.c's filesystem_init before start_mp); here each VM start re-mounts it (mp_init cleared the
+    // mount table), keeping who has the drive (what boot.py decided) and its files.
     {
-        static bool fat_mounted;
-        fs_user_mount_t *had = fat_mounted ? filesystem_circuitpy() : NULL;
+        fs_user_mount_t *had = filesystem_circuitpy();
         uint16_t owner = had ? (had->blockdev.flags & (MP_BLOCKDEV_FLAG_USB_WRITABLE | MP_BLOCKDEV_FLAG_CONCURRENT_WRITE_PROTECTED)) : 0;
         if (had) {
             filesystem_flush();             // what the last VM wrote (boot.py's boot_out.txt) before re-mounting
         }
-        bool fresh = !fat_mounted && wasm_fat_image_blank();
         filesystem_init(true, false);
         fs_user_mount_t *v = filesystem_circuitpy();
-        if (!fat_mounted) {
-            fat_mounted = true;
-            // A fresh drive gets the markers CircuitPython's filesystem_init writes on a board with USB (all ten have
-            // it): empty files that tell a computer mounting the drive not to keep a change journal (macOS's
-            // .fseventsd/no_log), index it (.metadata_never_index) or put a trash on it (.Trashes, .Trash-1000), so it
-            // fills no small drive with junk.  Here they matter when a saved drive image (.img) is mounted by a host;
-            // folder exports leave them out (the page's drive panel and MCP's export hide them: js/board.mjs,
-            // mcp/simulator.mjs), so a program's os.listdir("/") is a board's.
-            if (fresh && v) {
-                FIL fp;
-                static const char *const markers[] = { "/.fseventsd/no_log", "/.metadata_never_index", "/.Trashes", "/.Trash-1000" };
-                f_mkdir(&v->fatfs, "/.fseventsd");
-                for (size_t i = 0; i < MP_ARRAY_SIZE(markers); i++) {
-                    if (f_open(&v->fatfs, &fp, markers[i], FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
-                        f_close(&fp);
-                    }
-                }
-            }
-            #if WASM_HAS_SDCARDIO
-            // A fresh drive on a board with sdcardio gets /sd (and its placeholder.txt), as CircuitPython's
-            // filesystem_init makes it when built with its sdcardio (this port's sdcardio is a stand-in): the
-            // mount point storage.mount needs.  Whether the board has a card slot or not (a Pico 2 W hasn't;
-            // the PiCowbell Camera guides mount a card at /sd): it was WASM_SD_SLOT, the slot, until 405.
-            if (fresh && v) {
-                FIL fp;
-                UINT w;
-                static const char note[] = "SD cards mounted at /sd will hide this file from Python.\n";
-                f_mkdir(&v->fatfs, "/sd");
-                if (f_open(&v->fatfs, &fp, "/sd/placeholder.txt", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
-                    f_write(&fp, note, sizeof(note) - 1, &w);
-                    f_close(&fp);
-                }
-            }
-            #endif
-            wasm_fat_seed();                // the host's folder, once (the host writes the drive itself later)
-            filesystem_set_internal_writable_by_usb(!wasm_drive_shared());
-        } else if (v) {
+        if (v) {
             v->blockdev.flags = (v->blockdev.flags & ~(MP_BLOCKDEV_FLAG_USB_WRITABLE | MP_BLOCKDEV_FLAG_CONCURRENT_WRITE_PROTECTED)) | owner;
         }
     }
@@ -390,6 +445,12 @@ static void vm_restart(void) {
         gc_deinit();
         filesystem_flush();
     }
+    port_free(_vm_heap);               // as stop_mp: the heap, then the Python stack, back to the port heap
+    _vm_heap = NULL;
+    #if MICROPY_ENABLE_PYSTACK
+    port_free(_vm_pystack);
+    _vm_pystack = NULL;
+    #endif
     port_mem.vm_flags &= ~VM_FLAG_INITIALIZED;
     core_init();
     _vm_ran_program = false;
@@ -1022,7 +1083,7 @@ static uint32_t step_repl(void) {
         #if MICROPY_ENABLE_PYSTACK
         // Nothing runs now, so nothing on the Python stack is in use: the frames of a program or
         // a statement that was dropped while paused (a soft reboot) go.
-        mp_pystack_init(port_pystack(), port_pystack_end());
+        mp_pystack_init(_vm_pystack, _vm_pystack + _vm_pystack_size);
         #endif
         pyexec_event_repl_init();
         _repl_initialized = true;

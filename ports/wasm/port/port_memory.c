@@ -44,13 +44,9 @@ void port_memory_register(void) {
     register_region("/hal/serial/tx",
         &port_mem.serial_tx, sizeof(port_mem.serial_tx));
 
-    // VM: GC heap
+    // VM: the board's pool (its GC heap's areas and its Python stack among what's in it: the memory model)
     register_region("/py/heap",
-        port_mem.gc_heap, sizeof(port_mem.gc_heap));
-
-    // VM: the Python stack
-    register_region("/py/ctx/0/pystack",
-        port_mem.pystack, sizeof(port_mem.pystack));
+        port_mem.heap_pool, sizeof(port_mem.heap_pool));
 
     // VM: input buffer
     register_region("/py/input",
@@ -67,4 +63,13 @@ uintptr_t cp_port_memory_addr(void) {
 __attribute__((export_name("cp_port_memory_size")))
 uint32_t cp_port_memory_size(void) {
     return (uint32_t)sizeof(port_memory_t);
+}
+
+// The port heap's bounds (supervisor/shared/port.c's port_heap_init: TLSF over them), the board's pool.
+uint32_t *port_heap_get_bottom(void) {
+    return (uint32_t *)port_mem.heap_pool;
+}
+
+uint32_t *port_heap_get_top(void) {
+    return (uint32_t *)(port_mem.heap_pool + sizeof(port_mem.heap_pool));
 }

@@ -19,3 +19,7 @@
 
 // RP2040 builds use single-precision floats.
 #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)
+
+// The board's pool, its GC heap and port_malloc's together (the memory model, TODO M): CircuitPython 10.3.2 has no
+// firmware for it, so the Pico W's (raspberry_pi_pico_w, built with the Arm toolchain its CI pins, 15.2.Rel1): an educated guess (no such board in 10.3.2; the user, 2026-11-30): the Pico W's, RP2040, 0x2000E01C to 0x20041000 less 25 KB.
+#define CIRCUITPY_WASM_POOL_SIZE (183268)

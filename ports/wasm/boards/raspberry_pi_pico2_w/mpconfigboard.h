@@ -21,3 +21,7 @@
 #define WASM_BOARD_NO_UART          (1)
 
 #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)
+
+// The board's pool, its GC heap and port_malloc's together (the memory model, TODO M): from CircuitPython 10.3.2's
+// real firmware for it, built with the Arm toolchain its CI pins (15.2.Rel1): RP2350: _ld_cp_dynamic_mem_start 0x200140DC to _end 0x20081000 less 24 KB + 1 KB.
+#define CIRCUITPY_WASM_POOL_SIZE (420644)

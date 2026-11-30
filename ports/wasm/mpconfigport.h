@@ -333,6 +333,16 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 // (port/full_build.h: CircuitPython's default; the CPX's SAMD21 port turns modules off one by one instead of
 // making a small build).
 #include "port/full_build.h"
+
+// The VM's memory at its start, as CircuitPython's main.c takes it from the port heap (the memory model, TODO M):
+// these are py/circuitpy_mpconfig.h's defaults (:482 and :489; that file isn't included here), which settings.toml
+// can change on a board and here alike (port/port_step.c's vm_allocate, as main.c's _allocate_memory).
+#ifndef CIRCUITPY_PYSTACK_SIZE
+#define CIRCUITPY_PYSTACK_SIZE 2048
+#endif
+#ifndef CIRCUITPY_HEAP_START_SIZE
+#define CIRCUITPY_HEAP_START_SIZE (8 * 1024)
+#endif
 #undef MICROPY_ERROR_REPORTING
 #define MICROPY_ERROR_REPORTING (CIRCUITPY_FULL_BUILD ? MICROPY_ERROR_REPORTING_NORMAL : MICROPY_ERROR_REPORTING_TERSE)
 #undef MICROPY_CPYTHON_COMPAT

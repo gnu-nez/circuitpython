@@ -44,11 +44,14 @@
 
 // ── Configuration ──
 
-#ifndef PORT_GC_HEAP_SIZE
-#define PORT_GC_HEAP_SIZE       (512 * 1024)    // 512K GC heap
+// The board's pool: its RAM between its firmware's static data and its stacks, which a board's GC heap and port_malloc
+// share (supervisor/shared/port.c: TLSF over port_heap_get_bottom..top; the memory model, TODO M).  Each board's from
+// its real CircuitPython 10.3.2 firmware, in its mpconfigboard.h; this default, the generic boards' (no real board):
+// the Pico 2 W's (the user, 2026-11-30: "a very prolific and easy-to-obtain board").
+#ifndef CIRCUITPY_WASM_POOL_SIZE
+#define CIRCUITPY_WASM_POOL_SIZE (420644)
 #endif
 
-#define PORT_PYSTACK_SIZE       (8 * 1024)      // 8K: the Python stack
 #define PORT_INPUT_BUF_SIZE     4096            // JS→C string passing buffer
 #define PORT_SERIAL_BUF_SIZE    4096            // bytes per serial direction
 #define PORT_ANALOG_SLOT_SIZE   4              // bytes per analog channel
@@ -101,13 +104,10 @@ typedef struct {
 typedef struct {
     // ── VM allocation: GC heap ──
     // /py/heap — MicroPython garbage collector
-    uint8_t gc_heap[PORT_GC_HEAP_SIZE]
-        __attribute__((aligned(sizeof(void *))));
+    // (The board's pool: the GC heap's areas and the Python stack are taken from it, as main.c's start_mp takes them.)
+    uint8_t heap_pool[CIRCUITPY_WASM_POOL_SIZE]
+        __attribute__((aligned(16)));
 
-    // /py/ctx/0/pystack — the Python stack (the frames of the running
-    // program or REPL statement)
-    uint8_t pystack[PORT_PYSTACK_SIZE]
-        __attribute__((aligned(sizeof(void *))));
 
     // ── Port core ──
 
@@ -182,12 +182,8 @@ static inline port_state_t *port_state(void) {
 }
 
 // GC heap
-static inline uint8_t *port_gc_heap(void) { return port_mem.gc_heap; }
-static inline size_t port_gc_heap_size(void) { return PORT_GC_HEAP_SIZE; }
 
 // The Python stack
-static inline uint8_t *port_pystack(void) { return port_mem.pystack; }
-static inline uint8_t *port_pystack_end(void) { return port_mem.pystack + PORT_PYSTACK_SIZE; }
 
 // Input buffer
 static inline char *port_input_buf(void) { return port_mem.input_buf; }

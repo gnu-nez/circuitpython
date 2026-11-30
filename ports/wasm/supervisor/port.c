@@ -90,71 +90,9 @@ void port_enable_tick(void) {}
 void port_disable_tick(void) {}
 
 // ── Memory allocation ──
-// Port-level malloc for non-GC allocations (e.g., display buffers).
-
-// The rest of supervisor/shared/port.c's allocation helpers (this port
-// doesn't use that file).  keypad allocates its scanners with these when
-// they must outlive the VM heap.
-void *port_malloc_zero(size_t size, bool dma_capable) {
-    void *ptr = port_malloc(size, dma_capable);
-    if (ptr) {
-        memset(ptr, 0, size);
-    }
-    return ptr;
-}
-
-MP_NOINLINE void *mp_obj_port_malloc_helper(size_t num_bytes, const mp_obj_type_t *type) {
-    mp_obj_base_t *base = (mp_obj_base_t *)port_malloc_zero(num_bytes, false);
-    base->type = type;
-    return base;
-}
-
-// Free an object that came from either the GC heap or port_malloc()
-// (same contract as supervisor/shared/port.c, which this port doesn't use).
-// Display buses such as fourwire call this when they are released.
-void circuitpy_free_obj(mp_obj_t obj) {
-    if (obj == mp_const_none) {
-        return;
-    }
-    void *ptr = MP_OBJ_TO_PTR(obj);
-    if (gc_alloc_possible() && gc_ptr_on_heap(ptr)) {
-        gc_free(ptr);
-    } else {
-        port_free(ptr);
-    }
-}
-
-void *port_malloc(size_t size, bool dma_capable) {
-    (void)dma_capable;  // No DMA on WASM
-    return malloc(size);
-}
-
-void port_free(void *ptr) {
-    free(ptr);
-}
-
-// (bitmapfilter uses it: supervisor/port_heap.h's third call, here as the other two, the C library's.)
-void *port_realloc(void *ptr, size_t size, bool dma_capable) {
-    (void)dma_capable;
-    return realloc(ptr, size);
-}
-
-// A tuple on the port heap, not the VM's (supervisor/shared/port.c's, which the port doesn't build: its port heap
-// is the C library's, above; mp_obj_port_malloc_helper is the port's own, below).  keypad_demux keeps its pins'
-// tuple so.
-mp_obj_t mp_obj_new_port_tuple(size_t n, const mp_obj_t *items) {
-    if (n == 0) {
-        return mp_const_empty_tuple;
-    }
-    mp_obj_tuple_t *o = mp_obj_port_malloc_var(mp_obj_tuple_t, items, mp_obj_t, n, &mp_type_tuple);
-    o->len = n;
-    if (items) {
-        for (size_t i = 0; i < n; i++) {
-            o->items[i] = items[i];
-        }
-    }
-    return MP_OBJ_FROM_PTR(o);
-}
+// port_malloc, port_free, port_realloc, port_malloc_zero, circuitpy_free_obj, mp_obj_port_malloc_helper and
+// mp_obj_new_port_tuple: CircuitPython's own, supervisor/shared/port.c (TLSF over the board's pool, the memory
+// model, TODO M); this port gives the pool's bounds (port_heap_get_bottom, port_heap_get_top).
 
 // (The GC heap starts in port_mem and grows with new areas when it's full
 // between safe points: gccollect.c.)

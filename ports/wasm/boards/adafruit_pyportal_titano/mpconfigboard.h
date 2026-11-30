@@ -32,3 +32,7 @@
 // The pins the real board keeps in use from the start (common-hal/microcontroller/Pin.c: in use through every
 // reset, so claiming one raises "... in use"): the QSPI flash (ports/atmel-samd/supervisor/qspi_flash.c: PA08-PA11 data, PB10 clock, PB11 chip select, given to the QSPI peripheral, so pin_number_is_free sees them in use).
 #define CHIP_PIN_MASK_RESET_FORBIDDEN ((0xFULL << 8) | (1ULL << (32 + 10)) | (1ULL << (32 + 11)))
+
+// The board's pool, its GC heap and port_malloc's together (the memory model, TODO M): from CircuitPython 10.3.2's
+// real firmware for it, built with the Arm toolchain its CI pins (15.2.Rel1): SAMD51: _ebss 0x20003B48 to _estack 0x2003FFF8 less 24 KB + 1 KB of stacks.
+#define CIRCUITPY_WASM_POOL_SIZE (221360)

@@ -59,10 +59,13 @@
 #include "shared-module/displayio/__init__.h"
 #endif
 
+#include "supervisor/port.h"         // port_malloc, the port heap (supervisor/shared/port.c)
+#include "supervisor/port_heap.h"    // port_heap_get_largest_free_size
+
 #if MICROPY_ENABLE_GC
 
 #ifndef PORT_GC_GROWTH_MAX
-#define PORT_GC_GROWTH_MAX (256u * 1024u * 1024u)   // the most the heap may grow by (beyond port_mem's)
+#define PORT_GC_GROWTH_MAX (256u * 1024u * 1024u)   // the most the heap may overflow the board's pool by (below)
 #endif
 
 #ifndef WASM_GC_COLLECT_ANYWHERE
@@ -72,9 +75,10 @@
 bool wasm_vm_called_from_python(mp_obj_t callee);   // port/vm_abort.c
 
 static bool gc_pending;
-static size_t gc_grown;              // bytes of heap areas added
+static size_t gc_grown;              // bytes of heap areas taken from the host, beyond the board's pool (below)
 static bool limit_reached;           // the heap could grow no further, since the last collection
 static bool limit_noted;             // the console has said so, in this VM
+static bool overflow_live;           // after the last collection the heap still held overflow: live data beyond the pool
 
 // scan_stack: also scan the C stack (an explicit gc.collect(), with the VM's
 // frames under it), up to its top (the linker's __stack_high, port/port_step.c core_init).
@@ -137,6 +141,16 @@ void port_gc_safe_point(void) {
         return;
     }
     collect_now(false);
+    // Out of the board's memory only if the live data itself exceeds the pool: an overflow area can outlive the
+    // collection for a few small live objects in it while the pool has plenty of room (seen: 27 KB live in a 420 KB
+    // pool, 256 KB of overflow kept, then MemoryError for 12 bytes, which a board, collecting early, never meets).
+    if (gc_grown > 0) {
+        gc_info_t info;
+        gc_info(&info);
+        overflow_live = info.used > (size_t)((uint8_t *)port_heap_get_top() - (uint8_t *)port_heap_get_bottom());
+    } else {
+        overflow_live = false;
+    }
     if (limit_reached) {
         limit_reached = false;
         // The heap had grown to its limit, and now that a collection could run, most of it
@@ -161,6 +175,7 @@ void port_gc_vm_started(void) {
     gc_pending = false;
     limit_reached = false;
     limit_noted = false;
+    overflow_live = false;
 }
 
 // gc.collect() (py/modgc.c's MICROPY_PORT_GC_COLLECT_EXPLICIT).
@@ -172,19 +187,62 @@ void port_gc_collect_explicit(void *self) {
     }
 }
 
-// How much more the heap may grow (py/gc.c's gc_try_add_heap).
+// The heap's growth, as a board's (the memory model, TODO M): CircuitPython's MP_PLAT_ALLOC_HEAP is
+// port_malloc(size, false) and its gc_get_max_new_split the port heap's largest free block (main.c:1203), the
+// port heap being TLSF over the board's pool (supervisor/shared/port.c).  One difference, this simulator's: it
+// collects only at a safe point (port_gc_safe_point, the start of a frame; gc_collect above only asks), where a
+// board collects at once.  So while a collection is pending, a board would have collected and gone on, and the heap
+// may grow beyond the pool from the host's memory (up to PORT_GC_GROWTH_MAX); the collection then runs at the safe
+// point and the areas it empties go back (py/gc.c frees an empty area through MP_PLAT_FREE_HEAP).  Without this a
+// program a board runs would fail here with MemoryError on a small board.  (WASM_GC_COLLECT_ANYWHERE builds collect
+// at once, as a board: no overflow.)
+static bool in_pool(const void *p) {
+    return (const uint32_t *)p >= port_heap_get_bottom() && (const uint32_t *)p < port_heap_get_top();
+}
+
+// Only what a board's collection could make room for: no area bigger than that room (collectable_room: a board
+// could never take it), and none while the last collection left live data beyond the pool (the program is out of the board's memory:
+// the next allocation that needs more raises MemoryError, as on the board, at most a frame later).
+static bool may_overflow(void) {
+    return gc_pending && !overflow_live;
+}
+// The room a board's collection could make for a new area: the pool's largest free block, and the heap's areas in
+// the pool after its first, which a collection gives back when it empties them (the first area, the VM's start, and
+// the Python stack never go).  An upper bound (freed areas needn't join the free block), not the whole pool.
+static size_t collectable_room(void) {
+    size_t room = port_heap_get_largest_free_size();
+    for (mp_state_mem_area_t *a = MP_STATE_MEM(area).next; a != NULL; a = a->next) {
+        if (in_pool(a)) {
+            room += (size_t)(a->gc_pool_end - (uint8_t *)a);
+        }
+    }
+    return room;
+}
+
 size_t gc_get_max_new_split(void) {
+    size_t pool = port_heap_get_largest_free_size();
+    if (!may_overflow()) {
+        return pool;                // as main.c:1203: the board's limit
+    }
     size_t left = gc_grown < PORT_GC_GROWTH_MAX ? PORT_GC_GROWTH_MAX - gc_grown : 0;
+    size_t room = collectable_room();
+    if (left > room) {
+        left = room;                // no area bigger than a board's collection could make room for
+    }
     if (left < 4096) {
         limit_reached = true;       // less than any new area needs: the next growth fails
     }
-    return left;
+    return pool > left ? pool : left;
 }
 
-// A new heap area (MP_PLAT_ALLOC_HEAP), with its size kept in front of it so
-// freeing it (an area the sweep found empty) gives the growth back.
+// MP_PLAT_ALLOC_HEAP: port_malloc, as CircuitPython's; the host's only while a collection is pending, its size kept
+// in front of it so freeing it gives the overflow back.
 #define AREA_HEADER 16              // keeps the area 16-byte aligned
 void *port_gc_alloc_heap(size_t size) {
+    void *area = port_malloc(size, false);
+    if (area != NULL || !may_overflow() || size > collectable_room()) {
+        return area;
+    }
     uint8_t *p = malloc(size + AREA_HEADER);
     if (p == NULL) {
         return NULL;
@@ -194,8 +252,12 @@ void *port_gc_alloc_heap(size_t size) {
     return p + AREA_HEADER;
 }
 
-// MP_PLAT_FREE_HEAP.
+// MP_PLAT_FREE_HEAP: back where it came from.
 void port_gc_free_heap(void *area) {
+    if (in_pool(area)) {
+        port_free(area);
+        return;
+    }
     uint8_t *p = (uint8_t *)area - AREA_HEADER;
     gc_grown -= *(size_t *)p;
     free(p);

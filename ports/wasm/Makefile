@@ -115,6 +115,7 @@ QSTR_GLOBAL_DEPENDENCIES += $(VARIANT_DIR)/mpconfigvariant.h
 CIRCUITPY_ULAB ?= 1
 ifeq ($(CIRCUITPY_ULAB),1)
 GIT_SUBMODULES += extmod/ulab
+GIT_SUBMODULES += lib/tlsf         # (supervisor/shared/port.c's port heap: the memory model, TODO M)
 ifeq ($(wildcard $(TOP)/extmod/ulab/code/ulab.c)$(filter submodules,$(MAKECMDGOALS)),)
 $(error ulab is on but extmod/ulab is empty: run make submodules (with the same VARIANT and BOARD) first)
 endif
@@ -242,7 +243,7 @@ LDFLAGS += --target=wasm32-wasip1 --sysroot=$(WASI_SYSROOT)
 LDFLAGS += -mexec-model=reactor
 LDFLAGS += -fwasm-exceptions       # (-mllvm -wasm-enable-sjlj is for compiling: CFLAGS)
 LDFLAGS += -lsetjmp -lwasi-emulated-process-clocks
-LDFLAGS += -Wl,--initial-memory=4194304
+LDFLAGS += -Wl,--initial-memory=8388608   # (8 MB: the board's pool is static memory now, the memory model; a 2 MB pool and the rest need about 5)
 LDFLAGS += -Wl,-z,stack-size=524288
 LDFLAGS += -Wl,--export=malloc -Wl,--export=free
 LDFLAGS += $(LDFLAGS_MOD) $(LDFLAGS_EXTRA)
@@ -268,6 +269,7 @@ SRC_C += \
 	port/port_step.c \
 	port/wasi_mphal.c \
 	supervisor/port.c \
+	supervisor/shared/port.c \
 	supervisor/stubs.c \
 	supervisor/compile.c \
 	supervisor/shared/serial.c \
@@ -503,6 +505,9 @@ endif
 ifneq ($(PROTOMATTER_CFLAGS),)
 $(BUILD)/lib/protomatter/src/core.o: $(CONFIG_STAMP)
 endif
+
+# TLSF, the port heap's allocator (supervisor/shared/port.c), as CircuitPython's supervisor/supervisor.mk adds it.
+SRC_C_NO_QSTR += lib/tlsf/tlsf.c
 
 OBJ = $(PY_O)
 OBJ += $(addprefix $(BUILD)/, $(SRC_C:.c=.o))
