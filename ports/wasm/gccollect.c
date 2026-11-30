@@ -79,6 +79,15 @@ static size_t gc_grown;              // bytes of heap areas taken from the host,
 static bool limit_reached;           // the heap could grow no further, since the last collection
 static bool limit_noted;             // the console has said so, in this VM
 static bool overflow_live;           // after the last collection the heap still held overflow: live data beyond the pool
+// The host's option to run without the board's memory limits (not board-like: for testing whether a program fails only
+// for memory; the user, 2026-11-30): the heap then grows from the host's memory whenever the pool can't take it, none
+// of the caps below.  A chip reset restores it as the power-on image has it (D36: the image is taken at boot, after the
+// hosts set it), so the hosts set it again after one, for a change made since (the page's memory select).
+static bool memory_unlimited;
+__attribute__((export_name("cp_set_memory_unlimited")))
+void cp_set_memory_unlimited(int on) {
+    memory_unlimited = on != 0;
+}
 
 // scan_stack: also scan the C stack (an explicit gc.collect(), with the VM's
 // frames under it), up to its top (the linker's __stack_high, port/port_step.c core_init).
@@ -204,7 +213,7 @@ static bool in_pool(const void *p) {
 // could never take it), and none while the last collection left live data beyond the pool (the program is out of the board's memory:
 // the next allocation that needs more raises MemoryError, as on the board, at most a frame later).
 static bool may_overflow(void) {
-    return gc_pending && !overflow_live;
+    return memory_unlimited || (gc_pending && !overflow_live);
 }
 // The room a board's collection could make for a new area: the pool's largest free block, and the heap's areas in
 // the pool after its first, which a collection gives back when it empties them (the first area, the VM's start, and
@@ -225,7 +234,7 @@ size_t gc_get_max_new_split(void) {
         return pool;                // as main.c:1203: the board's limit
     }
     size_t left = gc_grown < PORT_GC_GROWTH_MAX ? PORT_GC_GROWTH_MAX - gc_grown : 0;
-    size_t room = collectable_room();
+    size_t room = memory_unlimited ? left : collectable_room();
     if (left > room) {
         left = room;                // no area bigger than a board's collection could make room for
     }
@@ -240,7 +249,7 @@ size_t gc_get_max_new_split(void) {
 #define AREA_HEADER 16              // keeps the area 16-byte aligned
 void *port_gc_alloc_heap(size_t size) {
     void *area = port_malloc(size, false);
-    if (area != NULL || !may_overflow() || size > collectable_room()) {
+    if (area != NULL || !may_overflow() || (!memory_unlimited && size > collectable_room())) {
         return area;
     }
     uint8_t *p = malloc(size + AREA_HEADER);

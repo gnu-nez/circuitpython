@@ -6,7 +6,8 @@
 // at start small (the 8 KB heap, not the 507 KB every board had before); the largest bytearray between 80% of the pool
 // less the Python stack and the first area, and that remainder (the GC's own table and TLSF's size classes take the
 // rest; a board's arithmetic); a bytearray the size of the pool raising MemoryError (before, a 16 MB one fit on the
-// CPX); settings.toml's starting heap taking effect; a soft reload giving the memory back.
+// CPX); settings.toml's starting heap taking effect; a soft reload giving the memory back; the no-limits option, kept
+// through a chip reset.
 //   node sim_tests/memory/test_memory_model.mjs        (from ports/wasm; the boards built)
 import { Simulator } from '../../mcp/simulator.mjs';
 import { tempDir } from '../tmpdir.mjs';
@@ -74,6 +75,25 @@ for (const board of ['circuitplayground_express', 'adafruit_pyportal', 'adafruit
     const pool = define('adafruit_feather_rp2040_rfm', 'CIRCUITPY_WASM_POOL_SIZE');
     const rs = await run('adafruit_feather_rp2040_rfm', { 'code.py': probe.replace('POOL', String(pool)) }, 2);
     check(rs.length === 2 && rs[0].largest > 0 && rs[0].largest === rs[1].largest, `adafruit_feather_rp2040_rfm: a second run reaches the same largest bytearray (${rs.map((x) => x.largest).join(', ')}): the memory given back`, rs);
+}
+// The no-limits option (not board-like, for testing; the user, 2026-11-30): the CPX takes 1 MB with it and not without.
+// Set while running (as the page's memory select), it's kept through a chip reset: the reset restores the power-on
+// image, taken at boot with the board's memory, and the host sets the option again.
+for (const memory of ['unlimited', 'board']) {
+    const drive = tempDir('memunl-');
+    writeFileSync(path.join(drive, 'code.py'), 'try:\n    b = bytearray(1000000)\n    print("UNL fits")\nexcept MemoryError:\n    print("UNL MemoryError")\n');
+    const sim = new Simulator({ board: 'circuitplayground_express', drive });     // booted with the board's memory
+    await sim.start();
+    sim.setMemory(memory);                 // changed while running
+    sim.runFile('/code.py');               // (start doesn't run it; a chip reset does, below)
+    const runs = () => (sim.readConsole({ all: true }).match(/UNL (fits|MemoryError)/g) || []);
+    await sim.waitFor({ timeoutMs: 30000, until: () => runs().length >= 1 });
+    sim.pressReset();                      // a chip reset (D36), then code.py again
+    await sim.waitFor({ timeoutMs: 30000, until: () => runs().length >= 2 });
+    const r = runs();
+    sim.close();
+    const want = memory === 'unlimited' ? 'UNL fits' : 'UNL MemoryError';
+    check(r.length >= 2 && r[0] === want && r[1] === want, `circuitplayground_express, memory '${memory}' set while running: a 1 MB bytearray ${memory === 'unlimited' ? 'fits' : 'raises MemoryError'}, before and after a chip reset (${r.join(', ')})`, r);
 }
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);

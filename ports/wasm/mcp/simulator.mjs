@@ -84,7 +84,7 @@ export class Simulator {
     // module wires them), seed false (the drive isn't filled from its folder at power-on: stageFolders puts
     // what's wanted there), quiet (no notes of the simulator's own in the console), onOutput(text).
     constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null, custom = null,
-        seed = true, quiet = false, attach = null, mac = null }) {
+        seed = true, quiet = false, attach = null, mac = null, memory = 'board'}) {
         // mac: this board's Wi-Fi radio MAC ("7c:df:a1:00:5e:02"), as each real board has its own; null: the per-port one
         // (modules/network_sim/wifi.py).  Two boards of one kind on the same air (ESP-NOW) need two.
         this.macOption = mac;
@@ -115,6 +115,10 @@ export class Simulator {
         this._readPos = 0;
         this._timer = null;
         this._ex = null;
+        // 'board': the board's memory (its real pool: the memory model); 'unlimited': none of its limits, not board-like,
+        // for testing whether a program fails only for memory.
+        if (!['board', 'unlimited'].includes(memory)) throw new Error(`memory: 'board' or 'unlimited', not ${memory}`);
+        this._memory = memory;
         this.devices = {};
         this.started = 0;
         this.pose.onChange(() => this._applyPose());
@@ -160,6 +164,7 @@ export class Simulator {
             wasiOptions: { returnOnExit: true, stdin: devNull, stdout: 2, stderr: 2 },
             onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
         this._ex = ex;
+        ex.cp_set_memory_unlimited?.(this._memory === 'unlimited' ? 1 : 0);   // the board's memory, or none of its limits
         this._serialQueue = [];            // a new board: nothing typed into the last one waits
         if (!this.seed) ex.cp_fat_set_seed?.(0);      // (before the first frame mounts the drive)
         this._loadDriveImage();            // a FAT build given an image: it's the drive (before the first frame mounts it)
@@ -198,6 +203,14 @@ export class Simulator {
         const localSeconds = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 1000);
         this._ex.wasm_rtc_set_unix?.(localSeconds);
         this._clockFromHost = true;
+    }
+
+    /** The board's memory ('board') or none of its limits ('unlimited', not board-like), from now on, and kept through
+     *  a chip reset: as the page's memory select. */
+    setMemory(memory) {
+        if (!['board', 'unlimited'].includes(memory)) throw new Error(`memory: 'board' or 'unlimited', not ${memory}`);
+        this._memory = memory;
+        this._ex?.cp_set_memory_unlimited?.(memory === 'unlimited' ? 1 : 0);
     }
 
     /** The board's RESET button (as the page's Reset): a chip reset (D36: the memory back to its power-on image, what
@@ -316,6 +329,7 @@ export class Simulator {
         // A chip reset the firmware asked for (D36: js/chip-reset.mjs): the memory back to its power-on image, what the
         // chip keeps kept; then this run's own settings again, and code.py's end announced as a board's (if it's there).
         if (chipResetIfPending(this._ex, this._powerOn)) {
+            this._ex.cp_set_memory_unlimited?.(this._memory === 'unlimited' ? 1 : 0);   // (a chip reset restores the power-on image, taken at boot: set again, for a change made since)
             this._ex.wasm_set_power?.(this.power === 'battery' ? 0 : 1);
             if (this.driveShared) this._ex.cp_drive_set_shared?.(1);
             this._announceEnd = existsSync(path.join(this.drive, 'code.py'));

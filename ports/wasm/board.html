@@ -209,6 +209,8 @@
           <input type="range" id="volume" min="0" max="100" value="80" style="width:70px;vertical-align:middle" title="Volume" aria-label="Volume"></label>
         <select id="speed" title="How fast the board runs Python: as fast as this computer can, or about as fast as the real board (for code whose timing depends on the chip being slow)" aria-label="Board speed">
           <option value="full">full speed</option><option value="board">about the real board</option></select>
+        <select id="memory" title="The board's memory: as the real board's (its RAM, what CircuitPython leaves it), or no memory limits, which no board has (for testing whether a program fails only for memory)">
+          <option value="board">board's memory</option><option value="unlimited">no memory limits (not board-like)</option></select>
         <select id="power" title="How the board is powered: over USB CircuitPython only pretends to deep sleep (with its messages); on battery it really sleeps (silent; reset_reason DEEP_SLEEP_ALARM after)" aria-label="Power" hidden>
           <option value="usb">USB power</option><option value="battery">battery</option></select>
         <button id="stop" title="Ctrl-C">Stop</button>
@@ -1156,6 +1158,13 @@ async function start() {
         if (!realSpeed(entry.id)) $('speed').querySelector('[value="board"]').disabled = true;
         try { const v = localStorage.getItem('cpwasm-speed'); if (v && realSpeed(entry.id)) $('speed').value = v; } catch { /* no storage */ }
         $('speed').onchange = () => { try { localStorage.setItem('cpwasm-speed', $('speed').value); } catch { /* no storage */ } };
+    }
+    // The board's memory, or none of its limits (not board-like): kept in the browser, applied to the board as it runs.
+    {
+        try { const v = localStorage.getItem('cpwasm-memory'); if (v === 'board' || v === 'unlimited') $('memory').value = v; } catch { /* no storage */ }
+        const applyMemory = () => board?.setMemoryUnlimited?.($('memory').value === 'unlimited');
+        applyMemory();
+        $('memory').onchange = () => { try { localStorage.setItem('cpwasm-memory', $('memory').value); } catch { /* no storage */ } applyMemory(); };
     }
     $('run').onclick = () => { startAudio(); run(); };
     if (audio) $('soundWrap').hidden = false;

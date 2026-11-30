@@ -150,6 +150,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
         fatWrites: () => call({ t: 'board', method: 'fatWrites', args: [] }),
         makeDir: (path) => call({ t: 'board', method: 'makeDir', args: [path] }),
         setBudget: (us) => call({ t: 'board', method: 'setBudget', args: [us] }),
+        setMemoryUnlimited: (on) => call({ t: 'board', method: 'setMemoryUnlimited', args: [on] }),
         setPower: (usb) => call({ t: 'board', method: 'setPower', args: [usb] }),
         sleepReport: (reset = false) => call({ t: 'board', method: 'sleepReport', args: [reset] }),
         hasDir: (path) => call({ t: 'board', method: 'hasDir', args: [path] }),

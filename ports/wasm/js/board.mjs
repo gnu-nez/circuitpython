@@ -371,6 +371,13 @@ export class CircuitPython {
     /** The board's power: true over USB (CircuitPython pretends to deep sleep), false on battery (it really sleeps). */
     setPower(usb) { this._usbPower = Boolean(usb); this._exports?.wasm_set_power?.(usb ? 1 : 0); return Boolean(usb); }
 
+    /** The board's memory (its real pool), or none of its limits (on: not board-like, for testing whether a program
+     *  fails only for memory); from now on, and kept through a chip reset. */
+    setMemoryUnlimited(on) {
+        this._memoryUnlimited = !!on;
+        this._exports?.cp_set_memory_unlimited?.(this._memoryUnlimited ? 1 : 0);
+    }
+
     /** The VM's microseconds for each 1/60 s (the board speed setting; 0 or 8000: full speed); each
      *  frame gets its part by the time since the last one (js/speed.mjs frameBudget). */
     setBudget(us) { this.budgetUs = us; return us; }
@@ -948,6 +955,10 @@ export class CircuitPython {
 
         if (this._statusEl) this._statusEl.textContent = 'Initializing...';
 
+        // Memory as the board's, or without its limits (not board-like, for testing: the memory model's option).
+        this._memoryUnlimited = !!options.memoryUnlimited;
+        this._exports.cp_set_memory_unlimited?.(this._memoryUnlimited ? 1 : 0);
+
         // Configure debug output before chassis_init so init messages respect it.
         // Explicit option takes priority; otherwise check settings.toml.
         if (options.debug !== undefined) {
@@ -1334,6 +1345,7 @@ export class CircuitPython {
             if (this._driveShared) this._exports.cp_drive_set_shared?.(1);
             if (this._usbPower !== undefined) this._exports.wasm_set_power?.(this._usbPower ? 1 : 0);
             if (this._debugLevel !== undefined) this._exports.cp_set_debug(this._debugLevel);
+            this._exports.cp_set_memory_unlimited?.(this._memoryUnlimited ? 1 : 0);   // (a chip reset restores the power-on image, taken at boot: set again, for a change made since)
             const fat = this._fatFor('/code.py');
             this._ctx0IsCode = fat ? (fat.list('/') || []).some((f) => !f.dir && f.name.toLowerCase() === 'code.py')
                 : Boolean(this._wasi?.readFile('/code.py'));
