@@ -19,7 +19,9 @@ def key(x):
     return -x
 print("sorted", sorted(list(range(50)), key=key)[:3])
 
-big = list(map(lambda i: [i] * 50, range(3000)))  # allocating from C, no safe point: the heap grows
+big = list(map(lambda i: [i] * 50, range(1000)))  # allocating from C, no safe point: the heap grows
+# (1,000 lists, about 216 KB live: within the generic boards' pool, the Pico 2 W's 420 KB; 3,000, about 650 KB, more than a
+# board has, passed only by the memory model's overflow while a collection waits, and the GC stress build raised MemoryError.)
 print("map", len(big), big[-1][0], len(big[-1]))
 big = None
 

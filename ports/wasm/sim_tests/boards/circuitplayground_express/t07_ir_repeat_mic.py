@@ -8,7 +8,9 @@ pulses = [p[i] for i in range(len(p))]
 repeats = sum(1 for i in range(len(pulses) - 2) if 8000 < pulses[i] < 10000 and 2000 < pulses[i + 1] < 3000 and pulses[i + 2] < 700)
 print("code pulses", len(pulses) - 3 * repeats, "repeats", repeats)
 mic = audiobusio.PDMIn(board.MICROPHONE_CLOCK, board.MICROPHONE_DATA, sample_rate=16000, bit_depth=16)
-buf = array.array("H", [0] * 1600)
+# (From bytes, which MicroPython takes as the array's memory: [0] * 1600 made a 6.4 KB list beside the 3.2 KB array,
+# about all a CPX's heap allows at once; the GC stress build, collecting as a board does, raised MemoryError there.)
+buf = array.array("H", bytes(3200))
 mic.record(buf, len(buf))
 crossings = sum(1 for i in range(1, len(buf)) if (buf[i - 1] < 32768) != (buf[i] < 32768))
 print("mic tone Hz", round(crossings / 2 / 0.1, -1))

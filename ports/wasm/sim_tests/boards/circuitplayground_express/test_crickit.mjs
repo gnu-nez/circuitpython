@@ -16,6 +16,19 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if
 const drive = await tempDir('crickit-');
 await mkdir(path.join(drive, 'lib'));
 for (const l of ['adafruit_crickit.py', 'adafruit_seesaw', 'adafruit_motor', 'adafruit_pixelbuf.py']) await cp(path.join(B, l), path.join(drive, 'lib', l), { recursive: true });
+// As .mpy, as a CPX's user installs them (the bundle for CircuitPython 10's .mpy): compiling their .py source takes more
+// than a CPX's heap has, there as here since the memory model (466).  Compiled by this tree's mpy-cross.
+const { execFileSync } = await import('node:child_process');
+const { readdirSync, statSync, unlinkSync } = await import('node:fs');
+const mpyCross = path.join(path.dirname(new URL(import.meta.url).pathname), '../../../../../mpy-cross/build/mpy-cross');
+const asMpy = (dir) => {
+    for (const f of readdirSync(dir)) {
+        const p = path.join(dir, f);
+        if (statSync(p).isDirectory()) asMpy(p);
+        else if (f.endsWith('.py')) { execFileSync(mpyCross, ['-o', p.slice(0, -3) + '.mpy', p]); unlinkSync(p); }
+    }
+};
+asMpy(path.join(drive, 'lib'));
 await writeFile(path.join(drive, 'code.py'), [
     'import time', 'from adafruit_crickit import crickit',
     'crickit.servo_1.angle = 90', 'crickit.servo_2.angle = 0', 'crickit.dc_motor_1.throttle = 0.5', 'crickit.dc_motor_2.throttle = -1',
@@ -35,8 +48,8 @@ check(out && out.servos[0].angle === 90 && out.servos[1].angle === 0 && out.moto
     `outputs: servos ${out?.servos.map((s) => s.angle)}, motors ${out?.motors}, drive 1 ${out?.drives[0]}`);
 check(out?.neopixels.length === 3 && out.neopixels.every((c) => c.join() === '255,0,0'), 'NeoPixels: 3 red');
 check(/ready True False/.test(sim.readConsole({ all: true })), 'a pulled-up signal reads True, an untouched pad False');
-sim.devices.crickit.setSignal(1, 0);
-sim.devices.crickit.touch(1, true);
+sim.devices.crickit?.setSignal(1, 0);
+sim.devices.crickit?.touch(1, true);
 await sim.waitFor({ timeoutMs: 5000, until: () => /pressed and touched/.test(sim.readConsole({ all: true })) });
 check(/pressed and touched/.test(sim.readConsole({ all: true })), 'grounding signal 1 and touching pad 1 reach the program');
 sim.close();
@@ -46,6 +59,7 @@ sim.close();
 const drive2 = await tempDir('crickit-');
 await mkdir(path.join(drive2, 'lib'));
 for (const l of ['adafruit_crickit.py', 'adafruit_seesaw', 'adafruit_motor', 'adafruit_pixelbuf.py']) await cp(path.join(B, l), path.join(drive2, 'lib', l), { recursive: true });
+asMpy(path.join(drive2, 'lib'));
 await writeFile(path.join(drive2, 'code.py'), [
     'from adafruit_crickit import crickit', 'from adafruit_motor import stepper',
     'for _ in range(10):', '    crickit.stepper_motor.onestep(direction=stepper.FORWARD)',

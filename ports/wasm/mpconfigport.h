@@ -177,7 +177,9 @@ typedef long mp_off_t;
 #ifndef MICROPY_QSTR_BYTES_IN_HASH
 #define MICROPY_QSTR_BYTES_IN_HASH  (1)
 #endif
+#ifndef MICROPY_GC_ALLOC_THRESHOLD     // (0 as a board's, no gc.threshold(); 1 only in the GC stress build, GC_STRESS=1)
 #define MICROPY_GC_ALLOC_THRESHOLD  (0)
+#endif
 #define MICROPY_MODULE_OVERRIDE_MAIN_IMPORT (1)
 #define MICROPY_PY_SYS_PATH_ARGV_DEFAULTS (0)   // (CircuitPython 1: the port sets sys.path itself; what a program sees is checked against a board's)
 #define MICROPY_PY_SYS_EXECUTABLE (0)   // (0, as CircuitPython: nothing here uses it; the fidelity gate, 2026-11-23)
@@ -267,12 +269,17 @@ typedef struct {
     uint32_t unum;          // the call's argument counts (positional in the low byte, keyword in the next)
 } wasm_call_site_t;
 extern wasm_call_site_t wasm_call_site;
+#if WASM_CALL_HOOK_OFF
+// A benchmark build only (CALL_HOOK_OFF=1; FUTURE-WORK: the call hook's cost): no hook, so no pause inside a call.
+#define MICROPY_VM_HOOK_CALL
+#else
 #define MICROPY_VM_HOOK_CALL \
     wasm_call_site.code_state = code_state; \
     wasm_call_site.ip = ip; \
     wasm_call_site.sp = sp; \
     wasm_call_site.exc_sp_idx = MP_CODE_STATE_EXC_SP_IDX_FROM_PTR(exc_stack, exc_sp); \
     wasm_call_site.unum = unum;
+#endif
 
 // Background callbacks: CircuitPython's own queue (supervisor/shared/background_callback.c), run
 // through the port's wasm_background_run_all (port/vm_abort.c), which lets the pause code know

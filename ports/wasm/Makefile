@@ -599,6 +599,21 @@ NODE ?= $(shell which node)
 # full of live objects (a collection every few allocations).  Give it a build
 # folder of its own (BUILD=...).
 WASM_OPT ?= $(shell command -v wasm-opt 2>/dev/null)
+# GC_STRESS=1: a test build, not for fidelity (FUTURE-WORK, the GC stress build): a collection after every GC_STRESS_BYTES
+# allocated, anywhere (so SPILL_POINTERS=1: the usual build only asks, and collects at the next safe point), to find C code
+# holding a pointer the collector doesn't see.  Give it a build folder of its own (BUILD=...).
+# CALL_HOOK_OFF=1: a benchmark build only (FUTURE-WORK: the call hook's cost): MICROPY_VM_HOOK_CALL empty, so a
+# program can't pause inside a call.  Give it a build folder of its own (BUILD=...).
+CALL_HOOK_OFF ?= 0
+ifeq ($(CALL_HOOK_OFF),1)
+CFLAGS += -DWASM_CALL_HOOK_OFF=1
+endif
+GC_STRESS ?= 0
+GC_STRESS_BYTES ?= 4096
+ifeq ($(GC_STRESS),1)
+SPILL_POINTERS = 1
+CFLAGS += -DMICROPY_GC_ALLOC_THRESHOLD=1 -DWASM_GC_STRESS_BYTES=$(GC_STRESS_BYTES)
+endif
 SPILL_POINTERS ?= 0
 ifeq ($(SPILL_POINTERS),1)
 WASM_OPT_FLAGS ?= -O2 --spill-pointers

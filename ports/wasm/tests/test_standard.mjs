@@ -92,8 +92,10 @@ const memAddr = exports.cp_port_memory_addr();
 const memSize = exports.cp_port_memory_size();
 console.log(`OK: port_mem at 0x${memAddr.toString(16)}, ${memSize} bytes`);
 
-if (memSize < 512 * 1024) {
-    console.error(`FAIL: port_mem too small: ${memSize} (expected >= 512K for GC heap)`);
+// (The generic boards' pool, the Pico 2 W's 420,644 bytes, in port_mem with the rest: the memory model, 466.  It was
+// 512K, the static GC heap every board had before.)
+if (memSize < 420644) {
+    console.error(`FAIL: port_mem too small: ${memSize} (expected at least the generic boards' pool, 420,644 bytes)`);
     process.exit(1);
 }
 

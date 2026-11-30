@@ -11,6 +11,8 @@ const wasm = await WebAssembly.compile(wasmBytes);
 
 const wasi = new WASI({ version: 'preview1', preopens: { '/': '.' } });
 
+const regions = new Map();
+let memory = () => null;          // (the instance's memory, once there is one)
 const imports = {
     ...wasi.getImportObject(),
     // (Any host function not listed answers 0: these tests run the core, and a new one, as the audio streams'
@@ -28,12 +30,17 @@ const imports = {
         unregisterPinListener: (pin) => {},
     },
     memfs: {
-        register: (pathPtr, pathLen, dataPtr, dataSize) => {},
+        // The port's regions by name, as the hosts find them (js/node-host.mjs): where /port/state and /hal/gpio are,
+        // whatever port_memory_t's layout (the memory model, 466, moved every field after the heap).
+        register: (pathPtr, pathLen, dataPtr, dataSize) => {
+            regions.set(new TextDecoder().decode(new Uint8Array(memory().buffer, pathPtr, pathLen)), { addr: dataPtr, size: dataSize });
+        },
     },
 };
 
 const instance = await WebAssembly.instantiate(wasm, imports);
 const ex = instance.exports;
+memory = () => ex.memory;
 const mem = new DataView(ex.memory.buffer);
 
 try { wasi.initialize(instance); } catch {}
@@ -43,16 +50,12 @@ const portMemAddr = ex.cp_port_memory_addr();
 const portMemSize = ex.cp_port_memory_size();
 
 // ── Helper: read a GPIO slot ──
-// port_memory_t layout: gc_heap(512K) + pystack(8K) + port_state(32)
-// + hal_gpio(32*12) + ...
-// We need the offset of hal_gpio within port_memory_t.
-// From the struct: gc_heap=524288, pystack=8192, state=32
-// → gpio starts at 524288+8192+32 = 532512
-const GPIO_OFFSET = 524288 + 8192 + 32;
+// Where the slots are, by name from the port's regions (they were offsets into port_memory_t's old layout, which
+// the memory model changed).
 const GPIO_SLOT_SIZE = 12;
 
 function gpioSlotAddr(pin) {
-    return portMemAddr + GPIO_OFFSET + pin * GPIO_SLOT_SIZE;
+    return regions.get('/hal/gpio').addr + pin * GPIO_SLOT_SIZE;
 }
 
 function readGpioSlot(pin) {
@@ -149,7 +152,7 @@ const t0 = Math.floor(performance.now() * 1000);
 ex.chassis_frame(t0, 10000);
 
 // Read elapsed_us from port_state (offset 20 within state struct)
-const stateAddr = portMemAddr + GPIO_OFFSET - 32;  // state is just before hal_gpio
+const stateAddr = regions.get('/port/state').addr;
 const elapsedUs = new DataView(ex.memory.buffer).getUint32(stateAddr + 20, true);
 assert(elapsedUs >= 0 && elapsedUs < 100000, `elapsed_us should be reasonable, got ${elapsedUs}`);
 console.log(`  elapsed_us: ${elapsedUs}`);
@@ -162,7 +165,9 @@ console.log(`  phase: ${phase} (IDLE)`);
 
 // ── Test 7: Port memory size sanity ──
 console.log('Test 7: Port memory layout');
-assert(portMemSize >= 532000, `port_mem should be >= 532K, got ${portMemSize}`);
+// (Each board's size now: the memory model, 466.  The regions the hosts read are inside it.)
+const inside = [...regions.values()].every((r) => r.addr >= portMemAddr && r.addr + r.size <= portMemAddr + portMemSize);
+assert(regions.has('/port/state') && regions.has('/hal/gpio') && inside, `port_mem (${portMemSize} bytes) should hold the regions the hosts read (${regions.size})`);
 console.log(`  port_mem: ${portMemSize} bytes (${(portMemSize/1024).toFixed(1)}K)`);
 
 // ── Test 8: Ctrl-D triggers soft reboot (goes to IDLE) ──

@@ -323,6 +323,11 @@ static void core_init(void) {
     size_t heap_size = 0;
     _vm_heap = vm_allocate("CIRCUITPY_HEAP_START_SIZE", CIRCUITPY_HEAP_START_SIZE, &heap_size);
     gc_init(_vm_heap, _vm_heap + heap_size);
+    #ifdef WASM_GC_STRESS_BYTES
+    // The GC stress build (GC_STRESS=1, a test build): a collection after every WASM_GC_STRESS_BYTES allocated, as
+    // gc.threshold(WASM_GC_STRESS_BYTES) would set it (py/modgc.c: the amount in blocks).
+    MP_STATE_MEM(gc_alloc_threshold) = WASM_GC_STRESS_BYTES / MICROPY_BYTES_PER_GC_BLOCK;
+    #endif
     extern void port_gc_vm_started(void);       // gccollect.c
     port_gc_vm_started();
 
