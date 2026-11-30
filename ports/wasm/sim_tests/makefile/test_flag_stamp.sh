@@ -21,4 +21,6 @@ grep -q '^\$(filter-out \$(PORT_OWN_OBJ),\$(OBJ)): CFLAGS += \$(BOARD_FLOAT_FLAG
 # picolibc's maths objects (the MagTag, D39) depend on no generated header, so the stamp's cleaning doesn't reach them:
 # their rule depends on the stamp file instead (without it sf_sin.o kept the old flags' code, 2026-11-29).
 grep -q '^\$(BUILD)/\$(PICOLIBC_DIR)/%.o: \$(PICOLIBC_DIR)/%.c \$(CONFIG_STAMP)$' Makefile; check $? "picolibc's objects depend on the settings stamp (they depend on no generated header)"
+# Protomatter's core.o flags (rgbmatrix's boards) likewise: named, in the stamp's text, core.o on the stamp file.
+grep -q '^CONFIG_TEXT += | protomatter: \$(PROTOMATTER_CFLAGS)$' Makefile && grep -q '^\$(BUILD)/lib/protomatter/src/core.o: \$(CONFIG_STAMP)$' Makefile; check $? "Protomatter's core.o flags in the stamp, and core.o depending on the stamp file"
 if [ $failed = 0 ]; then echo "== all passed (0 failed)"; exit 0; else echo "== FAILED ($failed failed)"; exit 1; fi

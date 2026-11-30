@@ -440,6 +440,11 @@ ifeq ($(filter clean submodules print-%,$(MAKECMDGOALS))$(findstring n,$(firstwo
 ifeq ($(WASM_PICOLIBC_LIBM),1)
 CONFIG_TEXT += | picolibc: $(PICOLIBC_CFLAGS)
 endif
+# (Protomatter's core.o flags too, where rgbmatrix is built: a per-object flag the stamp wouldn't otherwise see, 456's
+# lesson; and core.o depends on the stamp file below, as picolibc's objects do.)
+ifneq ($(PROTOMATTER_CFLAGS),)
+CONFIG_TEXT += | protomatter: $(PROTOMATTER_CFLAGS)
+endif
 CONFIG_CHANGED := $(shell mkdir -p $(BUILD); printf '%s\n' '$(subst ','"'"',$(CONFIG_TEXT))' > $(CONFIG_STAMP).new; \
     if cmp -s $(CONFIG_STAMP).new $(CONFIG_STAMP); then rm -f $(CONFIG_STAMP).new; \
     else if [ -e $(CONFIG_STAMP) ] || [ -d $(BUILD)/genhdr ]; then rm -rf $(BUILD)/genhdr $(BUILD)/frozen_content.c $(BUILD)/frozen_mpy; echo yes; fi; mv -f $(CONFIG_STAMP).new $(CONFIG_STAMP); fi)
@@ -494,6 +499,9 @@ $(PICOLIBC_A): $(patsubst %.c,$(BUILD)/%.o,$(PICOLIBC_SRC))
 	$(Q)$(WASI_SDK)/bin/llvm-ar rcs $@ $^
 $(BUILD)/$(PROG): $(PICOLIBC_A)
 LDFLAGS += $(PICOLIBC_A)
+endif
+ifneq ($(PROTOMATTER_CFLAGS),)
+$(BUILD)/lib/protomatter/src/core.o: $(CONFIG_STAMP)
 endif
 
 OBJ = $(PY_O)

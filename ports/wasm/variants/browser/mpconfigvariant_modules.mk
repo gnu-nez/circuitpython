@@ -216,7 +216,15 @@ SRC_C += shared-bindings/rgbmatrix/__init__.c shared-bindings/rgbmatrix/RGBMatri
 SRC_C_NO_QSTR += lib/protomatter/src/core.c
 # (No chip's own layer in core.c: the layer #undef's the chip macros, as samd's SAM_D5X_E5X made Protomatter take its
 # samd-common.h; the PyPortal failed to build in the verification at 413.)
-$(BUILD)/lib/protomatter/src/core.o: CFLAGS += -include shims/protomatter/wasm_arch.h -Ilib/protomatter/src -I../../lib/protomatter/src
+# (And CircuitPython's allocator, as py/circuitpy_defns.mk gives core.o: Protomatter's buffers from port_malloc(x, true),
+# not the C library's malloc, which core.c falls back to without it: found by the link audit, 2026-11-29.  After the
+# layer, so its #undef of CONFIG_IDF_TARGET_ESP32S2 takes the MagTag to the port_malloc branch too, which on the real
+# Espressif port is heap_caps_malloc(x, MALLOC_CAP_8BIT | MALLOC_CAP_DMA), the ESP32 branch's own call.)
+# (Named, so the settings stamp covers them, as BOARD_FLOAT_FLAGS: the Makefile adds them to its text, and makes core.o
+# depend on the stamp file, CONFIG_STAMP not being defined yet here, where a rule's prerequisites are read at once.)
+PROTOMATTER_CFLAGS := -include shims/protomatter/wasm_arch.h -include shared-module/rgbmatrix/allocator.h \
+	-Ilib/protomatter/src -I../../lib/protomatter/src
+$(BUILD)/lib/protomatter/src/core.o: CFLAGS += $(PROTOMATTER_CFLAGS)
 LDFLAGS += -Wl,--wrap=_PM_swapbuffer_maybe       # (common-hal/rgbmatrix: the row interrupt's swap, done at once)
 endif
 
