@@ -9,3 +9,8 @@
 // Through a chip reset (port/chip_reset.c, D36): SAMD51: sleep_memory is backup RAM, kept through every reset (alarm_sleep_memory_reset is empty); the RTC software-reset at every boot (supervisor/port.c rtc_init), the time back to 2000.
 #define CHIP_SLEEP_MEMORY_KEPT(kind) (1)
 #define CHIP_RTC_TIME_RULE CHIP_RTC_TIME_RESTARTS
+
+// USB endpoints (simulated safe mode's check, port/usb_device_sim.c): CircuitPython 10.3.2's ports/atmel-samd/mpconfigport.mk:8 (IN and OUT the pairs, py/circuitpy_mpconfig.mk).
+#define CHIP_USB_NUM_ENDPOINT_PAIRS 8
+#define CHIP_USB_NUM_IN_ENDPOINTS 8
+#define CHIP_USB_NUM_OUT_ENDPOINTS 8

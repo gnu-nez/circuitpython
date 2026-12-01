@@ -929,11 +929,13 @@ async function start() {
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
         board = await createRemoteBoard({ wasmUrl, entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
-            onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl) });
+            onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl),
+            safeModeWait: params.get('safemodewait') !== '0' });   // (?safemodewait=0: the page tests skip the start-up window; not a board's)
         audioBus = board.bus;
         if (board.network) network = board.network;     // the Network card configures the worker's bridge
     } else board = await CircuitPython.create({
         wasmUrl,
+        safeModeWait: params.get('safemodewait') !== '0',   // (the page tests' ?safemodewait=0; a board waits)
         canvas,
         fatImage: storedDrive,
         persist: false,

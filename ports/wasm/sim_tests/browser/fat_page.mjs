@@ -32,7 +32,7 @@ const workerLines = await watchWorkerLines(app);   // the worker's own messages,
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; workerLines.report(); } };
 for (const [mode, q] of [['the page', '&worker=0'], ['the worker', '&worker']]) {
-    await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale${q}`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale${q}`);
     await page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
     await page.waitForTimeout(500);
     await page.evaluate(async () => { await sim.board.writeFile('/hello.txt', 'from the page'); await sim.board.writeFile('/probe.py', 'print("read:", open("/hello.txt").read())\n'); sim.board.execFile('/probe.py'); });

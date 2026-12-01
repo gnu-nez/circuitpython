@@ -56,7 +56,7 @@ const FAKE = () => {
 const BLINK = ['import board, digitalio, time', 'p = digitalio.DigitalInOut(board.GP15)', 'p.switch_to_output()',
     'for i in range(3):', '    p.value = True', '    time.sleep(0.3)', '    p.value = False', '    time.sleep(0.3)', 'print("blinked")', 'time.sleep(1)'].join('\n');
 for (const [mode, q] of [['the page', '&worker=0'], ['the worker', '&worker']]) {
-    await page.goto(`${base}/board.html?board=raspberry_pi_pico2_w${q}`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=raspberry_pi_pico2_w${q}`);
     await page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
     const card = await page.evaluate(() => Boolean(document.getElementById('realPinsCard')) && document.querySelectorAll('#realPinsCard input[data-gpio]').length);
     check(card >= 26, `${mode}: the Real pins card, with the board's pins to tick (${card})`);

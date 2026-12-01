@@ -631,7 +631,7 @@ export class CircuitPython {
                 await this._awaitCtx0Idle();
                 this._flushSerial();  // flush code.py output
                 this._waitingForKey = true;
-                this._handleStdout('\r\nCode done running.\r\n');
+                if (!this._exports.cp_safe_mode_reason?.()) this._handleStdout('\r\nCode done running.\r\n');   // (safe mode: no code ran)
                 this._handleStdout('\r\nPress any key to enter the REPL. Use CTRL-D to reload.\r\n');
                 if (this._onCodeDone && !this._codeDoneFired) {
                     this._codeDoneFired = true;
@@ -958,6 +958,8 @@ export class CircuitPython {
         // Memory as the board's, or without its limits (not board-like, for testing: the memory model's option).
         this._memoryUnlimited = !!options.memoryUnlimited;
         this._exports.cp_set_memory_unlimited?.(this._memoryUnlimited ? 1 : 0);
+        // The start-up window (safe mode): a board's 1 s at each start; options.safeModeWait false skips it (not a board's).
+        this._exports.cp_set_safe_mode_wait?.(options.safeModeWait === false ? 0 : 1);
 
         // Configure debug output before chassis_init so init messages respect it.
         // Explicit option takes priority; otherwise check settings.toml.
@@ -1355,7 +1357,9 @@ export class CircuitPython {
         // keeps the VM's phase "code"): what CircuitPython prints then.
         if (this._ctx0IsCode && this._exports.cp_state() === 0 && this._phase() !== 'code') {
             this._ctx0IsCode = false;
-            this._handleStdout('\r\nCode done running.\r\n\r\nPress any key to enter the REPL. Use CTRL-D to reload.\r\n');
+            // In safe mode no code ran: CircuitPython prints its reason (the build has) and the prompt, not "Code done running."
+            this._handleStdout(this._exports.cp_safe_mode_reason?.() ? '\r\nPress any key to enter the REPL. Use CTRL-D to reload.\r\n'
+                : '\r\nCode done running.\r\n\r\nPress any key to enter the REPL. Use CTRL-D to reload.\r\n');
         }
 
         this._frameCount++;

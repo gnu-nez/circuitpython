@@ -84,7 +84,7 @@ export class Simulator {
     // module wires them), seed false (the drive isn't filled from its folder at power-on: stageFolders puts
     // what's wanted there), quiet (no notes of the simulator's own in the console), onOutput(text).
     constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null, custom = null,
-        seed = true, quiet = false, attach = null, mac = null, memory = 'board'}) {
+        seed = true, quiet = false, attach = null, mac = null, memory = 'board', safeModeWait = process.env.CPWASM_SAFE_MODE_WAIT !== '0' }) {
         // mac: this board's Wi-Fi radio MAC ("7c:df:a1:00:5e:02"), as each real board has its own; null: the per-port one
         // (modules/network_sim/wifi.py).  Two boards of one kind on the same air (ESP-NOW) need two.
         this.macOption = mac;
@@ -119,6 +119,9 @@ export class Simulator {
         // for testing whether a program fails only for memory.
         if (!['board', 'unlimited'].includes(memory)) throw new Error(`memory: 'board' or 'unlimited', not ${memory}`);
         this._memory = memory;
+        // The start-up window (safe mode, TODO S): a board waits 1 s at each start, so a reset in it enters safe mode;
+        // false skips it, for the tests (CPWASM_SAFE_MODE_WAIT=0, set by the sweep and the verification): not a board's.
+        this._safeModeWait = !!safeModeWait;
         this.devices = {};
         this.started = 0;
         this.pose.onChange(() => this._applyPose());
@@ -165,6 +168,7 @@ export class Simulator {
             onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
         this._ex = ex;
         ex.cp_set_memory_unlimited?.(this._memory === 'unlimited' ? 1 : 0);   // the board's memory, or none of its limits
+        ex.cp_set_safe_mode_wait?.(this._safeModeWait ? 1 : 0);   // (before the power-on image: a chip reset keeps it)
         this._serialQueue = [];            // a new board: nothing typed into the last one waits
         if (!this.seed) ex.cp_fat_set_seed?.(0);      // (before the first frame mounts the drive)
         this._loadDriveImage();            // a FAT build given an image: it's the drive (before the first frame mounts it)
@@ -203,6 +207,14 @@ export class Simulator {
         const localSeconds = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 1000);
         this._ex.wasm_rtc_set_unix?.(localSeconds);
         this._clockFromHost = true;
+    }
+
+    /** Waits out the start-up window (simulated safe mode: a board waits 1 s at each start, so that a reset in it enters
+     *  safe mode), so that a tool reports what the program did, not the window: a frame or two for the run asked for to
+     *  reach its start, then until the window has closed (at most timeoutMs).  Nothing to wait for when it's skipped. */
+    async startSettled(timeoutMs = 10000) {
+        await this.waitFor({ timeoutMs: 40 });
+        await this.waitFor({ timeoutMs, until: () => !this._ex?.cp_safe_mode_window_open?.() });
     }
 
     /** The board's memory ('board') or none of its limits ('unlimited', not board-like), from now on, and kept through
@@ -345,7 +357,9 @@ export class Simulator {
         // prints then (not after a deep sleep starts, nor for exec's snippets).
         if (this._announceEnd && this._ex.cp_state() === 0 && this.state().phase !== 'code') {
             this._announceEnd = false;
-            this._write('\nCode done running.\n\nPress any key to enter the REPL. Use CTRL-D to reload.\n');
+            // In safe mode no code ran: CircuitPython prints its reason (the build has) and the prompt, not "Code done running."
+            this._write(this._ex.cp_safe_mode_reason?.() ? '\nPress any key to enter the REPL. Use CTRL-D to reload.\n'
+                : '\nCode done running.\n\nPress any key to enter the REPL. Use CTRL-D to reload.\n');
         }
     }
 

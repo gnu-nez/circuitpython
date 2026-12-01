@@ -47,7 +47,7 @@ const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(docume
 const program = 'import neopixel, asyncio\nprint("np", neopixel.__file__)\nasync def f():\n    await asyncio.sleep(0.05)\n    return 7\nprint("aio", asyncio.run(f()), asyncio.__file__)\nprint("done")\n';
 const consoleText = () => page.evaluate(() => window.sim.log.join(''));
 async function openWithProgram() {
-    await page.goto(`${base}/board.html?board=raspberry_pi_pico2_w&worker=0`); await ready();
+    await page.goto(`${base}/board.html?safemodewait=0&board=raspberry_pi_pico2_w&worker=0`); await ready();
     await page.evaluate((s) => { const c = document.getElementById('code'); c.value = s; c.dispatchEvent(new Event('input')); }, program);
 }
 const dialogList = async () => {
@@ -58,7 +58,7 @@ const dialogList = async () => {
 // A program the board has everything for: no request for the index at all (440's page fetched it before every Run,
 // so a site without libraries/ showed a 404 in the console each time; the verification's browser test caught it).
 const plain = 'import board, time\nprint("done")\n';
-await page.goto(`${base}/board.html?board=raspberry_pi_pico2_w&worker=0`); await ready();
+await page.goto(`${base}/board.html?safemodewait=0&board=raspberry_pi_pico2_w&worker=0`); await ready();
 await page.evaluate((s) => { const c = document.getElementById('code'); c.value = s; c.dispatchEvent(new Event('input')); }, plain);
 indexHits = 0;
 await page.click('#run');

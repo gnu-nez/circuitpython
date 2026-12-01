@@ -285,6 +285,7 @@ server.registerTool('launch', {
     let started = false;
     if (run) {
         try { await stat(sim.drivePath('code.py')); sim.runFile('/code.py'); started = true; } catch { /* no code.py */ }
+        if (started) await sim.startSettled();      // (the start-up window first, as a board's)
     }
     await sim.waitFor({ timeoutMs: 300 });
     return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath,
@@ -404,6 +405,7 @@ server.registerTool('run_file', {
     const s = need();
     s.readConsole();
     s.runFile(file);
+    await s.startSettled();                          // (the start-up window first, as a board's)
     await s.waitFor({ timeoutMs: wait_ms, minMs: 30, until: () => s.state().phase !== 'code' });
     return text({ state: s.state(), console: s.readConsole() });
 }));
@@ -473,6 +475,7 @@ server.registerTool('power_cycle', {
     // The fresh chip's buttons, held before boot.py runs (it runs before the first program).
     const held = (hold || []).map((n) => { const b = button(n); b.press(); return b; });
     if (run) { try { await stat(s.drivePath('code.py')); s.runFile('/code.py'); } catch { /* none */ } }
+    await s.startSettled();                          // (the start-up window, a board's 1 s, before boot.py)
     await s.waitFor({ timeoutMs: held.length ? 800 : 300 });     // boot.py reads the buttons first
     for (const b of held) b.release();
     return text({ state: s.state(), code_has_drive: s.codeHasDrive(), console: s.readConsole() });
@@ -541,6 +544,7 @@ server.registerTool('write_file', {
         await s.waitFor({ timeoutMs: 1000, until: () => s.state().phase !== 'code' });
         s.readConsole();
         s.runFile('/code.py');
+        await s.startSettled();                      // (the start-up window first, as a board's)
         await s.waitFor({ timeoutMs: 300 });
     }
     return text({ written: p, state: s.state(), console: restart ? s.readConsole() : undefined });

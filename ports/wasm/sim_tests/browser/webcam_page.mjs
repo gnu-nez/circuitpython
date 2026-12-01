@@ -63,7 +63,7 @@ while True:
 const lastMean = () => page.evaluate(() => { const m = [...document.getElementById('console').textContent.matchAll(/frame (\d+) mean (\d+) (\d+) (\d+) first (0x[0-9a-f]+)/g)].pop(); return m ? { n: +m[1], mean: [+m[2], +m[3], +m[4]], first: m[5] } : null; });
 const waitFrames = async (after, more = 2) => { await page.waitForFunction(([a, k]) => { const m = [...document.getElementById('console').textContent.matchAll(/frame (\d+) mean/g)].pop(); return m && +m[1] >= a + k; }, [after, more], { timeout: 20000 }).catch(() => {}); return lastMean(); };
 for (const mode of ['', '&worker=0']) {
-    await page.goto(`${base}/board.html?custom=${link}${mode}`); await ready();
+    await page.goto(`${base}/board.html?safemodewait=0&custom=${link}${mode}`); await ready();
     await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
     await page.click('#run');
     const pattern = await waitFrames(0, 2);

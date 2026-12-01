@@ -40,11 +40,11 @@ for (const isolated of [true, false]) {
     try {
         const ran = {};
         for (const w of ['', '&worker=0']) {
-            await page.goto(`${base}/board.html?board=generic${w}`); await ready();
+            await page.goto(`${base}/board.html?safemodewait=0&board=generic${w}`); await ready();
             ran[w ? 'page' : 'worker'] = { coi: await page.evaluate(() => globalThis.crossOriginIsolated), out: await runPrints('print("six times seven", 6 * 7)\n', /six times seven 42/) };
         }
         check(ran.worker.coi === isolated && ran.page.coi === isolated && ran.worker.out && ran.page.out, `${mode}: crossOriginIsolated ${isolated}, a program runs in the worker and on the page`, ran);
-        await page.goto(`${base}/board.html?board=generic`); await ready();
+        await page.goto(`${base}/board.html?safemodewait=0&board=generic`); await ready();
         const [win] = await Promise.all([app.waitForEvent('window', { timeout: 15000 }).catch(() => null), page.click('.card-pop').catch(() => null)]);
         const popped = win ? await win.evaluate(() => document.body && document.body.children.length > 0).catch(() => false) : false;
         if (win) await win.close().catch(() => {});

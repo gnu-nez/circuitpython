@@ -35,7 +35,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if
 const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
 const checkText = () => page.evaluate(() => document.querySelector('#cbCheck').textContent.replace(/\s+/g, ' ').trim());
 
-await page.goto(`${base}/board.html?board=raspberry_pi_pico2_w&worker=0`); await ready();
+await page.goto(`${base}/board.html?safemodewait=0&board=raspberry_pi_pico2_w&worker=0`); await ready();
 await page.evaluate(() => localStorage.removeItem('cpwasm-custom-boards'));
 await page.click('#boardFilter');
 await page.click('#buildCustom');
@@ -86,7 +86,7 @@ const { encodeCustomBoard } = await import('../../js/custom/board.mjs');
 const { readFileSync: readText } = await import('node:fs');
 const link = await encodeCustomBoard(JSON.parse(readText(path.join(root, 'sim_tests', 'custom', 'pico-parts.json'), 'utf8')));
 for (const mode of ['', '&worker=0']) {
-    await page.goto(`${base}/board.html?custom=${link}${mode}`); await ready();
+    await page.goto(`${base}/board.html?safemodewait=0&custom=${link}${mode}`); await ready();
     await page.evaluate((c) => { document.getElementById('code').value = c; }, readText(path.join(root, 'sim_tests', 'custom', 'parts_code.py'), 'utf8').replace('time.sleep(0.4)', 'time.sleep(1.5)'));
     await page.locator('[data-part="pot"] input[type=range]').evaluate((el) => { el.value = '3.3'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.click('#run');
@@ -121,7 +121,7 @@ for (const mode of ['', '&worker=0']) {
 // though the worker's path works: the press had likely missed the canvas.)
 const tftLink = await encodeCustomBoard(JSON.parse(readText(path.join(root, 'sim_tests', 'custom', 'tft-wing.json'), 'utf8')));
 for (const mode of ['', '&worker=0']) {
-    await page.goto(`${base}/board.html?custom=${tftLink}${mode}`); await ready();
+    await page.goto(`${base}/board.html?safemodewait=0&custom=${tftLink}${mode}`); await ready();
     await page.evaluate((c) => { document.getElementById('code').value = c; }, readText(path.join(root, 'sim_tests', 'custom', 'tft_code.py'), 'utf8'));
     await page.click('#run');
     await page.waitForFunction(() => /drawn|Error/.test(document.getElementById('console').textContent), null, { timeout: 20000 }).catch(() => {});
@@ -165,7 +165,7 @@ for (const mode of ['', '&worker=0']) {
 // its module (DEVICE_MODULES: nine parts' weren't, their screens blank there).
 const dviLink = await encodeCustomBoard(JSON.parse(readText(path.join(root, 'sim_tests', 'custom', 'dvi-monitor.json'), 'utf8')));
 for (const mode of ['', '&worker=0']) {
-    await page.goto(`${base}/board.html?custom=${dviLink}${mode}`); await ready();
+    await page.goto(`${base}/board.html?safemodewait=0&custom=${dviLink}${mode}`); await ready();
     await page.evaluate((c) => { document.getElementById('code').value = c; }, readText(path.join(root, 'sim_tests', 'custom', 'dvi_code.py'), 'utf8'));
     await page.click('#run');
     await page.waitForFunction(() => /drawn|Error/.test(document.getElementById('console').textContent), null, { timeout: 20000 }).catch(() => {});

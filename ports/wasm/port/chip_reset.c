@@ -47,7 +47,18 @@ static keep_t _keep[16];
 static size_t _n_keep;
 static uint8_t _pending;
 // What crosses the reset beyond the kept regions (itself kept): applied by cp_chip_power_on.
-static struct { uint8_t kind, cause, has_time; int64_t board_time_s; } _carry;
+static struct { uint8_t kind, cause, has_time; int64_t board_time_s; uint32_t saved_word; } _carry;
+
+// The port's saved word (supervisor/port.h): what a chip keeps across a reset and loses at power-off (the SAMD a word of
+// RAM, the RP2 the watchdog's scratch registers, the nRF GPREGRET, the ESP32 its RTC memory).  Safe mode carries its
+// reason in it (supervisor/shared/safe_mode.c).  Here in _carry, which a chip reset keeps (D36) and power-on clears.
+void port_set_saved_word(uint32_t value) {
+    _carry.saved_word = value;
+}
+
+uint32_t port_get_saved_word(void) {
+    return _carry.saved_word;
+}
 
 static void keep(const void *p, size_t n) {
     if (p != NULL && n > 0 && _n_keep < sizeof(_keep) / sizeof(_keep[0])) {
@@ -127,6 +138,8 @@ void cp_chip_power_on(void) {
     }
     #endif
     wasm_power_on_after_reset(_carry.kind == CHIP_RESET_DEEP_SLEEP);
+    uint32_t saved_word = _carry.saved_word;       // (the saved word stays, as a chip's does, till changed: safe mode)
     memset(&_carry, 0, sizeof(_carry));
+    _carry.saved_word = saved_word;
     _pending = 0;
 }

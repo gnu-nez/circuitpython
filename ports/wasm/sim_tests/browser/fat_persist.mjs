@@ -31,7 +31,7 @@ const page = await app.firstWindow();
 const workerLines = await watchWorkerLines(app);   // the worker's own messages, printed under a failing check
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; workerLines.report(); } };
-const url = `${base}/board.html?board=adafruit_magtag_2.9_grayscale&worker=0&demo=__drive__`;
+const url = `${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&worker=0&demo=__drive__`;
 const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
 const text = (p) => page.evaluate(async (p) => { const b = await sim.board.readFile(p); return b ? new TextDecoder().decode(b) : null; }, p);
 await page.goto(url); await ready(); await page.waitForTimeout(800);

@@ -29,23 +29,9 @@
 // supervisor/shared/filesystem.c, on a RAM flash, port/ram_flash.c.)
 
 
-// ── Safe mode stubs ──
-// WHO: supervisor main loop, reset handling
-// WHAT: On real boards, resets into safe mode after a fault
-// WHY STUB: No hardware buttons for safe mode entry.  No hardware
-//   faults that would trigger safe mode.  If we ever add simulated
-//   safe mode (e.g., JS-triggered), this is where it would go.
-// DEVIATION: Environmental — documented in design/behavior/07-deviations.md
-
-#include "supervisor/shared/safe_mode.h"
-
-void reset_into_safe_mode(safe_mode_t reason) {
-    (void)reason;
-    // On real hardware, this resets the CPU into safe mode.
-    // On WASM, we abort — this should not be reachable in normal
-    // operation.  If it is, something is seriously wrong.
-    abort();
-}
+// ── Safe mode ──
+// CircuitPython's own supervisor/shared/safe_mode.c, with the port's saved word (port/chip_reset.c), reset_cpu and
+// port_boot_button_pressed (supervisor/port.c): simulated safe mode (TODO S).  It was a stub that aborted.
 
 // ── Stack stubs ──
 // WHO: supervisor main loop, pyexec

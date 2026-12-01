@@ -61,6 +61,9 @@ export async function bootBuild(module, { root, bus, wasiOptions = {}, onMissing
     const instance = await WebAssembly.instantiate(module, imports);
     ex = susp.active ? { ...instance.exports, chassis_frame: susp.wrapFrame(instance.exports.chassis_frame) } : instance.exports;
     try { wasi.initialize(instance); } catch { /* a reactor without _initialize */ }
+    // The start-up window (simulated safe mode): a board waits 1 s at each start; CPWASM_SAFE_MODE_WAIT=0 skips it, for
+    // the tests (the sweep and the verification set it): every Node host boots here (the Simulator sets its own after).
+    if (process.env.CPWASM_SAFE_MODE_WAIT === '0') ex.cp_set_safe_mode_wait?.(0);
     ex.chassis_init();
     bus.setMemory(ex.memory);
     bus.setExports?.(ex);              // (usb_audio's host: bus.usbAudioHost().sampleRate())

@@ -79,6 +79,10 @@ bool wasm_drive_shared(void);
 #if MICROPY_ENABLE_PYSTACK
 #include "py/pystack.h"
 #include "supervisor/shared/safe_mode.h"
+#include "supervisor/port.h"
+#include "shared-bindings/microcontroller/ResetReason.h"
+#include "supervisor/shared/translate/translate.h"
+#include "supervisor/shared/tick.h"
 #include "supervisor/port_heap.h"
 #include "supervisor/shared/settings.h"
 #endif
@@ -275,7 +279,8 @@ static uint8_t *vm_allocate(const char *env_key, size_t default_size, size_t *fi
     *final_size = default_size;
     #if CIRCUITPY_SETTINGS_TOML
     mp_int_t size;
-    if (settings_get_int(env_key, &size) == SETTINGS_OK && size > 0) {
+    // (main.c's _allocate_memory: settings.toml's sizes only out of safe mode, the build's in it.)
+    if (get_safe_mode() == SAFE_MODE_NONE && settings_get_int(env_key, &size) == SETTINGS_OK && size > 0) {
         *final_size = size;
     }
     #else
@@ -539,6 +544,16 @@ void wasm_mcu_reset_request(void) {
     schedule_reset(1);
 }
 
+// reset_cpu's (supervisor/port.c), for a reset asked from C in the middle of a frame (safe mode's reset_into_safe_mode,
+// from the VM's set-up or the USB checks): the chip reset begun now, as the dispatcher begins a pending one, since no
+// program ends to let it.  The host puts the memory back after this frame, before another runs; without this the next
+// frame's safe point collected over a half-made VM (a trap in gc_collect_root, 2026-12-01).
+void wasm_reset_cpu_now(void) {
+    _reset_pending = false;
+    chip_reset_teardown();
+    wasm_chip_reset_begin(1, 1);        // as microcontroller.reset()'s: a software reset (schedule_reset(1))
+}
+
 // A watchdog in RESET mode not fed in time (common-hal/watchdog): the board resets, its reason WATCHDOG.
 void wasm_watchdog_reset_request(void) {
     schedule_reset(3);
@@ -762,9 +777,104 @@ bool port_python_running(void) {
 
 #if MICROPY_ENABLE_VM_ABORT
 
+// ── Safe mode (TODO S) ──
+// As CircuitPython's main(), once per start (a chip reset restores _safe_mode_decided, and safe_mode.c's reason, to
+// their power-on values): no CIRCUITPY gives NO_CIRCUITPY; a reason in the saved word (port/chip_reset.c, kept by a
+// chip reset) gives safe mode at once, the word cleared to its guard; otherwise, unless the reset was the watchdog's or
+// a brown-out (safe_mode.c's wait_for_safe_mode_reset), the start-up window: the word set to USER for its time, so a
+// reset in it starts the next run in safe mode.  CircuitPython waits in a loop; here the window is a sub-phase, the
+// frames going on.  Its time: settings.toml's CIRCUITPY_SAFE_MODE_DELAY (1 s by default, 0 allowed), or none when a
+// host asks (cp_set_safe_mode_wait(0): the tests' option, not a board's).
+// (safe_mode.c's own, defined in the .c file, not its header: lines 29-30.)
+#define SAFE_MODE_DATA_GUARD 0xad0000af
+#define SAFE_MODE_DATA_GUARD_MASK 0xff0000ff
+static bool _safe_mode_decided;
+static bool _safemode_py_done;          // safemode.py's turn this start (main.c's run_safemode_py)
+static bool _safemode_py_running;       // it's the resumable run in SUB_BOOT_PY (not boot.py)
+static bool _safe_mode_wait = true;
+static uint64_t _safe_mode_window_end;
+
+__attribute__((export_name("cp_set_safe_mode_wait")))
+void cp_set_safe_mode_wait(int wait) {
+    _safe_mode_wait = wait != 0;
+}
+
+// The reason the board is in safe mode (safe_mode_t), 0 when it isn't: for the hosts, which leave out "Code done
+// running." when no code ran.
+__attribute__((export_name("cp_safe_mode_reason")))
+uint32_t cp_safe_mode_reason(void) {
+    return (uint32_t)get_safe_mode();
+}
+
+// Whether the start-up window is open now: the hosts wait it out before saying what a program did (the MCP's tools:
+// with a board's 1 s they reported the drive's owner before boot.py had run, 2026-12-01).
+__attribute__((export_name("cp_safe_mode_window_open")))
+uint32_t cp_safe_mode_window_open(void) {
+    return port_mem.state.phase == PHASE_CODE && port_mem.state.sub_phase == SUB_SAFE_MODE_WINDOW;
+}
+
+// True when the start-up window must run first.
+static bool safe_mode_start(void) {
+    _safe_mode_decided = true;
+    if (!filesystem_present()) {
+        set_safe_mode(SAFE_MODE_NO_CIRCUITPY);
+        return false;
+    }
+    uint32_t word = port_get_saved_word();
+    if ((word & SAFE_MODE_DATA_GUARD_MASK) == SAFE_MODE_DATA_GUARD) {
+        safe_mode_t reason = (word & ~SAFE_MODE_DATA_GUARD_MASK) >> 8;
+        if (reason != SAFE_MODE_NONE) {
+            port_set_saved_word(SAFE_MODE_DATA_GUARD);
+            set_safe_mode(reason);
+            return false;
+        }
+    }
+    mcu_reset_reason_t why = common_hal_mcu_processor_get_reset_reason();
+    if (why == MCU_RESET_REASON_BROWNOUT || why == MCU_RESET_REASON_WATCHDOG || why == MCU_RESET_REASON_RESCUE_DEBUG) {
+        return false;
+    }
+    uint32_t delay_ms = 1000;
+    #if CIRCUITPY_SETTINGS_TOML
+    mp_float_t delay_s = 1.0f;
+    settings_get_float("CIRCUITPY_SAFE_MODE_DELAY", &delay_s);
+    if (delay_s >= 0.0f && delay_s <= (mp_float_t)UINT32_MAX / 1000) {
+        delay_ms = (uint32_t)(delay_s * 1000);
+    }
+    #endif
+    if (!_safe_mode_wait || delay_ms == 0) {
+        return false;
+    }
+    port_set_saved_word(SAFE_MODE_DATA_GUARD | (SAFE_MODE_USER << 8));
+    _safe_mode_window_end = supervisor_ticks_ms64() + delay_ms;
+    return true;
+}
+
 static uint32_t step_code(void) {
     switch (port_mem.state.sub_phase) {
+    case SUB_SAFE_MODE_WINDOW:
+        // A reset in the window (the RESET button, microcontroller.reset()): leave the code phase at once, so the reset
+        // is done now (the dispatcher does it outside PHASE_CODE), the saved word still USER: safe mode at the next start.
+        // (It used to wait for the program, which the window precedes: the window ran out, cleared the word, then
+        // code.py started and the reset ended it, without a reason.)
+        if (_reset_pending) {
+            port_step_go_idle();
+            return RC_YIELD;
+        }
+        if (supervisor_ticks_ms64() < _safe_mode_window_end) {
+            return RC_YIELD;
+        }
+        port_set_saved_word(SAFE_MODE_DATA_GUARD);      // the window passed with no reset: no reason
+        port_mem.state.sub_phase = SUB_START_MP;
+        return RC_YIELD;
     case SUB_START_MP:
+        // The first program after a start: safe mode's decision, and the start-up window before boot.py (not before the
+        // hosts' own helper programs, "/." and "/__").
+        if (_boot_pending && !_safe_mode_decided && strncmp(port_input_buf(), "/.", 2) != 0 && strncmp(port_input_buf(), "/__", 3) != 0) {
+            if (safe_mode_start()) {
+                port_mem.state.sub_phase = SUB_SAFE_MODE_WINDOW;
+                return RC_YIELD;
+            }
+        }
         #if CIRCUITPY_EPAPERDISPLAY
         _epaper_refresh_due = false;    // a run begins: the last one's terminal isn't shown now
         #endif
@@ -791,11 +901,35 @@ static uint32_t step_code(void) {
         // before the host's own helper programs, whose names start with "/."
         // or "/__": MCP's exec, the board speed's measuring.)
         if (_boot_pending && strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0) {
+            // safemode.py first (main.c's run_safemode_py): in safe mode, not for USER (a reset in the window), and with
+            // a filesystem; once per start, in a VM of its own, across frames as boot.py.  An error in it, or one that
+            // stops it compiling, makes the reason SAFEMODE_PY_ERROR.
+            safe_mode_t sm = get_safe_mode();
+            if (!_safemode_py_done && sm != SAFE_MODE_NONE && sm != SAFE_MODE_USER && filesystem_present()) {
+                _safemode_py_done = true;
+                const char *name = mp_import_stat("/safemode.py") == MP_IMPORT_STAT_FILE ? "/safemode.py"
+                    : mp_import_stat("/safemode.txt") == MP_IMPORT_STAT_FILE ? "/safemode.txt" : NULL;
+                if (name != NULL) {
+                    mp_code_state_t *smpy = cp_compile_file(name);
+                    if (smpy != NULL) {
+                        _has_run = true;
+                        _vm_ran_program = true;
+                        _safemode_py_running = true;
+                        start_resumable(smpy);
+                        port_mem.state.sub_phase = SUB_BOOT_PY;
+                        return RC_YIELD;
+                    }
+                    set_safe_mode(SAFE_MODE_SAFEMODE_PY_ERROR);
+                }
+            }
             _boot_pending = false;
             // Each boot starts with CIRCUITPY the USB host's, as on a board: code can
             // read it, and only boot.py's storage.remount("/", readonly=False) lets
             // code write it (common-hal/storage).
             wasm_drive_reset_owner();
+            if (get_safe_mode() != SAFE_MODE_NONE) {
+                goto boot_done;             // main.c's run_boot_py: no boot.py in safe mode (its USB set-up still)
+            }
             boot_output_begin();
             if (mp_import_stat("/boot.py") == MP_IMPORT_STAT_FILE) {
                 mp_printf(&mp_plat_print, "boot.py output:\n");   // cooked, as CircuitPython prints it
@@ -810,6 +944,7 @@ static uint32_t step_code(void) {
             }
             boot_output_end();
         }
+    boot_done:
         #if WASM_USB_DEVICE
         // The boot step done (boot.py or none): the host enumerates the board now if it hasn't (with no boot.py the
         // program runs in this VM, started before it: usb_hid's devices are on by default).
@@ -818,9 +953,17 @@ static uint32_t step_code(void) {
         #endif
         _has_run = true;
         _vm_ran_program = true;
-        _code_state = (_code_path[0] != '\0')
-            ? cp_compile_file(_code_path)
-            : NULL;
+        // In safe mode no code runs (main.c's run_code_py), but the hosts' own helper programs ("/." and "/__"),
+        // which are the host's, not the board's; CircuitPython's own words for it.
+        if (get_safe_mode() != SAFE_MODE_NONE && strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0) {
+            serial_write_compressed(MP_ERROR_TEXT("Running in safe mode! Not running saved code.\n"));
+            print_safe_mode_message(get_safe_mode());
+            _code_state = NULL;
+        } else {
+            _code_state = (_code_path[0] != '\0')
+                ? cp_compile_file(_code_path)
+                : NULL;
+        }
         #if CIRCUITPY_ALARM
         wasm_alarm_boot(_waking || _woke_reset);
         _woke_reset = false;
@@ -932,6 +1075,20 @@ static uint32_t step_code(void) {
         if (exc != MP_OBJ_NULL && !mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
             MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
             mp_obj_print_exception(&mp_plat_print, exc);
+            if (_safemode_py_running) {
+                set_safe_mode(SAFE_MODE_SAFEMODE_PY_ERROR);     // main.c: "If safemode.py itself caused an error"
+            }
+        }
+        if (_safemode_py_running) {
+            _safemode_py_running = false;
+            // It asked for a reset (microcontroller.reset(), its usual way out): done at once, as on a board, which
+            // prints nothing more; otherwise on to the start, in safe mode (no boot.py, no code).
+            if (_reset_pending) {
+                port_step_go_idle();
+                return RC_YIELD;
+            }
+            port_mem.state.sub_phase = SUB_START_MP;
+            return RC_YIELD;
         }
         boot_output_end();
         // Then the program, in a fresh VM: SUB_START_MP restarts it (_has_run),

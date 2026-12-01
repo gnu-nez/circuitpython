@@ -7,6 +7,7 @@
 //
 // microcontroller/__init__.c — MCU module for WASM port.
 
+#include "supervisor/shared/safe_mode.h"
 #include "shared-bindings/microcontroller/__init__.h"
 #include "shared-bindings/microcontroller/Pin.h"
 #include "shared-bindings/microcontroller/Processor.h"
@@ -17,9 +18,12 @@
 
 // common_hal_mcu_delay_us, disable/enable_interrupts: supervisor/port.c
 
+// As the real ports (raspberrypi's): RunMode.SAFE_MODE puts PROGRAMMATIC in the saved word, which the next start finds
+// (simulated safe mode, TODO S).  The bootloader's modes do nothing: no bootloader here.
 void common_hal_mcu_on_next_reset(mcu_runmode_t runmode) {
-    // No-op — WASM can't control reset behavior
-    (void)runmode;
+    if (runmode == RUNMODE_SAFE_MODE) {
+        safe_mode_on_next_reset(SAFE_MODE_PROGRAMMATIC);
+    }
 }
 
 void wasm_mcu_reset_request(void);   // port/port_step.c

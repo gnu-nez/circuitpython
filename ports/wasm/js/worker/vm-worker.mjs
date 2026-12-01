@@ -76,6 +76,7 @@ async function init(m) {
     const sink = m.audio ? new RelaySink() : null;
     board = await CircuitPython.create({
         jspi: m.jspi !== false,               // the page's ?jspi=0: never suspend the whole stack
+        safeModeWait: m.safeModeWait !== false,   // (the page's ?safemodewait=0: the start-up window skipped, for tests)
         wasmUrl: m.wasmUrl,
         canvas: m.canvas || null,
         persist: false,

@@ -9,10 +9,13 @@
 // one OUT endpoint in use; strings from 1 (the manufacturer, the product, then the classes); the classes in its order
 // (CDC, MSC, HID, MIDI, vendor, video, audio: here those the simulator compiles).  Each class finds its interfaces in the
 // configuration as a host does, by the descriptors.
+#include "supervisor/shared/safe_mode.h"
+#include "port/constants.h"            // (the chip's USB endpoints: chips/<chip>/chip.h)
 #include <string.h>
 #include "py/mpconfig.h"
 #if WASM_USB_DEVICE
 #include "tusb.h"
+#include "extmod/vfs_fat.h"               // (fs_user_mount_t, for usb_msc_remount)
 #include "supervisor/usb.h"
 #if CIRCUITPY_USB_AUDIO
 #include "shared-module/usb_audio/__init__.h"
@@ -44,6 +47,20 @@ static bool wasm_alarm_usb_power(void) {
 static bool enumerated = false;
 static bool task_wanted = false;
 
+// What CircuitPython's storage module calls, built with USB (Makefile's STORAGE_USB_CFLAGS): usb_msc_remount after
+// storage.remount() tells a board's USB host the drive changed; the simulator shares its drive with its host by its own
+// path (the drive's owner, port/fat_seed.c), so there is nothing to tell.  usb_disconnect, before
+// storage.erase_filesystem() resets the board: the host loses the board, as a chip reset's wasm_usb_device_reset says.
+void usb_msc_remount(fs_user_mount_t *fs_mount) {
+    (void)fs_mount;
+}
+
+void usb_disconnect(void) {
+    enumerated = false;
+}
+
+// (Also CircuitPython's storage module's, built with USB: storage.disable_usb_drive() works in boot.py, before the host
+// enumerates the board, and fails after, as on a board.)
 bool tud_connected(void) {
     return enumerated;
 }
@@ -67,11 +84,20 @@ bool wasm_usb_device_enumerated(void) {
     return enumerated;
 }
 
+// The USB drive's state (shared-module/storage/__init__.c, built with USB: Makefile's STORAGE_USB_CFLAGS).
+extern void storage_usb_set_defaults(void);
+extern bool storage_usb_enabled(void);
+
 // The supervisor's string table: the interfaces' names, at the indices the descriptor builders give them.
 #define WASM_USB_MAX_STRINGS 16
 static const char *interface_strings[WASM_USB_MAX_STRINGS];
 
 void usb_add_interface_string(uint8_t interface_string_index, const char str[]) {
+    // (usb_desc.c's check: over MAX_INTERFACE_STRINGS, safe mode.  Its own array has that many, 0 to 15, so its index 16
+    // would be past it; here kept inside: to look into, TODO S.)
+    if (interface_string_index > WASM_USB_MAX_STRINGS) {
+        reset_into_safe_mode(SAFE_MODE_USB_TOO_MANY_INTERFACE_NAMES);
+    }
     if (interface_string_index < WASM_USB_MAX_STRINGS) {
         interface_strings[interface_string_index] = str;
     }
@@ -115,7 +141,23 @@ static void enumerate(void) {
         len += usb_cdc_add_descriptor(desc + len, &counts, &string_index, false);
     }
     #endif
+    // The USB drive, after CDC and before HID (usb_desc.c), as usb_msc_flash.c's usb_msc_add_descriptor counts it: one
+    // interface, an IN and an OUT endpoint sharing one number (its second number only #ifdef
+    // TUD_ENDPOINT_ONE_DIRECTION_ONLY, which no CircuitPython port defines: TinyUSB's is CFG_-prefixed), and its name.
+    // (First counted with two numbers, a misreading: the RP2's usb_cdc data then wrongly needed too many endpoints.)
+    if (storage_usb_enabled()) {
+        counts.current_interface++;
+        counts.num_in_endpoints++;
+        counts.num_out_endpoints++;
+        counts.current_endpoint++;
+        usb_add_interface_string(string_index, "CircuitPython Mass Storage");   // (USB_INTERFACE_NAME " Mass Storage")
+        string_index++;
+    }
     #if CIRCUITPY_USB_HID
+    // A HID boot device must be interface 0 (usb_desc.c 239-244: hosts expect it there), so nothing before it.
+    if (usb_hid_enabled() && usb_hid_boot_device() > 0 && counts.current_interface > 0) {
+        reset_into_safe_mode(SAFE_MODE_USB_BOOT_DEVICE_NOT_INTERFACE_ZERO);
+    }
     if (usb_hid_enabled()) {                    // (usb_desc.c: the report descriptor's length, then after the
         len += usb_hid_add_descriptor(desc + len, &counts, &string_index,     // descriptors usb.c builds it)
             usb_hid_report_descriptor_length(), usb_hid_boot_device());
@@ -136,6 +178,11 @@ static void enumerate(void) {
         len += usb_audio_add_descriptor(desc + len, &counts, &string_index);
     }
     #endif
+    // More endpoints than the chip has (usb_desc.c 283-287; the chip's numbers from its real port: chips/<chip>/chip.h).
+    if (counts.current_endpoint > CHIP_USB_NUM_ENDPOINT_PAIRS || counts.num_in_endpoints > CHIP_USB_NUM_IN_ENDPOINTS
+        || counts.num_out_endpoints > CHIP_USB_NUM_OUT_ENDPOINTS) {
+        reset_into_safe_mode(SAFE_MODE_USB_TOO_MANY_ENDPOINTS);
+    }
     #if CIRCUITPY_USB_HID
     usb_hid_build_report_descriptor();
     wasm_usb_hid_found(desc, len);
@@ -155,6 +202,9 @@ static void enumerate(void) {
 // At each VM's start (supervisor/shared/usb.c's usb_setup_with_vm); the host enumerates the board on the first program
 // after boot.py, over USB.
 void wasm_usb_device_vm_start(bool after_boot) {
+    if (!after_boot && !enumerated) {
+        storage_usb_set_defaults();             // (usb_set_defaults: the drive on, before boot.py)
+    }
     #if CIRCUITPY_USB_HID
     if (!after_boot && !enumerated) {
         usb_hid_set_defaults();                 // (supervisor/shared/usb.c's usb_set_defaults, before boot.py)

@@ -162,6 +162,8 @@ CIRCUITPY_ALARM ?= 1
 # settings.toml (os.getenv and the supervisor's settings): as CircuitPython, on unless the board's real firmware
 # leaves it off (the SAMD21's: the CPX, whose os.getenv raises NotImplementedError).
 CIRCUITPY_SETTINGS_TOML ?= 1
+CIRCUITPY_SAFEMODE_PY ?= 1      # (py/circuitpy_mpconfig.mk's default; the SAMD port's 0 is for SAMD21 boards with an internal-flash
+                                #  filesystem, not the CPX, whose is on SPI flash: safemode.py, supervisor.runtime.safe_mode_reason)
 CIRCUITPY_KEYPAD ?= 1
 CIRCUITPY_TRACEBACK ?= 1
 MICROPY_PY_ASYNCIO ?= $(CIRCUITPY_TRACEBACK)
@@ -199,6 +201,7 @@ CFLAGS += \
 	-DCIRCUITPY_SUPERVISOR=1 \
 	-DCIRCUITPY_RTC=1 \
 	-DCIRCUITPY_SETTINGS_TOML=$(CIRCUITPY_SETTINGS_TOML) \
+	-DCIRCUITPY_SAFEMODE_PY=$(CIRCUITPY_SAFEMODE_PY) \
 	-DCIRCUITPY_ALL_MEMORY_DMA_CAPABLE=1 \
 	-DCIRCUITPY_KEYPAD_KEYS=$(CIRCUITPY_KEYPAD) \
 	-DCIRCUITPY_KEYPAD_KEYMATRIX=$(CIRCUITPY_KEYPAD) \
@@ -273,6 +276,7 @@ SRC_C += \
 	supervisor/stubs.c \
 	supervisor/compile.c \
 	supervisor/shared/serial.c \
+	supervisor/shared/safe_mode.c \
 	supervisor/shared/lock.c \
 	supervisor/micropython.c \
 	supervisor/shared/background_callback.c \
@@ -447,6 +451,15 @@ endif
 ifneq ($(PROTOMATTER_CFLAGS),)
 CONFIG_TEXT += | protomatter: $(PROTOMATTER_CFLAGS)
 endif
+# The USB drive (storage.disable_usb_drive() and its state, simulated safe mode's USB checks, TODO S): CircuitPython's
+# shared-module/storage/__init__.c and its binding (which otherwise raises at once) compiled with CIRCUITPY_USB_DEVICE and CIRCUITPY_USB_MSC, as a board's, for that one
+# file (the simulator has no device stack; its "tusb.h" TinyUSB's own, for tud_connected, which port/usb_device_sim.c
+# answers from its enumeration); in the stamp.
+ifeq ($(WASM_USB_DEVICE_SIM),1)            # (only with the simulated USB device, TinyUSB on the path: usb_device.mk; a build
+                                          #  without, as a board without USB, keeps CircuitPython's no-USB storage)
+STORAGE_USB_CFLAGS = -UCIRCUITPY_USB_DEVICE -DCIRCUITPY_USB_DEVICE=1 -DCIRCUITPY_USB_MSC=1 -DCIRCUITPY_USB_MSC_ENABLED_DEFAULT=1
+CONFIG_TEXT += | storage-usb (shared-module and shared-bindings storage/__init__.o): $(STORAGE_USB_CFLAGS)
+endif
 CONFIG_CHANGED := $(shell mkdir -p $(BUILD); printf '%s\n' '$(subst ','"'"',$(CONFIG_TEXT))' > $(CONFIG_STAMP).new; \
     if cmp -s $(CONFIG_STAMP).new $(CONFIG_STAMP); then rm -f $(CONFIG_STAMP).new; \
     else if [ -e $(CONFIG_STAMP) ] || [ -d $(BUILD)/genhdr ]; then rm -rf $(BUILD)/genhdr $(BUILD)/frozen_content.c $(BUILD)/frozen_mpy; echo yes; fi; mv -f $(CONFIG_STAMP).new $(CONFIG_STAMP); fi)
@@ -504,6 +517,10 @@ LDFLAGS += $(PICOLIBC_A)
 endif
 ifneq ($(PROTOMATTER_CFLAGS),)
 $(BUILD)/lib/protomatter/src/core.o: $(CONFIG_STAMP)
+endif
+ifneq ($(STORAGE_USB_CFLAGS),)
+$(BUILD)/shared-module/storage/__init__.o $(BUILD)/shared-bindings/storage/__init__.o: CFLAGS += $(STORAGE_USB_CFLAGS)
+$(BUILD)/shared-module/storage/__init__.o $(BUILD)/shared-bindings/storage/__init__.o: $(CONFIG_STAMP)
 endif
 
 # TLSF, the port heap's allocator (supervisor/shared/port.c), as CircuitPython's supervisor/supervisor.mk adds it.

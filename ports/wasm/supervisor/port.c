@@ -39,6 +39,7 @@
 #include "mpthreadport.h"
 #include "port/port_memory.h"
 #include "supervisor/port.h"
+#include "py/nlr.h"
 
 #if CIRCUITPY_DISPLAYIO
 #include "shared-module/displayio/__init__.h"
@@ -156,3 +157,18 @@ void set_status_brightness(uint8_t level) { _status_brightness = level; }
 // supervisor.runtime.usb_connected (see the Makefile): the board is plugged in.
 bool usb_connected(void) { return true; }
 #endif
+
+// reset_cpu (supervisor/port.h: it doesn't return): a chip reset, as microcontroller.reset()'s (D36), begun at once,
+// and the frame ended here, as a pause ends it (nlr_jump_abort, to port_frame's landing); the host resets the chip
+// after this frame, before another runs.
+// safe_mode.c's reset_into_safe_mode comes here, its reason in the saved word.
+void reset_cpu(void) {
+    extern void wasm_reset_cpu_now(void);
+    wasm_reset_cpu_now();               // (the chip reset begun now: port_step.c)
+    nlr_jump_abort();
+}
+
+// The BOOT button held at start-up (safe_mode.c's window): false, as the SAMD and nRF ports, which read none.
+bool port_boot_button_pressed(void) {
+    return false;
+}

@@ -98,7 +98,7 @@ console.log('browser:', await page.evaluate(() => navigator.userAgent));
 
 // 1. wake_on_flip: clean -> flip -> dirty upside down -> flip back -> clean
 // Layouts are kept in localStorage: start from the boards' own.
-await page.goto(`${base}/board.html?board=generic`);
+await page.goto(`${base}/board.html?safemodewait=0&board=generic`);
 await page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });   // leaving earlier aborts its fetches
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${base}/magtag.html?demo=wake_on_flip&autorun`);   // the old link redirects to board.html
@@ -115,7 +115,7 @@ await waitFor(() => magtag.state().refreshes >= 3 && /Deep sleep/.test(magtag.st
 check(identify(await glass()) === 'clean.bmp', 'flip back (button): wakes, shows clean.bmp');
 
 // 2. wake_on_button: clean -> A -> dirty -> B -> clean
-await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&demo=wake_on_button&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&demo=wake_on_button&autorun`);
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
 check(identify(await glass()) === 'clean.bmp', 'wake_on_button: shows clean.bmp');
 const press = async (k) => { await page.dispatchEvent(`.mt-button[data-key="${k}"]`, 'pointerdown');
@@ -128,7 +128,7 @@ await waitFor(() => magtag.state().refreshes >= 3 && /Deep sleep/.test(magtag.st
 check(identify(await glass()) === 'clean.bmp', 'button B (keyboard): wakes, shows clean.bmp');
 
 // 3. layout_check: swatches, then button C lights NeoPixel C (blue)
-await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&demo=layout_check&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&demo=layout_check&autorun`);
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1);
 const swatches = await page.evaluate(() => { const v = magtag.devices.panel.landscape();
     return [0, 1, 2, 3].map((k) => v.levels[108 * v.width + 8 + 44 * k + 22]); });
@@ -141,7 +141,7 @@ check(px[2][2] > 0 && px[0].every((c) => c === 0), `button C: NeoPixel C blue ${
 await shot('3-layout_check.png');
 
 // 4. The board view, wiring and 3D control.
-await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&demo=wake_on_flip&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&demo=wake_on_flip&autorun`);
 await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
 const labels = await page.evaluate(() => [...document.querySelectorAll('.mt-label')].map((t) => t.textContent));
 check(labels.some((t) => t.includes('A · D15 · GPIO15')) && labels.some((t) => t.includes('STEMMA QT')),
@@ -200,7 +200,7 @@ check(true, 'picking the generic board loads it, and its demo prints Hello');
 await shot('8-generic-board.png');
 
 // 6. The Circuit Playground Express: its demo, a button lighting the ring, a touch pad lighting D13.
-await page.goto(`${base}/board.html?board=circuitplayground_express&demo=blink_buttons&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express&demo=blink_buttons&autorun`);
 await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
 await page.waitForTimeout(800);
 await page.dispatchEvent('.cpx-button[data-key="A"]', 'pointerdown');
@@ -221,7 +221,7 @@ await page.dispatchEvent('.cpx-pad[data-pad="A1"]', 'pointerup');
 check(ring === 10 && ledOn, `CPX: button A lights all ${ring} NeoPixels; touching A1 lights the red LED (${ledOn})`);
 
 // 7. The network card: off by default; on (through fetch), a guide-style GET works.
-await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 const netCode = ['import time, wifi, socketpool, adafruit_requests',
     'try:', '    wifi.radio.connect("my-network", "pw")', 'except ConnectionError as e:', '    print("wifi:", e)', '    raise SystemExit',
@@ -243,7 +243,7 @@ await page.locator('#netLog').scrollIntoViewIfNeeded();
 await shot('10-network-card.png');
 
 // 8. The CPX's Parts card: a rotary encoder on A2/A3 and its dial; the real (here: fake) microphone.
-await page.goto(`${base}/board.html?board=circuitplayground_express&parts=rotary_encoder:A2,A3`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express&parts=rotary_encoder:A2,A3`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.evaluate(() => setTimeout(() => localStorage.clear(), 0));
 await page.fill('#code', 'import time, board, rotaryio\nenc = rotaryio.IncrementalEncoder(board.A2, board.A3)\nlast = None\nwhile True:\n    if enc.position != last:\n        last = enc.position\n        print("position", last)\n    time.sleep(0.005)\n');
@@ -328,7 +328,7 @@ check(micLevel > 0.66 && micLevel < 0.76 && /^(6[6-9]|7[0-6])% \(your microphone
     `CPX "use my microphone", given a 440 Hz sine of amplitude 0.25 for a microphone: the level is ${micLevel.toFixed(3)} (4 x its RMS: 0.707), shown as "${micShown}"`);
 
 // 9. The PyPortal: its display on the page, and the touchscreen.
-await page.goto(`${base}/board.html?board=adafruit_pyportal&demo=hello&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal&demo=hello&autorun`);
 await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
 await page.waitForTimeout(1500);
 const bg = await page.evaluate(() => sim.pixel(300, 120));
@@ -346,7 +346,7 @@ check(bg.join() === '16,32,65' && dot[0] > 240 && dot[1] > 190 && dot[2] < 20 &&
     `PyPortal: the display shows the demo (background ${bg}), touching moves the dot there (${dot}), backlight on (${dim})`);
 
 // 10a. The PyPortal's SD card and an MP3 from it, decoded by WebAudio.
-await page.goto(`${base}/board.html?board=adafruit_pyportal&sdcard`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal&sdcard`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.evaluate(() => {
     // 19 silent MPEG-1 Layer III frames (as sim_tests/survey/standins.mjs makes)
@@ -371,7 +371,7 @@ check(mp3.card && mp3.last?.stream && mp3.last.seconds > 0.4, `PyPortal SD card 
 // 10. The PyPortal online through its ESP32: the Network card on (through
 // this browser, 127.0.0.1 allowed), adafruit_esp32spi + adafruit_requests.
 // On the page's own thread (?worker=0); 10b is the same in the worker.
-await page.goto(`${base}/board.html?board=adafruit_pyportal&worker=0`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal&worker=0`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.check('#netOn');
 await page.fill('#netAllow', '127.0.0.1');
@@ -391,7 +391,7 @@ const espLog = await page.$eval('#netLog', (el) => el.textContent);
 check(/ESP32 joined "my-network"/.test(espLog) && /connect 127\.0\.0\.1:\d+ -> open/.test(espLog), 'PyPortal online through its ESP32 on the page: joins, fetches, and the Network card logs it');
 // 10b. The same in the worker mode: the network bridge is in the worker, and
 // the Network card configures it and shows its log.
-await page.goto(`${base}/board.html?board=adafruit_pyportal&worker`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal&worker`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.check('#netOn');
 await page.fill('#netAllow', '127.0.0.1');
@@ -412,7 +412,7 @@ check(/connect 127\.0\.0\.1:\d+ -> open/.test(espLogW) && await page.evaluate(()
 await page.evaluate(() => localStorage.clear());
 
 // 10b. The PyPortal Titano: the same page at 480x320 (HX8357).
-await page.goto(`${base}/board.html?board=adafruit_pyportal_titano&demo=hello&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal_titano&demo=hello&autorun`);
 await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
 await page.waitForTimeout(1500);
 const titano = await page.evaluate(() => { const c = document.getElementById('tft'); const lit = sim.pixel ? [0, 120, 240, 360, 470].some((x) => sim.pixel(x, 160).some((v) => v > 0)) : false; return { w: c.width, h: c.height, lit }; });
@@ -421,7 +421,7 @@ check(titano.w === 480 && titano.h === 320 && titano.lit, `PyPortal Titano: a ${
 
 // 11. The Galactic Unicorn: the rainbow demo (with the galactic_unicorn
 // library in lib/) lights every LED, in rainbow colours, and button D stops it.
-await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn&demo=rainbow&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn&demo=rainbow&autorun`);
 await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
 await waitFor(() => sim.state().lit === 583, null, 20000);
 await page.dispatchEvent('.unicorn-button[data-key="D"]', 'pointerdown');
@@ -436,7 +436,7 @@ check(new Set(hues).size >= 5 && stillA === stillB, `Galactic Unicorn: all 583 L
 
 // 12. The Cosmic Unicorn: the same rainbow demo (unicorn() picks CosmicUnicorn)
 // lights all 1024 LEDs, folded rows and all.
-await page.goto(`${base}/board.html?board=pimoroni_cosmic_unicorn&demo=rainbow&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_cosmic_unicorn&demo=rainbow&autorun`);
 await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
 await waitFor(() => sim.state().lit === 1024, null, 30000);
 await shot('16-cosmic-unicorn.png');
@@ -444,7 +444,7 @@ check(true, 'Cosmic Unicorn: the rainbow demo lights all 1024 LEDs of the 32x32 
 
 // 13. displayio on the Galactic Unicorn: the native unicornmatrix module under
 // framebufferio, through the library (display=True): a scrolling label lights LEDs.
-await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn&demo=displayio_text&autorun`);
+await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn&demo=displayio_text&autorun`);
 await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
 await waitFor(() => sim.state().lit > 20, null, 20000);
 const lit1 = await page.evaluate(() => sim.state().lit);
@@ -459,7 +459,7 @@ if (jspiHere) {
 // 14. The page's debugger (the PyPortal's debug build, ?debug): a breakpoint
 // in code.py, the stop shown with its source line, arguments, evaluate, a step,
 // and continuing to the end.
-await page.goto(`${base}/board.html?board=adafruit_pyportal&debug&breakpoints=2&worker=0`);   // the page's thread; 14b: the worker
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal&debug&breakpoints=2&worker=0`);   // the page's thread; 14b: the worker
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 const hasDbg = await page.evaluate(() => Boolean(sim.debug));
 await page.evaluate(() => { document.getElementById('code').value = 'def add(a, b):\n    c = a + b\n    return c\n\ntotal = 0\nfor i in range(3):\n    total = add(total, i)\nprint("debugged total", total)\n'; });
@@ -482,7 +482,7 @@ check(hasDbg && /line 2, in add: c = a \+ b/.test(where) && /a0/.test(vars.repla
 // 14b. The same debugger in the worker mode (?debug&worker): the debugger is
 // the worker's; the stop and the stack come back in the snapshots, evaluate
 // is answered by message.
-await page.goto(`${base}/board.html?board=adafruit_pyportal&debug&worker&breakpoints=2`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal&debug&worker&breakpoints=2`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.evaluate(() => { document.getElementById('code').value = 'def add(a, b):\n    c = a + b\n    return c\n\ntotal = 0\nfor i in range(3):\n    total = add(total, i)\nprint("debugged total", total)\n'; });
 await page.click('#run');
@@ -499,7 +499,7 @@ await waitFor(() => /debugged total 3/.test(document.getElementById('console').t
 check(/line 2, in add/.test(whereW) && evalW === '41' && await page.evaluate(() => sim.worker), `the debugger in the worker mode: "${whereW.trim()}", evaluate -> ${evalW}, continue to the end`);
 } else {
     for (const [mode, q] of [['the page mode', '&worker=0'], ['the worker mode', '&worker']]) {
-        await page.goto(`${base}/board.html?board=adafruit_pyportal&debug&breakpoints=2${q}`);
+        await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal&debug&breakpoints=2${q}`);
         await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
         await page.evaluate(() => { document.getElementById('code').value = 'def add(a, b):\n    c = a + b\n    return c\n\ntotal = 0\nfor i in range(3):\n    total = add(total, i)\nprint("debugged total", total)\n'; });
         await page.click('#run');
@@ -513,7 +513,7 @@ check(/line 2, in add/.test(whereW) && evalW === '41' && await page.evaluate(() 
 // 15. The CPX on a Crickit: attaching one draws the CPX sitting on the
 // Crickit's artwork; its speaker terminal plays the CPX's A0 without the CPX's
 // SPEAKER_ENABLE; another remote's code (Sony) reaches the program.
-await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.evaluate(() => { document.getElementById('code').value = [
     'import array, math, time, board, audioio, audiocore, pulseio',
@@ -539,7 +539,7 @@ await page.click('#stop');
 // 16. Any IR code from the CPX page: a Sony SIRC 20-bit code (address 300,
 // command 5) reaches the program as 41 pulses with Sony's 2.4 ms header; an
 // out-of-range address is refused.
-await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.evaluate(() => { document.getElementById('code').value = 'import time, board, pulseio\np = pulseio.PulseIn(board.IR_RX, maxlen=100, idle_state=True)\nwhile len(p) < 41:\n    time.sleep(0.01)\ntime.sleep(0.2)\nprint("any code", len(p), p[0])\n'; });
 await page.click('#run');
@@ -556,7 +556,7 @@ const anyCode = await page.evaluate(() => document.getElementById('console').tex
 check(/address 0-8191/.test(refused) && anyCode[0] === 41 && anyCode[1] === 2400, `CPX "any code": Sony 20-bit reaches the program as ${anyCode[0]} pulses, header ${anyCode[1]} µs; an address out of range is refused ("${refused}")`);
 
 // 17. The PyPortal Titano's page shows the back of the board from Adafruit's artwork.
-await page.goto(`${base}/board.html?board=adafruit_pyportal_titano`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal_titano`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.waitForTimeout(500);
 const titanoArt = await page.evaluate(() => { const img = [...document.images].find((i) => /titano-back/.test(i.src)); return img ? img.naturalWidth : 0; });
@@ -574,7 +574,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     // (A PyPortal's _bleio is CircuitPython's HCI one: its AirLift is started in Bluetooth mode by adafruit_airlift, as real
     // PyPortal BLE programs do, and its adapter given to BLERadio: no adapter otherwise.)
     await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_airlift'), '/lib/adafruit_airlift');
-    const url = `${base}/board.html?board=adafruit_pyportal&blelink&worker=0`;
+    const url = `${base}/board.html?safemodewait=0&board=adafruit_pyportal&blelink&worker=0`;
     await page.goto(url);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
     // The second tab runs in the worker mode: its radio, air and link are in its worker.
@@ -618,7 +618,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     // (adafruit_airlift: a PyPortal's _bleio is the HCI one, its AirLift started in Bluetooth mode as real programs do.)
     for (const l of ['adafruit_ble', 'adafruit_bluefruit_connect', 'adafruit_airlift']) await walk(pathm.join(process.env.CPWASM_BUNDLE_LIB, l), `/lib/${l}`);
     // In the worker mode: the phone's requests go through the worker.
-    await page.goto(`${base}/board.html?board=adafruit_pyportal&worker`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal&worker`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const code = ['from adafruit_ble import BLERadio', 'from adafruit_ble.advertising.standard import ProvideServicesAdvertisement',
         'from adafruit_ble.services.nordic import UARTService', 'from adafruit_bluefruit_connect.packet import Packet',
@@ -629,8 +629,13 @@ if (process.env.CPWASM_BUNDLE_LIB) {
         '    elif isinstance(p, ColorPacket):', '        print("color", p.color); n += 1'].join('\n');
     await page.evaluate(({ files, code }) => { for (const [p, t] of Object.entries(files)) sim.board.writeFile(p, t); document.getElementById('code').value = code; }, { files: lib, code });
     await page.click('#run');
-    await page.waitForTimeout(1500);
-    await page.click('#phoneScan');
+    // Scan until the board advertises (Connect enabled): its start-up window (a board's 1 s: simulated safe mode) and
+    // the BLE libraries' import come first.  (A fixed 1.5 s wait was enough before the window.)
+    for (let t = 0; t < 40; t++) {
+        await page.click('#phoneScan');
+        await page.waitForTimeout(500);
+        if (await page.isEnabled('#phoneConnect')) break;
+    }
     await page.click('#phoneConnect');
     await page.fill('#phoneText', 'hello phone');
     await page.click('#phoneSend');
@@ -652,7 +657,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const { readFile: rf } = await import('node:fs/promises');
     const pathm = await import('node:path');
     const rfm9x = await rf(pathm.join(process.env.CPWASM_BUNDLE_LIB, 'adafruit_rfm9x.py'), 'utf8');
-    const url = `${base}/board.html?board=adafruit_feather_rp2040_rfm&demo=ping&loralink&worker=0`;
+    const url = `${base}/board.html?safemodewait=0&board=adafruit_feather_rp2040_rfm&demo=ping&loralink&worker=0`;
     await page.goto(url);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
     // The second tab runs in the worker mode: its link runs in its worker.
@@ -679,7 +684,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const pathm = await import('node:path');
     const libs = {};
     for (const l of ['adafruit_hx8357.py', 'adafruit_tsc2007.py']) libs[`/lib/${l}`] = await rf(pathm.join(process.env.CPWASM_BUNDLE_LIB, l), 'utf8');
-    await page.goto(`${base}/board.html?board=adafruit_feather_rp2040_rfm&parts=tft35`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_feather_rp2040_rfm&parts=tft35`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
     const code = ['import time, board, displayio, adafruit_hx8357, adafruit_tsc2007', 'from fourwire import FourWire', 'displayio.release_displays()',
         'd = adafruit_hx8357.HX8357(FourWire(board.SPI(), command=board.D10, chip_select=board.D9), width=480, height=320)',
@@ -699,7 +704,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
 
 // 22. The Circuit Playground Bluefruit's page: its artwork, the CPX's controls
 // on its pins (button A reaches the program), no IR card, the Bluetooth card.
-await page.goto(`${base}/board.html?board=circuitplayground_bluefruit`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_bluefruit`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.evaluate(() => { document.getElementById('code').value = 'import time, board, digitalio\nb = digitalio.DigitalInOut(board.BUTTON_A)\nb.switch_to_input(pull=digitalio.Pull.DOWN)\nwhile not b.value:\n    time.sleep(0.02)\nprint("cpb button A")\n'; });
 await page.click('#run');
@@ -715,7 +720,7 @@ check(cpbPage.art && !cpbPage.ir && cpbPage.ble, `the Circuit Playground Bluefru
 // A CPX program sees button A pressed on the page and lights the NeoPixels;
 // the MagTag refreshes its e-paper; and during a computation the VM can't
 // break into (a generator summed in C), the page stays responsive.
-await page.goto(`${base}/board.html?board=circuitplayground_express&worker`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express&worker`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.evaluate(() => { document.getElementById('code').value = 'import time, board, digitalio, neopixel\np = neopixel.NeoPixel(board.NEOPIXEL, 10)\nb = digitalio.DigitalInOut(board.BUTTON_A)\nb.switch_to_input(pull=digitalio.Pull.DOWN)\nwhile not b.value:\n    time.sleep(0.02)\np.fill((0, 50, 0))\nprint("worker pressed")\nwhile True:\n    time.sleep(1)\n'; });
 await page.click('#run');
@@ -724,13 +729,13 @@ await page.keyboard.down('a'); await page.waitForTimeout(300); await page.keyboa
 await waitFor(() => /worker pressed/.test(document.getElementById('console').textContent), null, 15000);
 await page.waitForTimeout(300);
 const wk = await page.evaluate(() => ({ worker: sim.worker, pixel: sim.devices.pixels.shown()[0] }));
-await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&worker`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&worker`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.click('#run');
 await waitFor(() => sim.devices.panel?.refreshCount >= 1, null, 20000);
 const mtRefresh = await page.evaluate(() => sim.devices.panel.refreshCount);
 await shot('25-magtag-worker.png');
-await page.goto(`${base}/board.html?board=generic&worker`);
+await page.goto(`${base}/board.html?safemodewait=0&board=generic&worker`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.evaluate(() => { document.getElementById('code').value = 'print("start")\nprint("done", sum(i * i for i in range(6000000)) > 0)\n'; });
 const worst = await page.evaluate(async () => {
@@ -747,7 +752,7 @@ check(wk.worker && wk.pixel.join() === '0,50,0' && mtRefresh >= 1 && worst < 250
 // asked again: its view of the board froze while the program ran on.  A part whose snapshot
 // throws once (sim_tests/browser/flaky_part.mjs); then a reply lost on the way (dropped here):
 // each time the page's view keeps following the program (the frame count, a NeoPixel it cycles).
-await page.goto(`${base}/board.html?board=circuitplayground_express&worker`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express&worker`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.evaluate(() => { document.getElementById('code').value = 'import time, board, neopixel\np = neopixel.NeoPixel(board.NEOPIXEL, 10, auto_write=True)\ni = 0\nprint("cycling")\nwhile True:\n    i = (i + 1) % 200\n    p[0] = (i + 20, 0, 0)\n    time.sleep(0.05)\n'; });
 await page.click('#run');
@@ -783,7 +788,7 @@ check(snapBefore.ok && snapThrew.ok && snapLost.ok && snapSaid.length === 1,
 // does when nobody looks at it.  The page stopped its loop when the tab was hidden, and a
 // program saw one long sleep.  Hidden as a browser hides it: document.hidden, the
 // visibilitychange event, and no animation frames delivered (held here until it shows again).
-await page.goto(`${base}/board.html?board=generic&worker=0`);
+await page.goto(`${base}/board.html?safemodewait=0&board=generic&worker=0`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.evaluate(() => { document.getElementById('code').value = 'import time\nt0 = time.monotonic()\ni = 0\nwhile True:\n    i += 1\n    print("tick", i, round(time.monotonic() - t0, 1))\n    time.sleep(0.2)\n'; });
 await page.click('#run');
@@ -815,7 +820,7 @@ check(hiddenEnd.n - hidAt.n >= 5 && hiddenEnd.t - hidAt.t >= 1.5 && shownEnd.n -
 // 24. The cards' frame (js/ui/cards.mjs): fold a card (kept after a reload),
 // drag one beside the code, pop one out (a synced duplicate: a click in its
 // window acts on the page, and the window shows the result), reset.
-await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.evaluate(() => localStorage.clear());
 await page.evaluate(() => sim.cards.fold('orientation-and-movement'));
@@ -847,7 +852,7 @@ check(layout.right[0] === 'parts-on-the-pads' && layout.folded && /Orientation/.
 // 25. The page keeps the edited code.py (per board and demo) and the volume;
 // the Drive card lists the drive and removes a file; the 3D control's Tap
 // reaches adafruit_circuitplayground's tap detection.
-await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 await page.fill('#code', 'import time\nfrom adafruit_circuitplayground import cp\ncp.detect_taps = 1\nwhile not cp.tapped:\n    time.sleep(0.02)\nprint("page tap")\n');
 await page.click('#run');
@@ -878,7 +883,7 @@ check(kept.code && kept.note && reverted && driveBefore.includes('/code.py') && 
 // within a factor of two of it (the speed table's own accuracy); a slower one
 // isn't slowed at all (the budget left at full speed); in between, neither
 // far slower than it can run nor far faster than the chip.
-await page.goto(`${base}/board.html?board=circuitplayground_express`);
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 {
     const loopFor = (label, n) => `import time\nt = time.monotonic_ns()\nfor i in range(${n}):\n    pass\nprint("${label}", ${n} * 1000000000 // max(1, time.monotonic_ns() - t))\n`;
@@ -907,7 +912,7 @@ await waitFor(() => window.sim && /Ready/.test(document.getElementById('status')
 // the sleep waits for (from the hidden escape), nothing is printed while it
 // sleeps, the page's "touch D10" wakes it, and the end of the program prints
 // CircuitPython's "Code done running.".
-await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&power=battery`);
+await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&power=battery`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.evaluate(() => { document.getElementById('code').value = 'import alarm, board, microcontroller\nprint("boot", microcontroller.cpu.reset_reason)\nif alarm.wake_alarm is None:\n    alarm.exit_and_deep_sleep_until_alarms(alarm.touch.TouchAlarm(pin=board.D10))\nprint("woke", type(alarm.wake_alarm).__name__)\n'; });
 await page.click('#run');
@@ -923,7 +928,7 @@ check(/DEEP_SLEEP_ALARM/.test(tcon) && !/Pretending|cpwasm/.test(tcon) && /Code 
 
 // 28. input() in code.py, typed on the page (the serial input line), in the
 // worker mode; then the same line at the REPL once the program has ended.
-await page.goto(`${base}/board.html?board=generic`);
+await page.goto(`${base}/board.html?safemodewait=0&board=generic`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 await page.evaluate(() => { document.getElementById('code').value = 'import time\nname = input("Name? ")\nprint("Hello", name)\n'; });
 await page.click('#run');
@@ -954,7 +959,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // to code, which can then write, rename (the page's file layer now has rename and rmdir) and
 // remove; Run again can't write code.py and says why.
 {
-    await page.goto(`${base}/board.html?board=generic`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     await page.evaluate(() => window.sim.board.writeFile('/boot.py', 'import storage\nstorage.remount("/", readonly=False)\n'));
     await page.evaluate(() => { document.getElementById('code').value = 'import os, storage\nprint("readonly", storage.getmount("/").readonly)\nwith open("/a.txt", "w") as f:\n    f.write("hi")\nos.rename("/a.txt", "/b.txt")\nprint("renamed", open("/b.txt").read())\nos.mkdir("/d")\nos.rmdir("/d")\nos.remove("/b.txt")\nprint("rmdir and remove", "d" not in os.listdir("/") and "b.txt" not in os.listdir("/"))\n'; });
@@ -971,7 +976,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // 32. The Drive card's shared-drive box (off by default): ticked, the code writes CIRCUITPY
 // without a boot.py and a warning shows; unticked, it's read-only to the code again.
 {
-    await page.goto(`${base}/board.html?board=generic`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const off = await page.evaluate(() => ({ checked: document.getElementById('driveShared').checked, warn: !document.getElementById('driveSharedWarning').hidden }));
     await page.click('#driveShared');
@@ -1004,7 +1009,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // no more than the longest gap between frames in the same run allows (a sleep ends at a frame),
 // plus 50 ms.
 {
-    await page.goto(`${base}/board.html?board=generic&worker=0`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic&worker=0`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const hasJspi = await page.evaluate(() => typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function');
     await page.evaluate(() => {
@@ -1043,7 +1048,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const fx = (f) => new URL(`./fixtures/drive/${f}`, import.meta.url).pathname;
     const accept = (d) => d.accept();
     page.on('dialog', accept);
-    await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const list = () => page.evaluate(async () => (await sim.board.listFiles()).map((f) => f.path).join(' '));
     const conText = () => page.evaluate(() => document.getElementById('console').textContent);
@@ -1097,7 +1102,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // until it's run again); Save + Run then runs it, and the drive has the original again.
 {
     const fx = (f) => new URL(`./fixtures/drive/${f}`, import.meta.url).pathname;
-    await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     await page.setInputFiles('#driveAdd', [fx('code.py'), fx('timer.toml')]);
     await page.waitForTimeout(800);
@@ -1124,7 +1129,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // release circuitpython.wasm) runs on the page through ?wasm=, for debugging the port's C code
 // in the developer tools; the release build (the default) has none of it.
 {
-    await page.goto(`${base}/board.html?board=generic&wasm=build-browser-sdk34/circuitpython.debuginfo.wasm`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic&wasm=build-browser-sdk34/circuitpython.debuginfo.wasm`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     await page.evaluate(() => { document.getElementById('code').value = 'print("debug info build", 6 * 7)\n'; });
     await page.click('#run');
@@ -1155,7 +1160,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const seen = {};
     for (const mode of ['worker', 'worker=0']) {
         const before = foreignHits;
-        await page.goto(`${base}/board.html?board=generic&${mode}&wasm=${encodeURIComponent(other)}`);
+        await page.goto(`${base}/board.html?safemodewait=0&board=generic&${mode}&wasm=${encodeURIComponent(other)}`);
         await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
         const said = await page.evaluate(() => /\?wasm= ignored/.test(document.getElementById('console').textContent));   // (Run clears the console)
         await page.evaluate(() => { document.getElementById('code').value = 'print("own build", 6 * 7)\n'; });
@@ -1180,7 +1185,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // 150 to 250 ms late: each step waits for the layer to match the editor, not for a fixed time.
 {
     const layerMatches = () => waitFor(() => { const l = document.querySelector('.hl-layer'); return l && l.textContent === document.getElementById('code').value + '\n'; }, null, 5000).catch(() => {});
-    await page.goto(`${base}/board.html?board=generic`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const code = '@property\ndef blink(self, n=3):\n    """Blink."""  # a comment\n    for i in range(n):\n        print(f"on {i}", 0.5)\n';
     await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
@@ -1220,7 +1225,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const kw = () => page.evaluate(() => { const e = document.querySelector('.hl-layer .hl-kw'); return e ? getComputedStyle(e).color : null; });
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(`${base}/board.html?board=pimoroni_galactic_unicorn`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const light = { bg: await bg(), kw: await kw() };
     await page.selectOption('#theme', 'dark');
@@ -1239,7 +1244,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await page.selectOption('#theme', '');
     await page.emulateMedia({ colorScheme: 'light' });
     const back = await bg();
-    await page.goto(`${base}/board.html?board=generic&theme=dark`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic&theme=dark`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const param = await bg();
     await page.emulateMedia({ colorScheme: null });
@@ -1253,7 +1258,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // says the line is drawn from the transactions; a trigger on an I2C address fires.  On the page's
 // own thread (?worker=0), a probe on the red LED from the picker records its real changes.
 {
-    await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&demo=wake_on_flip`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&demo=wake_on_flip`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const sda = page.locator('#wiring .wr-signal', { hasText: /^SDA$/ }).first();
     await sda.scrollIntoViewIfNeeded();
@@ -1305,7 +1310,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         && /Drawn from the I2C transactions at 100 kHz/.test(notes) && trig !== null,
         `the logic analyzer: SDA from the Wiring card (CH1, marked there), recording; the demo's I2C decodes ${first ? first.texts.slice(0, 6).join(' ') : `- (ran: ${JSON.stringify(ran)})`}...; rows ${rows.join(', ')}; the note; a trigger on 0x19 fired (${trig !== null}) ${trigWhy}`);
     // On the page's own thread: the red LED (GPIO13) from the picker.
-    await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale&worker=0`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&worker=0`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     await page.selectOption('.la-pin[data-i="1"]', '13');
     await page.evaluate(() => { document.getElementById('code').value = 'import board, digitalio, time\nled = digitalio.DigitalInOut(board.LED)\nled.switch_to_output()\nfor v in (1, 0, 1, 0):\n    led.value = v\n    time.sleep(0.05)\n'; });
@@ -1324,7 +1329,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // CYW43439) in step with the program; with the power switched to a 4.10 V battery, the
 // pins-and-power demo reads VBUS_SENSE low and VSYS 4.10 V.
 {
-    await page.goto(`${base}/board.html?board=raspberry_pi_pico2_w&demo=blink`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=raspberry_pi_pico2_w&demo=blink`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     await page.click('#run');
     await waitFor(() => /LED on\nLED off\nLED on/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
@@ -1351,7 +1356,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 // simulator's clock, and a frame ending between the read and the mark puts it past the 2 ms the
 // program shows (once in 15 runs in Electron 33).
 {
-    await page.goto(`${base}/board.html?board=adafruit_magtag_2.9_grayscale`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const code = ['# logic: ch1 = SDA', '# logic: filter = 0x19 read', '# logic: trigger = filter', '# logic: span = 2 ms', 'import board, time', 'i2c = board.I2C()',
         'while not i2c.try_lock():', '    pass', 'b = bytearray(1)', 'time.sleep(0.2)', '# logic: start',
@@ -1395,17 +1400,17 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     for (const id of ['adafruit_magtag_2.9_grayscale', 'circuitplayground_express', 'circuitplayground_bluefruit', 'adafruit_pyportal',
         'adafruit_pyportal_titano', 'pimoroni_galactic_unicorn', 'pimoroni_cosmic_unicorn', 'pimoroni_stellar_unicorn',
         'adafruit_feather_rp2040_rfm', 'adafruit_feather_rp2040_rfm69']) {
-        await page.goto(`${base}/board.html?board=${id}`);
+        await page.goto(`${base}/board.html?safemodewait=0&board=${id}`);
         await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
         const w = await page.evaluate(() => ({ wires: document.querySelectorAll('#wiring svg.mt-wiring .wr-line').length,
             legend: document.querySelectorAll('#wiring .wr-legend span').length }));
         if (w.wires >= 10 && w.legend >= 2) wiringBoards.push(id);
     }
-    await page.goto(`${base}/board.html?board=generic`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const genericNone = await page.evaluate(() => !document.getElementById('wiring'));
     // The Drive card: narrow it, and every row's buttons stay inside it.
-    await page.goto(`${base}/board.html?board=adafruit_feather_rp2040_rfm&demo=ping`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_feather_rp2040_rfm&demo=ping`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     await page.click('#run');
     await page.waitForTimeout(1500);
@@ -1420,11 +1425,11 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     });
     const feather = await page.evaluate(() => ({ can: [...document.querySelectorAll('#featherView text')].some((t) => t.textContent === 'RFM95W'),
         boot: document.getElementById('boot')?.closest('svg') !== null }));
-    await page.goto(`${base}/board.html?board=adafruit_feather_rp2040_rfm69`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_feather_rp2040_rfm69`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const rfm69 = await page.evaluate(() => [...document.querySelectorAll('#featherView text')].some((t) => t.textContent === 'RFM69HCW'));
     // The Titano: its demo's background reaches the far corner of the 480x320 screen.
-    await page.goto(`${base}/board.html?board=adafruit_pyportal_titano&demo=hello&autorun`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_pyportal_titano&demo=hello&autorun`);
     await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent), null, 60000);
     await page.waitForTimeout(4000);
     const corner = await page.evaluate(() => window.sim.devices.display.rgb(470, 310));
@@ -1498,7 +1503,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const both = (seen, f) => `${f(seen.worker)} in the worker mode, ${f(seen['worker=0'])} on the page's own thread`;
     const seen = {};
     for (const mode of ['worker', 'worker=0']) {
-        await page.goto(`${base}/board.html?board=generic&${mode}`);
+        await page.goto(`${base}/board.html?safemodewait=0&board=generic&${mode}`);
         await ready();
         const s = seen[mode] = {};
         // The generic board's canvas has the framebuffer's size (review finding R36: it was a new
@@ -1532,7 +1537,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         // After a reload, when the drive comes back from the browser's storage, Reset runs the
         // drive's code.py and "Code done running." follows (review finding R39: the page looked
         // for code.py in its own copy of the files, which is empty then, and said nothing).
-        await page.goto(`${base}/board.html?board=generic&${mode}&demo=__drive__`);     // the drive's own code.py, kept by the page
+        await page.goto(`${base}/board.html?safemodewait=0&board=generic&${mode}&demo=__drive__`);     // the drive's own code.py, kept by the page
         await ready();
         await page.evaluate(() => window.sim.board.writeFile('/code.py', 'print("hello from the drive")\n'));   // as the Drive card writes it
         await page.waitForTimeout(3000);                 // the drive is saved to the browser's storage
@@ -1558,7 +1563,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     // A frame that throws (a device model's bug, a trap in the build) stops the board for good: the
     // console says so, and Reset reloads the page (review finding R40: it stopped silently, the
     // buttons doing nothing).  On the page's own thread, where a test can add a device.
-    await page.goto(`${base}/board.html?board=generic&worker=0`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic&worker=0`);
     await ready();
     await page.evaluate(() => { window.sim.board._bus.addPinDevice({ onPinChanged(pin) { if (pin === 13) throw new Error('a device model threw'); } }); });
     const stopped = await runProgram('import board, digitalio\nled = digitalio.DigitalInOut(board.LED)\nled.switch_to_output(True)\nprint("not reached")\n',
@@ -1578,7 +1583,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     // the build took it for a pause and ran the finished program again).  In both modes.
     const nothingHandles = {};
     for (const mode of ['worker', 'worker=0']) {
-        await page.goto(`${base}/board.html?board=generic&${mode}`);
+        await page.goto(`${base}/board.html?safemodewait=0&board=generic&${mode}`);
         await ready();
         const text = await runProgram('class Bad:\n    def __repr__(self):\n        raise ValueError("bad repr")\nprint("before")\nraise Exception(Bad())\n',
             () => /board stopped|exceptions must derive|Code done/.test(document.getElementById('console').textContent), 10000);
@@ -1594,7 +1599,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 
     // A build file that isn't there says so (review finding R41: the 404's body went on to
     // WebAssembly.compile, which complained of the bytes).
-    await page.goto(`${base}/board.html?board=generic&wasm=build-browser-sdk34/no-such-file.wasm`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic&wasm=build-browser-sdk34/no-such-file.wasm`);
     await waitFor(() => /Failed to start/.test(document.getElementById('status').textContent), null, 15000).catch(() => {});
     const missing = await page.evaluate(() => document.getElementById('status').textContent);
     check(/no-such-file\.wasm couldn't be loaded \(404: not found\)/.test(missing), `a build file that isn't there: ${JSON.stringify(missing.slice(0, 160))}`);
@@ -1604,7 +1609,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     // board.exec() of a string of code says the build can't run one (review finding R11: the build
     // answered -2 and exec() did nothing, silently).  On the page's own thread, where the board is
     // the page's own object.
-    await page.goto(`${base}/board.html?board=generic&worker=0`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic&worker=0`);
     await ready();
     const execSaid = await page.evaluate(() => { try { window.sim.board.exec('print("from a string")'); return 'nothing'; } catch (e) { return String(e.message || e); } });
     check(/can't run a string of code/.test(execSaid), `board.exec() of a string of code: ${execSaid}`);
@@ -1618,7 +1623,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const wasm = new WebAssembly.Module(readFileSync(path.join(root, 'build-browser-sdk34/circuitpython.wasm')));
     const ffiImports = WebAssembly.Module.imports(wasm).filter((x) => x.module === 'jsffi').length;
     const ffiExports = WebAssembly.Module.exports(wasm).filter((x) => /^proxy_c_/.test(x.name)).length;
-    await page.goto(`${base}/board.html?board=generic&worker=0`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=generic&worker=0`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const given = await page.evaluate(() => Object.keys(window.sim.board._wasi.getImports()).concat(typeof window.sim.board._jsffi === 'undefined' ? [] : ['_jsffi']).join(' '));
     const fileThere = await page.evaluate(async () => (await fetch('js/ffi.js', { method: 'HEAD' })).ok);
@@ -1635,7 +1640,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 {
     const seen = {};
     for (const mode of ['worker', 'worker=0']) {
-        await page.goto(`${base}/board.html?board=generic&${mode}`);
+        await page.goto(`${base}/board.html?safemodewait=0&board=generic&${mode}`);
         await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
         await page.focus('#stop');
         for (const key of ['x', 'y', 'Tab']) await page.keyboard.press(key);

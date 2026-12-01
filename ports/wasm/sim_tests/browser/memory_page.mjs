@@ -41,7 +41,7 @@ const setMemory = (v) => page.evaluate((x) => { const s = document.getElementByI
 try {
     for (const w of ['', '&worker=0']) {
         const mode = w ? 'not in a worker' : 'in a worker';
-        const url = `${base}/board.html?board=circuitplayground_express${w}`;
+        const url = `${base}/board.html?safemodewait=0&board=circuitplayground_express${w}`;
         await page.goto(url); await ready();
         await page.evaluate(() => { try { localStorage.removeItem('cpwasm-memory'); } catch { /* none */ } });
         await page.goto(url); await ready();
