@@ -12,6 +12,10 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { Simulator } from '../../mcp/simulator.mjs';
 
 const BOARD = process.argv[2] || 'raspberry_pi_pico2_w';
+// The MagTag's ESP32-S2 has 5 IN endpoints: the console's CDC and data's need 1 + 2 + 2 of them, so, as on the board,
+// boot.py turns HID and the drive off to fit (with them, 7: safe mode, USB_TOO_MANY_ENDPOINTS, by usb_desc.c's count;
+// simulated safe mode, 2026-12-01).  The other boards have 8.
+const FIT = BOARD === 'adafruit_magtag_2.9_grayscale' ? 'import usb_hid, storage\nusb_hid.disable()\nstorage.disable_usb_drive()\n' : '';
 let failed = 0;
 const check = (ok, what, out) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log(out); } };
 async function run(boot, code, hostSide) {
@@ -29,7 +33,7 @@ async function run(boot, code, hostSide) {
     sim.close();
     return { out, data };
 }
-const a = await run('import usb_cdc\nusb_cdc.enable(console=True, data=True)\n', `import time, usb_cdc
+const a = await run(FIT + 'import usb_cdc\nusb_cdc.enable(console=True, data=True)\n', `import time, usb_cdc
 print("objects", usb_cdc.console is not None, usb_cdc.data is not None)
 try:
     usb_cdc.enable(console=True, data=False)
