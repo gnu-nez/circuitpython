@@ -84,3 +84,8 @@
 // The Python stack the VM takes from it: the SAMD port's for the SAMD21 (ports/atmel-samd/mpconfigport.h:107-110,
 // "on SAMD21, keep it at previous lower value"), not CircuitPython 10's 2,048.
 #define CIRCUITPY_PYSTACK_SIZE 1536
+
+// The status LED, as the real board's mpconfigboard.h names it (CircuitPython 10.3.2; the status LED, TODO L2).
+#define MICROPY_HW_LED_STATUS (&pin_PA17)
+#define MICROPY_HW_NEOPIXEL (&pin_PB23)
+#define MICROPY_HW_NEOPIXEL_COUNT (10)

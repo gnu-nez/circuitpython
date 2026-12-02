@@ -36,3 +36,7 @@
 // The board's pool, its GC heap and port_malloc's together (the memory model, TODO M): from CircuitPython 10.3.2's
 // real firmware for it, built with the Arm toolchain its CI pins (15.2.Rel1): SAMD51: _ebss 0x20003B48 to _estack 0x2003FFF8 less 24 KB + 1 KB of stacks.
 #define CIRCUITPY_WASM_POOL_SIZE (221360)
+
+// The status LED, as the real board's mpconfigboard.h names it (CircuitPython 10.3.2; the status LED, TODO L2).
+#define MICROPY_HW_LED_STATUS (&pin_PA27)
+#define MICROPY_HW_NEOPIXEL (&pin_PB22)

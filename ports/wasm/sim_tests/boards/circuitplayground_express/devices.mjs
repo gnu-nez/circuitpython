@@ -69,6 +69,14 @@ export function setup(bus, { program }) {
     dev = attachBoard(bus);
     sink = bus.attachAudio(new AudioSink());     // no speaker here: recorded, with a pitch estimate
     if (testName(program) === 't05_rotary_encoder') dev.encoder = attachPart(bus, 'rotary_encoder', ['A2', 'A3']);
+    // The ring's frames as written: once code.py ends, CircuitPython's status LED writes the whole ring in one colour
+    // (the CPX's status NeoPixels are all ten: its real mpconfigboard.h, MICROPY_HW_NEOPIXEL_COUNT 10), so the
+    // program's own last frame is the last with more than one colour (t03's: red and blue).
+    if (testName(program) === 't03_cp_outputs') {
+        const write = dev.pixels.pixelData.bind(dev.pixels);
+        dev.pixelFrames = [];
+        dev.pixels.pixelData = (bytes) => { write(bytes); dev.pixelFrames.push(dev.pixels.shown().map((c) => c.join(','))); };
+    }
     const s = SCENARIOS[testName(program)];
     if (s) { scenario = new Scenario(s, bus.now()); bus.addPinDevice(scenario); }
 }
@@ -78,7 +86,10 @@ export function report(bus, { program }) {
     if (name === 't08_ir_protocols') lines.push(`[ir led] ${dev.irLed.sent.map((x) => JSON.stringify(x.code)).join(' ')}`);
     if (name === 't06_ir') lines.push(`[ir led] ${dev.irLed.sent.map((x) => JSON.stringify(x.nec)).join(' ')}`);
     if (name === 't03_cp_outputs') {
-        lines.push(`[pixels] ${dev.pixels.shown().map((c) => c.join(',')).join(' ')}`);
+        const own = [...dev.pixelFrames].reverse().find((f) => new Set(f).size > 1) || dev.pixels.shown().map((c) => c.join(','));
+        lines.push(`[pixels] ${own.join(' ')}`);
+        const status = dev.pixelFrames.filter((f) => new Set(f).size === 1 && f[0] !== '0,0,0').map((f) => f[0]);
+        lines.push(`[status] after the end, the whole ring ${status.length ? status[0] : 'not lit'} (green, at CircuitPython's status brightness)`);
         lines.push(`[led] ${dev.led.on ? 'on' : 'off'} (${dev.led.changes} changes: its pin is reset when code.py ends)`);
         const t = sink.history[0];
         lines.push(t ? `[audio] ${t.frequency} Hz tone, ${t.loop ? 'looping' : 'once'}; still playing: ${sink.status().playing.length}` : '[audio] nothing played');

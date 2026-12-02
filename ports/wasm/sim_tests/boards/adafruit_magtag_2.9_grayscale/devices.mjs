@@ -53,7 +53,11 @@ export function onOutput(text, now) {
 // went into deep sleep keeps its picture; those tests run for a set time and are looked at then.)
 let atProgramEnd = null;
 export function atEnd() {
-    atProgramEnd = { view: panel.landscape(), refreshCount: panel.refreshCount, history: panel.history.slice() };
+    atProgramEnd = { view: panel.landscape(), refreshCount: panel.refreshCount, history: panel.history.slice(),
+        // (And the NeoPixels and LED as the program left them: once it ends, CircuitPython's status LED powers the
+        // four NeoPixels and flashes them, as on a real MagTag: the status LED.)
+        pixels: pixels && { shown: pixels.shown(), ignored: pixels.ignoredWhileUnpowered, before: pixels.lastShownBeforePowerOff },
+        led: led && { on: led.on, changes: led.changes } };
 }
 
 class Scenario {
@@ -182,10 +186,11 @@ export function report(bus, { program }) {
         lines.push(`[panel] band levels ${[37, 111, 185, 259].map((x) => levelAt(view, x, 64)).join(' ')}`);
     }
     if (name === 't12_neopixels_led' || name === 't14_layout_check') {
-        lines.push(`[pixels] ${pixels.shown().map((c) => `(${c.join(',')})`).join(' ')}${pixels.ignoredWhileUnpowered ? ', data ignored while unpowered' : ''}`
-            + (pixels.lastShownBeforePowerOff ? `; showed ${pixels.lastShownBeforePowerOff.map((c) => `(${c.join(',')})`).join(' ')} until NEOPIXEL_POWER was reset at the end` : ''));
+        const px = atProgramEnd?.pixels || { shown: pixels.shown(), ignored: pixels.ignoredWhileUnpowered, before: pixels.lastShownBeforePowerOff };
+        lines.push(`[pixels] ${px.shown.map((c) => `(${c.join(',')})`).join(' ')}${px.ignored ? ', data ignored while unpowered' : ''}`
+            + (px.before ? `; showed ${px.before.map((c) => `(${c.join(',')})`).join(' ')} until NEOPIXEL_POWER was reset at the end` : ''));
     }
-    if (name === 't12_neopixels_led') lines.push(`[led] ${led.on ? 'on' : 'off'}, ${led.changes} changes`);
+    if (name === 't12_neopixels_led') { const l = atProgramEnd?.led || led; lines.push(`[led] ${l.on ? 'on' : 'off'}, ${l.changes} changes`); }
     if (name === 't14_layout_check') {
         lines.push(`[panel] swatch levels ${[0, 1, 2, 3].map((k) => levelAt(view, 8 + 44 * k + 22, 108)).join(' ')}`);
     }

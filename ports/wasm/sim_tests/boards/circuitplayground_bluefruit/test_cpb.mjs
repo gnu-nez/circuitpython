@@ -33,13 +33,18 @@ const cpb = await board(['import time, os', 'from adafruit_circuitplayground imp
     'cp.play_tone(440, 0.2)', 'print("tone played")', 'print("sound", cp.sound_level >= 0)']);
 cpb.devices.buttons.A.press();
 cpb.devices.touch.A1.touch?.(true);
+// The ring's frames as written: once code.py ends, CircuitPython's status LED writes the whole ring (the Bluefruit's
+// status NeoPixels are all ten: its real mpconfigboard.h), so the program's own frame is checked among them.
+const frames = [];
+const writePixels = cpb.devices.pixels.pixelData.bind(cpb.devices.pixels);
+cpb.devices.pixels.pixelData = (bytes) => { writePixels(bytes); frames.push(cpb.devices.pixels.shown().map((p) => p.join())); };
 cpb.runFile('/code.py');
 await cpb.waitFor({ timeoutMs: 30000, until: () => cpb.state().phase !== 'code' });
 const out = cpb.readConsole({ all: true });
 check(/board Adafruit Circuit Playground Bluefruit with nRF52840/.test(out), `os.uname().machine: ${(out.match(/board .*/) || [out.slice(-400)])[0]}`);
 check(/a True b False/.test(out) && /y 10/.test(out), `adafruit_circuitplayground on the Bluefruit: button A held, standing upright: ${(out.match(/switch .*/) || ['?'])[0]}, ${(out.match(/^y .*/m) || ['?'])[0]}`);
 check(/light True temp 22/.test(out), `light and temperature: ${(out.match(/light .*/) || ['?'])[0]}`);
-check(cpb.devices.pixels.shown().every((p) => p.join() === '0,0,40'), `the NeoPixels: ${cpb.devices.pixels.shown()[0]}`);
+check(frames.some((f) => f.every((p) => p === '0,0,40')), `the NeoPixels: the program's frame written (${frames.length} frames; after the end, the status: ${cpb.devices.pixels.shown()[0]})`);
 const tones = cpb.audio.history.map((h) => h.frequency);
 check(/tone played/.test(out) && tones.some((f) => Math.abs(f - 440) < 10), `cp.play_tone(440) through audiopwmio: played ${tones.join(', ') || 'nothing'} Hz`);
 cpb.close();

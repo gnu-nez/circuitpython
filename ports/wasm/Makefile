@@ -277,6 +277,8 @@ SRC_C += \
 	supervisor/compile.c \
 	supervisor/shared/serial.c \
 	supervisor/shared/safe_mode.c \
+	supervisor/shared/status_leds.c \
+	port/status_led.c \
 	supervisor/shared/lock.c \
 	supervisor/micropython.c \
 	supervisor/shared/background_callback.c \

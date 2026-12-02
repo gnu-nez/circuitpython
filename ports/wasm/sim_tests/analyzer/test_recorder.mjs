@@ -81,7 +81,9 @@ print("done")
     const sets = led.slice(1), gaps = sets.slice(1).map((e, i) => e.t - sets[i].t);
     check(led.map((e) => e.level).join('') === '01010' && gaps.length === 3 && gaps.every((g) => g > 15 && g < 60),
         `the LED's real edges: ${led.map((e) => e.level).join('')} (low from switch_to_output, then the settings ${gaps.map((g) => g.toFixed(0)).join(', ')} ms apart)`);
-    const pe = rec.events.find((e) => e.kind === 'pixels');
+    // (The program's write: the first that isn't all black.  Before it, CircuitPython's status LED clears the status
+    // NeoPixels at the start, as on a board, which an analyzer there captures first too.)
+    const pe = rec.events.filter((e) => e.kind === 'pixels').find((e) => rec.decode(e.pin, e.t, e.t1).some((d) => d.text !== '#000000'));
     const pdec = pe ? rec.decode(pe.pin, pe.t, pe.t1).map((d) => d.text) : [];
     check(pdec.join(' ') === '#201030 #00ff80', `NeoPixel data decoded (GRB bytes as #rrggbb): ${pdec.join(' ')}`);
     // A trigger on a filter's match: the first transaction it matches.

@@ -149,10 +149,7 @@ void autoreload_enable(void) { _autoreload = true; }
 void autoreload_disable(void) { _autoreload = false; }
 bool autoreload_is_enabled(void) { return _autoreload; }
 
-// supervisor.runtime.rgb_status_brightness: kept; there's no status LED.
-static uint8_t _status_brightness = 255;
-uint8_t get_status_brightness(void) { return _status_brightness; }
-void set_status_brightness(uint8_t level) { _status_brightness = level; }
+// (supervisor.runtime.rgb_status_brightness: CircuitPython's own, supervisor/shared/status_leds.c's: the status LED.)
 
 // supervisor.runtime.usb_connected (see the Makefile): the board is plugged in.
 bool usb_connected(void) { return true; }

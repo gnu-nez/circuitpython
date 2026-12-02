@@ -79,6 +79,16 @@ bool wasm_drive_shared(void);
 #if MICROPY_ENABLE_PYSTACK
 #include "py/pystack.h"
 #include "supervisor/shared/safe_mode.h"
+
+// The status LED (port/status_led.c: CircuitPython's status_leds.c, driven as main.c drives it).
+void wasm_status_led_clear(void);
+void wasm_status_led_window_begin(void);
+void wasm_status_led_window_step(uint32_t elapsed_ms);
+void wasm_status_led_window_end(void);
+void wasm_status_led_stop(void);
+void wasm_status_led_program_ended(bool exception, bool safe_mode);
+void wasm_status_led_step(void);
+void wasm_status_led_repl(void);
 #include "supervisor/port.h"
 #include "shared-bindings/microcontroller/ResetReason.h"
 #include "supervisor/shared/translate/translate.h"
@@ -184,6 +194,7 @@ void port_step_start_repl(void) {
     if (wasm_board_stopped()) {
         return;
     }
+    wasm_status_led_repl();             // (main.c 962-964: white at the REPL)
     port_mem.state.phase = PHASE_REPL;
     port_mem.state.sub_phase = 0;
     _repl_initialized = false;
@@ -575,6 +586,7 @@ static uint32_t step_init(void) {
 }
 
 static uint32_t step_idle(void) {
+    wasm_status_led_step();             // (the end-of-program cycle: main.c's loop while it waits)
     #if CIRCUITPY_EPAPERDISPLAY
     // As CircuitPython's main.c does while it waits after a program that ended without a deep
     // sleep (maybe_refresh_epaperdisplay): the e-paper display is refreshed to the terminal, so
@@ -788,6 +800,9 @@ bool port_python_running(void) {
 // (safe_mode.c's own, defined in the .c file, not its header: lines 29-30.)
 #define SAFE_MODE_DATA_GUARD 0xad0000af
 #define SAFE_MODE_DATA_GUARD_MASK 0xff0000ff
+static bool _status_exception;          // the program ended with an unhandled exception (not SystemExit): red
+static uint64_t _safe_mode_window_start;
+
 static bool _safe_mode_decided;
 static bool _safemode_py_done;          // safemode.py's turn this start (main.c's run_safemode_py)
 static bool _safemode_py_running;       // it's the resumable run in SUB_BOOT_PY (not boot.py)
@@ -816,6 +831,7 @@ uint32_t cp_safe_mode_window_open(void) {
 // True when the start-up window must run first.
 static bool safe_mode_start(void) {
     _safe_mode_decided = true;
+    wasm_status_led_clear();            // (main.c 1002-1004: the status LED cleared at the start)
     if (!filesystem_present()) {
         set_safe_mode(SAFE_MODE_NO_CIRCUITPY);
         return false;
@@ -845,8 +861,17 @@ static bool safe_mode_start(void) {
         return false;
     }
     port_set_saved_word(SAFE_MODE_DATA_GUARD | (SAFE_MODE_USER << 8));
-    _safe_mode_window_end = supervisor_ticks_ms64() + delay_ms;
+    _safe_mode_window_start = supervisor_ticks_ms64();
+    _safe_mode_window_end = _safe_mode_window_start + delay_ms;
+    wasm_status_led_window_begin();     // (safe_mode.c: the window's yellow)
     return true;
+}
+
+// The program's end, for the status LED's cycle (not the hosts' helper programs, which a board doesn't run).
+static void status_led_program_ended(void) {
+    if (strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0) {
+        wasm_status_led_program_ended(_status_exception, get_safe_mode() != SAFE_MODE_NONE);
+    }
 }
 
 static uint32_t step_code(void) {
@@ -857,12 +882,15 @@ static uint32_t step_code(void) {
         // (It used to wait for the program, which the window precedes: the window ran out, cleared the word, then
         // code.py started and the reset ended it, without a reason.)
         if (_reset_pending) {
+            wasm_status_led_window_end();
             port_step_go_idle();
             return RC_YIELD;
         }
         if (supervisor_ticks_ms64() < _safe_mode_window_end) {
+            wasm_status_led_window_step((uint32_t)(supervisor_ticks_ms64() - _safe_mode_window_start));
             return RC_YIELD;
         }
+        wasm_status_led_window_end();
         port_set_saved_word(SAFE_MODE_DATA_GUARD);      // the window passed with no reset: no reason
         port_mem.state.sub_phase = SUB_START_MP;
         return RC_YIELD;
@@ -894,6 +922,10 @@ static uint32_t step_code(void) {
             // A new run: remember the file, so a deep-sleep wake can run it again.
             strncpy(_code_path, port_input_buf(), sizeof(_code_path) - 1);
             _code_path[sizeof(_code_path) - 1] = '\0';
+        _status_exception = false;
+        if (strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0) {
+            wasm_status_led_stop();             // (main.c: off and released while the program runs)
+        }
         }
         // boot.py, as a board runs it: once after the chip starts (power-on,
         // the reset button, a real deep sleep's wake), before the first
@@ -974,6 +1006,13 @@ static uint32_t step_code(void) {
         _waking = false;
         _rerun = false;
         if (!_code_state) {
+            // No program ran (safe mode; no such file; one that doesn't compile): the board still waits, its status
+            // LED cycling as main.c's does: yellow in safe mode, red for a syntax error (pyexec.c: an exception), green
+            // for no file.
+            if (get_safe_mode() == SAFE_MODE_NONE && _code_path[0] != '\0' && mp_import_stat(_code_path) == MP_IMPORT_STAT_FILE) {
+                _status_exception = true;
+            }
+            status_led_program_ended();
             port_step_go_idle();
             return RC_DONE;
         }
@@ -1059,6 +1098,7 @@ static uint32_t step_code(void) {
                 if (!mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
                     MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
                     mp_obj_print_exception(&mp_plat_print, exc);
+                    _status_exception = true;   // (pyexec.c: unhandled, Ctrl-C's included; SystemExit isn't)
                 }
             }
             _code_state = NULL;
@@ -1207,6 +1247,7 @@ static uint32_t step_code(void) {
             port_mem.state.sub_phase = SUB_FLUSH_OUTPUT;
             return RC_YIELD;
         }
+        status_led_program_ended();
         port_step_go_idle();
         return RC_DONE;
 
@@ -1215,6 +1256,7 @@ static uint32_t step_code(void) {
         if (serial_tx_spill_pending()) {
             return RC_YIELD;
         }
+        status_led_program_ended();
         port_step_go_idle();
         return RC_DONE;
 
