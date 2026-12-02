@@ -49,6 +49,21 @@ MCP_TEST=1 ELECTRON_DIR=/path/to/electron tools/run_tests.sh
 and `playwright-core` installed for the page tests, `xvfb-run` on Linux), and keeps
 each test's output in `test-results/`.
 
+## As a website
+
+The page runs from any static web host.  `tools/make_site.sh OUT` makes the site from a tree with every target
+built: the page and its modules, the boards' demos and art, each target's firmware (with its debug-info build), the
+library installer's files and a front page listing the boards.  Its paths are all relative, so it works in a
+subfolder, as GitHub Pages serves a repository's site (`https://<user>.github.io/<repository>/`).  CI publishes it
+there from the `wasm-port` branch once both test runs pass, when the repository's Pages are set to deploy from GitHub
+Actions and its Actions variable `WASM_PAGES` is `on`; `sim_tests/browser/site_page.mjs` checks the site as Pages
+serves it.
+
+A static host sends no cross-origin isolation headers, so the logic analyzer times pins with the browser's coarser
+clock (about 0.1 ms; `tools/serve.py` gives about 5 us locally).  The simulated network works there through the
+browser (sites that allow it) or the Learning Guides' stand-ins; the local relay is for a page served from your own
+computer.
+
 ## Build targets
 
 Each target builds into the folder `board.html` and the MCP server look for:

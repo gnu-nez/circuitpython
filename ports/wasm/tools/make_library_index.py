@@ -50,7 +50,7 @@ def main():
             for line in open(rt):
                 line = line.split('#')[0].strip()
                 if line:
-                    dep = pip_to_lib.get(norm(re.split(r'[<>=!~;\[ ]', line, 1)[0]))
+                    dep = pip_to_lib.get(norm(re.split(r'[<>=!~;\[ ]', line, maxsplit=1)[0]))
                     if dep and dep != n and dep not in out:
                         out.append(dep)
         return out

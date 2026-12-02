@@ -2,6 +2,9 @@
 # (ports/wasm/tools/targets.sh), then every test (ports/wasm/tools/run_tests.sh, its one list) against all of them,
 # twice: Node 22 with Electron 33, which have no JSPI (the port busy-waits where the VM can't pause, as browsers
 # without JSPI do), and Node 26 with Electron 45, which have it (it suspends there).
+# Then, on the wasm-port branch once both pass, the simulator published as a website on GitHub Pages
+# (ports/wasm/tools/make_site.sh), when the repository's variable WASM_PAGES is "on" (Settings -> Secrets and
+# variables -> Actions -> Variables) and its Pages are set to deploy from GitHub Actions.
 name: wasm port
 
 on:
@@ -160,3 +163,64 @@ jobs:
           name: test-results-node${{ matrix.node }}-electron${{ matrix.electron }}
           path: ports/wasm/test-results
           retention-days: 14
+
+  site:
+    # The simulator as a website, from the builds both test runs just passed.
+    needs: [build, test]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/wasm-port' && vars.WASM_PAGES == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ports/wasm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0          # (mpy-cross's version, as the builds')
+          filter: tree:0
+      - name: The 10.3.2 tag, from CircuitPython's repository (a fork may have no tags)
+        run: git fetch --no-tags --filter=tree:0 https://github.com/adafruit/circuitpython refs/tags/10.3.2:refs/tags/10.3.2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Python build packages
+        run: pip install -r tools/requirements-build.txt
+      - name: mpy-cross (the library installer's .mpy files)
+        run: make -C ../../mpy-cross -j"$(nproc)"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wasm-*
+          path: ${{ runner.temp }}/wasm
+          merge-multiple: true
+      - name: The build folders
+        run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done
+      - name: Cache the Adafruit bundle
+        uses: actions/cache@v5
+        with:
+          path: ports/wasm/build-tools
+          key: adafruit-bundle-py-${{ env.BUNDLE_DATE }}
+      - name: The site (tools/make_site.sh)
+        run: tools/make_site.sh "$RUNNER_TEMP/site" --source "${{ github.server_url }}/${{ github.repository }}/tree/${{ github.ref_name }}/ports/wasm"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write                # to publish to Pages
+      id-token: write             # to show the deployment comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false   # (a deployment under way finishes)
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
