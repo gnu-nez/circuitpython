@@ -1446,9 +1446,11 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 {
     const here = path.join(root, 'sim_tests/browser');   // run from ports/wasm
     const require2 = createRequire(path.join(here, '../../mcp/package.json'));
-    const { Client } = await import(require2.resolve('@modelcontextprotocol/sdk/client/index.js'));
-    const { StdioClientTransport } = await import(require2.resolve('@modelcontextprotocol/sdk/client/stdio.js'));
-    const client = new Client({ name: 'browser-test', version: '0.1.0' });
+    // (The MCP TypeScript SDK v2's client, on the 2026-07-28 protocol: the page's tools on the newer era; the MCP
+    // test covers both eras.)
+    const { Client } = await import(require2.resolve('@modelcontextprotocol/client'));
+    const { StdioClientTransport } = await import(require2.resolve('@modelcontextprotocol/client/stdio'));
+    const client = new Client({ name: 'browser-test', version: '0.1.0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../../mcp/server.mjs')] }));
     const call = async (name, args = {}) => {
         const r = await client.callTool({ name, arguments: args });

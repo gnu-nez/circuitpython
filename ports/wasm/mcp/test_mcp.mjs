@@ -7,9 +7,9 @@
 // MagTag, including the dishwasher guide's wake-on-flip driven only through
 // MCP.  Run from ports/wasm/mcp after building the MagTag:  node test_mcp.mjs
 
-import { tempDir } from '../sim_tests/tmpdir.mjs';      // (its temporary folders removed when it exits)
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { tempDir } from '../sim_tests/tmpdir.mjs';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { Client } from '@modelcontextprotocol/client';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp } from 'node:fs/promises';
@@ -17,11 +17,15 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const client = new Client({ name: 'circuitpython-wasm-test', version: '0.1.0' });
+// The protocol eras the server serves (MCP SDK v2's serveStdio and HTTP handler): 2026-07-28's, pinned (no fallback:
+// a server that can't is a failure), and 2025's (the client's 'legacy' handshake, as Claude's apps of that era).
+const ERAS = [['2026-07-28', { mode: { pin: '2026-07-28' } }], ['2025 (legacy)', { mode: 'legacy' }]];
+const client = new Client({ name: 'circuitpython-wasm-test', version: '0.1.0' }, { versionNegotiation: ERAS[0][1] });
 await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, 'server.mjs')], stderr: 'ignore' }));
 
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+check(client.getNegotiatedProtocolVersion() === '2026-07-28', `the main client on the 2026-07-28 protocol (negotiated ${client.getNegotiatedProtocolVersion()})`);
 async function call(name, args = {}) {
     const r = await client.callTool({ name, arguments: args });
     const t = r.content.find((c) => c.type === 'text')?.text;
@@ -450,34 +454,36 @@ check(nlog.json.server_allows_network && /connect 127\.0\.0\.1:\d+ -> open/.test
 await client2.close();
 
 // --network=ask: the user is asked through the client (MCP elicitation).
-const { ElicitRequestSchema } = await import('@modelcontextprotocol/sdk/types.js');
-for (const userSays of [true, false]) {
-    const c = new Client({ name: 'circuitpython-wasm-test-ask', version: '0.1.0' }, { capabilities: { elicitation: { form: {} } } });
+// (On 2025's protocol the server asks by a request to the client; on 2026-07-28's, by an input_required answer the
+// client fulfils through the same handler.)
+for (const [era, versionNegotiation] of ERAS) for (const userSays of [true, false]) {
+    const c = new Client({ name: 'circuitpython-wasm-test-ask', version: '0.1.0' }, { capabilities: { elicitation: { form: {} } }, versionNegotiation });
     let asked = '';
-    c.setRequestHandler(ElicitRequestSchema, async (req) => { asked = req.params.message; return { action: 'accept', content: { allow: userSays } }; });
+    // (MCP SDK v2: the method's name, not its schema.)
+    c.setRequestHandler('elicitation/create', async (req) => { asked = req.params.message; return { action: 'accept', content: { allow: userSays } }; });
     await c.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, 'server.mjs'), '--network=ask', '--allow=127.0.0.1'], stderr: 'ignore' }));
     const r = await c.callTool({ name: 'launch', arguments: { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' } });
     const t = r.content.find((x) => x.type === 'text')?.text || '';
     check(/network access \(allow: 127\.0\.0\.1\)/.test(asked) && (userSays ? !r.isError : r.isError && /did not allow/.test(t)),
-        `--network=ask: the user is asked, and ${userSays ? 'allowing starts the board online' : 'declining refuses the launch'}`);
+        `--network=ask (${era}): the user is asked, and ${userSays ? 'allowing starts the board online' : 'declining refuses the launch'}`);
     await c.close();
 }
 // A client that can't ask: refused, with a way out.
-{
-    const c = new Client({ name: 'circuitpython-wasm-test-noask', version: '0.1.0' });
+for (const [era, versionNegotiation] of ERAS) {
+    const c = new Client({ name: 'circuitpython-wasm-test-noask', version: '0.1.0' }, { versionNegotiation });
     await c.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, 'server.mjs'), '--network=ask'], stderr: 'ignore' }));
     const r = await c.callTool({ name: 'launch', arguments: { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' } });
-    check(r.isError && /can't ask/.test(r.content[0].text), "--network=ask with a client that can't ask: refused, saying how to allow it");
+    check(r.isError && /can't ask/.test(r.content[0].text), `--network=ask with a client that can't ask (${era}): refused, saying how to allow it`);
     await c.close();
 }
-// The Streamable HTTP transport (--http=PORT): a client that connects to a running server.
-{
+// The Streamable HTTP transport (--http=PORT): a client that connects to a running server, on each protocol era.
+for (const [era, versionNegotiation] of ERAS) {
     const { spawn } = await import('node:child_process');
-    const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+    const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
     const port = 18000 + (process.pid % 1000);
     const proc = spawn(process.execPath, [path.join(here, 'server.mjs'), `--http=${port}`], { stdio: ['ignore', 'ignore', 'pipe'] });
     await new Promise((resolve) => { proc.stderr.on('data', (d) => { if (/MCP server on/.test(String(d))) resolve(); }); setTimeout(resolve, 8000); });
-    const c = new Client({ name: 'circuitpython-wasm-test-http', version: '0.1.0' });
+    const c = new Client({ name: 'circuitpython-wasm-test-http', version: '0.1.0' }, { versionNegotiation });
     let ok = false, detail = '';
     try {
         await c.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
@@ -489,7 +495,7 @@ for (const userSays of [true, false]) {
         await c.close();
     } catch (e) { detail = String(e.message || e); }
     proc.kill();
-    check(ok, `--http: a client over MCP's Streamable HTTP launches a board and reads its console (${detail})`);
+    check(ok, `--http (${era}): a client over MCP's Streamable HTTP launches a board and reads its console (${detail})`);
 }
 web.close();
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);

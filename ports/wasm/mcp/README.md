@@ -11,10 +11,12 @@
 
 It's a separate program. It does nothing unless an MCP client starts it, and it doesn't change the firmware or the page.
 
+It serves MCP clients of both protocol eras, the 2026-07-28 revision and the 2025 ones before it (the MCP TypeScript SDK v2's `serveStdio`, and its HTTP handler for `--http`), so an MCP client of either era can use it. Where it asks the user something (`--network=ask`), it answers the call with the question (2026-07-28's `input_required`), which the SDK turns into a request to the client for one of the 2025 era.
+
 ## Setup
 
 1. Build the MagTag (from `ports/wasm`): `make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=... WASM_OPT=...`. For the generic board, build `VARIANT=standard` as well.
-2. Install the server's two dependencies, the MCP SDK and zod (Node.js 22 or later):
+2. Install the server's dependencies, the MCP TypeScript SDK v2 (its server, client and Node.js HTTP packages) and zod 4 (Node.js 22 or later):
 
    ```
    cd ports/wasm/mcp
@@ -59,7 +61,7 @@ CIRCUITPY behaves as on a board with USB: at each boot the computer (MCP, the pa
 
 ## Over HTTP
 
-`node mcp/server.mjs --http=PORT` (or `CPWASM_MCP_HTTP=PORT`) serves MCP's Streamable HTTP on `http://127.0.0.1:PORT/mcp`, for a client that connects to a running server instead of starting one. It listens on 127.0.0.1 only, and takes one session at a time.
+`node mcp/server.mjs --http=PORT` (or `CPWASM_MCP_HTTP=PORT`) serves MCP's Streamable HTTP on `http://127.0.0.1:PORT/mcp`, for a client that connects to a running server instead of starting one. It listens on 127.0.0.1 only. Its handler keeps no sessions (the MCP TypeScript SDK v2's, for both protocol eras): every client that connects shares the same running boards.
 
 ## The network (off unless you allow it)
 

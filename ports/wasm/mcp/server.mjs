@@ -17,8 +17,7 @@
 import { readCustomBoard } from '../js/custom/board.mjs';
 import { standIn, assetsMentioned } from '../js/standins.mjs';
 import { importsOf, missingLibraries, installLibraries } from '../js/libinstall.mjs';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer, inputRequired, acceptedContent, CLIENT_CAPABILITIES_META_KEY } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { readdir, readFile, writeFile, stat, cp, mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { rmSync } from 'node:fs';
@@ -105,14 +104,25 @@ function devicesInfo() {
     return out;
 }
 
-const server = new McpServer({ name: 'circuitpython-wasm', version: VERSION });
+// The tools, recorded once by the registrations below and registered on each server that serveStdio or the HTTP handler
+// makes (MCP SDK v2: a server per connection, or per request, so that one process serves clients of both protocol eras,
+// 2025's and 2026-07-28's).  The boards and the rest of the state are this module's, shared by all of them.
+const toolDefs = [];
+const server = { registerTool: (name, def, handler) => { toolDefs.push([name, def, handler]); } };
+function createServer() {
+    const s = new McpServer({ name: 'circuitpython-wasm', version: VERSION });
+    // (Each handler also gets its connection's server: on 2025's protocol the client's capabilities are there.)
+    for (const [name, def, handler] of toolDefs) s.registerTool(name, def, (args, ctx) => handler(args, ctx, s));
+    return s;
+}
 // More than one board: every tool but launch takes an optional target (a
 // running board's launch name); without it, a tool acts on the selected one.
 {
     const register = server.registerTool.bind(server);
     server.registerTool = (name, def, handler) => {
         if (['launch', 'boards', 'running', 'select', 'close'].includes(name)) return register(name, def, handler);
-        const inputSchema = { ...(def.inputSchema || {}), target: z.string().optional().describe('which running board (its launch name); default: the selected one') };
+        // (MCP SDK v2: each tool's schema a z.object, so the target is added with extend, not spread into a raw shape.)
+        const inputSchema = (def.inputSchema ?? z.object({})).extend({ target: z.string().optional().describe('which running board (its launch name); default: the selected one') });
         return register(name, { ...def, inputSchema }, async (args, extra) => {
             const s = args?.target ? sims.get(args.target) : sim;
             if (args?.target && !s) return fail(`no running board named ${args.target} (running: ${[...sims.keys()].join(', ') || 'none'})`);
@@ -129,7 +139,7 @@ const server = new McpServer({ name: 'circuitpython-wasm', version: VERSION });
 server.registerTool('boards', {
     title: 'List simulated boards',
     description: 'The boards this server can run, and whether each one is built.',
-    inputSchema: {},
+    inputSchema: z.object({}),
 }, async () => guarded(async () => {
     const out = [];
     for (const [id, b] of Object.entries(BOARDS)) out.push({ board: id, title: b.title, build: await findBuild(id) });
@@ -199,45 +209,48 @@ server.registerTool('launch', {
         + 'Give `code` to write code.py, or `demo` (one of the board\'s demos: see boards) to copy a demo onto the drive. '
         + 'The libraries the board\'s programs need (the Unicorns\' galactic_unicorn) are put in lib/ unless the drive has them (libs=false: never). '
         + 'Without `drive`, a new temporary folder is used, removed when the board stops or the server exits (name a `drive` to keep its files).',
-    inputSchema: {
-        name: z.string().regex(/^[\w-]{1,32}$/).default('board').describe('a name for this running board (target=<name> in the other tools)'),
-        board: z.enum(Object.keys(BOARDS)).default('adafruit_magtag_2.9_grayscale'),
-        drive: z.string().optional().describe('folder on this computer to use as CIRCUITPY'),
-        code: z.string().optional().describe('source for code.py'),
-        demo: z.string().optional().describe("one of the board's demos (boards lists them)"),
-        libs: z.boolean().default(true).describe("put the board's libraries (e.g. lib/galactic_unicorn.py) on the drive where it has none"),
-        shared_drive: z.boolean().default(false).describe('false (default): CIRCUITPY as on a board, read-only to code unless boot.py remounts it, and then read-only to this server; true: code and this server both may write it at any time, NOT like a board (a program that saves files may then fail on a real one)'),
-        run: z.boolean().default(true).describe('run code.py after power-on'),
-        wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
-        custom_board: z.union([z.string(), z.record(z.any())]).optional().describe('a custom board: a base board with parts wired to its pins (js/custom/board.mjs: {format: "cpwasm-custom-board/1", name, base, parts: [{type, pins, options, address, i2c}]}), as an object, its JSON, or a .json file\'s path; it decides the board (its base), and the result lists its parts and any warnings'),
-        install_libraries: z.boolean().default(false).describe("the libraries code.py imports that the board hasn't built in and the drive's /lib hasn't are always reported (libraries_needed); true installs them into /lib from the Adafruit bundle as .mpy, as the page's Install does (as circup would; nothing already in /lib is replaced)"),
-        standins: z.boolean().default(false).describe('make up stand-in files (placeholders: a bitmap, a sound, a font) for those code.py names that the drive lacks, as a guide often expects files its download doesn\'t include; the result lists them'),
-        drive_image: z.string().optional().describe('CIRCUITPY (a FAT drive, as on a board) as an image file on this computer: loaded if it exists (then it is the drive: the drive folder is not copied in), made otherwise; saved when the board closes or power-cycles, and with the drive tool'),
-        panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
-        clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
-        power: z.enum(['usb', 'battery']).default('usb').describe("usb (default: CircuitPython only pretends to deep sleep, with its messages) or battery (it really sleeps: silent, and reset_reason is DEEP_SLEEP_ALARM after)"),
-        speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
-        network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
-        memory: z.enum(['board', 'unlimited']).default('board').describe("board (default): the board's memory, its real RAM as CircuitPython leaves it, so a program that needs more raises MemoryError as on the board; unlimited: no memory limits, which no board has (not board-like: for testing whether a program fails only for memory)"),
-    },
-}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, memory, drive_image, standins, custom_board, install_libraries }) => guarded(async () => {
+    inputSchema: z.object({
+            name: z.string().regex(/^[\w-]{1,32}$/).default('board').describe('a name for this running board (target=<name> in the other tools)'),
+            board: z.enum(Object.keys(BOARDS)).default('adafruit_magtag_2.9_grayscale'),
+            drive: z.string().optional().describe('folder on this computer to use as CIRCUITPY'),
+            code: z.string().optional().describe('source for code.py'),
+            demo: z.string().optional().describe("one of the board's demos (boards lists them)"),
+            libs: z.boolean().default(true).describe("put the board's libraries (e.g. lib/galactic_unicorn.py) on the drive where it has none"),
+            shared_drive: z.boolean().default(false).describe('false (default): CIRCUITPY as on a board, read-only to code unless boot.py remounts it, and then read-only to this server; true: code and this server both may write it at any time, NOT like a board (a program that saves files may then fail on a real one)'),
+            run: z.boolean().default(true).describe('run code.py after power-on'),
+            wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
+            custom_board: z.union([z.string(), z.record(z.any())]).optional().describe('a custom board: a base board with parts wired to its pins (js/custom/board.mjs: {format: "cpwasm-custom-board/1", name, base, parts: [{type, pins, options, address, i2c}]}), as an object, its JSON, or a .json file\'s path; it decides the board (its base), and the result lists its parts and any warnings'),
+            install_libraries: z.boolean().default(false).describe("the libraries code.py imports that the board hasn't built in and the drive's /lib hasn't are always reported (libraries_needed); true installs them into /lib from the Adafruit bundle as .mpy, as the page's Install does (as circup would; nothing already in /lib is replaced)"),
+            standins: z.boolean().default(false).describe('make up stand-in files (placeholders: a bitmap, a sound, a font) for those code.py names that the drive lacks, as a guide often expects files its download doesn\'t include; the result lists them'),
+            drive_image: z.string().optional().describe('CIRCUITPY (a FAT drive, as on a board) as an image file on this computer: loaded if it exists (then it is the drive: the drive folder is not copied in), made otherwise; saved when the board closes or power-cycles, and with the drive tool'),
+            panel: z.enum(['ssd1680', 'il0373']).default('ssd1680').describe('MagTag: ssd1680 (2025 edition) or il0373 (original)'),
+            clock: z.enum(['board', 'host']).default('board').describe("board: the clock starts at 2000-01-01, as on a board whose time isn't set; host: set it from this computer's local time"),
+            power: z.enum(['usb', 'battery']).default('usb').describe("usb (default: CircuitPython only pretends to deep sleep, with its messages) or battery (it really sleeps: silent, and reset_reason is DEEP_SLEEP_ALARM after)"),
+            speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
+            network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
+            memory: z.enum(['board', 'unlimited']).default('board').describe("board (default): the board's memory, its real RAM as CircuitPython leaves it, so a program that needs more raises MemoryError as on the board; unlimited: no memory limits, which no board has (not board-like: for testing whether a program fails only for memory)"),
+        }),
+}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, memory, drive_image, standins, custom_board, install_libraries }, ctx, srv) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
     if (network === 'online' && NETWORK_POLICY.ask) {
         // D15's ask mode: the user decides, through their MCP client.
         const limits = `allow: ${NETWORK_POLICY.allow.join(', ') || 'any public host'}${NETWORK_POLICY.deny.length ? '; deny: ' + NETWORK_POLICY.deny.join(', ') : ''}`;
-        let answer;
-        try {
-            answer = await server.server.elicitInput({
-                mode: 'form',
+        // MCP SDK v2: the question as an input_required answer; the client asks the user and calls again with the answer
+        // (its re-entry starts here, before anything is done).  On 2025's protocol the SDK's shim asks by a request to the
+        // client instead.  Whether the client can ask: on 2026-07-28 its request says (envelope); before, its connection.
+        const caps = ctx.mcpReq.envelope ? ctx.mcpReq.envelope[CLIENT_CAPABILITIES_META_KEY] : srv?.server?.getClientCapabilities();
+        if (!caps?.elicitation) throw new Error(`This server asks the user before going online, but this MCP client can't ask. The user can start the server with --network=allow instead.`);
+        const allowSchema = z.object({ allow: z.boolean().meta({ title: 'Allow network access for this run' }) });
+        const answer = acceptedContent(ctx.mcpReq.inputResponses, 'network', allowSchema);
+        if (answer === undefined && !ctx.mcpReq.inputResponses?.network) {
+            return inputRequired({ inputRequests: { network: inputRequired.elicit({
                 message: `The assistant wants to start the simulated ${board} with network access (${limits}). Private addresses stay blocked unless listed. Allow it for this run?`,
-                requestedSchema: { type: 'object', properties: { allow: { type: 'boolean', title: 'Allow network access for this run' } }, required: ['allow'] },
-            });
-        } catch (e) {
-            throw new Error(`This server asks the user before going online, but this MCP client can't ask (${e.message}). The user can start the server with --network=allow instead.`);
+                requestedSchema: allowSchema,
+            }) } });
         }
-        if (answer.action !== 'accept' || !answer.content?.allow) throw new Error('The user did not allow network access for this run.');
+        if (answer?.allow !== true) throw new Error('The user did not allow network access for this run.');
     }
     if (sims.has(name)) { irLinks.get(name)?.(); irLinks.delete(name); sims.get(name).close(); sims.delete(name); }
     dropTempDrive(name);
@@ -297,7 +310,7 @@ server.registerTool('launch', {
 server.registerTool('running', {
     title: 'The running boards',
     description: 'Every board running in this server: its launch name, board, whether it is selected, and what it is doing.',
-    inputSchema: {},
+    inputSchema: z.object({}),
 }, async () => guarded(async () => text([...sims].map(([n, s]) => ({ name: n, board: s.board, selected: n === current, phase: s.state().phase, ir_linked: irLinks.has(n) })))));
 
 server.registerTool('attach_page', {
@@ -306,12 +319,12 @@ server.registerTool('attach_page', {
         + 'Returns an address to open (or give to the person to open) in a browser: the page connects back to this server on 127.0.0.1 (no other host can), '
         + 'with a token, and shows that it is controlled. Then the board is a running board named `name`: state, console, run_file, exec, send_line, stop, '
         + 'list_files, read_file, write_file, button, display and wait work with target=<name>. base_url: where board.html is served (default http://127.0.0.1:8125/board.html).',
-    inputSchema: {
-        name: z.string().regex(/^[\w-]{1,32}$/).default('page'),
-        board: z.string().optional().describe('the board the page should load (e.g. adafruit_magtag_2.9_grayscale); default the page\'s own choice'),
-        base_url: z.string().default('http://127.0.0.1:8125/board.html'),
-        wait_ms: z.number().int().min(0).max(300000).default(0).describe('how long to wait for the page to connect (0: return the address at once)'),
-    },
+    inputSchema: z.object({
+            name: z.string().regex(/^[\w-]{1,32}$/).default('page'),
+            board: z.string().optional().describe('the board the page should load (e.g. adafruit_magtag_2.9_grayscale); default the page\'s own choice'),
+            base_url: z.string().default('http://127.0.0.1:8125/board.html'),
+            wait_ms: z.number().int().min(0).max(300000).default(0).describe('how long to wait for the page to connect (0: return the address at once)'),
+        }),
 }, async ({ name, board, base_url, wait_ms }) => guarded(async () => {
     if (!pageBridge) {
         const { PageBridge } = await import('./page-bridge.mjs');
@@ -330,7 +343,7 @@ server.registerTool('attach_page', {
 server.registerTool('select', {
     title: 'Select a running board',
     description: 'Make a running board (by its launch name) the one the tools act on when they are given no target.',
-    inputSchema: { name: z.string() },
+    inputSchema: z.object({ name: z.string() }),
 }, async ({ name }) => guarded(async () => {
     if (!sims.has(name)) throw new Error(`no running board named ${name} (running: ${[...sims.keys()].join(', ') || 'none'})`);
     current = name; sim = sims.get(name);
@@ -340,7 +353,7 @@ server.registerTool('select', {
 server.registerTool('close', {
     title: 'Power off a running board',
     description: 'Power off and remove a running board (by its launch name).',
-    inputSchema: { name: z.string() },
+    inputSchema: z.object({ name: z.string() }),
 }, async ({ name }) => guarded(async () => {
     const s = sims.get(name);
     if (!s) throw new Error(`no running board named ${name}`);
@@ -356,7 +369,7 @@ server.registerTool('radio', {
     description: "The radio's state (mode, frequency, its LoRa or FSK settings, packets sent and received, the last few events), "
         + 'and, given any of rssi, snr or loss, sets the air every board in this server shares: the signal strength the receivers report '
         + '(RSSI in dBm, SNR in dB) and the share of packets lost (0..1). Boards running here hear each other with no linking.',
-    inputSchema: { rssi: z.number().min(-140).max(0).optional(), snr: z.number().min(-20).max(20).optional(), loss: z.number().min(0).max(1).optional() },
+    inputSchema: z.object({ rssi: z.number().min(-140).max(0).optional(), snr: z.number().min(-20).max(20).optional(), loss: z.number().min(0).max(1).optional() }),
 }, async ({ rssi, snr, loss }) => guarded(async () => {
     const radio = need().devices.radio;
     if (!radio) throw new Error(`${need().board} has no LoRa or RFM69 radio`);
@@ -370,7 +383,7 @@ server.registerTool('radio', {
 server.registerTool('link_ir', {
     title: 'Share IR between running boards',
     description: "Point a board's IR at the other linked boards (as boards facing each other): what its IR LED sends reaches their IR receivers. For boards with IR (the CPX).",
-    inputSchema: { on: z.boolean().default(true) },
+    inputSchema: z.object({ on: z.boolean().default(true) }),
 }, async ({ on }) => guarded(async () => {
     const s = need();
     const name = [...sims].find(([, v]) => v === s)[0];
@@ -383,14 +396,14 @@ server.registerTool('link_ir', {
 server.registerTool('state', {
     title: 'Board state',
     description: 'Whether code is running, in deep sleep (and what it waits for), or idle; the board speed; the sleep checks (each time.sleep() against the clock: how many ended early or late); the devices and the pose.',
-    inputSchema: {},
+    inputSchema: z.object({}),
 }, async () => guarded(async () => need().isPage ? text(need().state())
     : text({ ...need().state(), speed: need().speed || { mode: 'full' }, sleeps: need().sleepReport(), devices: devicesInfo(), pose: poseInfo() })));
 
 server.registerTool('console', {
     title: 'Read the serial console',
     description: 'Console output since the last read. wait_ms waits for more first; pattern (a regular expression) waits until it appears.',
-    inputSchema: { wait_ms: z.number().int().min(0).max(60000).default(0), pattern: z.string().optional(), all: z.boolean().default(false) },
+    inputSchema: z.object({ wait_ms: z.number().int().min(0).max(60000).default(0), pattern: z.string().optional(), all: z.boolean().default(false) }),
 }, async ({ wait_ms, pattern, all }) => guarded(async () => {
     const s = need();
     if (wait_ms) await s.waitFor({ timeoutMs: wait_ms, pattern: pattern ? new RegExp(pattern) : null, from: s._readPos });
@@ -400,7 +413,7 @@ server.registerTool('console', {
 server.registerTool('run_file', {
     title: 'Run a file',
     description: 'Run a file from the drive as the program (default /code.py). The board must not be running a program (use stop).',
-    inputSchema: { path: z.string().default('/code.py'), wait_ms: z.number().int().min(0).max(60000).default(500) },
+    inputSchema: z.object({ path: z.string().default('/code.py'), wait_ms: z.number().int().min(0).max(60000).default(500) }),
 }, async ({ path: file, wait_ms }) => guarded(async () => {
     const s = need();
     s.readConsole();
@@ -413,7 +426,7 @@ server.registerTool('run_file', {
 server.registerTool('exec', {
     title: 'Run Python code',
     description: 'Run a snippet of Python on the board and return what it printed. The board must not be running a program (use stop first).',
-    inputSchema: { code: z.string(), timeout_ms: z.number().int().min(10).max(60000).default(5000) },
+    inputSchema: z.object({ code: z.string(), timeout_ms: z.number().int().min(10).max(60000).default(5000) }),
 }, async ({ code, timeout_ms }) => guarded(async () => {
     const s = need();
     s.readConsole();
@@ -426,7 +439,7 @@ server.registerTool('exec', {
 server.registerTool('repl', {
     title: 'Type a line into the REPL',
     description: 'Type one line at the REPL prompt (starting the REPL if needed) and return what it printed, up to the next prompt.',
-    inputSchema: { line: z.string(), timeout_ms: z.number().int().min(10).max(60000).default(3000) },
+    inputSchema: z.object({ line: z.string(), timeout_ms: z.number().int().min(10).max(60000).default(3000) }),
 }, async ({ line, timeout_ms }) => guarded(async () => {
     const s = need();
     const from = s.log.length;
@@ -439,7 +452,7 @@ server.registerTool('repl', {
 server.registerTool('send_line', {
     title: 'Type a line into the serial console',
     description: 'Type a line and Enter into the serial console: for a running program\'s input() (it waits for the line), or the REPL when nothing runs. Returns what was printed after it.',
-    inputSchema: { line: z.string(), wait_ms: z.number().int().min(0).max(60000).default(500) },
+    inputSchema: z.object({ line: z.string(), wait_ms: z.number().int().min(0).max(60000).default(500) }),
 }, async ({ line, wait_ms }) => guarded(async () => {
     const s = need();
     const from = s.log.length;
@@ -452,7 +465,7 @@ server.registerTool('send_line', {
 server.registerTool('stop', {
     title: 'Stop (Ctrl-C)',
     description: 'Interrupt the running program with Ctrl-C (also cancels a deep sleep).',
-    inputSchema: {},
+    inputSchema: z.object({}),
 }, async () => guarded(async () => {
     const s = need();
     s.interrupt();
@@ -464,7 +477,7 @@ server.registerTool('power_cycle', {
     title: 'Power cycle',
     description: 'Turn the board off and on (a fresh chip; sleep memory is lost; the e-paper keeps its image). Optionally run code.py. '
         + 'hold: buttons held down while it starts (as you hold one for a boot.py to see), released once boot.py has run.',
-    inputSchema: { run: z.boolean().default(true), hold: z.array(z.string()).optional() },
+    inputSchema: z.object({ run: z.boolean().default(true), hold: z.array(z.string()).optional() }),
 }, async ({ run, hold }) => guarded(async () => {
     const s = need();
     const button = (n) => s.devices.buttons?.[n] ?? (n === 'BOOT' ? s.devices.button : null);
@@ -484,7 +497,7 @@ server.registerTool('power_cycle', {
 server.registerTool('drive', {
     title: 'The drive as an image, or its files copied off (a FAT build)',
     description: 'save_image writes CIRCUITPY as an image file (path, or the drive_image given at launch); export copies every file on the drive into a folder on this computer, as copying them off a board would.',
-    inputSchema: { action: z.enum(['save_image', 'export']), path: z.string().optional().describe('save_image: the image file (default: the launch\'s drive_image); export: the folder') },
+    inputSchema: z.object({ action: z.enum(['save_image', 'export']), path: z.string().optional().describe('save_image: the image file (default: the launch\'s drive_image); export: the folder') }),
 }, async ({ action, path: p }) => guarded(async () => {
     const s = need();
     if (s.isPage) throw new Error('drive is for boards MCP runs');
@@ -497,7 +510,7 @@ server.registerTool('drive', {
 server.registerTool('remove_file', {
     title: 'Remove a file from the drive',
     description: 'Delete a file on CIRCUITPY, as from the computer (so not while the board\'s boot.py has given the drive to its code).',
-    inputSchema: { path: z.string() },
+    inputSchema: z.object({ path: z.string() }),
 }, async ({ path: rel }) => guarded(async () => {
     const s = need();
     if (s.isPage) throw new Error('remove_file isn\'t available for a board on a page');
@@ -508,7 +521,7 @@ server.registerTool('remove_file', {
 
 server.registerTool('list_files', {
     title: 'List files on the drive',
-    inputSchema: { path: z.string().default('/') },
+    inputSchema: z.object({ path: z.string().default('/') }),
 }, async ({ path: rel }) => guarded(async () => {
     if (need().isPage) {
         const dir = '/' + rel.replace(/^\/+|\/+$/g, '');
@@ -526,7 +539,7 @@ server.registerTool('list_files', {
 
 server.registerTool('read_file', {
     title: 'Read a file on the drive',
-    inputSchema: { path: z.string(), base64: z.boolean().default(false) },
+    inputSchema: z.object({ path: z.string(), base64: z.boolean().default(false) }),
 }, async ({ path: rel, base64 }) => guarded(async () => {
     const data = need().isPage ? await need().readDriveFile(rel) : await need().readDrive(rel);
     return text(base64 ? data.toString('base64') : data.toString('utf8'));
@@ -535,7 +548,7 @@ server.registerTool('read_file', {
 server.registerTool('write_file', {
     title: 'Write a file on the drive',
     description: 'Write a file (text, or base64 with base64=true). With restart=true, stop the program and run code.py again, like saving on a real board.',
-    inputSchema: { path: z.string(), content: z.string(), base64: z.boolean().default(false), restart: z.boolean().default(false) },
+    inputSchema: z.object({ path: z.string(), content: z.string(), base64: z.boolean().default(false), restart: z.boolean().default(false) }),
 }, async ({ path: rel, content, base64, restart }) => guarded(async () => {
     const s = need();
     const p = await s.writeDriveFile(rel, base64 ? Buffer.from(content, 'base64') : content);
@@ -559,7 +572,7 @@ server.registerTool('button', {
     description: 'Use one of the board\'s buttons (MagTag: A, B, C, D). tap: a short press (ms, default 100). hold: press, '
         + 'keep it down for ms (e.g. 500 or 2000), then release; the call returns after the release. press / release: '
         + 'change it and return at once, for chords or holds around other calls.',
-    inputSchema: { name: z.string().describe('a button, or several together: "A+B"'), action: z.enum(['tap', 'hold', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(60000).optional(), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') },
+    inputSchema: z.object({ name: z.string().describe('a button, or several together: "A+B"'), action: z.enum(['tap', 'hold', 'press', 'release']).default('tap'), ms: z.number().int().min(1).max(60000).optional(), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') }),
 }, async ({ name, action, ms, settle_ms }) => guarded(async () => {
     if (ms === undefined) ms = action === 'hold' ? 1000 : 100;
     const names = name.split('+').map((n) => n.trim().toUpperCase()).filter(Boolean);
@@ -581,13 +594,13 @@ server.registerTool('pose', {
         + 'orientation: upright, upside_down, rotated_cw, rotated_ccw, face_up, face_down. rotate: degrees about the world axes '
         + '(x = pitch, y = yaw, z = roll; world x right, y up, z towards the viewer). move_to: position in cm (it stays there). '
         + 'shake: shake side to side for 0.7 s. reset: upright and still.',
-    inputSchema: {
-        orientation: z.enum(Object.keys(NAMED)).optional(),
-        rotate: z.object({ x: z.number().default(0), y: z.number().default(0), z: z.number().default(0) }).optional(),
-        move_to: z.object({ x: z.number().default(0), y: z.number().default(0), z: z.number().default(0) }).optional(),
-        shake: z.boolean().default(false),
-        reset: z.boolean().default(false),
-    },
+    inputSchema: z.object({
+            orientation: z.enum(Object.keys(NAMED)).optional(),
+            rotate: z.object({ x: z.number().default(0), y: z.number().default(0), z: z.number().default(0) }).optional(),
+            move_to: z.object({ x: z.number().default(0), y: z.number().default(0), z: z.number().default(0) }).optional(),
+            shake: z.boolean().default(false),
+            reset: z.boolean().default(false),
+        }),
 }, async ({ orientation, rotate, move_to, shake, reset }) => guarded(async () => {
     const s = need();
     if (!s.devices.accel) throw new Error('this board has no accelerometer');
@@ -618,7 +631,7 @@ server.registerTool('pose', {
 server.registerTool('sensor', {
     title: 'Set a sensor',
     description: 'Set what a sensor senses: light (0..1 brightness; MagTag, CPX, PyPortal, Unicorns), battery (volts; MagTag), temperature (°C; CPX, PyPortal), sound (0..1 loudness at the microphone; CPX); and attached parts: moisture (the soil sensor, about 200 dry to 2000 wet), thermocouple (°C at the MCP9600 probe).',
-    inputSchema: { name: z.enum(['light', 'battery', 'temperature', 'sound', 'moisture', 'thermocouple']), value: z.number() },
+    inputSchema: z.object({ name: z.enum(['light', 'battery', 'temperature', 'sound', 'moisture', 'thermocouple']), value: z.number() }),
 }, async ({ name, value }) => guarded(async () => {
     const s = need(), d = s.devices;
     const part = (n) => (s.parts || []).find((p) => p.part === n)?.dev;
@@ -640,7 +653,7 @@ server.registerTool('sensor', {
 server.registerTool('touch', {
     title: 'Touch a pad',
     description: "Touch or let go of a capacitive touch pad (the CPX's and Bluefruit's A1-A6 and TX; the MagTag's D10, which also wakes it from alarm.touch.TouchAlarm). With ms, touch for that long, then let go.",
-    inputSchema: { pad: z.string(), on: z.boolean().default(true), ms: z.number().int().min(1).max(60000).optional(), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') },
+    inputSchema: z.object({ pad: z.string(), on: z.boolean().default(true), ms: z.number().int().min(1).max(60000).optional(), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') }),
 }, async ({ pad, on, ms, settle_ms }) => guarded(async () => {
     const p = need().devices.touch?.[pad.toUpperCase()];
     if (!p) throw new Error(`no touch pad ${pad} on this board`);
@@ -653,7 +666,7 @@ server.registerTool('touch', {
 server.registerTool('switch', {
     title: 'Slide the switch',
     description: 'Set the slide switch (CPX: left reads True, right False).',
-    inputSchema: { position: z.enum(['left', 'right']), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') },
+    inputSchema: z.object({ position: z.enum(['left', 'right']), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') }),
 }, async ({ position, settle_ms }) => guarded(async () => {
     const sw = need().devices.slideSwitch;
     if (!sw) throw new Error('no slide switch on this board');
@@ -665,7 +678,7 @@ server.registerTool('switch', {
 server.registerTool('network', {
     title: 'Network status and log',
     description: "Whether this server may go online (the user's setting), whether the running board is online, its allow/deny lists, and the network log (every lookup, connection, block and close).",
-    inputSchema: { last: z.number().int().min(1).max(500).default(50) },
+    inputSchema: z.object({ last: z.number().int().min(1).max(500).default(50) }),
 }, async ({ last }) => guarded(async () => {
     const s = sim;
     return text({ server_allows_network: NETWORK_POLICY.allowed, allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny,
@@ -675,7 +688,7 @@ server.registerTool('network', {
 server.registerTool('attach', {
     title: 'Wire a part to the board',
     description: "Wire a part to the board, as a guide does: on any board's I2C (STEMMA QT / Qw/ST) bus, soil (Adafruit STEMMA Soil Sensor, 0x36) or mcp9600 (thermocouple amplifier, 0x67; pins: [] or ['0x60'..'0x67'] for its address); on the CPX's pads, rotary_encoder on two pads (e.g. A2 and A3) or crickit; FeatherWings and Gizmos (tft35, eink42, lorawing on a Feather; tft_gizmo on a Circuit Playground), their screens then in display which=<part>; and the I2C chips si7021, max17048, stcc4, tsc2007, gamepad. Then encoder turns an encoder and sensor sets moisture or thermocouple.",
-    inputSchema: { part: z.string(), pins: z.array(z.string()).default([]) },
+    inputSchema: z.object({ part: z.string(), pins: z.array(z.string()).default([]) }),
 }, async ({ part, pins }) => guarded(async () => {
     const s = need();
     const b = BOARDS[s.board];
@@ -705,7 +718,7 @@ server.registerTool('attach', {
 server.registerTool('encoder', {
     title: 'Turn a rotary encoder',
     description: 'Turn the attached rotary encoder by whole detents (positive: clockwise). The program sees each step as it reads the pins.',
-    inputSchema: { turn: z.number().int().min(-1000).max(1000).default(0), press: z.boolean().optional().describe('press (true) or release (false) its push switch, if wired'), index: z.number().int().min(0).default(0), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') },
+    inputSchema: z.object({ turn: z.number().int().min(-1000).max(1000).default(0), press: z.boolean().optional().describe('press (true) or release (false) its push switch, if wired'), index: z.number().int().min(0).default(0), settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the action, wait this long for the program to react (and redraw) before returning, so a display or pixels call that follows sees it; 0: return at once') }),
 }, async ({ turn, press, index, settle_ms }) => guarded(async () => {
     const enc = (need().parts || []).filter((p) => p.part === 'rotary_encoder')[index]?.dev;
     if (!enc) throw new Error('no rotary encoder attached: use attach first');
@@ -719,11 +732,11 @@ server.registerTool('encoder', {
 server.registerTool('ir', {
     title: 'Press an IR remote button',
     description: "Send an infrared code to the board's IR receiver: a button of Adafruit's Mini Remote (e.g. 'Vol+', 'Play/Pause', '1'), or four NEC bytes as adafruit_irremote decodes them (e.g. [255, 2, 191, 64]); repeats adds the NEC repeat codes a held button sends. Other remotes: protocol 'sony' (command, address, bits 12/15/20), 'samsung' (bytes) or 'rc5' (address, command; biphase, which adafruit_irremote can't decode meaningfully). State shows what the board sent with its IR LED, decoded.",
-    inputSchema: { button: z.string().optional(), bytes: z.array(z.number().int().min(0).max(255)).length(4).optional(),
-        repeats: z.number().int().min(0).max(50).default(0).describe('NEC repeat codes after the code, 108 ms apart, as a held button sends'),
-        protocol: z.enum(['nec', 'sony', 'samsung', 'rc5']).default('nec'),
-        command: z.number().int().min(0).optional(), address: z.number().int().min(0).optional(),
-        bits: z.union([z.literal(12), z.literal(15), z.literal(20)]).optional() },
+    inputSchema: z.object({ button: z.string().optional(), bytes: z.array(z.number().int().min(0).max(255)).length(4).optional(),
+            repeats: z.number().int().min(0).max(50).default(0).describe('NEC repeat codes after the code, 108 ms apart, as a held button sends'),
+            protocol: z.enum(['nec', 'sony', 'samsung', 'rc5']).default('nec'),
+            command: z.number().int().min(0).optional(), address: z.number().int().min(0).optional(),
+            bits: z.union([z.literal(12), z.literal(15), z.literal(20)]).optional() }),
 }, async ({ button, bytes, repeats, protocol, command, address, bits }) => guarded(async () => {
     const rx = need().devices.irReceiver;
     if (!rx) throw new Error('no IR receiver on this board');
@@ -745,8 +758,8 @@ server.registerTool('ir', {
 server.registerTool('crickit', {
     title: 'Crickit inputs',
     description: "Set the attached Crickit's inputs: ground a signal pin (1-8) as a button to GND would (level 0), release it (null), or touch a capacitive pad (1-4). State's crickit shows what the program drives (servos, motors, drives, NeoPixels). A program that uses a Crickit attaches one by itself.",
-    inputSchema: { signal: z.number().int().min(1).max(8).optional(), level: z.number().int().min(0).max(1).nullable().optional(),
-        touch: z.number().int().min(1).max(4).optional(), on: z.boolean().default(true) },
+    inputSchema: z.object({ signal: z.number().int().min(1).max(8).optional(), level: z.number().int().min(0).max(1).nullable().optional(),
+            touch: z.number().int().min(1).max(4).optional(), on: z.boolean().default(true) }),
 }, async ({ signal, level, touch, on }) => guarded(async () => {
     const c = need().devices.crickit;
     if (!c) throw new Error('no Crickit attached (attach part=crickit, or run a program that uses one)');
@@ -759,7 +772,7 @@ server.registerTool('display', {
     title: 'See the display',
     description: 'The display as a PNG, as a viewer sees it with the board upright: the MagTag\'s e-paper glass (296x128), the PyPortal\'s TFT, '
         + 'a Unicorn\'s LED matrix, the generic board\'s displayio framebuffer, and any FeatherWing or Gizmo screen attached (which: wing, the first by default).',
-    inputSchema: { scale: z.number().int().min(1).max(6).default(2), palette: z.enum(['exact', 'paper']).default('exact'), which: z.string().optional() },
+    inputSchema: z.object({ scale: z.number().int().min(1).max(6).default(2), palette: z.enum(['exact', 'paper']).default('exact'), which: z.string().optional() }),
 }, async ({ scale, palette, which }) => guarded(async () => {
     const s = need();
     if (s.isPage) {                     // the page draws its screen (js/ui/mcp-link.mjs)
@@ -810,8 +823,8 @@ server.registerTool('pixels', {
         + 'the same values as display\'s PNG) and l the relative luminance of the light (0-255, linear: 128 is half the light of full white). '
         + 'which: a screen (matrix, display, framebuffer, a wing\'s; the first by default) or "neopixels" (a 1-D array, as lit). '
         + 'x, y, w, h: a region (needed for screens over 20000 pixels). The MagTag\'s e-paper: its 4 grey levels as [v, v, v, l].',
-    inputSchema: { which: z.string().optional(), x: z.number().int().min(0).default(0), y: z.number().int().min(0).default(0),
-        w: z.number().int().min(1).optional(), h: z.number().int().min(1).optional() },
+    inputSchema: z.object({ which: z.string().optional(), x: z.number().int().min(0).default(0), y: z.number().int().min(0).default(0),
+            w: z.number().int().min(1).optional(), h: z.number().int().min(1).optional() }),
 }, async ({ which, x, y, w, h }) => guarded(async () => {
     const s = need();
     if (which === 'neopixels') {
@@ -854,7 +867,7 @@ server.registerTool('volume', {
     description: 'What the speaker plays and how loud: each sound\'s level (peak and RMS, % of full scale: the program\'s own volume) '
         + 'and what comes out at the speaker volume (heard_percent). set (0-100): the speaker\'s volume, as the page\'s volume control '
         + '(on the page, what you hear; default 80). The program\'s own volume (its samples\' amplitude) is unchanged by set.',
-    inputSchema: { set: z.number().min(0).max(100).optional() },
+    inputSchema: z.object({ set: z.number().min(0).max(100).optional() }),
 }, async ({ set }) => guarded(async () => {
     const s = need();
     if (!s.audio) throw new Error('this board has no speaker here');
@@ -923,7 +936,7 @@ server.registerTool('analyzer', {
     title: 'The logic analyzer: record what happens on the pins and buses',
     description: 'start records every pin change, I2C/SPI transaction, NeoPixel write, PWM setting, UART byte and analog level (the last 10 s are kept); '
         + 'stop, clear; status says what is recorded and which buses the program set up. Read it with trace.',
-    inputSchema: { action: z.enum(['start', 'stop', 'clear', 'status']).default('status') },
+    inputSchema: z.object({ action: z.enum(['start', 'stop', 'clear', 'status']).default('status') }),
 }, async ({ action }) => guarded(async () => {
     const s = need();
     if (s.isPage) throw new Error('the analyzer through MCP is for boards MCP runs (on a page, use its Logic analyzer card)');
@@ -945,9 +958,9 @@ server.registerTool('trace', {
         + 'and what its trace can be trusted for (notes), then: summary (one line per operation: pin changes, I2C transactions with their bytes, SPI '
         + 'transfers ...), decode (the decoded spans on each pin\'s line: S, 0x19 W, A, 0x0F, Sr, 0x19 R, 0x33, N, P), or edges (each pin\'s level changes). '
         + 'from_ms / to_ms: from the start of the recording (default: all of it). Bus lines are drawn from each operation (exact bytes, nominal timing inside one).',
-    inputSchema: { pins: z.array(z.union([z.string(), z.number()])).default([]), format: z.enum(['summary', 'decode', 'edges']).default('summary'),
-        from_ms: z.number().optional(), to_ms: z.number().optional(), max: z.number().int().min(1).max(5000).default(300),
-        filter: z.string().optional().describe('one device: an I2C address ("0x19", "i2c 0x19 read reg 0x28"), "spi cs <pin>", "uart <pin>", or "none"; default: the program\'s # logic: filter') },
+    inputSchema: z.object({ pins: z.array(z.union([z.string(), z.number()])).default([]), format: z.enum(['summary', 'decode', 'edges']).default('summary'),
+            from_ms: z.number().optional(), to_ms: z.number().optional(), max: z.number().int().min(1).max(5000).default(300),
+            filter: z.string().optional().describe('one device: an I2C address ("0x19", "i2c 0x19 read reg 0x28"), "spi cs <pin>", "uart <pin>", or "none"; default: the program\'s # logic: filter') }),
 }, async ({ pins, format, from_ms, to_ms, max, filter }) => guarded(async () => {
     const s = need();
     if (s.isPage) throw new Error('the analyzer through MCP is for boards MCP runs');
@@ -980,7 +993,7 @@ server.registerTool('trace', {
 server.registerTool('pins', {
     title: 'Pins and what they connect to',
     description: 'Every board pin with its GPIO, the part it connects to, and its live level (as the page\'s wiring view shows).',
-    inputSchema: {},
+    inputSchema: z.object({}),
 }, async () => guarded(async () => {
     const s = need();
     const P = BOARDS[s.board].pins;
@@ -1001,12 +1014,12 @@ server.registerTool('pins', {
 server.registerTool('wait', {
     title: 'Wait for something',
     description: 'Wait until the board is in deep sleep, idle, has refreshed its display N times, or the console shows a pattern.',
-    inputSchema: {
-        until: z.enum(['deep_sleep', 'idle', 'refreshes', 'console']),
-        refreshes: z.number().int().min(1).optional(),
-        pattern: z.string().optional(),
-        timeout_ms: z.number().int().min(10).max(120000).default(10000),
-    },
+    inputSchema: z.object({
+            until: z.enum(['deep_sleep', 'idle', 'refreshes', 'console']),
+            refreshes: z.number().int().min(1).optional(),
+            pattern: z.string().optional(),
+            timeout_ms: z.number().int().min(10).max(120000).default(10000),
+        }),
 }, async ({ until, refreshes, pattern, timeout_ms }) => guarded(async () => {
     const s = need();
     const tests = {
@@ -1025,25 +1038,21 @@ server.registerTool('wait', {
 // connect (it listens on 127.0.0.1); one session at a time.
 const HTTP_PORT = flag('http') ?? process.env.CPWASM_MCP_HTTP;
 if (HTTP_PORT) {
-    const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js');
-    const { createServer } = await import('node:http');
-    const { randomUUID } = await import('node:crypto');
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
-    await server.connect(transport);
-    const http = createServer(async (req, res) => {
+    // MCP SDK v2's handler: a server per request (createServer), 2026-07-28's clients and 2025's (without sessions:
+    // legacy 'stateless'; the state is this module's anyway), through node:http (toNodeHandler).
+    const { createMcpHandler } = await import('@modelcontextprotocol/server');
+    const { toNodeHandler } = await import('@modelcontextprotocol/node');
+    const { createServer: createHttpServer } = await import('node:http');
+    const handle = toNodeHandler(createMcpHandler(createServer, { legacy: 'stateless' }));
+    const http = createHttpServer(async (req, res) => {
         if (!req.url.startsWith('/mcp')) { res.writeHead(404).end('MCP is at /mcp'); return; }
-        let body;
-        if (req.method === 'POST') {
-            const chunks = [];
-            for await (const c of req) chunks.push(c);
-            try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null'); } catch { res.writeHead(400).end('bad JSON'); return; }
-        }
-        await transport.handleRequest(req, res, body);
+        await handle(req, res);
     });
     http.listen(Number(HTTP_PORT), '127.0.0.1', () => process.stderr.write(`circuitpython-wasm MCP server on http://127.0.0.1:${http.address().port}/mcp\n`));
 } else {
-    const transport = new StdioServerTransport();
-    await server.connect(transport);
+    // MCP SDK v2's stdio entry: clients of both protocol eras (a server per connection, createServer).
+    const { serveStdio } = await import('@modelcontextprotocol/server/stdio');
+    serveStdio(createServer);
     // The client ends the session by closing this server's input: exit then, as an MCP stdio server does (it kept
     // running, a process left behind each time, found 2026-11-28), which also removes the temporary drives (above).
     process.stdin.on('end', () => process.exit(0));
