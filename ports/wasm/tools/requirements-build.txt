@@ -1,0 +1,17 @@
+# The Python packages the simulator's build uses (CircuitPython's own generators: qstrs, translations, the
+# frozen modules, the board files; jsonschema for mbedtls's driver-wrapper generator, hashlib's).
+#   pip install -r tools/requirements-build.txt        (from ports/wasm)
+cascadetoml
+jinja2
+typer
+sh
+click<8.2.0
+polib
+pyyaml
+intelhex
+pyelftools
+minify_html
+jsmin
+tomlkit
+huffman
+jsonschema

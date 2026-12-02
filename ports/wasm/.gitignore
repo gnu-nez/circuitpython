@@ -15,3 +15,7 @@ CLAUDE.md
 OPEN-FINDINGS-PLAN.md
 REVIEW-BRIEF.md
 REVIEW-FINDINGS-DETAILED.md
+
+# tools/run_tests.sh's results, and the Adafruit bundle it downloads when CPWASM_BUNDLE_LIB isn't set
+/test-results/
+/build-tools/

@@ -21,8 +21,8 @@ From the repository root, with [wasi-sdk](https://github.com/WebAssembly/wasi-sd
 ```bash
 make -C mpy-cross
 cd ports/wasm
-make VARIANT=browser submodules
-make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale submodules
+pip install -r tools/requirements-build.txt     # CircuitPython's generators' packages
+tools/fetch_submodules.sh magtag     # the MagTag's submodules (make ... submodules, and lib/mbedtls's two)
 make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=/path/to/wasi-sdk-34.0 WASM_OPT=/path/to/wasm-opt
 python3 tools/make_library_index.py --bundle /path/to/adafruit-circuitpython-bundle-py-YYYYMMDD   # optional: the library installer's files
 python3 tools/serve.py 8000         # then open http://localhost:8000/board.html
@@ -33,8 +33,21 @@ python3 tools/serve.py 8000         # then open http://localhost:8000/board.html
                                     # isolated only over https or on localhost, a browser's rule)
 ```
 
-The archive this port comes with has a full walkthrough (`WALKTHROUGH.md`)
-and a script that builds and tests every target (`scripts/build_from_scratch.sh`).
+Every target, and every test, as CI runs them (`.github/workflows/wasm-port.yml`,
+once with Node 22 and Electron 33, which have no JSPI, and once with Node 26 and
+Electron 45, which have it):
+
+```bash
+tools/fetch_submodules.sh            # every target's submodules
+for t in $(tools/targets.sh); do      # each target's make arguments and build folder: tools/targets.sh
+  make $(tools/targets.sh args $t) WASI_SDK=/path/to/wasi-sdk-34.0 WASM_OPT=/path/to/wasm-opt -j4 || break
+done
+MCP_TEST=1 ELECTRON_DIR=/path/to/electron tools/run_tests.sh
+```
+
+`tools/run_tests.sh` says what the tests need besides Node (a folder with `electron`
+and `playwright-core` installed for the page tests, `xvfb-run` on Linux), and keeps
+each test's output in `test-results/`.
 
 ## Build targets
 
@@ -53,7 +66,7 @@ Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 `adafruit_feather_rp2040_rfm` (also the RFM69 Feather on the page),
 `raspberry_pi_pico2_w` (an RP2350A: chips/rp2350, with the CYW43439's LED,
 SMPS_MODE and VBUS_SENSE as CYW0-CYW2).  Run
-`make ... submodules` with a board's arguments before its first build.
+`tools/fetch_submodules.sh <target>` before a target's first build.
 Changing a module setting rebuilds what depends on it by itself.
 
 ## Logic analyzer
@@ -118,6 +131,10 @@ Every build makes two files in its build folder, from the same link:
 The linker's own output stays beside them as `circuitpython.linked.wasm`, the source of both. To debug the port's C code in a browser, open the page on the debug-info build, `board.html?board=<id>&wasm=<build folder>/circuitpython.debuginfo.wasm`; in Chrome or Edge, the "C/C++ DevTools Support (DWARF)" extension then shows the C sources, breakpoints and variables in the developer tools, and a crash's stack trace names the C functions. `?wasm=` takes only files on the page's own site: anything else is ignored, with a line on the console. Debugging Python (`?debug`, VS Code) doesn't need it: that works in the VM, on the release build of a `DEBUGGER=1` board. The Python debugger runs on MicroPython's own `sys.settrace` (a tracer written in C, `port/debugger.c`) and stops by suspending the whole WebAssembly stack, so it needs JSPI: Node.js 26 or later, or a current Chrome or Edge. Without it, the program runs as usual but can't be stopped, and the debugger says so (the DAP adapter declines to start). `WASM_OPT=none` skips optimizing: `circuitpython.wasm` is then the linker's output, debug information and all.
 
 ## Tests
+
+`tools/run_tests.sh` runs them all, as CI does (above); `tools/run_tests.sh --list`
+names each test file, and every one in `sim_tests/` must be in its list (it checks).
+One at a time:
 
 ```bash
 sim_tests/run_all.sh build-standard-sdk34                       # the generic board

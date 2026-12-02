@@ -68,7 +68,7 @@ SRC_C += $(call wasm_on,nvm,shared-bindings/nvm/__init__.c shared-bindings/nvm/B
 # as the boards whose firmware has it (the web workflow's) have it, over mbedtls 4.2.0's PSA hashing as
 # py/circuitpy_defns.mk builds it for a board without ssl (CIRCUITPY_HASHLIB_MBEDTLS_ONLY: the port's ssl is a
 # Python stand-in).  lib/mbedtls is a submodule, and its nested tf-psa-crypto and framework are fetched by name
-# (scripts/build_from_scratch.sh does, as CircuitPython's tools/ci_fetch_deps.py does).
+# (tools/fetch_submodules.sh does, as CircuitPython's tools/ci_fetch_deps.py does).
 ifeq ($(filter hashlib,$(WASM_MODULES_OFF)),)
 GIT_SUBMODULES += lib/mbedtls
 CFLAGS += -DCIRCUITPY_HASHLIB=1 -DCIRCUITPY_HASHLIB_MBEDTLS=1 -DCIRCUITPY_HASHLIB_MBEDTLS_ONLY=1

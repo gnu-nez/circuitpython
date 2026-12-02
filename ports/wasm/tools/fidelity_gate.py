@@ -19,7 +19,7 @@
 #                                     board has built in (pulseio, _bleio, ...) aren't libraries;
 #                                     board * for every board.
 #   tools/fidelity_gate.py [board ...]     (from ports/wasm, after building the boards)
-import os, re, subprocess, sys
+import os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # ports/wasm
 TOP = os.path.dirname(os.path.dirname(HERE))
@@ -82,15 +82,27 @@ def frozen(build):
     return {n[:-4] if n.endswith('.mpy') else n for n in os.listdir(d)} if os.path.isdir(d) else set()
 
 
+PRINT_CIRCUITPY = 'print-circuitpy:\n\t@$(foreach v,$(sort $(filter CIRCUITPY_%,$(.VARIABLES))),echo "$(v)=$($(v))";)\n'
+
+
+def make_probe(port, real, rules, goal):
+    """make, in a real port's folder for one of its boards, with these rules added (a probe file in the temp
+    directory, removed after: a fixed name there was left behind by every run)."""
+    fd, mk = tempfile.mkstemp(prefix='fidelity-', suffix='.mk')
+    try:
+        with os.fdopen(fd, 'w') as f:
+            f.write(rules)
+        return subprocess.run(['make', '-f', 'Makefile', '-f', mk, f'BOARD={real}', goal], cwd=os.path.join(TOP, 'ports', port),
+                              capture_output=True, text=True)
+    finally:
+        os.remove(mk)
+
+
 def real_frozen_libraries(real, port):
     """The modules a real board's firmware freezes: each of its port's FROZEN_MPY_DIRS (from its make files), the
     top-level modules and packages there (as CircuitPython's freezing takes them: not docs, examples, tests, setup.py,
     conf.py)."""
-    mk = '/tmp/fidelity_frozen.mk'
-    with open(mk, 'w') as f:
-        f.write('print-frozen:\n\t@echo "FROZEN=$(FROZEN_MPY_DIRS)"\n')
-    r = subprocess.run(['make', '-f', 'Makefile', '-f', mk, f'BOARD={real}', 'print-frozen'], cwd=os.path.join(TOP, 'ports', port),
-                       capture_output=True, text=True)
+    r = make_probe(port, real, 'print-frozen:\n\t@echo "FROZEN=$(FROZEN_MPY_DIRS)"\n', 'print-frozen')
     m = re.search(r'^FROZEN=(.*)$', r.stdout, re.M)
     names = set()
     for d in (m.group(1).split() if m else []):
@@ -107,20 +119,12 @@ def real_frozen_libraries(real, port):
 
 def real_settings_on(real, port):
     """The CIRCUITPY_* settings on for a real board (its port's make files): which frozen names are stand-ins."""
-    mk = '/tmp/fidelity_print.mk'
-    with open(mk, 'w') as f:
-        f.write('print-circuitpy:\n\t@$(foreach v,$(sort $(filter CIRCUITPY_%,$(.VARIABLES))),echo "$(v)=$($(v))";)\n')
-    r = subprocess.run(['make', '-f', 'Makefile', '-f', mk, f'BOARD={real}', 'print-circuitpy'], cwd=os.path.join(TOP, 'ports', port),
-                       capture_output=True, text=True)
+    r = make_probe(port, real, PRINT_CIRCUITPY, 'print-circuitpy')
     return {l.split('=')[0][len('CIRCUITPY_'):].lower() for l in r.stdout.splitlines() if l.endswith('=1')}
 
 
 def real_full_build(real, port):
-    mk = '/tmp/fidelity_print.mk'
-    with open(mk, 'w') as f:
-        f.write('print-circuitpy:\n\t@$(foreach v,$(sort $(filter CIRCUITPY_%,$(.VARIABLES))),echo "$(v)=$($(v))";)\n')
-    r = subprocess.run(['make', '-f', 'Makefile', '-f', mk, f'BOARD={real}', 'print-circuitpy'], cwd=os.path.join(TOP, 'ports', port),
-                       capture_output=True, text=True)
+    r = make_probe(port, real, PRINT_CIRCUITPY, 'print-circuitpy')
     m = re.search(r'^CIRCUITPY_FULL_BUILD=(\d)', r.stdout, re.M)
     return m.group(1) if m else '1'
 

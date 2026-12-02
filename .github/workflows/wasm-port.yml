@@ -1,53 +1,54 @@
-# Build and test the CircuitPython-compatible WASM port (ports/wasm): the 13
-# simulator targets (one job each), then every test against all of them, as
-# the archive's scripts/build_from_scratch.sh does.
+# Build and test the CircuitPython-compatible WASM port (ports/wasm): each simulator target in a job of its own
+# (ports/wasm/tools/targets.sh), then every test (ports/wasm/tools/run_tests.sh, its one list) against all of them,
+# twice: Node 22 with Electron 33, which have no JSPI (the port busy-waits where the VM can't pause, as browsers
+# without JSPI do), and Node 26 with Electron 45, which have it (it suspends there).
 name: wasm port
 
 on:
   push:
-    paths: ["ports/wasm/**", "py/**", "extmod/**", "shared-module/**", "shared-bindings/**", "supervisor/**", ".github/workflows/wasm-port.yml"]
+    paths: ["ports/wasm/**", "py/**", "extmod/**", "shared/**", "shared-module/**", "shared-bindings/**", "supervisor/**", "lib/**", "tests/**", "mpy-cross/**", ".github/workflows/wasm-port.yml"]
   pull_request:
+    paths: ["ports/wasm/**", "py/**", "extmod/**", "shared/**", "shared-module/**", "shared-bindings/**", "supervisor/**", "lib/**", "tests/**", "mpy-cross/**", ".github/workflows/wasm-port.yml"]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wasm-port-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   WASI_SDK_VERSION: "34"
   BINARYEN_VERSION: "version_133"
-  BUNDLE_DATE: "20261106"       # the Adafruit library bundle the tests were verified with
+  BUNDLE_DATE: "20261106"         # the Adafruit library bundle the tests were verified with (tools/run_tests.sh)
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: standard,       args: "VARIANT=standard BUILD=build-standard-sdk34",                                    dir: build-standard-sdk34 }
-          - { target: browser,        args: "VARIANT=browser BUILD=build-browser-sdk34",                                      dir: build-browser-sdk34 }
-          - { target: magtag,         args: "VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale",                            dir: build-adafruit_magtag_2.9_grayscale-browser }
-          - { target: cpx,            args: "VARIANT=standard BOARD=circuitplayground_express",                               dir: build-circuitplayground_express-standard }
-          - { target: pyportal,       args: "VARIANT=browser BOARD=adafruit_pyportal",                                        dir: build-adafruit_pyportal-browser }
-          - { target: titano,         args: "VARIANT=browser BOARD=adafruit_pyportal_titano",                                 dir: build-adafruit_pyportal_titano-browser }
-          - { target: galactic,       args: "VARIANT=browser BOARD=pimoroni_galactic_unicorn",                                dir: build-pimoroni_galactic_unicorn-browser }
-          - { target: cosmic,         args: "VARIANT=browser BOARD=pimoroni_cosmic_unicorn",                                  dir: build-pimoroni_cosmic_unicorn-browser }
-          - { target: stellar,        args: "VARIANT=browser BOARD=pimoroni_stellar_unicorn",                                 dir: build-pimoroni_stellar_unicorn-browser }
-          - { target: pico2w,         args: "VARIANT=browser BOARD=raspberry_pi_pico2_w",                                     dir: build-raspberry_pi_pico2_w-browser }
-          - { target: feather,        args: "VARIANT=browser BOARD=adafruit_feather_rp2040_rfm",                              dir: build-adafruit_feather_rp2040_rfm-browser }
-          - { target: cpb,            args: "VARIANT=browser BOARD=circuitplayground_bluefruit",                              dir: build-circuitplayground_bluefruit-browser }
-          - { target: standard-debug, args: "VARIANT=standard DEBUGGER=1 BUILD=build-standard-debug",                         dir: build-standard-debug }
-          - { target: pyportal-debug, args: "VARIANT=browser BOARD=adafruit_pyportal DEBUGGER=1 BUILD=build-adafruit_pyportal-debug", dir: build-adafruit_pyportal-debug }
+        # tools/targets.sh's targets (tools/run_tests.sh stops if one isn't built)
+        target: [standard, browser, magtag, cpx, pyportal, titano, galactic, cosmic, stellar, feather, cpb, pico2w, standard-debug, pyportal-debug]
     name: build ${{ matrix.target }}
+    defaults:
+      run:
+        working-directory: ports/wasm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          fetch-depth: 0          # the version string comes from `git describe`
-      - name: Fetch upstream tags (forks may have none)
-        run: git fetch --tags --force https://github.com/adafruit/circuitpython
-      - uses: actions/setup-python@v5
+          fetch-depth: 0          # the version string comes from `git describe` (the commits only: tree:0)
+          filter: tree:0
+      - name: The 10.3.2 tag, from CircuitPython's repository (a fork may have no tags)
+        run: git fetch --no-tags --filter=tree:0 https://github.com/adafruit/circuitpython refs/tags/10.3.2:refs/tags/10.3.2
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Cache the WebAssembly tools
         id: tools-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/wasi-sdk
@@ -56,121 +57,106 @@ jobs:
       - name: Install wasi-sdk and binaryen
         if: steps.tools-cache.outputs.cache-hit != 'true'
         run: |
-          V=$WASI_SDK_VERSION
-          curl -sSL -o /tmp/wasi.tgz "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$V/wasi-sdk-$V.0-x86_64-linux.tar.gz"
-          mkdir -p ~/wasi-sdk && tar xzf /tmp/wasi.tgz -C ~/wasi-sdk --strip-components=1
-          mkdir -p ~/binaryen && curl -sSL "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN_VERSION/binaryen-$BINARYEN_VERSION-x86_64-linux.tar.gz" \
+          mkdir -p ~/wasi-sdk ~/binaryen
+          curl -sSfL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK_VERSION/wasi-sdk-$WASI_SDK_VERSION.0-x86_64-linux.tar.gz" \
+            | tar xz -C ~/wasi-sdk --strip-components=1
+          curl -sSfL "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN_VERSION/binaryen-$BINARYEN_VERSION-x86_64-linux.tar.gz" \
             | tar xz -C ~/binaryen --strip-components=1
-      - name: Python build dependencies
-        run: pip install cascadetoml jinja2 typer sh "click<8.2.0" polib pyyaml intelhex pyelftools minify_html jsmin tomlkit huffman
+      - name: Python build packages
+        run: pip install -r tools/requirements-build.txt
       - name: mpy-cross
-        run: make -C mpy-cross -j"$(nproc)"
+        run: make -C ../../mpy-cross -j"$(nproc)"
       - name: Submodules
-        run: |
-          make -C ports/wasm VARIANT=browser submodules
-          make -C ports/wasm ${{ matrix.args }} submodules
+        run: tools/fetch_submodules.sh ${{ matrix.target }}
       - name: Build ${{ matrix.target }}
-        run: make -C ports/wasm ${{ matrix.args }} WASI_SDK=$HOME/wasi-sdk WASM_OPT=$HOME/binaryen/bin/wasm-opt -j"$(nproc)"
-      - uses: actions/upload-artifact@v4
+        run: make $(tools/targets.sh args ${{ matrix.target }}) WASI_SDK=$HOME/wasi-sdk WASM_OPT=$HOME/binaryen/bin/wasm-opt -j"$(nproc)"
+      - name: Pack the build folder (all but its objects; the tests read its generated files too)
+        run: tar -czf "$RUNNER_TEMP/wasm-${{ matrix.target }}.tgz" --exclude='*.o' --exclude='*.d' --exclude='*.P' "$(tools/targets.sh dir ${{ matrix.target }})"
+      - uses: actions/upload-artifact@v7
         with:
           name: wasm-${{ matrix.target }}
-          path: |
-            ports/wasm/${{ matrix.dir }}/circuitpython.wasm
-            ports/wasm/${{ matrix.dir }}/circuitpython.debuginfo.wasm
+          path: ${{ runner.temp }}/wasm-${{ matrix.target }}.tgz
           if-no-files-found: error
+          retention-days: 14
 
   test:
     needs: build
     runs-on: ubuntu-24.04
-    # Twice: without JSPI (Node 22, Electron 33: the port busy-waits where the VM can't pause,
-    # as browsers without JSPI do) and with it (Node 26, Electron 45: it suspends there).
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { node: "22", electron: "33" }
-          - { node: "26", electron: "45" }
+          - { node: "22", electron: "33.4.11" }
+          - { node: "26", electron: "45.6.0" }
     name: test (Node ${{ matrix.node }}, Electron ${{ matrix.electron }})
     defaults:
       run:
         working-directory: ports/wasm
+    env:
+      WASI_SDK: /home/runner/wasi-sdk     # (the fidelity gate's settings audit preprocesses as a build does)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: tree:0
+      - name: The 10.3.2 tag, from CircuitPython's repository (a fork may have no tags)
+        run: git fetch --no-tags --filter=tree:0 https://github.com/adafruit/circuitpython refs/tags/10.3.2:refs/tags/10.3.2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
-      - uses: actions/download-artifact@v4
+      - name: Cache the WebAssembly tools
+        id: tools-cache
+        uses: actions/cache@v5
         with:
-          path: /tmp/wasm
-      - name: The builds, in the folders the page and MCP use
+          path: |
+            ~/wasi-sdk
+            ~/binaryen
+          key: wasm-tools-${{ env.WASI_SDK_VERSION }}-${{ env.BINARYEN_VERSION }}
+      - name: Install wasi-sdk and binaryen
+        if: steps.tools-cache.outputs.cache-hit != 'true'
         run: |
-          put() { mkdir -p "$2" && cp "/tmp/wasm/wasm-$1/"circuitpython*.wasm "$2/"; }      # the release build, and the one with debug info
-          put standard build-standard-sdk34; put browser build-browser-sdk34
-          put magtag build-adafruit_magtag_2.9_grayscale-browser; put cpx build-circuitplayground_express-standard
-          put pyportal build-adafruit_pyportal-browser; put titano build-adafruit_pyportal_titano-browser
-          put galactic build-pimoroni_galactic_unicorn-browser; put cosmic build-pimoroni_cosmic_unicorn-browser
-          put stellar build-pimoroni_stellar_unicorn-browser; put feather build-adafruit_feather_rp2040_rfm-browser
-          put cpb build-circuitplayground_bluefruit-browser; put pico2w build-raspberry_pi_pico2_w-browser; put standard-debug build-standard-debug
-          put pyportal-debug build-adafruit_pyportal-debug
-          ln -s build-standard-sdk34 build-standard     # the port's own tests expect this name
+          mkdir -p ~/wasi-sdk ~/binaryen
+          curl -sSfL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK_VERSION/wasi-sdk-$WASI_SDK_VERSION.0-x86_64-linux.tar.gz" \
+            | tar xz -C ~/wasi-sdk --strip-components=1
+          curl -sSfL "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN_VERSION/binaryen-$BINARYEN_VERSION-x86_64-linux.tar.gz" \
+            | tar xz -C ~/binaryen --strip-components=1
+      - name: System packages (xvfb and Electron's libraries for the page tests, exfatprogs for the exFAT card, the RISC-V GCC for riscv-tests)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb exfatprogs gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf \
+            libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libgtk-3-0t64 libgbm1 libasound2t64 libxss1 libxshmfence1 libdrm2 libxkbcommon0 libcups2t64 > /dev/null
+      - name: Python packages (the Makefile's, which some tests read)
+        run: pip install -r tools/requirements-build.txt
+      - name: mpy-cross (the library installer compiles with it)
+        run: make -C ../../mpy-cross -j"$(nproc)"
+      - name: Submodules (the sources the tests read, as the builds had them)
+        run: tools/fetch_submodules.sh
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wasm-*
+          path: ${{ runner.temp }}/wasm
+          merge-multiple: true
+      - name: The build folders
+        run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done
       - name: Cache the Adafruit bundle
-        id: bundle-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
-          path: ~/bundle
+          path: ports/wasm/build-tools
           key: adafruit-bundle-py-${{ env.BUNDLE_DATE }}
-      - name: The Adafruit bundle the tests use
-        if: steps.bundle-cache.outputs.cache-hit != 'true'
+      - name: Electron ${{ matrix.electron }} and playwright-core, for the page tests
         run: |
-          mkdir -p ~/bundle && curl -sSL -o /tmp/bundle.zip \
-            "https://github.com/adafruit/Adafruit_CircuitPython_Bundle/releases/download/$BUNDLE_DATE/adafruit-circuitpython-bundle-py-$BUNDLE_DATE.zip"
-          unzip -q /tmp/bundle.zip -d ~/bundle
-      - name: Port tests
-        run: for t in test_standard test_hardware test_repl; do node tests/$t.mjs; done
-      - name: Board suites
-        run: |
-          sim_tests/run_all.sh build-standard-sdk34
-          sim_tests/run_all.sh build-browser-sdk34
-          sim_tests/boards/adafruit_magtag_2.9_grayscale/run_all_panels.sh
-          sim_tests/run_all.sh build-circuitplayground_express-standard sim_tests/boards/circuitplayground_express
-          for b in adafruit_pyportal adafruit_pyportal_titano pimoroni_galactic_unicorn pimoroni_cosmic_unicorn pimoroni_stellar_unicorn raspberry_pi_pico2_w; do
-            sim_tests/run_all.sh build-$b-browser sim_tests/boards/$b
-          done
-      - name: JSPI (suspending where the VM can't pause; checks the old behaviour without it)
-        run: node sim_tests/jspi/test_nested_pause.mjs
-      - name: Logic analyzer (recording and decoding)
-        run: node sim_tests/analyzer/test_recorder.mjs
-      - name: Logic analyzer (directives in comments)
-        run: node sim_tests/analyzer/test_directives.mjs
-      - name: Node tests
-        run: |
-          export CPWASM_BUNDLE_LIB=$(echo ~/bundle/adafruit-circuitpython-bundle-py-$BUNDLE_DATE/lib)
-          fail=0
-          for t in sim_tests/repl/test_repl_input.mjs sim_tests/net/test_backends.mjs sim_tests/ble/test_ble_uart.mjs \
-                   sim_tests/lora/test_lora.mjs sim_tests/featherwings/test_featherwings.mjs \
-                   sim_tests/boards/circuitplayground_bluefruit/test_cpb.mjs sim_tests/boards/circuitplayground_express/test_crickit.mjs \
-                   sim_tests/boards/circuitplayground_express/test_two_boards.mjs sim_tests/boards/adafruit_pyportal/test_sd_mp3.mjs \
-                   sim_tests/boards/adafruit_pyportal/test_sensors.mjs sim_tests/boards/adafruit_magtag_2.9_grayscale/test_speaker.mjs \
-                   sim_tests/boards/adafruit_magtag_2.9_grayscale/test_alarms.mjs sim_tests/boards/adafruit_magtag_2.9_grayscale/test_waveform.mjs \
-                   sim_tests/debugger/test_debugger.mjs sim_tests/debugger/test_dap.mjs; do
-            out=$(node $t 2>&1); echo "$out" | grep -E '^(PASS|FAIL)' || true
-            echo "$out" | grep -q '^FAIL' && fail=1
-          done
-          out=$(BOARD=adafruit_pyportal node sim_tests/debugger/test_debugger.mjs build-adafruit_pyportal-debug/circuitpython.wasm 2>&1); echo "$out" | grep -E '^(PASS|FAIL)' || true
-          echo "$out" | grep -q '^FAIL' && fail=1
-          exit $fail
-      - name: MCP server
-        run: |
-          export CPWASM_BUNDLE_LIB=$(echo ~/bundle/adafruit-circuitpython-bundle-py-$BUNDLE_DATE/lib)
-          cd mcp && npm install --no-audit --no-fund && node test_mcp.mjs
-      - name: Browser test (Chromium via Electron)
-        run: |
-          sudo apt-get install -y xvfb > /dev/null
-          mkdir -p ~/electron && (cd ~/electron && npm install --no-audit --no-fund electron@${{ matrix.electron }} playwright-core > /dev/null)
-          export CPWASM_BUNDLE_LIB=$(echo ~/bundle/adafruit-circuitpython-bundle-py-$BUNDLE_DATE/lib)
-          ELECTRON_DIR=~/electron xvfb-run -a node sim_tests/browser/magtag_page.mjs /tmp/page-shots
-      - uses: actions/upload-artifact@v4
+          mkdir -p ~/electron && cd ~/electron && npm init -y > /dev/null
+          npm install --no-audit --no-fund electron@${{ matrix.electron }} playwright-core@1.65.2 > /dev/null
+          node -p "'Electron ' + require('electron/package.json').version"
+      - name: The tests (tools/run_tests.sh)
+        run: MCP_TEST=1 ELECTRON_DIR=$HOME/electron tools/run_tests.sh
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: page-screenshots-node${{ matrix.node }}-electron${{ matrix.electron }}
-          path: /tmp/page-shots
+          name: test-results-node${{ matrix.node }}-electron${{ matrix.electron }}
+          path: ports/wasm/test-results
+          retention-days: 14

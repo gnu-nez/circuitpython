@@ -2,7 +2,7 @@
 // page wrote survives a reload (the drive from the browser's own storage, js/fat-store.mjs), and a demo's
 // files don't stay on it (back to the drive's code.py, the board starts again from the stored drive).
 //   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/fat_persist.mjs   (it serves the page itself)
-import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
+import { adoptNew, tempDir } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
@@ -74,12 +74,13 @@ const { writeFileSync } = await import('node:fs');
 const img = Buffer.from(dl.b64, 'base64');
 check(img.length === 2097152 && dl.name === 'CIRCUITPY-adafruit_magtag_2.9_grayscale.img', `Download: ${dl.name} (${img.length} bytes)`);
 await page.evaluate(async () => { await sim.board.removeFile('/persist.txt'); }); await page.waitForTimeout(2500);
-writeFileSync('/tmp/fat-load.img', img);
+const loadImg = path.join(tempDir('fat-load-'), 'fat-load.img');   // (removed when the test exits, as its folder is)
+writeFileSync(loadImg, img);
 page.once('dialog', (d) => d.accept());
 // (Loading an image reloads the page at the same URL: waiting for the URL passed at once, ready() could pass on the
 // page before the reload and the next read run in the new one before its sim existed ("sim is not defined", 2 runs
 // in 14).  The reload's load event, asked for before the load starts it.)
-await Promise.all([page.waitForEvent('load', { timeout: 15000 }).catch(() => {}), page.setInputFiles('#driveImageLoad', '/tmp/fat-load.img')]);
+await Promise.all([page.waitForEvent('load', { timeout: 15000 }).catch(() => {}), page.setInputFiles('#driveImageLoad', loadImg)]);
 await ready(); await page.waitForTimeout(800);
 check(await text('/persist.txt') === 'kept across a reload', `Load: the downloaded image is the drive again (/persist.txt, removed since, is back: "${await text('/persist.txt')}")`);
 await page.selectOption('#demo', demos[0]); await page.waitForTimeout(300);
