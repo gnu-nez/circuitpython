@@ -70,7 +70,7 @@ sim.setBudget(Number(budgetArg || 8000));          // ~8 ms a frame, as in the b
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 // A frame that doesn't end says so, as a [runner] line (left out of what a suite compares, shown when it fails): how
 // long it's been in flight, whether it's still suspending (JSPI: each suspension waits up to 16 ms), the board's state
-// and the output's end.  (Under Node 26 a run now and then stays in a frame with little CPU: FUTURE-WORK.)
+// and the output's end.  (Under Node 26 a run now and then stays in a frame with little CPU: later work.)
 let frameStart = 0, lastSusp = 0;
 const frame = async () => { frameStart = performance.now(); await sim.step(); frameStart = 0; await sleep(1); };
 const watch = setInterval(() => {

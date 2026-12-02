@@ -1,4 +1,4 @@
-// The settings stamp covers the per-object flags (BOARD_FLOAT_FLAGS, D38), as a node test (test_flag_stamp.sh is the
+// The settings stamp covers the per-object flags (BOARD_FLOAT_FLAGS), as a node test (test_flag_stamp.sh is the
 // test: other per-object flags clean a build, the same ones leave it; 456).
 //   node sim_tests/makefile/test_flag_stamp.mjs        (from ports/wasm)
 import { spawnSync } from 'node:child_process';

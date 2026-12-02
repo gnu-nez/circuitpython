@@ -8,7 +8,7 @@ WASM=$1/circuitpython.wasm
 DIR=${2:-sim_tests}
 pass=0; fail=0
 # A test past its time: SIGUSR2 first, for node's diagnostic report (its JS and native stacks, its live handles), then
-# SIGKILL 5 s later.  (A program that finished but whose process didn't exit, under Node 26 now and then: FUTURE-WORK.)
+# SIGKILL 5 s later.  (A program that finished but whose process didn't exit, under Node 26 now and then: later work.)
 REPORTS=${SIM_REPORTS:-${TMPDIR:-/tmp}}
 LIMIT=${SIM_TIMEOUT:-60}
 NODE_REPORT="--report-on-signal --report-signal=SIGUSR2 --report-directory=$REPORTS"

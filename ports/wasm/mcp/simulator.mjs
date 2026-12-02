@@ -31,8 +31,8 @@ import { frameBudget, FRAME_MS } from '../js/speed.mjs';
 
 export const PORT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Boards the server can run come from the shared registry (js/boards/index.mjs,
-// DECISIONS.md D12): where to find each build, and the module that attaches
+// Boards the server can run come from the shared registry (js/boards/index.mjs):
+// where to find each build, and the module that attaches
 // its devices.
 export const BOARDS = {};
 for (const entry of REGISTRY) {
@@ -108,7 +108,7 @@ export class Simulator {
         this.wasmPath = wasmPath;
         this.boardOptions = boardOptions;   // e.g. MagTag {panel: 'il0373'}
         this.missingFiles = [];             // paths the program failed to open (ENOENT)
-        // network: null (off, the default) or {allow: [...], deny: [...], caCerts} (D14)
+        // network: null (off, the default) or {allow: [...], deny: [...], caCerts}
         this.networkOptions = network;
         this.pose = new BoardPose();
         this.log = '';
@@ -119,7 +119,7 @@ export class Simulator {
         // for testing whether a program fails only for memory.
         if (!['board', 'unlimited'].includes(memory)) throw new Error(`memory: 'board' or 'unlimited', not ${memory}`);
         this._memory = memory;
-        // The start-up window (safe mode, TODO S): a board waits 1 s at each start, so a reset in it enters safe mode;
+        // The start-up window (safe mode): a board waits 1 s at each start, so a reset in it enters safe mode;
         // false skips it, for the tests (CPWASM_SAFE_MODE_WAIT=0, set by the sweep and the verification): not a board's.
         this._safeModeWait = !!safeModeWait;
         this.devices = {};
@@ -143,7 +143,7 @@ export class Simulator {
         const bus = new HardwareBus();
         if (this.macOption) bus.radioMac = Uint8Array.from(this.macOption.split(/[:-]/).map((x) => parseInt(x, 16)));
         bus.onLogic = (d) => this.onLogic?.(d);   // the program's logic-analyzer directives (the MCP server's)
-        // The network bridge (D14): off unless this run was launched with it on.
+        // The network bridge: off unless this run was launched with it on.
         const n = this.networkOptions;
         this.network = bus.attachNetwork(new NetworkBridge({
             enabled: Boolean(n),
@@ -196,7 +196,7 @@ export class Simulator {
         }
         this.started = performance.now();
         this._applyPose();
-        this._powerOn = powerOnSnapshot(ex);       // the memory's power-on image, for a chip reset (D36)
+        this._powerOn = powerOnSnapshot(ex);       // the memory's power-on image, for a chip reset
         await this._frame();
         if (this._clockFromHost) this.setClockFromHost();   // a power cycle loses the time; set it again
     }
@@ -225,7 +225,7 @@ export class Simulator {
         this._ex?.cp_set_memory_unlimited?.(memory === 'unlimited' ? 1 : 0);
     }
 
-    /** The board's RESET button (as the page's Reset): a chip reset (D36: the memory back to its power-on image, what
+    /** The board's RESET button (as the page's Reset): a chip reset (the memory back to its power-on image, what
      *  the chip keeps kept, by its rule), then boot.py and the drive's code.py. */
     pressReset() {
         this._ex.cp_hard_reset();
@@ -338,7 +338,7 @@ export class Simulator {
     _afterFrame(result = 0) {
         this.frames++;
         this._drain();
-        // A chip reset the firmware asked for (D36: js/chip-reset.mjs): the memory back to its power-on image, what the
+        // A chip reset the firmware asked for (js/chip-reset.mjs): the memory back to its power-on image, what the
         // chip keeps kept; then this run's own settings again, and code.py's end announced as a board's (if it's there).
         if (chipResetIfPending(this._ex, this._powerOn)) {
             this._ex.cp_set_memory_unlimited?.(this._memory === 'unlimited' ? 1 : 0);   // (a chip reset restores the power-on image, taken at boot: set again, for a change made since)

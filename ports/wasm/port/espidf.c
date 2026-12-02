@@ -7,7 +7,7 @@
 //   its size, less what the C allocator has handed out (wasi-libc keeps no statistics, no mallinfo: the linker routes
 //   malloc, calloc, realloc and free through the counters below, --wrap, each block counted by malloc_usable_size);
 //   the largest free block is given as the free total (fragmentation isn't seen).  The simulator's figures (about
-//   744 KB of C heap, measured), not a MagTag's: values measured on a real MagTag are to replace them (FUTURE-WORK).
+//   744 KB of C heap, measured), not a MagTag's: values measured on a real MagTag are to replace them (later work).
 //   nvs_flash_*: the simulator has no NVS; nothing to erase.
 #include <stddef.h>
 #include <stdint.h>

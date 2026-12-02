@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// js/chip-reset.mjs — a chip reset (DECISIONS D36), for both hosts: js/board.mjs (the page and its worker) and
+// js/chip-reset.mjs — a chip reset, for both hosts: js/board.mjs (the page and its worker) and
 // mcp/simulator.mjs (the MCP server and the tests).  A real chip's reset reinitialises its RAM, all but what the chip
 // keeps (RTC memory, and flash, which isn't RAM), so the firmware's memory above the stack (its static data and its
 // heap: malloc's state is static too, so the two go together) is put back to its image at power-on, and what the

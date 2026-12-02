@@ -16,7 +16,7 @@
 //   * start() puts two small helpers on the board (_o: drive, _r: release); stop() releases every
 //     pin it drove and leaves the raw REPL.
 //
-// Stage 1 of "real pins over USB" (FUTURE-WORK): outputs.  Inputs and the MCP2221A come next.
+// Stage 1 of "real pins over USB": outputs.  Inputs and the MCP2221A come next.
 
 const SETUP = [
     'import board, digitalio',

@@ -102,7 +102,7 @@ works as before.  The MCP server's `start` reports what `code.py` needs (`librar
 
 The installer's files come from the bundle: `tools/make_library_index.py --bundle <unzipped py bundle>` writes
 `libraries/` (each library as `.mpy`, compiled by CircuitPython's own `mpy-cross`, and `index.json` with each one's
-files and requirements, from the bundle's own requirements files), served beside the page; the archive carries it as
+files and requirements, from the bundle's own requirements files), served beside the page; the release package carries it as
 `libraries.zip`.  Each build writes `modules.json` beside its firmware (`tools/board_modules.py`): what the board has
 built in, so the installer offers only what's missing.  Without either, the page offers nothing.
 
@@ -252,3 +252,30 @@ The host's side:
   credited in its board's `art/README.md`.
 - **Pimoroni's** PIO program, bitstream layout and gamma table for the
   Unicorns (MIT), in `galactic_unicorn.py` and `unicornmatrix`.
+- **Code from other projects**, kept with its own headers and licences:
+  - picolibc 1.8.8's maths library (`lib/picolibc-libm`), linked into the
+    MagTag's build as its real firmware links it: Keith Packard and many
+    others, BSD-3-Clause and other permissive licences (its `COPYING.picolibc`
+    and `COPYING.NEWLIB`).
+  - Four of Espressif's ESP-IDF headers (`shims/espnow/`, `shims/twai/`,
+    `sim_tests/riscv/espidf/`), Apache-2.0 (`LICENSES/Apache-2.0.txt`);
+    `ulp_riscv_interrupt_ops.h` is based on Claire Xenia Wolf's PicoRV32.
+  - Adafruit's CircuitPython libraries copied into some demos and tests
+    (`adafruit_bitmap_font`, `adafruit_display_text`, `adafruit_ticks`,
+    `adafruit_touchscreen`, `adafruit_rfm9x`, `adafruit_rfm69`,
+    `adafruit_irremote`), MIT: Scott Shawcroft, Tim Cocks, Kevin Matocha,
+    Jeff Epler, Tony DiCola, Carter Nelson, Roy Hooper and others.
+  - Examples from the Adafruit Learning System, MIT: the MagTag's
+    wake-on-flip and wake-on-button demos and their images (Carter Nelson for
+    Adafruit), the Circuit Playground Bluefruit Morse Code Paddle (Tim Cocks
+    for Adafruit, in `sim_tests/usb_audio/guide_cpb_morse/`), and the other
+    guide programs the tests run, each with its header.
+  - CircuitPython's and MicroPython's own code where the port adapts it
+    (Damien P. George, Scott Shawcroft, microDev and others).
+- **The test media** (`sim_tests/audio/tone440.mp3` and `tone660.wav`,
+  `sim_tests/boards/raspberry_pi_pico2_w/assets/redblue.jpg`) are tones and a
+  pattern generated for the tests.
+- **Written with Claude.** The commits under the `circuitpython-wasm-port`
+  name were written with the help of Anthropic's Claude, as their
+  `Co-Authored-By` lines say (the model names are a best effort).  johnnohj's
+  three commits are his own.

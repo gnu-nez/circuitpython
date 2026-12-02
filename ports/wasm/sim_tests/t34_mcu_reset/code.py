@@ -2,7 +2,7 @@
 # again, then code.py, and the drive's files stay (a marker file says which run this is).
 # cpu.reset_reason says what the last reset was (review finding R32: it stayed POWER_ON).
 # After the reset the board runs boot.py and then the drive's code.py, as after any reset, so when code.py ends it
-# prints "Code done running." (a chip reset since D36: the old in-place reset never said so).
+# prints "Code done running." (a chip reset: the old in-place reset never said so).
 import os
 import microcontroller
 

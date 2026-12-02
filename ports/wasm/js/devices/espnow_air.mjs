@@ -1,7 +1,7 @@
 // The air ESP-NOW frames cross between the boards of one realm (a Node process, a page): espnow's port/espnow_sim.c,
 // under the ESP port's own chip layer.  Each board's radio is a station by its MAC (the per-port identity); a frame to
 // the broadcast address reaches every other station, a unicast the station with that MAC.  Between the page's tabs:
-// not yet (FUTURE-WORK, as the CAN bus).
+// not yet (later work, as the CAN bus).
 const stations = new Map();
 const BROADCAST = 'ff:ff:ff:ff:ff:ff';
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(':');

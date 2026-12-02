@@ -6,6 +6,12 @@ boards/**/boot_out.txt
 # The macro comparison's compile of py/argcheck.c leaves its dependency file here.
 argcheck.d
 
-# The library installer's files, made from the Adafruit bundle by tools/make_library_index.py (D35): served beside
-# the page, never committed (the bundle is external; the archive carries them as libraries.zip).
+# The library installer's files, made from the Adafruit bundle by tools/make_library_index.py: served beside
+# the page, never committed (the bundle is external; the release package carries them as libraries.zip).
 /libraries/
+
+# Working notes, kept outside the repository
+CLAUDE.md
+OPEN-FINDINGS-PLAN.md
+REVIEW-BRIEF.md
+REVIEW-FINDINGS-DETAILED.md

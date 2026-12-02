@@ -41,7 +41,7 @@
 // Floats: single precision, as every CircuitPython port has it
 // (py/circuitpy_mpconfig.h), so the generic board shows what a board would
 // (0.1 + 0.2 prints 0.3, float(16777217) is 16777216.0, time.monotonic()
-// loses its milliseconds after a few days).  DECISIONS.md Q4.
+// loses its milliseconds after a few days).
 #ifndef MICROPY_FLOAT_IMPL
 #define MICROPY_FLOAT_IMPL             (MICROPY_FLOAT_IMPL_FLOAT)
 #endif

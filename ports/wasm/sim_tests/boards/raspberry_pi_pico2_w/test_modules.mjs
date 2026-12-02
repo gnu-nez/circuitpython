@@ -59,7 +59,7 @@ await sim.writeDriveFile('t.py', [
     'print("qrio:", [r.payload for r in res])',
     'pal = displayio.Palette(2); pal[0] = 0x000000; pal[1] = 0xFFFFFF',
     'm = tilepalettemapper.TilePaletteMapper(pal, 2)',
-    'tg = displayio.TileGrid(displayio.Bitmap(8, 4, 2), pixel_shader=m, width=2, height=1, tile_width=4, tile_height=4)',   // (its size in tiles comes from the TileGrid: indexing before divides by 0, candidate issue O)
+    'tg = displayio.TileGrid(displayio.Bitmap(8, 4, 2), pixel_shader=m, width=2, height=1, tile_width=4, tile_height=4)',   // (its size in tiles comes from the TileGrid: indexing before divides by 0, a CircuitPython 10.3.2 bug)
     'm[0] = [1, 0]',
     'print("tilepalettemapper:", m[0])',
     'class Strip(adafruit_pixelbuf.PixelBuf):',
@@ -71,7 +71,7 @@ await sim.writeDriveFile('t.py', [
     'try:',
     '    spi.write(b"ok"); print("bitbangio: written")',
     'except OSError as e:',
-    '    print("bitbangio: write raised", e.errno)',      // (CircuitPython 10.3.2's, on a board too: candidate issue P)
+    '    print("bitbangio: write raised", e.errno)',      // (CircuitPython 10.3.2's, on a board too)
     'spi.unlock(); spi.deinit()',
     'print("lvfontio:", hasattr(lvfontio, "OnDiskFont"))',
     'print("end of program")',
@@ -84,11 +84,11 @@ sim.close();
 check(/codeop: True True/.test(out), 'codeop: a whole statement compiles, an unfinished one asks for more');
 check(/bitops: \[1, 1, 1, 1, 1, 1, 1, 1\]/.test(out), 'bitops: a strand\'s byte spread over the eight outputs\' bits');
 check(/bus_device: manufacturer 0x54/.test(out), 'adafruit_bus_device built in (no library on the drive): an I2CDevice reads the MCP9808\'s manufacturer id');
-check(/gifio: b'GIF89a' True/.test(out), 'gifio: a 20x20 GIF written (above the size under which GifWriter overflows: candidate issue N)');
+check(/gifio: b'GIF89a' True/.test(out), 'gifio: a 20x20 GIF written (above the size under which CircuitPython 10.3.2\'s GifWriter overflows)');
 check(/qrio: \[b'hello simulator'\]/.test(out), 'qrio: the QR code decoded');
 check(/tilepalettemapper: \(1, 0\)/.test(out), 'tilepalettemapper: a tile\'s colours mapped');
 check(/pixelmap: \(17, 0, 0\) \(0, 0, 0\) \(17, 0, 0\)/.test(out), '_pixelmap: the mapped pixels set, the others not');
-check(/bitbangio: write raised 5/.test(out) && /lvfontio: True/.test(out), 'bitbangio: an SPI made; its write raises EIO, as CircuitPython 10.3.2\'s does on a board (candidate issue P); lvfontio there');
+check(/bitbangio: write raised 5/.test(out) && /lvfontio: True/.test(out), 'bitbangio: an SPI made; its write raises EIO, as CircuitPython 10.3.2\'s does on a board; lvfontio there');
 check(/end of program[\s\S]*atexit: ran at the end/.test(out), 'atexit: the function registered runs after the program ends');
 if (failed) console.log(out);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');

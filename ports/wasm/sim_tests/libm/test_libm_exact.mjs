@@ -1,11 +1,11 @@
 // The maths library as each chip's real port links it: MicroPython's lib/libm on the SAMD, RP2 and nRF chips (their
-// mpconfigport.mk: INTERNAL_LIBM = 1), compiled here as a board compiles it (D38's single-precision constants).  The
+// mpconfigport.mk: INTERNAL_LIBM = 1), compiled here as a board compiles it (its constants single precision, as a board's gcc makes them).  The
 // reference: lib/libm compiled for this computer with gcc as a board's build compiles it (-fsingle-precision-constant,
 // no fused multiply-add: a Cortex-M0+), through MicroPython's REPR_C floats as CircuitPython's boards store them (each
 // Python float's 2 lowest bits refilled from bits 2-3: py/obj.h), in sim_tests/libm/reference.c.  For 400 inputs, ten
 // functions (sin, cos, tan, exp, log, pow, atan2, asin, atan, sqrt) bit for bit on one board of each such chip.  Before
 // lib/libm here (wasi-libc's maths functions, which no board uses) the Pico 2 W gave 68 of 4,000 results another last bit.
-// The MagTag (ESP32-S2) links its toolchain's picolibc 1.8.8 (D39): checked against that, built as the board's build builds it.  Needs gcc; skipped without it.
+// The MagTag (ESP32-S2) links its toolchain's picolibc 1.8.8: checked against that, built as the board's build builds it.  Needs gcc; skipped without it.
 //   node sim_tests/libm/test_libm_exact.mjs        (from ports/wasm; the boards built)
 import { Simulator } from '../../mcp/simulator.mjs';
 import { tempDir } from '../tmpdir.mjs';
@@ -32,7 +32,7 @@ const hex = (x) => { f32[0] = x; return u32[0].toString(16).padStart(8, '0'); };
 const inputs = [...Array(250)].map(() => hex(rnd() * 200 - 100)).concat([...Array(100)].map(() => hex(rnd() * 8 - 4)), [...Array(50)].map((_, k) => hex((k + 1) * Math.PI / 4)));
 const ref = spawnSync(path.join(T, 'ref'), { input: inputs.join('\n') + '\n', encoding: 'utf8' }).stdout.trim().split('\n').map((l) => l.split(' '));
 const nan = (v) => /^[7f]fc00000$/.test(v);
-// The MagTag's (D39): picolibc 1.8.8's maths, vendored in lib/picolibc-libm, compiled with gcc as the board's build
+// The MagTag's: picolibc 1.8.8's maths, vendored in lib/picolibc-libm, compiled with gcc as the board's build
 // compiles picolibc (its own headers, port/picolibc/picolibc.h, gcc's own __FLOAT_WORD_ORDER__; exactly SOURCES.txt),
 // archived, and linked with the same driver and no -lm: a function picolibc lacked fails the link, not taken from the host.
 const PL = path.join(here, '../../lib/picolibc-libm');

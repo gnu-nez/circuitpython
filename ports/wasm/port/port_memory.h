@@ -45,9 +45,9 @@
 // ── Configuration ──
 
 // The board's pool: its RAM between its firmware's static data and its stacks, which a board's GC heap and port_malloc
-// share (supervisor/shared/port.c: TLSF over port_heap_get_bottom..top; the memory model, TODO M).  Each board's from
+// share (supervisor/shared/port.c: TLSF over port_heap_get_bottom..top; the memory model).  Each board's from
 // its real CircuitPython 10.3.2 firmware, in its mpconfigboard.h; this default, the generic boards' (no real board):
-// the Pico 2 W's (the user, 2026-11-30: "a very prolific and easy-to-obtain board").
+// the Pico 2 W's (a common, widely available board).
 #ifndef CIRCUITPY_WASM_POOL_SIZE
 #define CIRCUITPY_WASM_POOL_SIZE (420644)
 #endif

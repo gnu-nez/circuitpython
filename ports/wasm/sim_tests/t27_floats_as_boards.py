@@ -1,4 +1,4 @@
-# The generic board's floats are the boards' (DECISIONS.md Q4): single
+# The generic board's floats are the boards': single
 # precision, kept in the object word (MICROPY_OBJ_REPR_C), as on every
 # 32-bit CircuitPython board.
 import math

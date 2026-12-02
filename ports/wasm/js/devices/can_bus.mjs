@@ -2,7 +2,7 @@
 // calls): each board's controller is a node.  A frame sent reaches every other started node's receive queue, and the
 // sender's own when the frame asks for self-reception (loopback); it is acknowledged when another node in normal or
 // no-ACK mode received it (a listen-only node receives but never acknowledges).  One bus per JavaScript realm: the
-// boards of one Node process (tests, MCP) or one page.  Between the page's tabs: not yet (FUTURE-WORK: how the LAN
+// boards of one Node process (tests, MCP) or one page.  Between the page's tabs: not yet (later work: how the LAN
 // and BLE reach across tabs, to do the same).
 const nodes = new Set();
 

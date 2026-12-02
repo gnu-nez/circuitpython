@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// js/libinstall.mjs — the library installer (D35): what a program imports that the board doesn't have, from the
+// js/libinstall.mjs — the library installer: what a program imports that the board doesn't have, from the
 // Adafruit bundle as tools/make_library_index.py serves it (libraries/index.json and each library's .mpy files, as
 // circup installs them), and installing it into the drive's /lib.  The page offers it (Install / Cancel) and the MCP
 // simulator calls it; nothing here writes anything the caller didn't ask for, and nothing already in /lib is

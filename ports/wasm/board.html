@@ -273,7 +273,7 @@ let board, dev, ui, wiring = null;
 let debugCard = null;
 const pose = new BoardPose();
 const log = [];
-// The network (DECISIONS.md D14): boards with Wi-Fi get a bridge, off until
+// The network: boards with Wi-Fi get a bridge, off until
 // the user turns it on in the Network card.
 let network = entry.features.includes('wifi') ? new NetworkBridge({ enabled: false, backend: offlineBackend() }) : null;
 // Sound (boards with a speaker): WebAudio, once a click has allowed it; the
@@ -400,7 +400,7 @@ function mountNetworkCard() {
     };
     for (const id of ['netOn', 'netBackend', 'netRelay', 'netAllow', 'netDeny']) $(id).addEventListener('change', apply);
     // The settings are kept in this browser (localStorage), all but on/off:
-    // the network starts off every time, as D14 says.
+    // the network starts off every time (off until it is turned on).
     const NET_KEY = 'cpwasm-network';
     try {
         const kept = JSON.parse(localStorage.getItem(NET_KEY) || '{}');
@@ -598,7 +598,7 @@ async function run() {
 // Stand-ins for the fonts, images and sounds code.py names that aren't on the drive (an image the
 // size of the board's display, as the guide survey makes them).
 const STANDIN_DISPLAY = { 'adafruit_magtag_2.9_grayscale': { width: 296, height: 128 }, adafruit_pyportal: { width: 320, height: 240 }, adafruit_pyportal_titano: { width: 480, height: 320 } };
-// The library installer (D35: js/libinstall.mjs): the bundle's libraries as tools/make_library_index.py serves them
+// The library installer (js/libinstall.mjs): the bundle's libraries as tools/make_library_index.py serves them
 // (libraries/), and what this board has without anything in /lib (its build's modules.json, beside its firmware).
 // Nothing is offered when either is missing (an override firmware, a site without libraries/): no guessing.
 let libIndex, libBoardHas, libWasmUrl = null, libOffered = new Set();

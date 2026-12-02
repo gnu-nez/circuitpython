@@ -78,14 +78,14 @@
 // reset, so claiming one raises "... in use"): the SPI flash, as its supervisor keeps it (SPI_FLASH_MISO PA16, MOSI PA20, SCK PA21: the bus never reset; CS PB22: an output never reset).
 #define CHIP_PIN_MASK_RESET_FORBIDDEN ((1ULL << 16) | (1ULL << 20) | (1ULL << 21) | (1ULL << (32 + 22)))
 
-// The board's pool, its GC heap and port_malloc's together (the memory model, TODO M): from CircuitPython 10.3.2's
+// The board's pool, its GC heap and port_malloc's together (the memory model): from CircuitPython 10.3.2's
 // real firmware for it, built with the Arm toolchain its CI pins (15.2.Rel1): SAMD21: _ebss 0x20001B2C to _estack 0x20007FF8 less 3,584 + 1,024 of stacks.
 #define CIRCUITPY_WASM_POOL_SIZE (21196)
 // The Python stack the VM takes from it: the SAMD port's for the SAMD21 (ports/atmel-samd/mpconfigport.h:107-110,
 // "on SAMD21, keep it at previous lower value"), not CircuitPython 10's 2,048.
 #define CIRCUITPY_PYSTACK_SIZE 1536
 
-// The status LED, as the real board's mpconfigboard.h names it (CircuitPython 10.3.2; the status LED, TODO L2).
+// The status LED, as the real board's mpconfigboard.h names it (CircuitPython 10.3.2).
 #define MICROPY_HW_LED_STATUS (&pin_PA17)
 #define MICROPY_HW_NEOPIXEL (&pin_PB23)
 #define MICROPY_HW_NEOPIXEL_COUNT (10)

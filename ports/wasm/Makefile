@@ -41,7 +41,7 @@ include ../../py/mkenv.mk
 -include mpconfigport.mk
 
 # DEBUGGER=1: the debug build (breakpoints and stepping for the VS Code
-# debugger, port/debugger.c; DECISIONS.md D6).  Its own build folder.
+# debugger, port/debugger.c).  Its own build folder.
 DEBUGGER ?= 0
 ifeq ($(DEBUGGER),1)
 CFLAGS += -DWASM_DEBUGGER=1
@@ -63,13 +63,13 @@ WASM_CHIP ?= generic
 # functions a last bit or two from lib/libm's (found 2026-11-29: CircuitPython's own synthio tests).
 WASM_INTERNAL_LIBM_esp32s2 = 0
 WASM_INTERNAL_LIBM := $(or $(WASM_INTERNAL_LIBM_$(WASM_CHIP)),1)
-# The MagTag's maths library: picolibc 1.8.8's (D39), as its real firmware links it.  CircuitPython's ESP-IDF defaults to
+# The MagTag's maths library: picolibc 1.8.8's, as its real firmware links it.  CircuitPython's ESP-IDF defaults to
 # picolibc under gcc, and its toolchain packages picolibc 1.8.8, built with no maths options: the traditional,
 # fdlibm-derived float code.  Vendored in lib/picolibc-libm (tools/vendor_picolibc_libm.py; MANIFEST.txt), compiled as
 # that build compiles picolibc: its own headers and flags, none of CircuitPython's (gcc's __FLOAT_WORD_ORDER__ given, as
 # clang lacks it: ieeefp.h takes the byte order from it; a predefined __IEEE_LITTLE_ENDIAN would skip that whole header,
-# __OBSOLETE_MATH's defaults too, and so the newer code for sinf, cosf, expf, logf, powf) (so not D38's single-precision
-# constants, which picolibc's build doesn't have; port/picolibc/picolibc.h stands for the header its meson generates),
+# __OBSOLETE_MATH's defaults too, and so the newer code for sinf, cosf, expf, logf, powf) (so not the single-precision
+# constants given to CircuitPython's objects, which picolibc's build doesn't have; port/picolibc/picolibc.h stands for the header its meson generates),
 # archived, and linked after every object, so the linker takes from it what the board's linker takes.
 WASM_PICOLIBC_LIBM_esp32s2 = 1
 WASM_PICOLIBC_LIBM := $(or $(WASM_PICOLIBC_LIBM_$(WASM_CHIP)),0)
@@ -115,7 +115,7 @@ QSTR_GLOBAL_DEPENDENCIES += $(VARIANT_DIR)/mpconfigvariant.h
 CIRCUITPY_ULAB ?= 1
 ifeq ($(CIRCUITPY_ULAB),1)
 GIT_SUBMODULES += extmod/ulab
-GIT_SUBMODULES += lib/tlsf         # (supervisor/shared/port.c's port heap: the memory model, TODO M)
+GIT_SUBMODULES += lib/tlsf         # (supervisor/shared/port.c's port heap: the memory model)
 ifeq ($(wildcard $(TOP)/extmod/ulab/code/ulab.c)$(filter submodules,$(MAKECMDGOALS)),)
 $(error ulab is on but extmod/ulab is empty: run make submodules (with the same VARIANT and BOARD) first)
 endif
@@ -425,7 +425,7 @@ SRC_CXX += \
 # The qstr list, the frozen modules and the objects depend on the compiler
 # flags and on which sources are built (a module turned on or off), which
 # make doesn't track by itself: so turning a module on used to need a clean
-# rebuild (stale qstrs: ISSUES.md #20).  When they differ from the last
+# rebuild (stale qstrs).  When they differ from the last
 # build's, the generated headers and frozen modules are removed before make
 # looks at anything (this runs as the Makefile is read), so they're made
 # again from the new set, and every object is rebuilt.  A build folder from
@@ -436,8 +436,8 @@ CONFIG_STAMP = $(BUILD)/config.stamp
 # kept MicroPython's zlib after it was turned off; a clean rebuild on any such change can't go stale.)
 CONFIG_HEADERS = mpconfigport.h mpconfigboard.h variants/mpconfigvariant_common.h $(wildcard $(BOARD_DIR)/mpconfigboard.h $(VARIANT_DIR)/mpconfigvariant.h)
 # The flags given to objects one by one (not in CFLAGS, so named here for the stamp): floating point as a
-# board's gcc compiles it: the single-precision constants of D38, at the end of this file.  A change to them makes every object again, as CFLAGS's do (the stamp
-# covered CFLAGS only, so D38's per-object flag left 453's objects in place: found 2026-11-28 before a verification).
+# board's gcc compiles it: the single-precision constants a board's gcc gives (-fsingle-precision-constant), at the end of this file.  A change to them makes every object again, as CFLAGS's do (the stamp
+# covered CFLAGS only, so the single-precision constants' per-object flag left 453's objects in place: found 2026-11-28 before a verification).
 # And clang turns powf with a literal 2 into exp2f (gcc on a board keeps powf: found by the link audit, 2026-11-29),
 # which took synthio's and audiodelays' pitch to wasi-libc's exp2f rather than lib/libm's powf: -fno-builtin-powf.
 BOARD_FLOAT_FLAGS := -cl-single-precision-constant -fno-builtin-powf
@@ -453,7 +453,7 @@ endif
 ifneq ($(PROTOMATTER_CFLAGS),)
 CONFIG_TEXT += | protomatter: $(PROTOMATTER_CFLAGS)
 endif
-# The USB drive (storage.disable_usb_drive() and its state, simulated safe mode's USB checks, TODO S): CircuitPython's
+# The USB drive (storage.disable_usb_drive() and its state, simulated safe mode's USB checks): CircuitPython's
 # shared-module/storage/__init__.c and its binding (which otherwise raises at once) compiled with CIRCUITPY_USB_DEVICE and CIRCUITPY_USB_MSC, as a board's, for that one
 # file (the simulator has no device stack; its "tusb.h" TinyUSB's own, for tud_connected, which port/usb_device_sim.c
 # answers from its enumeration); in the stamp.
@@ -473,12 +473,12 @@ QSTR_GLOBAL_DEPENDENCIES += $(CONFIG_STAMP)
 
 # The FAT drive (see above): the port's pieces, and CircuitPython's filesystem code.
 SRC_C += port/ram_flash.c port/fat_seed.c port/fat_drive.c port/sim_card.c port/file_reader.c
-SRC_C += port/chip_reset.c     # a chip reset: the memory back to its power-on image (D36)
+SRC_C += port/chip_reset.c     # a chip reset: the memory back to its power-on image
 SHARED_SRC_C += lib/oofatfs/ff.c lib/oofatfs/ffunicode.c supervisor/shared/fatfs.c   # (extmod/vfs_fat*.c are always in, through extmod.mk)
 SHARED_SRC_C += supervisor/shared/flash.c supervisor/shared/filesystem.c shared-module/storage/__init__.c
 # MicroPython's maths library, as py/circuitpy_defns.mk's SRC_LIBM compiles it for a port with INTERNAL_LIBM = 1 (that
 # file isn't included here; this list is its copy, to keep in step).  Its objects take the place of wasi-libc's
-# functions of the same names (an object before an archive), and get D38's single-precision constants as on a board.
+# functions of the same names (an object before an archive), and get the single-precision constants as on a board.
 ifeq ($(WASM_INTERNAL_LIBM),1)
 SRC_LIBM = $(addprefix lib/,libm/math.c libm/roundf.c libm/fabsf.c libm/fmodf.c libm/nearbyintf.c libm/ef_sqrt.c \
 	libm/kf_rem_pio2.c libm/kf_sin.c libm/kf_cos.c libm/kf_tan.c libm/ef_rem_pio2.c libm/sf_sin.c libm/sf_cos.c \
@@ -504,7 +504,7 @@ PICOLIBC_A := $(BUILD)/libpicolibc-libm.a
 # (Its objects depend on the settings stamp, which changes only when the settings do, picolibc's flags among them:
 # the stamp's cleaning makes CircuitPython's objects again through the generated headers they depend on, which these
 # don't, so without it they'd keep the old flags (found 2026-11-29: sf_sin.o kept the newer code after the flags
-# changed, as 456 found for D38's flag).  And -MD, for the headers they include, port/picolibc/picolibc.h among them.)
+# changed, as 456 found for the single-precision constants' flag).  And -MD, for the headers they include, port/picolibc/picolibc.h among them.)
 $(BUILD)/$(PICOLIBC_DIR)/%.o: $(PICOLIBC_DIR)/%.c $(CONFIG_STAMP)
 	$(ECHO) "CC $<"
 	$(Q)mkdir -p $(dir $@)
@@ -618,10 +618,10 @@ NODE ?= $(shell which node)
 # full of live objects (a collection every few allocations).  Give it a build
 # folder of its own (BUILD=...).
 WASM_OPT ?= $(shell command -v wasm-opt 2>/dev/null)
-# GC_STRESS=1: a test build, not for fidelity (FUTURE-WORK, the GC stress build): a collection after every GC_STRESS_BYTES
+# GC_STRESS=1: a test build, not for fidelity (the GC stress build): a collection after every GC_STRESS_BYTES
 # allocated, anywhere (so SPILL_POINTERS=1: the usual build only asks, and collects at the next safe point), to find C code
 # holding a pointer the collector doesn't see.  Give it a build folder of its own (BUILD=...).
-# CALL_HOOK_OFF=1: a benchmark build only (FUTURE-WORK: the call hook's cost): MICROPY_VM_HOOK_CALL empty, so a
+# CALL_HOOK_OFF=1: a benchmark build only (to measure the call hook's cost): MICROPY_VM_HOOK_CALL empty, so a
 # program can't pause inside a call.  Give it a build folder of its own (BUILD=...).
 CALL_HOOK_OFF ?= 0
 ifeq ($(CALL_HOOK_OFF),1)

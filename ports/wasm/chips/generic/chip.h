@@ -5,7 +5,7 @@
 // microcontroller.cpu.uid's length (and the USB serial number's): no real chip; as SAMD.
 #define CHIP_UID_LENGTH 16
 
-// Through a chip reset (port/chip_reset.c, D36): No real chip: as the ESP32-S2 (its watchdog family; the MagTag's chip until 443).
+// Through a chip reset (port/chip_reset.c): No real chip: as the ESP32-S2 (its watchdog family; the MagTag's chip until 443).
 #define CHIP_SLEEP_MEMORY_KEPT(kind) ((kind) != CHIP_RESET_BUTTON)
 #define CHIP_RTC_TIME_RULE CHIP_RTC_TIME_CONTINUES
 

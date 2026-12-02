@@ -2,7 +2,7 @@
 // GPIO registers on the simulated pins; offsets from the pico-sdk and nrfx headers at 10.3.2's pins).
 //   RP2 (the Feather RP2040, the Pico 2 W's RP2350: their SIO offsets differ): a range crossing a region's end and one past
 //   the last region refused ("Address range not allowed"); a range in an unmapped gap accepted, and a one-byte read
-//   inside SRAM (RP2040: SRAM0 0x21000100, the region after it SYSINFO; RP2350: 0x20000100) refused as an IO access (the port's check as written: ISSUES-adafruit-circuitpython.md V); flash
+//   inside SRAM (RP2040: SRAM0 0x21000100, the region after it SYSINFO; RP2350: 0x20000100) refused as an IO access (the port's check as written: a CircuitPython 10.3.2 bug); flash
 //   read-only; a digitalio output driven through GPIO_OUT_SET/CLR, seen by a device; a driven input read through GPIO_IN;
 //   an unclaimed pin not driven through SIO (its function isn't SIO).
 //   nRF (the Bluefruit): past the peripherals refused; flash reads 0 and ignores writes; IN reads a driven pin; DIRSET and
@@ -97,8 +97,8 @@ if (nrf) {
     check((levels[3] || []).includes(1), `nRF: DIRSET and OUTSET drive P0.03, a pin no peripheral holds (${(levels[3] || []).join(',')})`, out);
 } else {
     check(/cross Address range not allowed/.test(out) && /past Address range not allowed/.test(out), 'RP2: a range crossing a region\'s end, and one past the last region: "Address range not allowed"', out);
-    check(/gap accepted/.test(out), 'RP2: a range in an unmapped gap (0x30000000) accepted, as the port\'s check is written (issue V)', out);
-    check(/sram byte: Unable to access unaligned IO register/.test(out), `RP2: a one-byte read inside SRAM (${BOARD === 'raspberry_pi_pico2_w' ? '0x20000100' : 'SRAM0 0x21000100'}) refused as an IO access (judged by the next region, SYSINFO: issue V)`, out);
+    check(/gap accepted/.test(out), 'RP2: a range in an unmapped gap (0x30000000) accepted, as the port\'s check is written (a CircuitPython 10.3.2 bug)', out);
+    check(/sram byte: Unable to access unaligned IO register/.test(out), `RP2: a one-byte read inside SRAM (${BOARD === 'raspberry_pi_pico2_w' ? '0x20000100' : 'SRAM0 0x21000100'}) refused as an IO access (judged by the next region, SYSINFO: the same bug)`, out);
     check(/flash: Unable to write to read-only memory/.test(out), 'RP2: flash (XIP) is read-only', out);
     check(/set True/.test(out) && /clr False/.test(out) && (levels[15] || []).includes(1), `RP2: a digitalio output (GPIO15) driven through SIO's GPIO_OUT_SET and _CLR (${BOARD === 'raspberry_pi_pico2_w' ? 'RP2350' : 'RP2040'} offsets), seen by a device`, out);
     check(/in 1\b/.test(out), 'RP2: GPIO_IN reads GPIO14 as the device drives it', out);

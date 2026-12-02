@@ -4,8 +4,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// port/debugger.c — breakpoints and stepping for the debug build (DEBUGGER=1;
-// DECISIONS.md D6, research/debugger.md).
+// port/debugger.c — breakpoints and stepping for the debug build (DEBUGGER=1).
 //
 // On sys.settrace (MICROPY_PY_SYS_SETTRACE, in the debug builds only): a tracer written in C,
 // installed at each program's start, decides at each line whether to stop (a breakpoint, a step,

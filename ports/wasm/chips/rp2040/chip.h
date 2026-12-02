@@ -9,7 +9,7 @@
 // microcontroller.cpu.uid's length (and the USB serial number's): the flash chip's unique ID (ports/raspberrypi: PICO_UNIQUE_BOARD_ID_SIZE_BYTES, 8).
 #define CHIP_UID_LENGTH 8
 
-// Through a chip reset (port/chip_reset.c, D36): RP2040: sleep_memory in .uninitialized RAM (with its check), kept through every reset; the always-on timer starts again at 0, 2000-01-01.
+// Through a chip reset (port/chip_reset.c): RP2040: sleep_memory in .uninitialized RAM (with its check), kept through every reset; the always-on timer starts again at 0, 2000-01-01.
 #define CHIP_SLEEP_MEMORY_KEPT(kind) (1)
 #define CHIP_RTC_TIME_RULE CHIP_RTC_TIME_RESTARTS
 

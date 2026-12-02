@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 //
 // tools/dap/adapter.mjs — a Debug Adapter Protocol server for the CircuitPython
-// simulator (DECISIONS.md D6).  VS Code (or any DAP client) talks to it over
+// simulator.  VS Code (or any DAP client) talks to it over
 // stdin/stdout.  It runs a board's debug build (make DEBUGGER=1) headless
 // with mcp/simulator.mjs and maps requests onto its debugger (port/debugger.c):
 //

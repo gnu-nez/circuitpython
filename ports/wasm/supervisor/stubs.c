@@ -31,7 +31,7 @@
 
 // ── Safe mode ──
 // CircuitPython's own supervisor/shared/safe_mode.c, with the port's saved word (port/chip_reset.c), reset_cpu and
-// port_boot_button_pressed (supervisor/port.c): simulated safe mode (TODO S).  It was a stub that aborted.
+// port_boot_button_pressed (supervisor/port.c): simulated safe mode.  It was a stub that aborted.
 
 // ── Stack stubs ──
 // WHO: supervisor main loop, pyexec

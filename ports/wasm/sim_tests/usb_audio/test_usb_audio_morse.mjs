@@ -1,7 +1,7 @@
 // The Learning Guide's CPB Morse Code Paddle (Tim Cocks for Adafruit, MIT; guide_cpb_morse/, vendored unchanged) on the
 // Circuit Playground Bluefruit with usb_audio, the host computer played by the test (bus.usbAudioHost()):
 //   1. As published: its boot.py passes bits_per_sample to usb_audio.enable(), which CircuitPython 10.3.2 hasn't
-//      (ISSUES-adafruit-circuitpython.md T), so boot.py raises TypeError and code.py finds no microphone, as on a board.
+//      so boot.py raises TypeError and code.py finds no microphone, as on a board.
 //   2. With that one argument removed (the test checks the change is exactly that): the paddle on A1 (active low) sends
 //      the guide's tone, note 60 (261.6 Hz), to the host while held and nothing after; button A plays its Morse message.
 //   node sim_tests/usb_audio/test_usb_audio_morse.mjs        (from ports/wasm, the Bluefruit built)

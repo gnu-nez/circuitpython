@@ -37,7 +37,7 @@ print("yuv", len(yuv), "white Y", yuv[4], "black Y", yuv[(2 * cam.width + 155) *
 cam.colorspace = adafruit_ov5640.OV5640_COLOR_JPEG
 print("jpeg default quality", cam.quality, "buffer", cam.capture_buffer_size)
 # (Into a buffer large enough: whether a real camera's JPEG at its default scale fits the driver's own buffer is
-# unknown here, the model's scale-to-size mapping being its own: FUTURE-WORK.)
+# unknown here, the model's scale-to-size mapping being its own: later work.)
 jpg = cam.capture(bytearray(4 * cam.capture_buffer_size))
 print("jpeg", bytes(jpg[:2]) == b"\\xff\\xd8", bytes(jpg[-2:]) == b"\\xff\\xd9")
 import displayio, jpegio

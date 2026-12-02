@@ -2,7 +2,7 @@
 // Pico DVI Sock guide uses it: a 320x240 16-bit framebuffer on the HSTX pins, shown through framebufferio; the DVI
 // monitor's pixels (the bus's dviPixel); CircuitPython's own refusals: a size it hasn't, a pin outside GPIO12-19, a
 // second framebuffer (display busses: one); the DVI monitor part showing it, the picture doubled to its 640x480.  A failed Framebuffer() keeps its display-bus slot, as on a board
-// (candidate issue R): the program releases displays between, as a real one must.  When code.py ends CircuitPython shows
+// (a CircuitPython 10.3.2 bug): the program releases displays between, as a real one must.  When code.py ends CircuitPython shows
 // its terminal there: the pixels are read while the program's picture is up.
 //   node sim_tests/picodvi/test_picodvi.mjs        (from ports/wasm, the Pico 2 W built)
 import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)

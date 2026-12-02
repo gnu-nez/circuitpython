@@ -3,9 +3,9 @@
 # adafruit_magtag_2.9_grayscale/mpconfigboard.mk: LIS3DH, PortalBase,
 # Requests, ConnectionManager, FakeRequests; NeoPixel and Display_Text come
 # with the browser variant), and wifi/socketpool/ssl/ipaddress
-# (modules/network_sim, D14) standing in for the ESP32-S2's network stack.
+# (modules/network_sim) standing in for the ESP32-S2's network stack.
 include("$(PORT_DIR)/variants/browser/manifest.py")
-# Frozen into the real firmware (its FROZEN_MPY_DIRS), as the variant's manifest no longer does for every board (D35).
+# Frozen into the real firmware (its FROZEN_MPY_DIRS), as the variant's manifest no longer does for every board.
 module("neopixel.py", "../../../../frozen/Adafruit_CircuitPython_NeoPixel", opt=3),
 package(
     "adafruit_display_text",

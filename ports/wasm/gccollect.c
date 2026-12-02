@@ -80,8 +80,8 @@ static bool limit_reached;           // the heap could grow no further, since th
 static bool limit_noted;             // the console has said so, in this VM
 static bool overflow_live;           // after the last collection the heap still held overflow: live data beyond the pool
 // The host's option to run without the board's memory limits (not board-like: for testing whether a program fails only
-// for memory; the user, 2026-11-30): the heap then grows from the host's memory whenever the pool can't take it, none
-// of the caps below.  A chip reset restores it as the power-on image has it (D36: the image is taken at boot, after the
+// for memory): the heap then grows from the host's memory whenever the pool can't take it, none
+// of the caps below.  A chip reset restores it as the power-on image has it (the image is taken at boot, after the
 // hosts set it), so the hosts set it again after one, for a change made since (the page's memory select).
 static bool memory_unlimited;
 __attribute__((export_name("cp_set_memory_unlimited")))
@@ -196,7 +196,7 @@ void port_gc_collect_explicit(void *self) {
     }
 }
 
-// The heap's growth, as a board's (the memory model, TODO M): CircuitPython's MP_PLAT_ALLOC_HEAP is
+// The heap's growth, as a board's (the memory model): CircuitPython's MP_PLAT_ALLOC_HEAP is
 // port_malloc(size, false) and its gc_get_max_new_split the port heap's largest free block (main.c:1203), the
 // port heap being TLSF over the board's pool (supervisor/shared/port.c).  One difference, this simulator's: it
 // collects only at a safe point (port_gc_safe_point, the start of a frame; gc_collect above only asks), where a

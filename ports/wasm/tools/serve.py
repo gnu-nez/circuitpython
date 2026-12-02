@@ -5,7 +5,7 @@
 # Serve the simulator (ports/wasm) for a browser, as `python3 -m http.server` does, with the two headers that make the
 # page cross-origin isolated: Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp.
 # Isolated, the browser's clock is precise to about 5 us instead of about 0.1 ms (the logic analyzer's pin timing).
-# The page works either way and never depends on it (DECISIONS D37): a plain `python3 -m http.server` still serves it,
+# The page works either way and never depends on it: a plain `python3 -m http.server` still serves it,
 # only with the coarser clock.  Everything the page loads is its own site's, which isolation allows; the simulated
 # network goes through the WebSocket relay, which isolation doesn't touch.
 #

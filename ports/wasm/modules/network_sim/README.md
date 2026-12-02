@@ -1,6 +1,6 @@
 # Network modules (simulated)
 
-`wifi`, `socketpool`, `ssl` and `ipaddress` for simulated boards whose chip has Wi-Fi (the MagTag's ESP32-S2), frozen into those boards only. They keep CircuitPython's API, names and errors, and reach the network through `_simnet` (`port/simnet.c`) and the JS network bridge (`js/net/bridge.mjs`). See DECISIONS.md D14.
+`wifi`, `socketpool`, `ssl` and `ipaddress` for simulated boards whose chip has Wi-Fi (the MagTag's ESP32-S2), frozen into those boards only. They keep CircuitPython's API, names and errors, and reach the network through `_simnet` (`port/simnet.c`) and the JS network bridge (`js/net/bridge.mjs`).
 
 There are three situations:
 - **Network off** (the default). The radio finds no networks: `wifi.radio.connect()` raises `ConnectionError: No network with that ssid`, and nothing goes out. Code that doesn't go online runs normally.

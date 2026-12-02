@@ -1,4 +1,4 @@
-// The status LED (TODO L2): CircuitPython's own supervisor/shared/status_leds.c (the board's status NeoPixels or LED, as
+// The status LED: CircuitPython's own supervisor/shared/status_leds.c (the board's status NeoPixels or LED, as
 // its mpconfigboard.h names them), driven as main.c and safe_mode.c drive it:
 //   - cleared at the start (main.c 1002-1004);
 //   - the start-up window's yellow, on for the first 125 ms of each 250 (safe_mode.c 69-110);

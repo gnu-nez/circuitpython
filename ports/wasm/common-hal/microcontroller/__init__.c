@@ -19,7 +19,7 @@
 // common_hal_mcu_delay_us, disable/enable_interrupts: supervisor/port.c
 
 // As the real ports (raspberrypi's): RunMode.SAFE_MODE puts PROGRAMMATIC in the saved word, which the next start finds
-// (simulated safe mode, TODO S).  The bootloader's modes do nothing: no bootloader here.
+// (simulated safe mode).  The bootloader's modes do nothing: no bootloader here.
 void common_hal_mcu_on_next_reset(mcu_runmode_t runmode) {
     if (runmode == RUNMODE_SAFE_MODE) {
         safe_mode_on_next_reset(SAFE_MODE_PROGRAMMATIC);

@@ -20,7 +20,7 @@ import os, re, shlex, subprocess, sys, tempfile
 
 PORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = os.path.dirname(os.path.dirname(PORT))
-WASI = os.environ.get("WASI_SDK", "/home/claude/tools/wasi-sdk-34.0-x86_64-linux")
+WASI = os.environ.get("WASI_SDK", os.path.expanduser("~/.local/bin/wasi-sdk-34.0-x86_64-linux"))
 board, variant, full = sys.argv[1], sys.argv[2], sys.argv[3]
 show_all = "--all" in sys.argv
 # (--real BOARD PORT: the real board, for the settings CircuitPython sets in its make files)

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """A real CircuitPython board's MICROPY_* settings, from its real port's own configuration: the board's compiler flags
 (from the port's make files, as `make` would pass them: -D and -I), and py/mpconfig.h preprocessed through the port's
-mpconfigport.h and the board's mpconfigboard.h (clang -E -dM; an empty stub stands in for each SDK header the sandbox
+mpconfigport.h and the board's mpconfigboard.h (clang -E -dM; an empty stub stands in for each SDK header the build machine
 hasn't, none of which define MICROPY_*), each setting's value evaluated from the macro dump.  The reference for
 tools/audit_mpconfig.py --real: CircuitPython's shared header alone (its stand-in reference) misses what the ports set
 themselves (atmel-samd's SAMD21 settings, nordic's sys.stdout.buffer, ...) and so would every ROM-level default.
@@ -15,7 +15,7 @@ warnings.simplefilter("ignore", SyntaxWarning)    # (an expression like (1)(2), 
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = os.path.dirname(os.path.dirname(HERE))
-WASI = os.environ.get("WASI_SDK", "/home/claude/tools/wasi-sdk-34.0-x86_64-linux")
+WASI = os.environ.get("WASI_SDK", os.path.expanduser("~/.local/bin/wasi-sdk-34.0-x86_64-linux"))
 
 
 def real_flags(board, port):

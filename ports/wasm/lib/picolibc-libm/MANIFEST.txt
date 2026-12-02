@@ -1,4 +1,4 @@
-picolibc 1.8.8, its maths library, vendored by tools/vendor_picolibc_libm.py (D39: the MagTag's maths).
+picolibc 1.8.8, its maths library, vendored by tools/vendor_picolibc_libm.py (the MagTag's maths, as its real firmware links it).
 Source: https://codeload.github.com/picolibc/picolibc/tar.gz/refs/tags/1.8.8
 SHA-256: b7acd0094b3c2c265e0f41bfa9d29ab85a47e1a02d65cf4929b1886158e8c261
 Unchanged copies; the port's picolibc.h is its own (port/picolibc/picolibc.h).

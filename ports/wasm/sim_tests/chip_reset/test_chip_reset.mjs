@@ -1,4 +1,4 @@
-// A chip reset (DECISIONS D36): the firmware's memory back to its power-on image, keeping only what the chip keeps,
+// A chip reset: the firmware's memory back to its power-on image, keeping only what the chip keeps,
 // by each chip family's rule as its CircuitPython port has it.  For each reset kind and board: microcontroller.cpu.
 // reset_reason, sleep_memory (kept or cleared), time.monotonic() (from 0 again: every chip's timer starts again), the
 // RTC (set to 2026 before the reset: an ESP32-S2 keeps its RTC domain but through the RESET button; the nRF keeps its
@@ -59,7 +59,7 @@ async function run(board, kind) {
         rmSync(drive, { recursive: true, force: true });
     }
 }
-// Each chip's rule (D36): what the second boot sees.
+// Each chip's rule: what the second boot sees.
 const CASES = {
     'adafruit_magtag_2.9_grayscale': [
         ['software', { boot: 1, reason: 'SOFTWARE', year: 2026 }],

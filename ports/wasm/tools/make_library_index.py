@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The library installer's files (D35): the Adafruit bundle's libraries as the page serves them.
+"""The library installer's files: the Adafruit bundle's libraries as the page serves them.
 
 Each top-level library of the bundle's lib/ (a module or a package) compiled to .mpy with CircuitPython's own mpy-cross
 (what circup installs on a board: an .mpy imports in about 1.4 ms where the .py is compiled on import, 15-19 ms for

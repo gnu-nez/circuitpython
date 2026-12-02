@@ -5,7 +5,7 @@
 # modules/network_sim).  The galactic_unicorn library itself is a normal
 # library (boards/pimoroni_galactic_unicorn/lib), copied to the drive's lib/.
 include("$(PORT_DIR)/variants/browser/manifest.py")
-# (no adafruit_requests or adafruit_connection_manager: the real firmware freezes none, D35)
+# (no adafruit_requests or adafruit_connection_manager: the real firmware freezes none)
 module("rp2pio.py", "../../modules/rp2pio_sim", opt=3)
 # (audiopwmio and sdcardio as the real RP2 firmware has them: tools/fidelity_gate.py)
 # (audio: CircuitPython's own, in C: WASM_AUDIO_C in mpconfigboard.mk, audio_c.mk)

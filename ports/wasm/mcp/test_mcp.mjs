@@ -306,7 +306,7 @@ check(/False True 31 9\.8/.test(cx.text), `CPX switch/touch/temperature/pose: ${
 const bad = await call('read_file', { path: '../../etc/passwd' });
 check(bad.error && /outside the drive/.test(bad.text), 'files outside the drive are refused');
 
-// The network (D14/D15): forbidden unless the user starts the server with it.
+// The network: forbidden unless the user starts the server with it.
 const off = await call('launch', { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' });
 check(off.error && /--network=allow/.test(off.text), 'launch network=online is refused unless the user allowed it');
 // More than one board: two Feather RP2040 RFM95s, named, on this server's

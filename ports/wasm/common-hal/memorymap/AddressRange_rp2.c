@@ -4,7 +4,7 @@
 // memorymap.AddressRange on the RP2040 and RP2350 boards.  ports/raspberrypi/common-hal/memorymap/AddressRange.c
 // dereferences the chips' addresses, outside wasm memory, so this mirrors its rules: its region tables (the base
 // addresses from the pico-sdk's addressmap.h at 10.3.2's pin, a1438dff), its construct check as written (it takes the
-// first region starting at or after the range: ISSUES-adafruit-circuitpython.md V), "Address range not allowed"; IO
+// first region starting at or after the range: a CircuitPython 10.3.2 bug), "Address range not allowed"; IO
 // accesses 4-byte aligned in address and length, else "Unable to access unaligned IO register"; XIP and ROM read-only,
 // "Unable to write to read-only memory".  At the addresses (sim_memory.c): SIO's GPIO_IN, GPIO_OUT and GPIO_OE with their
 // SET/CLR/XOR aliases (hardware/regs/sio.h's offsets, which differ between the chips) on the simulated pins, driving

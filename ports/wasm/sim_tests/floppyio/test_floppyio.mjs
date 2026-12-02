@@ -5,7 +5,7 @@
 // cylinder 5, head 1 read through CircuitPython's mfm_readinto match the image byte for byte (the head stepped, the side
 // switched); a sector with a spoiled CRC: the library's OSError; deselected, floppyio.flux_readinto times out with
 // CircuitPython's message; floppyio.samplerate the chip's (RP2 24000000, SAMD 14666667), and on SAMD the 10.3.2 shared
-// loop's debug line on each flux read (ISSUES-adafruit-circuitpython.md U), on RP2 none.
+// loop's debug line on each flux read (a CircuitPython 10.3.2 bug), on RP2 none.
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/floppyio/test_floppyio.mjs [board]   (from ports/wasm, the board built;
 //   the Pico 2 W by default)
 import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
@@ -92,6 +92,6 @@ check(/block 0\/0\/2 True/.test(out), 'track 0, side 0, sector 2 reads back as t
 check(/block 5\/1\/2 True/.test(out) && fd.cylinder === 5, `cylinder 5, head 1, sector 2 reads back as the image's (the head stepped to ${fd.cylinder}, the side switched)`, out);
 check(/bad: Failed to read sector 5\/1\/2/.test(out), 'the sector with a spoiled CRC: the library\'s OSError (mfm_readinto marked it invalid)', out);
 check(/timeout: timeout waiting for index pulse/.test(out), 'deselected and stopped: flux_readinto times out with CircuitPython\'s "timeout waiting for index pulse"', out);
-check(samd ? debug > 0 : debug === 0, samd ? `SAMD: the 10.3.2 shared loop's debug line on each flux read (${debug} lines; issue U)` : 'RP2: no debug line (its own flux_readinto)', out);
+check(samd ? debug > 0 : debug === 0, samd ? `SAMD: the 10.3.2 shared loop's debug line on each flux read (${debug} lines; a CircuitPython 10.3.2 bug)` : 'RP2: no debug line (its own flux_readinto)', out);
 console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);

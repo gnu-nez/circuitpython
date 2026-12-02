@@ -4,7 +4,7 @@
 # NeoPixel, Display_Text, FakeRequests).  No native wifi: the network is the
 # ESP32 coprocessor's, through adafruit_esp32spi.
 include("$(PORT_DIR)/variants/browser/manifest.py")
-# Frozen into the real firmware (its FROZEN_MPY_DIRS), as the variant's manifest no longer does for every board (D35).
+# Frozen into the real firmware (its FROZEN_MPY_DIRS), as the variant's manifest no longer does for every board.
 module("neopixel.py", "../../../../frozen/Adafruit_CircuitPython_NeoPixel", opt=3),
 package(
     "adafruit_display_text",

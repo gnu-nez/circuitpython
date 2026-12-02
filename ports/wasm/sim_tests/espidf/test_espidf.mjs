@@ -1,7 +1,7 @@
 // espidf (CircuitPython's own binding over shims/espidf, common-hal/espidf and port/espidf.c) on the MagTag:
 // get_total_psram() as the ESP port computes it (the MagTag's 2 MB: 2097152); erase_nvs() (no NVS here: None);
 // IDFError and MemoryError, the binding's own types; the heap figures consistent (free within total, the largest
-// block within free).  Those are the simulator's own C heap for now, not a MagTag's (FUTURE-WORK: measured values).
+// block within free).  Those are the simulator's own C heap for now, not a MagTag's (later work: measured values).
 //   node sim_tests/espidf/test_espidf.mjs        (from ports/wasm, the MagTag built)
 import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';

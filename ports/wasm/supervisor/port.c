@@ -93,7 +93,7 @@ void port_disable_tick(void) {}
 // ── Memory allocation ──
 // port_malloc, port_free, port_realloc, port_malloc_zero, circuitpy_free_obj, mp_obj_port_malloc_helper and
 // mp_obj_new_port_tuple: CircuitPython's own, supervisor/shared/port.c (TLSF over the board's pool, the memory
-// model, TODO M); this port gives the pool's bounds (port_heap_get_bottom, port_heap_get_top).
+// model); this port gives the pool's bounds (port_heap_get_bottom, port_heap_get_top).
 
 // (The GC heap starts in port_mem and grows with new areas when it's full
 // between safe points: gccollect.c.)
@@ -155,7 +155,7 @@ bool autoreload_is_enabled(void) { return _autoreload; }
 bool usb_connected(void) { return true; }
 #endif
 
-// reset_cpu (supervisor/port.h: it doesn't return): a chip reset, as microcontroller.reset()'s (D36), begun at once,
+// reset_cpu (supervisor/port.h: it doesn't return): a chip reset, as microcontroller.reset()'s, begun at once,
 // and the frame ended here, as a pause ends it (nlr_jump_abort, to port_frame's landing); the host resets the chip
 // after this frame, before another runs.
 // safe_mode.c's reset_into_safe_mode comes here, its reason in the saved word.

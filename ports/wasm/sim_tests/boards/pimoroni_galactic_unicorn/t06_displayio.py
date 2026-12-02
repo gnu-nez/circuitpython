@@ -3,7 +3,7 @@
 # terminalio label, drawn by displayio's own refresh (auto_refresh), then the
 # display's brightness at 0.5 (the colours read back at half).
 import sys, time, board, displayio, framebufferio, terminalio, unicornmatrix
-# (adafruit_display_text from the suite's lib, as a board's /lib: the real firmware freezes none, D35)
+# (adafruit_display_text from the suite's lib, as a board's /lib: the real firmware freezes none)
 sys.path.append("/sim_tests/boards/pimoroni_galactic_unicorn/lib")
 from adafruit_display_text import label
 matrix = unicornmatrix.UnicornMatrix(53, 11, column_clock=board.COLUMN_CLOCK,

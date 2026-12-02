@@ -50,7 +50,7 @@ export function mount({ board, dev, pose, entry, boardArea, controls, lower, set
 
     const view = createMagTagBoardView($('boardView'), { artUrl: entry.art, devices: dev });
     const poseWidget = createPoseWidget($('pose3d'), pose, { frontArtUrl: entry.art, accel: dev.accel, storageKey: `cpwasm-pose-ref-${entry.id}` });
-    poseWidget.setEnabled(Boolean(dev.accel));     // greyed out without an accelerometer (D9)
+    poseWidget.setEnabled(Boolean(dev.accel));     // greyed out without an accelerometer
     $('pins').onchange = () => view.setShowPins($('pins').checked);
 
     let lastInPlane = 'upright';

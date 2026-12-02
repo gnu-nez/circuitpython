@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 //
 // port/picolibc/picolibc.h — the configuration header picolibc's meson build generates (configure_file with no
-// template: a true setting #define'd, a false one #undef'd), for compiling its maths library for the MagTag (D39) as
+// template: a true setting #define'd, a false one #undef'd), for compiling its maths library for the MagTag as
 // Espressif's toolchain build of picolibc 1.8.8 does (espressif/crosstool-NG esp-15.2.0_20251204, 340-picolibc.sh:
 // no maths options, so picolibc's defaults).  Only what its maths sources read:
 //   _IEEE_LIBM: want-math-errno defaults to false, so meson sets _IEEE_LIBM (IEEE results, errno untouched) and

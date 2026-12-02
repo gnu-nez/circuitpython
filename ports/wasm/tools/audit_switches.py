@@ -3,7 +3,7 @@
 # every header), from the real compile command for py/argcheck.c.
 import os, re, subprocess
 W = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # ports/wasm
-env = dict(os.environ, PATH=os.environ.get('VENV', '/home/claude/repro3/venv') + '/bin:' + os.environ['PATH'])
+env = dict(os.environ, PATH=(os.environ['VENV'] + '/bin:' if os.environ.get('VENV') else '') + os.environ['PATH'])
 T = [('standard', 'build-standard-sdk34', 'VARIANT=standard BUILD=build-standard-sdk34'),
      ('browser', 'build-browser-sdk34', 'VARIANT=browser BUILD=build-browser-sdk34'),
      ('cpx', 'build-circuitplayground_express-standard', 'VARIANT=standard BOARD=circuitplayground_express')]
@@ -15,7 +15,7 @@ ALL = {}
 import json, sys
 for name, d, args in T:
     obj = f'{d}/py/argcheck.o'
-    out = subprocess.run(f'make -n -B V=commands {args} WASI_SDK={os.environ.get("WASI_SDK", "/home/claude/tools/wasi-sdk-34.0-x86_64-linux")} WASM_OPT={os.environ.get("WASM_OPT", "/home/claude/tools/binaryen-version_133/bin/wasm-opt")} {obj}',
+    out = subprocess.run(f'make -n -B V=commands {args} WASI_SDK={os.environ.get("WASI_SDK", os.path.expanduser("~/.local/bin/wasi-sdk-34.0-x86_64-linux"))} WASM_OPT={os.environ.get("WASM_OPT", "wasm-opt")} {obj}',
                          shell=True, cwd=W, env=env, capture_output=True, text=True).stdout
     line = next((l for l in out.split('\n') if f'-o {obj}' in l and 'clang' in l), None)
     if not line: print(name, 'no compile command found'); continue

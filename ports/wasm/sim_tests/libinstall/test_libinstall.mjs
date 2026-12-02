@@ -1,4 +1,4 @@
-// The library installer (D35): js/libinstall.mjs against an index tools/make_library_index.py makes from the bundle
+// The library installer: js/libinstall.mjs against an index tools/make_library_index.py makes from the bundle
 // (--only: a few libraries and what they require), and end to end on the simulated Pico 2 W (whose real firmware
 // freezes no library): what a program needs (its build's modules.json for what the board has), installed into the
 // drive's /lib as .mpy, and the program then runs with adafruit_display_text and asyncio from /lib.

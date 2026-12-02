@@ -68,7 +68,7 @@ void hw_pin_update(uint32_t pin);
 __attribute__((import_module("hw"), import_name("pixels")))
 void hw_pixels(uint32_t pin, const uint8_t *data, uint32_t len);
 
-// ── network bridge (js/net/bridge.mjs, DECISIONS.md D14) ──
+// ── network bridge (js/net/bridge.mjs) ──
 // All return at once; anything asynchronous is polled.  Negative results are
 // -errno (WASI numbers); -EAGAIN (-6) means "not yet".
 __attribute__((import_module("hw"), import_name("net_enabled")))

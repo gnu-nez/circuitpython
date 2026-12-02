@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// js/boards/index.mjs — the simulated boards (DECISIONS.md D12).  One list,
+// js/boards/index.mjs — the simulated boards.  One list,
 // shared by the page (board.html), the MCP server (mcp/simulator.mjs) and
 // the tests, so they can't drift apart.  Paths are relative to ports/wasm:
 // URLs for the page, files for Node.

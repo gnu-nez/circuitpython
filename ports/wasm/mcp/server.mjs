@@ -33,7 +33,7 @@ import { wiringFor } from '../js/ui/wiring-view.mjs';
 
 const VERSION = '0.1.0';
 
-// The network (DECISIONS.md D14/D15): the user opts in when configuring the
+// The network: the user opts in when configuring the
 // server; the assistant can then turn it on per launch, within these limits.
 //   --network=allow  (or CPWASM_NETWORK=allow)   default: forbidden
 //   --network=ask    the user is asked at each online launch (MCP elicitation),
@@ -161,7 +161,7 @@ async function installDemo(boardId, name, dir) {
     }
     return d.files;
 }
-// The library installer (D35, js/libinstall.mjs): the bundle's libraries code.py imports that the board hasn't built in
+// The library installer (js/libinstall.mjs): the bundle's libraries code.py imports that the board hasn't built in
 // (its build's modules.json, beside the firmware) and the drive hasn't, from libraries/ (tools/make_library_index.py):
 // reported always; installed into /lib when asked (nothing there replaced).  Silent when either list is missing.
 async function libraryCheck(sim, install) {
@@ -235,7 +235,7 @@ server.registerTool('launch', {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
     if (network === 'online' && NETWORK_POLICY.ask) {
-        // D15's ask mode: the user decides, through their MCP client.
+        // The ask mode (--network=ask): the user decides, through their MCP client.
         const limits = `allow: ${NETWORK_POLICY.allow.join(', ') || 'any public host'}${NETWORK_POLICY.deny.length ? '; deny: ' + NETWORK_POLICY.deny.join(', ') : ''}`;
         // MCP SDK v2: the question as an input_required answer; the client asks the user and calls again with the answer
         // (its re-entry starts here, before anything is done).  On 2025's protocol the SDK's shim asks by a request to the

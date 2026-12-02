@@ -1,5 +1,5 @@
 #!/bin/bash
-# The GC stress build (FUTURE-WORK: a garbage-collection stress build): a test build, not for fidelity.  A collection
+# The GC stress build (a garbage-collection stress build): a test build, not for fidelity.  A collection
 # after every GC_STRESS_BYTES allocated (256 by default), anywhere (SPILL_POINTERS=1: the usual build only asks, and
 # collects at the next safe point), to find C code holding a pointer the collector doesn't see: a crash or a corrupted
 # object.  Builds a board's stress variant in its own folder (build-gcstress-<board>, or build-gcstress for the generic

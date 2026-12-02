@@ -1,4 +1,4 @@
-// Simulated safe mode (TODO S): CircuitPython's own supervisor/shared/safe_mode.c, the reason carried across a chip
+// Simulated safe mode: CircuitPython's own supervisor/shared/safe_mode.c, the reason carried across a chip
 // reset in the saved word (port/chip_reset.c), the start-up as main() (port/port_step.c), the USB checks as usb_desc.c's
 // (port/usb_device_sim.c).  Each way in, with CircuitPython's own messages, and each negative control:
 //   - microcontroller.on_next_reset(RunMode.SAFE_MODE): the next start in safe mode, PROGRAMMATIC;

@@ -982,7 +982,7 @@ export class CircuitPython {
         // Initialize the supervisor (core init only — no auto-lifecycle).
         // JS orchestrates boot.py → code.py → REPL via runBoardLifecycle().
         this._exports.chassis_init();
-        // The memory's power-on image, for a chip reset (D36: js/chip-reset.mjs): the setup done, no program run yet.
+        // The memory's power-on image, for a chip reset (js/chip-reset.mjs): the setup done, no program run yet.
         this._powerOn = powerOnSnapshot(this._exports);
 
         // Flush deferred memfs.register calls — create live Uint8Array
@@ -1341,7 +1341,7 @@ export class CircuitPython {
             this._stopped('an error that nothing handles (above)');
             return;
         }
-        // A chip reset the firmware asked for (D36): its output drained above, the memory back to its power-on image
+        // A chip reset the firmware asked for: its output drained above, the memory back to its power-on image
         // with what the chip keeps; then this page's own settings again, and code.py's end announced if it's there.
         if (chipResetIfPending(this._exports, this._powerOn)) {
             if (this._driveShared) this._exports.cp_drive_set_shared?.(1);

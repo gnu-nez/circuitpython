@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # This file is part of the CircuitPython project: https://circuitpython.org
 # SPDX-License-Identifier: MIT
-"""Vendor picolibc 1.8.8's maths library into lib/picolibc-libm, for the MagTag (D39).
+"""Vendor picolibc 1.8.8's maths library into lib/picolibc-libm, for the MagTag.
 
 The real MagTag's firmware links picolibc 1.8.8's maths: CircuitPython 10.3.2's ESP-IDF (adafruit/esp-idf 2b900d12)
 defaults to picolibc under gcc, and its toolchain (xtensa-esp-elf esp-15.2.0_20251204) packages picolibc 1.8.8,
@@ -34,7 +34,7 @@ PORT = os.path.dirname(HERE)
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--archive')
-    ap.add_argument('--wasi-sdk', default=os.environ.get('WASI_SDK', '/home/claude/tools/wasi-sdk-34.0-x86_64-linux'))
+    ap.add_argument('--wasi-sdk', default=os.environ.get('WASI_SDK', os.path.expanduser('~/.local/bin/wasi-sdk-34.0-x86_64-linux')))
     a = ap.parse_args()
     data = open(a.archive, 'rb').read() if a.archive else urllib.request.urlopen(URL, timeout=120).read()
     got = hashlib.sha256(data).hexdigest()
@@ -71,7 +71,7 @@ def main():
         # only #included, the newer code among them, which compiled alone would define expf, cosf ... a second time).
         open(os.path.join(out, 'SOURCES.txt'), 'w').write(''.join(f + '\n' for f in sorted(srcs)))
         with open(os.path.join(out, 'MANIFEST.txt'), 'w') as m:
-            m.write(f'picolibc {VERSION}, its maths library, vendored by tools/vendor_picolibc_libm.py (D39: the MagTag\'s maths).\n'
+            m.write(f'picolibc {VERSION}, its maths library, vendored by tools/vendor_picolibc_libm.py (the MagTag\'s maths, as its real firmware links it).\n'
                     f'Source: {URL}\nSHA-256: {SHA256}\nUnchanged copies; the port\'s picolibc.h is its own (port/picolibc/picolibc.h).\n\n'
                     'Not copied (sources newlib/libm/{math,common}/meson.build list):\n')
             for k, v in EXCLUDED.items():

@@ -13,7 +13,7 @@
 // Commands are [0xE0, cmd, n, (len, bytes)..., 0xEE] padded to 4 bytes; a
 // reply is [0xE0, cmd|0x80, n, (len, bytes)..., 0xEE].
 //
-// The network is the simulator's network bridge (js/net/bridge.mjs, D14):
+// The network is the simulator's network bridge (js/net/bridge.mjs):
 // off by default, so the ESP32 finds no networks (connect: "No such ssid");
 // on, it joins a simulated access point and its sockets (TCP, TLS, UDP) are
 // the bridge's, with its allow and deny lists and its log.

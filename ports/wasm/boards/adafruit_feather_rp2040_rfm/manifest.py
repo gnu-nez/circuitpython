@@ -1,5 +1,5 @@
 # Frozen modules for the simulated Feather RP2040 RFM: none of the bundle's libraries (its real firmware freezes
-# none: D35), only stand-ins for modules the RP2040 build has in C (rp2pio, pulseio, rotaryio).  The radio is a device model on
+# none), only stand-ins for modules the RP2040 build has in C (rp2pio, pulseio, rotaryio).  The radio is a device model on
 # board.SPI() (js/devices/sx1276.mjs); adafruit_rfm9x and adafruit_rfm69 are
 # ordinary libraries, as on the board.
 include("$(PORT_DIR)/variants/browser/manifest.py")

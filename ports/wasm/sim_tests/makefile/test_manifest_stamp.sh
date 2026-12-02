@@ -1,7 +1,7 @@
 #!/bin/bash
 # The manifests' stamp (Makefile: FROZEN_MANIFEST_HASH): tools/makemanifest.py regenerates frozen_content.c only when a
 # frozen file is newer than it, so a module removed from a manifest (or one it includes) stayed frozen in an
-# incremental build (candidate issue W).  The stamp removes a build's frozen content when a manifest's contents change.
+# incremental build (a CircuitPython 10.3.2 bug in tools/makemanifest.py).  The stamp removes a build's frozen content when a manifest's contents change.
 # This runs make on a no-op target (the stamp acts while make reads the Makefile: nothing is compiled), with a
 # temporary build folder and manifest: an unchanged manifest leaves the frozen content, a changed one removes it.
 #   sim_tests/makefile/test_manifest_stamp.sh          (from ports/wasm)

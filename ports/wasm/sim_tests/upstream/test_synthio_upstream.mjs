@@ -5,8 +5,8 @@
 // tools/make_upstream_reference.sh).  Numbers agree to one 16-bit audio step (1/32768 of full scale, or of the
 // value where it's bigger): single-precision sums rounded to 16-bit samples can land one step apart on two
 // compilers.  Everything else exactly.  Left out: audiofilter_filter_biquads and audiofilter_filter_stereo_biquads
-// (stale: they pass a list where 10.3.2's code wants a tuple, and fail the same way on CircuitPython's own build:
-// the archive's candidate issue Q), synthio_biquad (one window of 64 follows sin/cos's last bit, which maths
+// (stale: they pass a list where 10.3.2's code wants a tuple, and fail the same way on CircuitPython's own build;
+// its CI doesn't run them), synthio_biquad (one window of 64 follows sin/cos's last bit, which maths
 // libraries differ in; a board's newlib too).
 //   node sim_tests/upstream/test_synthio_upstream.mjs [build]     (from ports/wasm; default build-browser-sdk34)
 import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)

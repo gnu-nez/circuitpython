@@ -76,7 +76,7 @@ if (failed) console.log(out);
 const drive2 = await tempDir('standins-io-');
 await mkdir(path.join(drive2, 'lib'));
 // (adafruit_io's adafruit_minimqtt needs adafruit_ticks, adafruit_ahtx0 adafruit_register: the Pico 2 W's real firmware
-// freezes none, D35)
+// freezes none)
 for (const l of ['adafruit_requests.py', 'adafruit_connection_manager.py', 'adafruit_ahtx0.py', 'adafruit_register', 'adafruit_io', 'adafruit_ticks.py']) await cp(path.join(lib, l), path.join(drive2, 'lib', l), { recursive: true });
 for (const l of ['adafruit_minimqtt', 'adafruit_bus_device']) await cp(path.join(lib, l), path.join(drive2, 'lib', l), { recursive: true }).catch(() => {});
 const io = new Simulator({ board: 'raspberry_pi_pico2_w', drive: drive2, network: { backend: 'standins' },
@@ -178,7 +178,7 @@ if (!/\bdone\b/.test(out3) || !/streamed: True True True/.test(out3)) console.lo
 // NTP and Azure IoT (the Pico W Azure IoT Central guide's pieces): adafruit_ntp's datetime, a property
 // whose getter runs from C (its lookup and its UDP exchange answered at once by the stand-ins, so
 // they're there without JSPI too), setting the board's clock to the computer's; and adafruit_azureiot
-// with an ssl_context (the guide's fix: candidate issue I), provisioned over MQTT, connected to the
+// with an ssl_context (the guide's fix), provisioned over MQTT, connected to the
 // hub, its telemetry received and kept by the hub's stand-in.
 const drive4 = await tempDir('standins-azure-');
 await mkdir(path.join(drive4, 'lib'));

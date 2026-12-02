@@ -94,7 +94,7 @@ static const char *interface_strings[WASM_USB_MAX_STRINGS];
 
 void usb_add_interface_string(uint8_t interface_string_index, const char str[]) {
     // (usb_desc.c's check: over MAX_INTERFACE_STRINGS, safe mode.  Its own array has that many, 0 to 15, so its index 16
-    // would be past it; here kept inside: to look into, TODO S.)
+    // would be past it; here kept inside: to look into.)
     if (interface_string_index > WASM_USB_MAX_STRINGS) {
         reset_into_safe_mode(SAFE_MODE_USB_TOO_MANY_INTERFACE_NAMES);
     }

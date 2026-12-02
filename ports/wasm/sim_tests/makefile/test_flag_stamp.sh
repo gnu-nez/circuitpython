@@ -1,7 +1,7 @@
 #!/bin/bash
-# The settings stamp covers the flags given object by object (Makefile: BOARD_FLOAT_FLAGS, D38's single-precision
+# The settings stamp covers the flags given object by object (Makefile: BOARD_FLOAT_FLAGS, the single-precision
 # constants), not only CFLAGS: a build made with other per-object flags is cleaned, so every object is made again.  (It
-# covered CFLAGS only, so D38's flag left a build's old objects in place: 456, found 2026-11-28 by reasoning before a
+# covered CFLAGS only, so the single-precision constants' flag left a build's old objects in place: 456, found 2026-11-28 by reasoning before a
 # verification would have packaged them; this test is so the next one is found by a test.)  As test_manifest_stamp.sh:
 # make on a no-op target (the stamp acts while make reads the Makefile: nothing is compiled), a temporary build folder.
 #   sim_tests/makefile/test_flag_stamp.sh          (from ports/wasm)
@@ -18,7 +18,7 @@ check() { if [ "$1" = 0 ]; then echo "PASS $2"; else echo "FAIL $2"; failed=$((f
 run; made; run; present; check $? "the same per-object flags: the build's generated files kept"
 run BOARD_FLOAT_FLAGS=-DCHANGED_FOR_THE_TEST; present; [ $? -ne 0 ]; check $? "other per-object flags: the build cleaned (every object made again)"
 grep -q '^\$(filter-out \$(PORT_OWN_OBJ),\$(OBJ)): CFLAGS += \$(BOARD_FLOAT_FLAGS)$' Makefile; check $? "the per-object rule gives the variable the stamp covers (not the flag written out)"
-# picolibc's maths objects (the MagTag, D39) depend on no generated header, so the stamp's cleaning doesn't reach them:
+# picolibc's maths objects (the MagTag) depend on no generated header, so the stamp's cleaning doesn't reach them:
 # their rule depends on the stamp file instead (without it sf_sin.o kept the old flags' code, 2026-11-29).
 grep -q '^\$(BUILD)/\$(PICOLIBC_DIR)/%.o: \$(PICOLIBC_DIR)/%.c \$(CONFIG_STAMP)$' Makefile; check $? "picolibc's objects depend on the settings stamp (they depend on no generated header)"
 # Protomatter's core.o flags (rgbmatrix's boards) likewise: named, in the stamp's text, core.o on the stamp file.

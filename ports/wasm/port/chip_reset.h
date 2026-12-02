@@ -1,7 +1,7 @@
 // This file is part of the CircuitPython project: https://circuitpython.org
 // SPDX-License-Identifier: MIT
 //
-// port/chip_reset.h — a chip reset (D36): the kinds, as CircuitPython's reset reasons.
+// port/chip_reset.h — a chip reset: the kinds, as CircuitPython's reset reasons.
 #pragma once
 #include <stdint.h>
 #define CHIP_RESET_SOFTWARE   1    // microcontroller.reset()

@@ -7,7 +7,7 @@ through its REPL over USB serial (Web Serial), so the real board needs nothing b
 What it does today (stage 1): **digital outputs**.  Only the pins you tick are driven, each on the
 real board's pin of the name you give (the same name by default).  A pin the program releases
 (`deinit()`) becomes an input on the real board too (in the page mode; see "The two page modes").
-Not yet: inputs read back from the real board, PWM, NeoPixels, I2C or SPI (FUTURE-WORK.md, "Real pins
+Not yet: inputs read back from the real board, PWM, NeoPixels, I2C or SPI ("Real pins
 over USB": stages 2 and 3).
 
 ## Testing it on a board

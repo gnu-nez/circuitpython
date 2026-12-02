@@ -78,7 +78,7 @@ check(matrix.level(3, 2) === 200 && matrix.level(4, 2) === 0, `an IS31FL3731 thr
 check(/can: \[\('0x123', b'std'\), \('0x1234abcd', b'extended'\)\]/.test(out) && (out.match(/sent: True/g) || []).length === 2, 'an MCP2515 in loopback: a standard and an extended message sent and received back');
 // One match: adafruit_mcp2515 means to close the second receive buffer ("set the unused masks to prevent
 // them from leaking packets") but finds the same mask in use and writes none, so mask 1 stays 0 and that
-// buffer takes any standard ID, as a real MCP2515 does (the archive's candidate issue M).
+// buffer takes any standard ID, as a real MCP2515 does (a bug in adafruit_mcp2515).
 check(/filtered: \['0x321', '0x456'\]/.test(out) && /using unused mask index: 1/.test(out), 'one match: 0x321 taken, and 0x456 too, through the second buffer whose mask the library leaves at 0 (as on the chip)');
 check(/two masks: \['0x321', '0x1ab'\]/.test(out), 'two masks set (0x321 exactly; 0x100 under 0x700): 0x321 and 0x1AB taken, 0x456 refused');
 if (failed) console.log(out);

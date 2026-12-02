@@ -1,5 +1,5 @@
 // The manifests' stamp, as a node test (test_manifest_stamp.sh is the test: make reading the Makefile with a changed
-// manifest removes the frozen content, an unchanged one leaves it; candidate issue W).
+// manifest removes the frozen content, an unchanged one leaves it; a CircuitPython 10.3.2 bug in tools/makemanifest.py).
 //   node sim_tests/makefile/test_manifest_stamp.mjs        (from ports/wasm)
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';

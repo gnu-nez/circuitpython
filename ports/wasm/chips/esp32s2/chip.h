@@ -22,7 +22,7 @@
 #define CHIP_UID_LENGTH 6
 #define CHIP_UID_IS_BASE_MAC 1
 
-// Through a chip reset (port/chip_reset.c, D36): An ESP32-S2's (ports/espressif/common-hal/alarm/SleepMemory.c): the RTC domain, so sleep_memory, RTC memory and the time, survives a software reset, the watchdog and a deep-sleep wake, not the RESET button (an EN reset).
+// Through a chip reset (port/chip_reset.c): An ESP32-S2's (ports/espressif/common-hal/alarm/SleepMemory.c): the RTC domain, so sleep_memory, RTC memory and the time, survives a software reset, the watchdog and a deep-sleep wake, not the RESET button (an EN reset).
 #define CHIP_SLEEP_MEMORY_KEPT(kind) ((kind) != CHIP_RESET_BUTTON)
 #define CHIP_RTC_TIME_RULE CHIP_RTC_TIME_CONTINUES
 

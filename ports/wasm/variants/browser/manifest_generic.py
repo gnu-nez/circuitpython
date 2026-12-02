@@ -2,7 +2,7 @@
 # argparse; a board's manifest includes the variant's manifest.py, not this).
 include("$(PORT_DIR)/variants/browser/manifest.py")
 # The generic build, the port's test target (CircuitPython's own tests, the Unix build's role: no board's firmware),
-# freezes a set of the bundle's libraries its tests and demos use (each board freezes only its real firmware's: D35).
+# freezes a set of the bundle's libraries its tests and demos use (each board freezes only its real firmware's).
 # Adafruit NeoPixel library (wraps neopixel_write common-hal).
 # Use the frozen Adafruit version, not micropython-lib (which imports `machine`).
 module("neopixel.py", "../../../../frozen/Adafruit_CircuitPython_NeoPixel", opt=3),
@@ -83,7 +83,7 @@ package(
 )
 require("argparse")
 # CircuitPython's own asyncio (frozen/Adafruit_CircuitPython_asyncio, the bundle's 3.1.1), as a user installs it on a
-# board: frozen here for CircuitPython's own tests (the generic build: no board's firmware freezes one, D35).
+# board: frozen here for CircuitPython's own tests (the generic build: no board's firmware freezes one).
 package(
     "asyncio",
     (

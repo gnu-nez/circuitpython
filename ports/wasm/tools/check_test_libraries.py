@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Do the tests that take libraries from the bundle copy everything those libraries need?  (D35: a board freezes only
+"""Do the tests that take libraries from the bundle copy everything those libraries need?  (A board freezes only
 what its real firmware does, so a test's /lib must hold, as a user's would, each library's requirements too:
 adafruit_circuitplayground needs neopixel on the Bluefruit, which freezes none.)
 

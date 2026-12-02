@@ -6,7 +6,7 @@
 // drive can change under; so the drive model (js/devices/floppy_drive.mjs, through hw floppy_flux) gives what that loop
 // records: from the next fall of index, each entry the time between falling edges of data at FLOPPYIO_SAMPLERATE, capped
 // at 255, until index falls again or the buffer is full.  The capture's time passes on the board's clock.  On the SAMD
-// boards the shared loop is what runs, and 10.3.2's prints a line on every call (ISSUES-adafruit-circuitpython.md U):
+// boards the shared loop is what runs, and 10.3.2's prints a line on every call (a CircuitPython 10.3.2 bug):
 // printed here too, as there.  mfm_readinto is CircuitPython's own (shared-module/floppyio).
 #include "py/runtime.h"
 #include "py/mphal.h"

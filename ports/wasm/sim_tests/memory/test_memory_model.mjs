@@ -1,4 +1,4 @@
-// The memory model (TODO M): each board's GC heap and port_malloc share its real pool (its RAM between its firmware's
+// The memory model: each board's GC heap and port_malloc share its real pool (its RAM between its firmware's
 // static data and its stacks, from CircuitPython 10.3.2's real firmware for it: CIRCUITPY_WASM_POOL_SIZE in its
 // mpconfigboard.h), through CircuitPython's own supervisor/shared/port.c (TLSF), the VM started as main.c starts it
 // (the Python stack, then an 8 KB heap, from the pool; settings.toml's CIRCUITPY_PYSTACK_SIZE and
@@ -76,7 +76,7 @@ for (const board of ['circuitplayground_express', 'adafruit_pyportal', 'adafruit
     const rs = await run('adafruit_feather_rp2040_rfm', { 'code.py': probe.replace('POOL', String(pool)) }, 2);
     check(rs.length === 2 && rs[0].largest > 0 && rs[0].largest === rs[1].largest, `adafruit_feather_rp2040_rfm: a second run reaches the same largest bytearray (${rs.map((x) => x.largest).join(', ')}): the memory given back`, rs);
 }
-// The no-limits option (not board-like, for testing; the user, 2026-11-30): the CPX takes 1 MB with it and not without.
+// The no-limits option (not board-like, for testing): the CPX takes 1 MB with it and not without.
 // Set while running (as the page's memory select), it's kept through a chip reset: the reset restores the power-on
 // image, taken at boot with the board's memory, and the host sets the option again.
 for (const memory of ['unlimited', 'board']) {
@@ -88,7 +88,7 @@ for (const memory of ['unlimited', 'board']) {
     sim.runFile('/code.py');               // (start doesn't run it; a chip reset does, below)
     const runs = () => (sim.readConsole({ all: true }).match(/UNL (fits|MemoryError)/g) || []);
     await sim.waitFor({ timeoutMs: 30000, until: () => runs().length >= 1 });
-    sim.pressReset();                      // a chip reset (D36), then code.py again
+    sim.pressReset();                      // a chip reset, then code.py again
     await sim.waitFor({ timeoutMs: 30000, until: () => runs().length >= 2 });
     const r = runs();
     sim.close();

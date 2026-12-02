@@ -3,7 +3,7 @@
 include("$(PORT_DIR)/variants/standard/manifest.py")
 require("argparse")
 # CircuitPython's own asyncio (frozen/Adafruit_CircuitPython_asyncio, the bundle's 3.1.1), as a user installs it on a
-# board: frozen here for CircuitPython's own tests (the generic build: no board's firmware freezes one, D35).
+# board: frozen here for CircuitPython's own tests (the generic build: no board's firmware freezes one).
 package(
     "asyncio",
     (

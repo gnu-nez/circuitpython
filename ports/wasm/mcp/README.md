@@ -65,7 +65,7 @@ CIRCUITPY behaves as on a board with USB: at each boot the computer (MCP, the pa
 
 ## The network (off unless you allow it)
 
-The server starts with the network forbidden (DECISIONS.md D14, D15). You allow it, and set its limits, when you add the server to your client:
+The server starts with the network forbidden. You allow it, and set its limits, when you add the server to your client:
 
 ```
 claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --network=allow --allow=api.example.com,*.adafruit.io --deny=ads.example.com
@@ -119,7 +119,7 @@ Boards in one server share the air: Bluetooth LE (`_bleio`) and the LoRa and RFM
 
 ## Feature parity with the page
 
-When a feature is added to the page or the simulated hardware, update this table and, where it makes sense, the server (DECISIONS.md D11). A feature that's presentation only can stay out, but say so here.
+When a feature is added to the page or the simulated hardware, update this table and, where it makes sense, the server. A feature that's presentation only can stay out, but say so here.
 
 | Feature on `board.html` | MCP |
 |---|---|
@@ -152,7 +152,7 @@ Not yet: a display image for boards without a panel model (the generic browser b
 
 ## Notes
 
-- **`exec` runs its snippet as a file on the drive** (`.mcp-exec.py`, removed afterwards). The port's `cp_exec()` doesn't run source strings yet (ISSUES.md #23).
+- **`exec` runs its snippet as a file on the drive** (`.mcp-exec.py`, removed afterwards). The port's `cp_exec()` doesn't run source strings yet.
 - **One board at a time.** `launch` replaces the board that's running.
 - **Real time.** The board runs in real time: about one frame per millisecond.
 

@@ -55,11 +55,11 @@
 // sys.platform, as on the real chip (libraries check it).
 #define WASM_SYS_PLATFORM           "Espressif"
 
-// The board's pool (the memory model, TODO M): PROVISIONAL, 2 MB (its PSRAM), until the user's measurement on a real
-// MagTag (TODO, needs you): its ESP-IDF heap and PSRAM can't be read from the firmware's symbols as the Arm boards' were.
+// The board's pool (the memory model): PROVISIONAL, 2 MB (its PSRAM), until a measurement on a real
+// MagTag: its ESP-IDF heap and PSRAM can't be read from the firmware's symbols as the Arm boards' were.
 #define CIRCUITPY_WASM_POOL_SIZE (2 * 1024 * 1024)
 
-// The status LED, as the real board's mpconfigboard.h names it (CircuitPython 10.3.2; the status LED, TODO L2).
+// The status LED, as the real board's mpconfigboard.h names it (CircuitPython 10.3.2).
 #define MICROPY_HW_NEOPIXEL (&pin_GPIO1)
 #define CIRCUITPY_STATUS_LED_POWER (&pin_GPIO21)
 #define CIRCUITPY_STATUS_LED_POWER_INVERTED (1)

@@ -36,6 +36,6 @@
 // sys.stdin.buffer and sys.stdout.buffer, as ports/nordic/mpconfigport.h sets them (the only port here that does).
 #define MICROPY_PY_SYS_STDIO_BUFFER                 (1)
 
-// The board's pool, its GC heap and port_malloc's together (the memory model, TODO M): from CircuitPython 10.3.2's
+// The board's pool, its GC heap and port_malloc's together (the memory model): from CircuitPython 10.3.2's
 // real firmware for it, built with the Arm toolchain its CI pins (15.2.Rel1): nRF52840: _euninitialized 0x20017D14 to _estack 0x20040000 less 24 KB + 1 KB.
 #define CIRCUITPY_WASM_POOL_SIZE (138988)

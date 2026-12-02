@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 // port/simnet.c — _simnet, the simulated board's path to the network
-// bridge (js/net/bridge.mjs; DECISIONS.md D14).  Every call returns at once:
+// bridge (js/net/bridge.mjs).  Every call returns at once:
 // lookups and connections are started here and polled, with time.sleep()
 // between polls so the bridge can work.  modules/network_sim (wifi,
 // socketpool, ssl) builds CircuitPython's blocking API on top.

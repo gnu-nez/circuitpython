@@ -72,7 +72,7 @@ export function attachBoard(bus, { orientation = 'face_up', light = 0.3, celsius
     const devices = { accel, buttons, slideSwitch, pixels, led, light: lightSensor, thermistor, microphone, touch, irReceiver, irLed,
         // the board's pads, and parts wired to them (the page's Parts card)
         pads, attachPart: (kind, padNames = []) => attachPart(bus, kind, padNames, pads) };
-    // Auto-attach (DECISIONS.md D7): a program that looks for a Crickit (its
+    // Auto-attach: a program that looks for a Crickit (its
     // seesaw at 0x49 on the CPX's I2C, A4/A5) gets one, and the console says
     // so.  A scan doesn't count.  strict: no auto-attaching (the address answers as absent).
     bus.i2cFallback = (address, busId, { scan = false } = {}) => {

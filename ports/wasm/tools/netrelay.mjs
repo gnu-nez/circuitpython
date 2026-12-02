@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 //
 // tools/netrelay.mjs — the local helper that gives the simulator's browser
-// page real network access (DECISIONS.md D14).  A browser can't open TCP or
+// page real network access.  A browser can't open TCP or
 // UDP connections, so the page's network bridge sends them here over a
 // WebSocket, and this opens them with Node (DNS, TCP, TLS with certificate
 // checks, UDP).

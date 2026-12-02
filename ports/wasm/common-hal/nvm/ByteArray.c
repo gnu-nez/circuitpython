@@ -5,13 +5,13 @@
 // nvm.ByteArray (microcontroller.nvm) for the simulator: CIRCUITPY_INTERNAL_NVM_SIZE bytes (the chip family's
 // size, chips/<chip>/chip.h), erased (0xFF, as fresh flash) until written.  Kept across soft reboots and
 // resets, as a board's survive them, for as long as the simulator runs (not yet across a page reload or a
-// power cycle: FUTURE-WORK).
+// power cycle: later work).
 
 #include <string.h>
 #include "shared-bindings/nvm/ByteArray.h"
 
 // Erased flash reads 0xFF: the store starts so (a static initialiser, not a lazy erase with a flag, which a chip reset
-// would put back to "not yet" and so erase what NVM keeps: D36, found by the watchdog test).
+// would put back to "not yet" and so erase what NVM keeps: found by the watchdog test).
 static uint8_t nvm_store[CIRCUITPY_INTERNAL_NVM_SIZE] = { [0 ... CIRCUITPY_INTERNAL_NVM_SIZE - 1] = 0xFF };
 
 // Flash: kept through a chip reset (port/chip_reset.c).

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""A build's modules.json: what the simulated board has without anything in /lib, for the library installer (D35:
-js/libinstall.mjs) to tell what a program's imports need: the modules registered in C (genhdr/moduledefs.h, as
+"""A build's modules.json: what the simulated board has without anything in /lib, for the library installer
+(js/libinstall.mjs) to tell what a program's imports need: the modules registered in C (genhdr/moduledefs.h, as
 tools/compare_modules.sh reads them) and the frozen ones (frozen_mpy: modules and packages).
 
     python3 tools/board_modules.py BUILD_DIR          (writes BUILD_DIR/modules.json; from ports/wasm)

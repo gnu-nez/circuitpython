@@ -270,7 +270,7 @@ typedef struct {
 } wasm_call_site_t;
 extern wasm_call_site_t wasm_call_site;
 #if WASM_CALL_HOOK_OFF
-// A benchmark build only (CALL_HOOK_OFF=1; FUTURE-WORK: the call hook's cost): no hook, so no pause inside a call.
+// A benchmark build only (CALL_HOOK_OFF=1, to measure the call hook's cost): no hook, so no pause inside a call.
 #define MICROPY_VM_HOOK_CALL
 #else
 #define MICROPY_VM_HOOK_CALL \
@@ -327,7 +327,7 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 // py/circuitpy_mpconfig.h's REPR_C: small ints and floats live in the object
 // word (floats in 30 bits), so a float prints and compares exactly as on a
 // SAMD21, SAMD51, RP2040, ESP32-S2 or nRF52840 board (1/3 is 0.3333333, ten
-// 0.1s add up to 1.0, float(16777217) is 16777220.0).  DECISIONS.md Q4.
+// 0.1s add up to 1.0, float(16777217) is 16777220.0).
 #ifndef MICROPY_OBJ_REPR
 #define MICROPY_OBJ_REPR (MICROPY_OBJ_REPR_C)
 #endif
@@ -341,7 +341,7 @@ bool wasm_repl_execute(struct _vstr_t *line, int kind);
 // making a small build).
 #include "port/full_build.h"
 
-// The VM's memory at its start, as CircuitPython's main.c takes it from the port heap (the memory model, TODO M):
+// The VM's memory at its start, as CircuitPython's main.c takes it from the port heap (the memory model):
 // these are py/circuitpy_mpconfig.h's defaults (:482 and :489; that file isn't included here), which settings.toml
 // can change on a board and here alike (port/port_step.c's vm_allocate, as main.c's _allocate_memory).
 #ifndef CIRCUITPY_PYSTACK_SIZE

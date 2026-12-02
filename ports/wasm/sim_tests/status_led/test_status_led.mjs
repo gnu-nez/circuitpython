@@ -1,4 +1,4 @@
-// The status LED (TODO L2): CircuitPython's own supervisor/shared/status_leds.c, on each board's real status LED
+// The status LED: CircuitPython's own supervisor/shared/status_leds.c, on each board's real status LED
 // (its mpconfigboard.h), driven as main.c and safe_mode.c drive it (port/status_led.c):
 //   - once code.py ends: green once (a clean end), red twice (an exception), yellow three times (safe mode), each
 //     100 ms on and 300 off, then 5 s, again; at the status intensity at brightness 63 (11 of 255);

@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 //
-// js/net/bridge.mjs — the simulated board's way out to the network
-// (DECISIONS.md D14).  The C module _simnet (port/simnet.c) calls these
+// js/net/bridge.mjs — the simulated board's way out to the network.
+// The C module _simnet (port/simnet.c) calls these
 // synchronously through the hardware bus's hw.net_* imports; everything
 // asynchronous (DNS, connecting, data arriving) happens here between frames,
 // and Python polls for it with time.sleep() (modules/network_sim).
@@ -46,7 +46,7 @@ export function isPrivateAddress(addr) {
         (b0 === 192 && b1 === 168) || (b0 === 169 && b1 === 254);
 }
 
-/** The allow/deny/private-address rules (D14), shared by the bridge and the relay. */
+/** The allow/deny/private-address rules, shared by the bridge and the relay. */
 export class Policy {
     constructor({ allow = [], deny = [] } = {}) { this.set({ allow, deny }); }
     set({ allow = [], deny = [] }) {

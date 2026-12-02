@@ -5,7 +5,7 @@ The C module counts every edge in an interrupt; this one reads the two pins
 each time `position` is asked for, until they stop changing, so it catches up
 with every step made since the last read (the simulated encoder,
 js/devices/encoder.mjs, gives one step per read).  (A rotary-encoder device model, and the
-page and MCP controls to turn it, are a FUTURE-WORK item.)
+page and MCP controls to turn it, are later work.)
 """
 
 import digitalio

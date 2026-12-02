@@ -1,5 +1,5 @@
 // The page served cross-origin isolated by tools/serve.py, and not (its --no-isolation, as `python3 -m http.server`):
-// it works the same either way and never depends on it (DECISIONS D37).  In each: crossOriginIsolated as the server
+// it works the same either way and never depends on it.  In each: crossOriginIsolated as the server
 // made it; a program runs, in the worker and on the page (worker=0); a card pops out into a window of its own (a blank
 // window the page writes, which isolation must leave working); the analyzer's note on a plain pin says the browser
 // clock's precision (about 5 us isolated, about 0.1 ms not).  And the recording window, the user's setting: set to 30 s,

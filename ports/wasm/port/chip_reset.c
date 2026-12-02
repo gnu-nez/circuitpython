@@ -1,7 +1,7 @@
 // This file is part of the CircuitPython project: https://circuitpython.org
 // SPDX-License-Identifier: MIT
 //
-// port/chip_reset.c — a chip reset (DECISIONS D36): the Reset button, microcontroller.reset(), a watchdog's, a
+// port/chip_reset.c — a chip reset: the Reset button, microcontroller.reset(), a watchdog's, a
 // deep-sleep wake on battery.  A real chip's reset reinitialises its RAM (all but RTC memory), so here the host puts the
 // firmware's memory above the stack back to its power-on image (js/chip-reset.mjs), keeping only what this lists (the
 // drive and NVM as flash, the board's power, and by the chip's rules sleep_memory, RTC memory, the RTC, the wake), then
@@ -51,7 +51,7 @@ static struct { uint8_t kind, cause, has_time; int64_t board_time_s; uint32_t sa
 
 // The port's saved word (supervisor/port.h): what a chip keeps across a reset and loses at power-off (the SAMD a word of
 // RAM, the RP2 the watchdog's scratch registers, the nRF GPREGRET, the ESP32 its RTC memory).  Safe mode carries its
-// reason in it (supervisor/shared/safe_mode.c).  Here in _carry, which a chip reset keeps (D36) and power-on clears.
+// reason in it (supervisor/shared/safe_mode.c).  Here in _carry, which a chip reset keeps and power-on clears.
 void port_set_saved_word(uint32_t value) {
     _carry.saved_word = value;
 }

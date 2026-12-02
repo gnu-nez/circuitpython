@@ -1,4 +1,4 @@
-// sim_tests/browser/libinstall_page.mjs — the page's library installer (D35: js/libinstall.mjs in board.html), as a
+// sim_tests/browser/libinstall_page.mjs — the page's library installer (js/libinstall.mjs in board.html), as a
 // person meets it on the Pico 2 W (whose real firmware freezes no library): Run with a program importing neopixel and
 // asyncio opens the dialog listing what it needs (each after its requirements); Cancel runs it anyway (ImportError) and
 // writes nothing; Install writes them into /lib as .mpy and the program runs with both from /lib; a file already in /lib
