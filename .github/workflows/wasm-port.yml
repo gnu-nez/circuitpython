@@ -73,8 +73,8 @@ jobs:
         run: tools/fetch_submodules.sh ${{ matrix.target }}
       - name: Build ${{ matrix.target }}
         run: make $(tools/targets.sh args ${{ matrix.target }}) WASI_SDK=$HOME/wasi-sdk WASM_OPT=$HOME/binaryen/bin/wasm-opt -j"$(nproc)"
-      - name: Pack the build folder (all but its objects; the tests read its generated files too)
-        run: tar -czf "$RUNNER_TEMP/wasm-${{ matrix.target }}.tgz" --exclude='*.o' --exclude='*.d' --exclude='*.P' "$(tools/targets.sh dir ${{ matrix.target }})"
+      - name: Pack the build folder (all but its objects; the tests read its generated files, the notices its dependency files)
+        run: tar -czf "$RUNNER_TEMP/wasm-${{ matrix.target }}.tgz" --exclude='*.o' "$(tools/targets.sh dir ${{ matrix.target }})"
       - uses: actions/upload-artifact@v7
         with:
           name: wasm-${{ matrix.target }}
@@ -190,6 +190,8 @@ jobs:
         run: pip install -r tools/requirements-build.txt
       - name: mpy-cross (the library installer's .mpy files)
         run: make -C ../../mpy-cross -j"$(nproc)"
+      - name: Submodules (the licence files of the code the builds compiled in, and the frozen libraries)
+        run: tools/fetch_submodules.sh
       - uses: actions/download-artifact@v8
         with:
           pattern: wasm-*

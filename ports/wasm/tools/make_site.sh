@@ -3,7 +3,8 @@
 # The simulator as a static website, for GitHub Pages or any static host: the page (board.html, magtag.html) and its
 # modules (js/), the boards' demos and art (boards/, without their C sources and make files), every built target's
 # firmware with its debug-info build and modules.json, the library installer's files (libraries/, from the Adafruit
-# bundle with mpy-cross), and a front page (index.html) linking each board.  Everything is loaded by relative paths,
+# bundle with mpy-cross), the licence notices for all of it (licenses/), and a front page (index.html) linking each
+# board.  It needs the submodules fetched (tools/fetch_submodules.sh: the components' licence files).  Everything is loaded by relative paths,
 # so the site works in a subfolder (https://<user>.github.io/<repository>/).  A static host sends no cross-origin
 # isolation headers: the page works without them, its logic analyzer with the browser's coarser clock (tools/serve.py).
 #   tools/make_site.sh OUT [--source URL] [--libraries a,b]      (from ports/wasm; every target built, mpy-cross built)
@@ -50,6 +51,9 @@ else
   fi
 fi
 python3 tools/make_library_index.py --bundle "$B" --out "$OUT/libraries" ${ONLY:+--only "$ONLY"} | tail -1
+# The licence notices for what the site hands out: the code compiled into each firmware (from each build's dependency
+# files), the libraries frozen into it, the installer's libraries, and the full licence texts (tools/make_notices.py).
+python3 tools/make_notices.py "$OUT/licenses" --libraries "$OUT/libraries/index.json" --bundle "$B"
 
 # The front page: what this is, each board (js/boards/index.mjs's list), the source and the build it's from.
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
@@ -86,7 +90,8 @@ writeFileSync(process.argv[1], \`<!doctype html>
       \${rows}
   </ul>
   <p class=\"muted\">Programs run in your browser, and the board's drive is kept in its storage. The simulated network is off
-    unless you turn it on for a board. Credits and licences are with \${src} (ports/wasm/README.md).</p>
+    unless you turn it on for a board. Credits are with \${src} (ports/wasm/README.md);
+    <a href=\"licenses/NOTICES.txt\">licences and notices</a> for the code built into each board's firmware.</p>
   <p class=\"muted\">Built from commit \${esc(process.env.COMMIT)} on \${esc(process.env.DATE)}.</p>
 </body>
 </html>

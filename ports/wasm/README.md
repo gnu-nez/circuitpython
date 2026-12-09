@@ -53,7 +53,9 @@ each test's output in `test-results/`.
 
 The page runs from any static web host.  `tools/make_site.sh OUT` makes the site from a tree with every target
 built: the page and its modules, the boards' demos and art, each target's firmware (with its debug-info build), the
-library installer's files and a front page listing the boards.  Its paths are all relative, so it works in a
+library installer's files, the licence notices for all of it (`tools/make_notices.py`: the code each firmware
+compiled in, from its build's dependency files, the libraries frozen into it and the installer's, with the full
+licence texts), and a front page listing the boards.  Its paths are all relative, so it works in a
 subfolder, as GitHub Pages serves a repository's site (`https://<user>.github.io/<repository>/`).  CI publishes it
 there from the `wasm-port` branch once both test runs pass, when the repository's Pages are set to deploy from GitHub
 Actions and its Actions variable `WASM_PAGES` is `on`; `sim_tests/browser/site_page.mjs` checks the site as Pages

@@ -4,7 +4,7 @@
 // counts them: the control endpoint 1, the console's CDC 2, the drive 1, HID 1, MIDI 1): safe mode,
 // USB_TOO_MANY_ENDPOINTS, as on the board (the reason MIDI is off by default there); with usb_hid.disable() too, 5 of
 // 5: the host enumerates MIDI and both ports work.  (Before simulated safe mode, 2026-12-01, this test had
-// usb_midi.enable() alone working; not checked on hardware: the user's MagTag to confirm.)
+// usb_midi.enable() alone working; not checked on hardware: a real MagTag to confirm.)
 //   node sim_tests/usb_midi/test_usb_midi_boot.mjs [board]     (from ports/wasm; the MagTag by default)
 import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';

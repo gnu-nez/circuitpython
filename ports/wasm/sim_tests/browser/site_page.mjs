@@ -2,7 +2,8 @@
 // a plain static server, no cross-origin isolation headers, the site in a subfolder (/circuitpython/).  Checked: the
 // front page lists every board with its link; every board opens from the site and runs a program; nothing the page
 // loads is missing (no GET answered 400 or above, no page error); the library installer's index, a board's
-// modules.json and the PyPortal's debug build are there; and the page is not cross-origin isolated, as on Pages.
+// modules.json and the PyPortal's debug build are there; the licence notices are, linked from the front page; and
+// the page is not cross-origin isolated, as on Pages.
 //   ELECTRON_DIR=~/browser45 node sim_tests/browser/site_page.mjs        (from ports/wasm; every target and mpy-cross built)
 import { adoptNew, tempDir } from '../tmpdir.mjs';      // (the site's folder and Playwright's removed when it exits)
 import { createRequire } from 'node:module';
@@ -83,6 +84,17 @@ try {
         return { index: idx && Object.keys(idx.libraries || {}).length, modules: await st('build-adafruit_magtag_2.9_grayscale-browser/modules.json'),
             debug: await st('build-adafruit_pyportal-debug/circuitpython.wasm', 'HEAD'), debuginfo: await st('build-raspberry_pi_pico2_w-browser/circuitpython.debuginfo.wasm', 'HEAD') };
     });
+    // The licence notices: linked from the front page, naming what the builds compiled in, with their texts.
+    const lic = await page.evaluate(async () => {
+        const r = await fetch('licenses/NOTICES.txt'); const t = r.ok ? await r.text() : '';
+        const texts = await Promise.all(['texts/LICENSE.txt', 'texts/lib_tinyusb_LICENSE.txt', 'texts/LICENSES_wasi-libc_musl-COPYRIGHT.txt',
+            'texts/LICENSES_Apache-2.0.txt'].map(async (f) => (await fetch('licenses/' + f)).status));
+        return { status: r.status, names: ['CircuitPython, MicroPython and this port', 'wasi-libc', 'TinyUSB', 'Mbed TLS', 'Helix MP3 decoder',
+            "picolibc 1.8.8's libm", 'Espressif ESP-IDF headers', 'Python libraries frozen', "The library installer's libraries", 'neopixel: MIT']
+            .filter((n) => !t.includes(n)), texts };
+    });
+    check(links.includes('licenses/NOTICES.txt') && lic.status === 200 && lic.names.length === 0 && lic.texts.every((s) => s === 200),
+        "the licence notices: linked from the front page, naming the components compiled in and the installer's libraries, their texts there", lic);
     check(got.index > 0 && got.modules === 200 && got.debug === 200 && got.debuginfo === 200,
         `the library installer's index (${got.index} libraries), a board's modules.json, the PyPortal's debug build and a debug-info build are there`, got);
     check(missing.length === 0 && errors.length === 0, 'over the whole run: no GET answered 400 or above, no page error', { missing, errors });
