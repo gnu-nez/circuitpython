@@ -30,6 +30,7 @@ import { NetworkBridge, offlineBackend } from '../net/bridge.mjs';
 import { relayBackend } from '../net/relay-client.mjs';
 import { fetchBackend } from '../net/fetch-http.mjs';
 import { standinsBackend } from '../net/standins.mjs';
+import { ConsoleLines } from '../console-lines.mjs';
 
 let board = null, devices = {}, entry = null;
 let ble = null;                     // { air, radio, phone }: the board's Bluetooth (boards with _bleio)
@@ -40,6 +41,9 @@ let analyzer = null;               // the logic analyzer's recorder (js/analyzer
 const attached = new Set();         // the ids of parts attached with 'attach': in every snapshot
 const links = new Map();            // link id -> its unlink (a BroadcastChannel between tabs, run here where the models are)
 const post = (m, transfer = []) => self.postMessage(m, transfer);
+// The console's writes: the host's own lines ([net] stand-in ..., announcements) after what the program has printed,
+// never inside a line of it (js/console-lines.mjs).
+const lines = new ConsoleLines((text) => post({ t: 'out', text }), () => board?._flushSerial());
 
 class RelaySink extends AudioSink {
     constructor() { super({ context: null, enabled: () => true }); this.bus = null; }
@@ -82,10 +86,10 @@ async function init(m) {
         persist: false,
         autoLifecycle: false,
         fatImage: m.fatImage || null,         // a FAT build's stored drive (the page's)
-        onStdout: (text) => post({ t: 'out', text }),
-        onStderr: (text) => { if (!text.startsWith('[sup]')) post({ t: 'out', text }); },
+        onStdout: (text) => lines.write(text),
+        onStderr: (text) => { if (!text.startsWith('[sup]')) lines.write(text); },
         setupDevices: (bus) => {
-            bus.onAnnounce = (text) => post({ t: 'out', text: text + '\n' });
+            bus.onAnnounce = (text) => lines.host(text + '\n');
             // The program's logic-analyzer directives: the recorder's part here, at once (in step
             // with the program), then the page's (probes, filter, ...).
             bus.onLogic = (d) => {
@@ -202,7 +206,7 @@ self.onmessage = async (e) => {
             if (!network) break;
             network.enabled = Boolean(m.enabled);
             network.backend = !m.enabled ? offlineBackend() : m.backend === 'relay' ? relayBackend(m.relay)
-                : m.backend === 'standins' ? standinsBackend({ log: (line) => post({ t: 'out', text: line + '\n' }) }) : fetchBackend();
+                : m.backend === 'standins' ? standinsBackend({ log: (line) => lines.host(line + '\n') }) : fetchBackend();
             network.setLists({ allow: m.allow || [], deny: m.deny || [] });
             network.log(m.enabled ? `network on, through ${network.backend.name}; allow: ${(m.allow || []).join(', ') || 'any public host'}${(m.deny || []).length ? '; deny: ' + m.deny.join(', ') : ''}` : 'network off');
             break;
@@ -229,7 +233,7 @@ self.onmessage = async (e) => {
                 snapFailed = null;
             } catch (err) {
                 const why = String(err?.message || err);
-                if (why !== snapFailed) post({ t: 'out', text: `[worker] snap: ${why}\n` });
+                if (why !== snapFailed) lines.host(`[worker] snap: ${why}\n`);
                 snapFailed = why;
                 post({ t: 'snap', error: why, seq: m.seq });
             }
@@ -238,6 +242,6 @@ self.onmessage = async (e) => {
         }
     } catch (err) {
         if (m.id !== undefined) reply(m.id, null, String(err?.message || err));
-        post({ t: 'out', text: `[worker] ${m.t}: ${err?.message || err}\n` });
+        lines.host(`[worker] ${m.t}: ${err?.message || err}\n`);
     }
 };

@@ -26,6 +26,7 @@ import { NetworkBridge, nodeBackend, offlineBackend } from '../js/net/bridge.mjs
 import { relayBackend } from '../js/net/relay-client.mjs';
 import { fetchBackend } from '../js/net/fetch-http.mjs';
 import { standinsBackend } from '../js/net/standins.mjs';
+import { ConsoleLines } from '../js/console-lines.mjs';
 import { AudioSink } from '../js/audio/sink.mjs';
 import { frameBudget, FRAME_MS } from '../js/speed.mjs';
 
@@ -112,6 +113,9 @@ export class Simulator {
         this.networkOptions = network;
         this.pose = new BoardPose();
         this.log = '';
+        // The console's writes: the host's own lines ([net] ..., announcements) after what the program has printed,
+        // never inside a line of it (js/console-lines.mjs).
+        this._lines = new ConsoleLines((text) => this._append(text), () => this._serial && this._drain());
         this._readPos = 0;
         this._timer = null;
         this._ex = null;
@@ -151,9 +155,9 @@ export class Simulator {
             // backend: 'node' (default), 'relay' (n.relayUrl, as a browser page would), 'fetch' (HTTP only),
             // 'standins' (the Learning Guides' web services, answered offline: js/net/standins.mjs)
             backend: !n ? offlineBackend() : n.backend === 'relay' ? relayBackend(n.relayUrl) : n.backend === 'fetch' ? fetchBackend()
-                : n.backend === 'standins' ? standinsBackend({ log: (line) => this._write(line + '\n'), guideFile: n.guideFile || null, ioFeedsExist: Boolean(n.ioFeedsExist) })
+                : n.backend === 'standins' ? standinsBackend({ log: (line) => this._lines.host(line + '\n'), guideFile: n.guideFile || null, ioFeedsExist: Boolean(n.ioFeedsExist) })
                 : await nodeBackend({ caCerts: n.caCerts || null }),
-            log: (line) => this._write(line + '\n'),
+            log: (line) => this._lines.host(line + '\n'),
         }));
         if (!keep && !this.quiet) this._write(n ? `[net] network on (allow: ${(n.allow || []).join(', ') || 'any public host'}${(n.deny || []).length ? '; deny: ' + n.deny.join(', ') : ''})\n` : '');
         // stdin/stdout belong to the MCP transport: give WASI a null input and
@@ -178,7 +182,7 @@ export class Simulator {
         this._serial = serialDrain(ex);
         this.bus = bus;
         this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
-        bus.onAnnounce = this.quiet ? null : (t) => this._write(t + '\n');
+        bus.onAnnounce = this.quiet ? null : (t) => this._lines.host(t + '\n');
         this.devices = this.board ? BOARDS[this.board].attach(bus, this.boardOptions) || {} : (this.attachDevices ? (await this.attachDevices(bus)) || {} : {});
         if (this.custom) {                                 // a custom board's parts, after the base board's own
             const a = attachCustomParts(bus, this.custom);
@@ -374,7 +378,9 @@ export class Simulator {
         if (text) this._write(text);
     }
 
-    _write(text) {
+    _write(text) { this._lines.write(text); }
+
+    _append(text) {
         // What a deep sleep waits for comes in a hidden escape sequence (port/port_step.c).
         const m = text.match(/\x1b\]cpwasm;deep-sleep;([^\x1b]*)\x1b\\/);
         if (m) this._sleepingFor = m[1];

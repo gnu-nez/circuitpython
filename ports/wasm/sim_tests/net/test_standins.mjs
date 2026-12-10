@@ -17,6 +17,27 @@ import { Simulator } from '../../mcp/simulator.mjs';
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
+// The console's host lines (js/console-lines.mjs), on their own: a [net] line that comes while the program's line
+// is unfinished waits for its end; one that comes before the program's output was drained goes after it; one
+// held by a line that doesn't end (a prompt) goes on a line of its own after a moment.  (Before 479 the [net]
+// lines were written at once: now and then one landed inside a printed line, "weather, no key: [net] lookup ...",
+// and the checks below failed: 2 runs in 36 here, one on GitHub.)
+{
+    const { ConsoleLines } = await import('../../js/console-lines.mjs');
+    let shown = '', pending = '';
+    const lines = new ConsoleLines((t) => { shown += t; }, () => { const t = pending; pending = ''; lines.write(t); }, 40);
+    lines.write('weather, no key: ');
+    lines.host('[net] lookup api.example -> 203.0.113.10\n');
+    lines.write('401\n');
+    pending = 'quote: 200\n';
+    lines.host('[net] stand-in GET api.example -> 200\n');
+    lines.write('Name? ');
+    lines.host('[net] connect api.example:80: closed\n');
+    await new Promise((r) => setTimeout(r, 120));
+    check(shown === 'weather, no key: 401\n[net] lookup api.example -> 203.0.113.10\nquote: 200\n[net] stand-in GET api.example -> 200\nName? \n[net] connect api.example:80: closed\n',
+        `the console's host lines: after the program's line ends, after what it printed before, and on their own line after a prompt (${JSON.stringify(shown)})`);
+}
+
 const lib = process.env.CPWASM_BUNDLE_LIB;
 if (!lib) { console.log('FAIL CPWASM_BUNDLE_LIB is not set (the Adafruit bundle\'s lib/, for adafruit_requests)'); process.exit(1); }
 
@@ -66,6 +87,11 @@ check(/tweets, no token: 401/.test(out), 'the Twitter v2 search without a bearer
 check(/tweet: True 2026 NEW GUIDE/.test(out), 'the Twitter v2 search with a token: a post with an id, a date and text');
 check(/no stand-in: gaierror/.test(out) && /\[net\] stand-in no stand-in for example\.com/.test(out), 'a host with no stand-in doesn\'t resolve, and the log names it');
 check(/\bdone\b/.test(out) && ms < 20000, `the program finished (in ${ms} ms: no wait ran into its timeout)`);
+// In the order they happened: each line the program printed before its next request comes before that request's
+// [net] lines (before 479 the printed lines came when the console next drained them, mostly after).
+const at = (re) => out.search(re);
+check(at(/quote: 200/) < at(/\[net\] stand-in GET api\.openweathermap\.org.* -> 401/) && at(/weather, no key: 401/) < at(/\[net\] stand-in GET api\.openweathermap\.org.* -> 200/)
+    && at(/weather: Boston/) < at(/\[net\] stand-in GET api\.twitter\.com.* -> 401/), 'the program\'s printed lines and the [net] lines in the order they happened');
 const reqs = (out.match(/\[net\] stand-in (GET|POST) /g) || []).length;
 check(reqs === 5, `each request to a stand-in logged (${reqs} of 5; example.com has none)`);
 if (failed) console.log(out);
