@@ -49,6 +49,13 @@ MCP_TEST=1 ELECTRON_DIR=/path/to/electron tools/run_tests.sh
 and `playwright-core` installed for the page tests, `xvfb-run` on Linux), and keeps
 each test's output in `test-results/`.
 
+The page tests also run in Firefox and WebKit (Safari's engine), in CI's "browsers" job:
+
+```bash
+npm install playwright-core && npx playwright-core install --with-deps firefox webkit   # in a folder of their own
+CPWASM_BROWSER=firefox ELECTRON_DIR=/path/to/that/folder tools/run_tests.sh --pages     # or webkit
+```
+
 ## As a website
 
 The page runs from any static web host.  `tools/make_site.sh OUT` makes the site from a tree with every target
@@ -163,7 +170,8 @@ node sim_tests/repl/test_repl_input.mjs                         # and the other 
 
 Some Node tests use Adafruit's library bundle: set `CPWASM_BUNDLE_LIB` to
 its `lib/` folder.  `sim_tests/browser/magtag_page.mjs` drives the page in
-Chromium (Electron and Playwright).
+Chromium (Electron and Playwright), or with `CPWASM_BROWSER` in Firefox, WebKit or a
+Chrome (`sim_tests/browser/browser.mjs`).
 
 ## Architecture
 

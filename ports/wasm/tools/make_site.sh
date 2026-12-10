@@ -70,6 +70,7 @@ writeFileSync(process.argv[1], \`<!doctype html>
   <meta charset=\"utf-8\">
   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
   <title>CircuitPython WASM simulator</title>
+  <link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%236a3fb5'/%3E%3Ccircle cx='8' cy='8' r='3.5' fill='%23fff'/%3E%3C/svg%3E\">
   <style>
     :root { color-scheme: light dark; --bg: #fdfdfc; --fg: #1d1d1b; --muted: #66645f; --accent: #6a3fb5; }
     @media (prefers-color-scheme: dark) { :root { --bg: #17171a; --fg: #ecebe8; --muted: #a3a19b; --accent: #b79cf0; } }

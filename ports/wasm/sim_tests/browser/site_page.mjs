@@ -6,7 +6,7 @@
 // the page is not cross-origin isolated, as on Pages.
 //   ELECTRON_DIR=~/browser45 node sim_tests/browser/site_page.mjs        (from ports/wasm; every target and mpy-cross built)
 import { adoptNew, tempDir } from '../tmpdir.mjs';      // (the site's folder and Playwright's removed when it exits)
-import { createRequire } from 'node:module';
+import { launchBrowser } from './browser.mjs';
 import { spawnSync } from 'node:child_process';
 import { createReadStream, statSync } from 'node:fs';
 import http from 'node:http';
@@ -41,10 +41,8 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const site = `http://127.0.0.1:${server.address().port}/circuitpython/`;
 
-const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
-const { _electron: electron } = require('playwright-core');
 adoptNew('playwright-artifacts-');
-const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const app = await launchBrowser({ root });
 const page = await app.firstWindow();
 await page.setViewportSize({ width: 1300, height: 1000 });
 const missing = [], errors = [];

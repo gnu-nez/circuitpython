@@ -3,7 +3,7 @@
 // file exported, saved and opened (the page becomes the custom board, the picker lists it), a file imported.
 //   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/custom_builder.mjs   (it serves the page itself)
 import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
-import { createRequire } from 'node:module';
+import { launchBrowser, ENGINE } from './browser.mjs';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -23,11 +23,24 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
-const { _electron: electron } = require('playwright-core');
 adoptNew('playwright-artifacts-');      // (Playwright's own folder for this app: removed when the test exits)
-const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const app = await launchBrowser({ root, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const page = await app.firstWindow();
+// WebKit (Playwright's) has no fake camera: there the page's getUserMedia gives a canvas's stream instead, a red
+// picture (Chromium and Firefox give their fake devices, the permission granted).
+if (ENGINE === 'webkit') {
+    await page.addInitScript(() => {
+        if (!navigator.mediaDevices) return;
+        navigator.mediaDevices.getUserMedia = async () => {
+            const c = document.createElement('canvas'), g = c.getContext('2d');
+            c.width = 320; c.height = 240;
+            let n = 0;
+            const draw = () => { g.fillStyle = 'rgb(200, 40, 40)'; g.fillRect(0, 0, 320, 240); g.fillStyle = n++ % 2 ? '#c82828' : '#be2828'; g.fillRect(0, 0, 8, 8); };
+            draw(); setInterval(draw, 50);
+            return c.captureStream(20);
+        };
+    });
+}
 
 // The OV5640 part's "Use webcam" (js/ui/webcam.mjs) on a Pico 2 W, in worker mode and the page's, with Chromium's fake
 // camera (--use-fake-device-for-media-stream; the permission granted, --use-fake-ui-for-media-stream): a program sets

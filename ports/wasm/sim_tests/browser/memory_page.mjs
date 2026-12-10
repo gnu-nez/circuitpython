@@ -5,7 +5,7 @@
 // cleared before and after (Electron keeps its storage between runs).
 //   ELECTRON_DIR=~/browser45 node sim_tests/browser/memory_page.mjs        (from ports/wasm; the CPX built)
 import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
-import { createRequire } from 'node:module';
+import { launchBrowser } from './browser.mjs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -19,10 +19,8 @@ const port = await new Promise((resolve, reject) => {
     srv.on('exit', () => reject(new Error('tools/serve.py exited: ' + out)));
 });
 const base = `http://127.0.0.1:${port}`;
-const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
-const { _electron: electron } = require('playwright-core');
 adoptNew('playwright-artifacts-');
-const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const app = await launchBrowser({ root });
 const page = await app.firstWindow();
 await page.setViewportSize({ width: 1300, height: 1000 });
 const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });

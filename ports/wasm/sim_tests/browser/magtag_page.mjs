@@ -1,5 +1,5 @@
-// Browser test of magtag.html in a real Chromium (Electron), driven by
-// Playwright.  Serves ports/wasm over HTTP, runs the demos, flips the board,
+// Browser test of magtag.html in a real Chromium (Electron), or Firefox or WebKit
+// (CPWASM_BROWSER: sim_tests/browser/browser.mjs), driven by Playwright.  Serves ports/wasm over HTTP, runs the demos, flips the board,
 // presses buttons, and checks what the panel shows against the BMP files.
 //
 //   xvfb-run -a node sim_tests/browser/magtag_page.mjs [screenshot-dir]
@@ -11,6 +11,7 @@
 import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import http from 'node:http';
 import { watchWorkerLines } from './worker_lines.mjs';
+import { launchBrowser } from './browser.mjs';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -18,9 +19,6 @@ import { createRequire } from 'node:module';
 const root = process.cwd();
 const shots = process.argv[2] || null;
 const electronDir = process.env.ELECTRON_DIR || root;
-const require = createRequire(path.join(electronDir, 'package.json'));
-const { _electron: electron } = require('playwright-core');
-const electronPath = require('electron');
 
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript',
     '.wasm': 'application/wasm', '.json': 'application/json', '.py': 'text/plain', '.bmp': 'image/bmp',
@@ -67,8 +65,7 @@ function identify(levels) {
     for (const d of ['Cache', 'Code Cache']) rmSync(`${homedir()}/.config/Electron/${d}`, { recursive: true, force: true });
 }
 adoptNew('playwright-artifacts-');      // (Playwright's own folder for this app: removed when the test exits)
-const app = await electron.launch({ executablePath: electronPath, args: ['--no-sandbox', '--disable-gpu',
-    path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const app = await launchBrowser({ root, dir: electronDir });
 const page = await app.firstWindow();
 const workerLines = await watchWorkerLines(app);   // the worker's own messages, printed under a failing check
 const T0 = Date.now();

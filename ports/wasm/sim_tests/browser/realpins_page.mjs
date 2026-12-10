@@ -5,7 +5,7 @@
 // sim_tests/realpins/test_mirror.mjs.)
 //   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/realpins_page.mjs
 import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
-import { createRequire } from 'node:module';
+import { launchBrowser } from './browser.mjs';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -25,10 +25,8 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
-const { _electron: electron } = require('playwright-core');
 adoptNew('playwright-artifacts-');      // (Playwright's own folder for this app: removed when the test exits)
-const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const app = await launchBrowser({ root });
 const page = await app.firstWindow();
 const workerLines = await watchWorkerLines(app);   // the worker's own messages, printed under a failing check
 let failed = 0;

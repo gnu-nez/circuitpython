@@ -2,7 +2,8 @@
 # (ports/wasm/tools/targets.sh), then every test (ports/wasm/tools/run_tests.sh, its one list) against all of them,
 # twice: Node 22 with Electron 33, which have no JSPI (the port busy-waits where the VM can't pause, as browsers
 # without JSPI do), and Node 26 with Electron 45, which have it (it suspends there).
-# Then, on the wasm-port branch once both pass, the simulator published as a website on GitHub Pages
+# The page tests run in Firefox and WebKit too (the "browsers" job).
+# Then, on the wasm-port branch once both test runs pass, the simulator published as a website on GitHub Pages
 # (ports/wasm/tools/make_site.sh), when the repository's variable WASM_PAGES is "on" (Settings -> Secrets and
 # variables -> Actions -> Variables) and its Pages are set to deploy from GitHub Actions.
 name: wasm port
@@ -161,6 +162,70 @@ jobs:
         if: always()
         with:
           name: test-results-node${{ matrix.node }}-electron${{ matrix.electron }}
+          path: ports/wasm/test-results
+          retention-days: 14
+
+  browsers:
+    # The page tests in the other engines the hosted site's visitors use: Firefox, and WebKit (Safari's), with
+    # Playwright's builds of them (sim_tests/browser/browser.mjs; tools/run_tests.sh --pages).  Not yet a
+    # condition of the site's publishing: each engine's differences are being fixed.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    name: pages (${{ matrix.browser }})
+    defaults:
+      run:
+        working-directory: ports/wasm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0          # (mpy-cross's version, as the builds')
+          filter: tree:0
+      - name: The 10.3.2 tag, from CircuitPython's repository (a fork may have no tags)
+        run: git fetch --no-tags --filter=tree:0 https://github.com/adafruit/circuitpython refs/tags/10.3.2:refs/tags/10.3.2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+      - name: System packages (xvfb)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb > /dev/null
+      - name: Python packages (the Makefile's, for the site test's site)
+        run: pip install -r tools/requirements-build.txt
+      - name: mpy-cross (the library installer compiles with it)
+        run: make -C ../../mpy-cross -j"$(nproc)"
+      - name: Submodules (the sources the site's licence notices read)
+        run: tools/fetch_submodules.sh
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wasm-*
+          path: ${{ runner.temp }}/wasm
+          merge-multiple: true
+      - name: The build folders
+        run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done
+      - name: Cache the Adafruit bundle
+        uses: actions/cache@v5
+        with:
+          path: ports/wasm/build-tools
+          key: adafruit-bundle-py-${{ env.BUNDLE_DATE }}
+      - name: Playwright's ${{ matrix.browser }}, and the libraries it needs
+        run: |
+          mkdir -p ~/pw && cd ~/pw && npm init -y > /dev/null
+          npm install --no-audit --no-fund playwright-core@1.65.2 > /dev/null
+          npx playwright-core install --with-deps ${{ matrix.browser }}
+      - name: The page tests (tools/run_tests.sh --pages)
+        run: CPWASM_BROWSER=${{ matrix.browser }} ELECTRON_DIR=$HOME/pw tools/run_tests.sh --pages
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results-${{ matrix.browser }}
           path: ports/wasm/test-results
           retention-days: 14
 

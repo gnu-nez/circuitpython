@@ -5,7 +5,7 @@
 // is kept, byte for byte.  The libraries are served from a folder tools/make_library_index.py makes (--only).
 //   CPWASM_BUNDLE_LIB=... ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/libinstall_page.mjs   (it serves the page)
 import { tempDir, adoptNew } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
-import { createRequire } from 'node:module';
+import { launchBrowser } from './browser.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
@@ -34,10 +34,8 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const require = createRequire(path.join(process.env.ELECTRON_DIR || path.join(root, '..', '..', '..', 'browser45'), 'package.json'));
-const { _electron: electron } = require('playwright-core');
 adoptNew('playwright-artifacts-');      // (Playwright's own folder for this app: removed when the test exits)
-const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', '--disable-gpu', path.join(root, 'sim_tests/browser/electron-main.cjs')] });
+const app = await launchBrowser({ root });
 const page = await app.firstWindow();
 const workerLines = await watchWorkerLines(app);
 await page.setViewportSize({ width: 1300, height: 1000 });

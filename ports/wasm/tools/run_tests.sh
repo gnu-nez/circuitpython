@@ -7,6 +7,11 @@
 #   MCP_TEST=1 tools/run_tests.sh                   + the MCP server's end-to-end test (npm install in mcp/)
 #   ELECTRON_DIR=~/electron45 tools/run_tests.sh    + the page tests in Electron (a folder with electron and
 #                                                   playwright-core installed; Linux: xvfb-run)
+#   CPWASM_BROWSER=firefox ELECTRON_DIR=~/pw tools/run_tests.sh --pages
+#                                                   the page tests alone, in Firefox (or webkit, Safari's engine; or
+#                                                   chromium, with CPWASM_BROWSER_PATH a Chrome): Playwright's builds
+#                                                   (npx playwright-core install firefox webkit), playwright-core in
+#                                                   ELECTRON_DIR (sim_tests/browser/browser.mjs)
 #   tools/run_tests.sh --list                       the test files it runs, one per line
 # The tests that need every target (MCP, the pages) run only when every target is tested.
 #
@@ -26,8 +31,11 @@ ALL=$(tools/targets.sh)
 TARGETS=${TARGETS:-$ALL}
 RESULTS=${RESULTS:-test-results}
 PAGES="magtag_page fat_page fat_persist custom_builder realpins_page webcam_page libinstall_page isolation_page memory_page site_page"
-HELPERS="flaky_part worker_lines"       # (sim_tests/browser's modules the page tests import: not tests)
+HELPERS="flaky_part worker_lines browser"   # (sim_tests/browser's modules the page tests import: not tests)
 
+PAGES_ONLY=0
+[ "${1:-}" = --pages ] && PAGES_ONLY=1
+BROWSER=${CPWASM_BROWSER:-electron}
 if [ "${1:-}" = --list ]; then
   grep -oE '(sim_tests/[A-Za-z0-9_./-]+/|tests/|mcp/)test_[A-Za-z0-9_]+\.mjs' "$SELF" | sort -u
   for p in $PAGES; do echo "sim_tests/browser/$p.mjs"; done
@@ -59,9 +67,19 @@ fi
 
 status=0
 electron_version() { node -e "console.log(require('$1/node_modules/electron/package.json').version)" 2>/dev/null || echo '?'; }
+pw_version() { node -e "const b = require('$ELECTRON_DIR/node_modules/playwright-core/browsers.json').browsers.find((x) => x.name === '$1'); console.log(b?.browserVersion || '?')" 2>/dev/null || echo '?'; }
+# The page tests' browser: electron<version> (no ELECTRON_DIR: electronnone, no page tests), or firefox<version> etc.
+browser_label() {
+  [ -n "${ELECTRON_DIR:-}" ] || { echo electronnone; return; }
+  case $BROWSER in
+    electron) echo "electron$(electron_version "$ELECTRON_DIR")" ;;
+    chromium) if [ -n "${CPWASM_BROWSER_PATH:-}" ]; then echo "chrome$("$CPWASM_BROWSER_PATH" --version | grep -oE '[0-9][0-9.]+' | head -1)"; else echo "chromium$(pw_version chromium)"; fi ;;
+    *) echo "$BROWSER$(pw_version "$BROWSER")" ;;
+  esac
+}
 # The journal: each finished test, for this commit and runtime ($RESULTS/<commit>-<node>-<electron>.tsv: label, 0
 # passed or 1 failed, its result line).  A new commit, Node or Electron gets a new one.
-key="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)-node$(node --version)-electron$([ -n "${ELECTRON_DIR:-}" ] && electron_version "$ELECTRON_DIR" || echo none)"
+key="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)-node$(node --version)-$(browser_label)"
 mkdir -p "$RESULTS"
 journal="$RESULTS/$key.tsv"
 [ "${FRESH:-0}" = 1 ] && rm -f "$journal"
@@ -127,7 +145,8 @@ syntax_check() {
   for f in $(git ls-files '*.py' | grep -v '^lib/'); do python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$f" 2>/dev/null || { echo "doesn't parse: $f"; bad=1; }; done
   return $bad
 }
-# A page test in Electron (xvfb-run where there is one): its last "== " line is its result.
+# A page test in Electron, or CPWASM_BROWSER's browser (xvfb-run where there is one): its last "== " line is its result
+# ("== skipped: why", what the browser can't do, recorded as skipped).
 page_test() {
   local label=$1 pt=$2 out plog; shift 2
   printf '   %-48s ' "$label"
@@ -139,7 +158,7 @@ page_test() {
   fresh_profile
   ELECTRON_DIR="$ELECTRON_DIR" limited "${run[@]}" > "$plog" 2>&1; [ $? = 124 ] && echo "== timed out after $TEST_TIMEOUT s (it didn't end)" >> "$plog"
   out=$(grep -v "ERROR:\|WARNING:" "$plog" | grep '^== ' | tail -1); echo "$out"
-  case $out in *"all passed"*) record "$label" 0 "$out" ;;
+  case $out in *"all passed"*|"== skipped"*) record "$label" 0 "$out" ;;
     *) record "$label" 1 "$out"; status=1; grep '^FAIL' "$plog" | cut -c1-300 | sed 's/^/      /' ;; esac
 }
 
@@ -156,7 +175,9 @@ if [ -n "$unlisted" ]; then echo "   not in $SELF:$unlisted"; status=1; failures
 # The temp directory as the tests find it: they must leave it so (each removes what it makes: sim_tests' tmpdir module).
 TMP_BEFORE=$(ls -A "${TMPDIR:-/tmp}" | sort)
 
-log "tests: Node $(node --version)${ELECTRON_DIR:+, Electron $(electron_version "$ELECTRON_DIR")}; targets: $TARGETS"
+if [ "$BROWSER" = electron ]; then log "tests: Node $(node --version)${ELECTRON_DIR:+, Electron $(electron_version "$ELECTRON_DIR")}; targets: $TARGETS"
+else log "tests: Node $(node --version), the pages in $(browser_label)$([ $PAGES_ONLY = 1 ] && echo ' (the page tests alone)'); targets: $TARGETS"; fi
+if [ $PAGES_ONLY = 0 ]; then
 cmd_test "the pin tables up to date" node tools/gen-pin-tables.mjs --check
 cmd_test "every JavaScript and Python file parses" syntax_check
 if has standard; then
@@ -303,6 +324,7 @@ if [ -n "${MCP_TEST:-}" ]; then
     node_test "MCP server, end to end" mcp/test_mcp.mjs
   else echo "   MCP test skipped: it needs every target"; fi
 fi
+fi   # (PAGES_ONLY)
 if [ -n "${ELECTRON_DIR:-}" ]; then
   if [ $all = 1 ]; then
     (cd mcp && npm install --no-audit --no-fund >/dev/null)      # (the MagTag page's MCP check uses mcp/'s SDK)
