@@ -271,7 +271,7 @@ jobs:
           key: adafruit-bundle-py-${{ env.BUNDLE_DATE }}
       - name: The site (tools/make_site.sh)
         run: tools/make_site.sh "$RUNNER_TEMP/site" --source "${{ github.server_url }}/${{ github.repository }}/tree/${{ github.ref_name }}/ports/wasm"
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site
 
@@ -290,4 +290,4 @@ jobs:
       cancel-in-progress: false   # (a deployment under way finishes)
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

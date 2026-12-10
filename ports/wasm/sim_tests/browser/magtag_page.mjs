@@ -87,9 +87,27 @@ const mcpStreamCut = (e) => /ERR_INCOMPLETE_CHUNKED_ENCODING/.test(e) && /\/page
 const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/^Failed to load resource.*404/.test(e) && skip-- > 0) && !mcpStreamCut(e)); };
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; workerLines.report(); } };
-const waitFor = (fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
+// (60 s unless a wait says otherwise: a board's first load compiles its firmware, and 20 s ran out once on GitHub,
+// for the PyPortal Titano under Electron 33.)
+const waitFor = (fn, arg, timeout = 60000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
 const shot = async (name) => { if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, name) }); } };
 const glass = () => page.evaluate(() => Array.from(magtag.devices.panel.landscape().levels));
+// A wait that runs out, or anything else thrown, stops the test: it says so as a FAIL line, with the page as it stood
+// (where, its status, the console's end, a screenshot: stopped.png), and ends with the result line the runner reads.
+// (Before, it stopped with only Node's stack: no result line, and nothing of the page.)
+process.on('uncaughtException', async (e) => {
+    console.log(`FAIL the test stopped: ${String(e?.message || e).split('\n')[0]}`);
+    try {
+        const at = await page.evaluate(() => ({ where: location.search, status: document.getElementById('status')?.textContent,
+            console: (document.getElementById('console')?.textContent || '').slice(-600) }));
+        console.log(`   the page: ${at.where}\n   its status: ${at.status}\n   the console's end:\n${at.console.replace(/^/gm, '      ')}`);
+        await shot('stopped.png');
+    } catch { /* (the page gone too) */ }
+    workerLines.report();
+    console.log(e?.stack || e);
+    console.log('== FAILED (the test stopped)');
+    process.exit(1);
+});
 
 console.log('browser:', await page.evaluate(() => navigator.userAgent));
 
