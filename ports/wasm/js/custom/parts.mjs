@@ -164,7 +164,8 @@ export const PARTS = {
     rotary_encoder: {
         title: 'Rotary encoder (A, B and an optional push switch)', pins: { a: 'digital', b: 'digital', button: 'digital?' },
         options: { detents_per_turn: 20 },
-        attach: (bus, g, o) => bus.addPinDevice(new RotaryEncoder(g.a, g.b, { detentsPerTurn: o.detents_per_turn, switchPin: g.button ?? null })),
+        // (Told of each pin read, as the CPX's is: a turn's quarter steps are applied as the program reads the A pin.)
+        attach: (bus, g, o) => bus.addReadListener(bus.addPinDevice(new RotaryEncoder(g.a, g.b, { detentsPerTurn: o.detents_per_turn, switchPin: g.button ?? null }))),
         controls: [{ kind: 'button', label: '⟲ one detent', act: (d) => d.turn(-1) }, { kind: 'button', label: '⟳ one detent', act: (d) => d.turn(1) },
             { kind: 'hold', label: 'Press', down: (d) => d.press(true), up: (d) => d.press(false), when: (g) => g.button !== undefined }],
     },

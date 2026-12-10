@@ -259,7 +259,8 @@ await page.mouse.down();
 for (let a = 0; a <= 90; a += 10) { const t = (a - 90) * Math.PI / 180; await page.mouse.move(dcx + r * Math.cos(t), dcy + r * Math.sin(t)); }
 await page.mouse.up();
 await waitFor(() => /position 5/.test(document.getElementById('console').textContent));
-check(true, 'CPX Parts card: dragging the dial a quarter turn clockwise moves rotaryio to 5 detents');
+const dialCount = await page.$eval('.dial-count', (el) => el.textContent);   // (said 0 before 478: the count the program had applied, when the dial was turned)
+check(/turned 5 detents/.test(dialCount), `CPX Parts card: dragging the dial a quarter turn clockwise moves rotaryio to 5 detents, and the dial says "${dialCount}"`);
 await shot('11-cpx-parts-dial.png');
 // The Crickit: a program that talks to its seesaw gets one (auto-attached,
 // announced), and the panel shows the servo it set (raw seesaw writes: 50 Hz,

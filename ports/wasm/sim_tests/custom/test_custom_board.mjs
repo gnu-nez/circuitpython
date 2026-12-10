@@ -57,6 +57,33 @@ check(readCustomBoard(good).ok && JSON.stringify(await decodeCustomBoard(await e
     sim.close();
 }
 
+// A rotary encoder on a custom board: turned three detents, then one back, rotaryio counts them; its push switch
+// reads low while pressed.  (Before 478 the part wasn't told of the program's pin reads, so a turn never reached it.)
+{
+    const drive = tempDir('cb-enc-');
+    writeFileSync(path.join(drive, 'code.py'), ['import time, board, rotaryio, digitalio',
+        'enc = rotaryio.IncrementalEncoder(board.GP10, board.GP11)', 'sw = digitalio.DigitalInOut(board.GP12)', 'sw.pull = digitalio.Pull.UP',
+        'print("ready", enc.position, sw.value)', 'last = 0', 't = time.monotonic()',
+        'while time.monotonic() - t < 6 and not (last == 2 and not sw.value):',
+        '    if enc.position != last:', '        last = enc.position', '        print("position", last)', '    time.sleep(0.005)',
+        'print("end", enc.position, "pressed" if not sw.value else "released")'].join('\n'));
+    const sim = new Simulator({ drive, custom: { format: FORMAT, name: 'Encoder', base: 'raspberry_pi_pico2_w',
+        parts: [{ id: 'knob', type: 'rotary_encoder', pins: { a: 'GP10', b: 'GP11', button: 'GP12' } }] } });
+    await sim.start();
+    sim.runFile('/code.py');
+    const knob = sim.devices.custom.knob, t0 = performance.now();
+    let step = 0;
+    while (!/end|Error/.test(sim.log) && performance.now() - t0 < 15000) {
+        if (step === 0 && /ready 0 True/.test(sim.log)) { knob.turn(3); step = 1; }
+        else if (step === 1 && /position 3/.test(sim.log)) { knob.turn(-1); step = 2; }
+        else if (step === 2 && /position 2/.test(sim.log)) { knob.press(true); step = 3; }
+        await new Promise((r) => setTimeout(r, 20));
+    }
+    check(/position 3[\s\S]*position 2[\s\S]*end 2 pressed/.test(sim.log) && knob.turned === 2,
+        `a custom board's rotary encoder: three detents and one back reach rotaryio, the switch reads pressed (${(sim.log.match(/position -?\d+|end .*/g) || []).join(', ') || sim.log.slice(-160)})`);
+    sim.close();
+}
+
 // The Node runner: --custom.
 {
     const build = path.join(root, 'build-raspberry_pi_pico2_w-browser', 'circuitpython.wasm');

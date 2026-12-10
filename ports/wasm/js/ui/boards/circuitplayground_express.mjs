@@ -35,12 +35,12 @@ function createDial(container, encoder) {
       <div><button type="button" data-turn="-1">⟲ one step</button> <button type="button" data-turn="1">⟳ one step</button> <button type="button" class="dial-press" hidden title="Hold to press the encoder's switch">press</button></div>
       <div class="muted dial-count"></div>`;
     const svg = container.querySelector('svg'), mark = container.querySelector('.dial-mark');
-    let angle = 0, drag = null;
+    let angle = 0, drag = null, turned = 0;       // (turned: by the person, here; the encoder applies it as the program reads)
     const show = () => {
         mark.setAttribute('transform', `rotate(${angle})`);
-        container.querySelector('.dial-count').textContent = `on ${encoder.pads.join(' + ')} · turned ${encoder.turned} detents`;
+        container.querySelector('.dial-count').textContent = `on ${encoder.pads.join(' + ')} · turned ${turned} detents`;
     };
-    const turnBy = (detents) => { if (detents) { encoder.turn(detents); angle += detents * 18; show(); } };
+    const turnBy = (detents) => { if (detents) { encoder.turn(detents); turned += detents; angle += detents * 18; show(); } };
     const at = (e) => { const r = svg.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
     svg.addEventListener('pointerdown', (e) => { svg.setPointerCapture(e.pointerId); drag = { last: at(e), acc: 0 }; });
     svg.addEventListener('pointermove', (e) => {
