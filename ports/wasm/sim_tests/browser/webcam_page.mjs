@@ -64,7 +64,8 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') pageErrors.push(`${m.type()}: ${m.text()}`); });
-const videoState = () => page.evaluate(() => { const v = document.querySelector('video'); return { mediaDevices: Boolean(navigator.mediaDevices?.getUserMedia), stub: window.__camStub ?? null,
+const videoState = () => page.evaluate(() => { const v = document.querySelector('video'); const t = v?.srcObject?.getVideoTracks?.()[0];
+    return { mediaDevices: Boolean(navigator.mediaDevices?.getUserMedia), stub: window.__camStub ?? null, track: t ? { state: t.readyState, muted: t.muted, enabled: t.enabled } : null,
     note: document.querySelector('[data-part="cam"] .part-note')?.textContent || '', video: v ? { readyState: v.readyState, paused: v.paused, size: `${v.videoWidth}x${v.videoHeight}` } : null }; });
 const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
 const { encodeCustomBoard } = await import('../../js/custom/board.mjs');
@@ -97,8 +98,12 @@ for (const mode of ['', '&worker=0']) {
     await page.click('#run');
     const pattern = await waitFrames(0, 2);
     await page.click('[data-part="cam"] button[data-control="Use webcam"]');
-    await page.waitForTimeout(1500);
-    const cam = await waitFrames(pattern ? pattern.n : 0, 3);
+    // The webcam's first frame given to the camera, waited for up to 20 s (485's run: WebKit's page mode had none
+    // after about 3 s, its video still without data; WebKitGTK 2.52 here gives one within a second in both modes):
+    // how long it took is said.
+    const clicked = Date.now();
+    const firstFrame = await page.waitForFunction(() => (sim.devices.custom.cam.webcamFrames || 0) > 0, null, { timeout: 20000 }).then(() => Date.now() - clicked, () => null);
+    const cam = await waitFrames((await lastMean())?.n ?? (pattern ? pattern.n : 0), 3);
     const frames = await page.evaluate(() => sim.devices.custom.cam.webcamFrames || 0);
     const state = await videoState();
     await page.click('[data-part="cam"] button[data-control="Test pattern"]');
@@ -115,7 +120,7 @@ for (const mode of ['', '&worker=0']) {
         continue;
     }
     check(ok,
-        `the webcam as the camera's picture (${mode ? 'page' : 'worker'} mode): pattern mean ${pattern && pattern.mean}, webcam mean ${cam && cam.mean} (${frames} frames given), the pattern again (first ${back && back.first})`);
+        `the webcam as the camera's picture (${mode ? 'page' : 'worker'} mode): pattern mean ${pattern && pattern.mean}, webcam mean ${cam && cam.mean} (${frames} frames given, the first ${firstFrame === null ? 'not within 20 s' : `${(firstFrame / 1000).toFixed(1)} s after the click`}), the pattern again (first ${back && back.first})`);
 }
 await app.close();
 server.close();

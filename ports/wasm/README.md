@@ -49,7 +49,8 @@ MCP_TEST=1 ELECTRON_DIR=/path/to/electron tools/run_tests.sh
 and `playwright-core` installed for the page tests, `xvfb-run` on Linux), and keeps
 each test's output in `test-results/`.
 
-The page tests also run in Firefox and WebKit (Safari's engine), in CI's "browsers" job:
+The page tests also run in Firefox and WebKit (Safari's engine), in CI's "browsers" job
+(Firefox's must pass; WebKit's may still fail while its webcam test is looked into):
 
 ```bash
 npm install playwright-core && npx playwright-core install --with-deps firefox webkit   # in a folder of their own

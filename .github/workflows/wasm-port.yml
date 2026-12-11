@@ -194,12 +194,13 @@ jobs:
 
   browsers:
     # The page tests in the other engines the hosted site's visitors use: Firefox, and WebKit (Safari's), with
-    # Playwright's builds of them (sim_tests/browser/browser.mjs; tools/run_tests.sh --pages).  Not yet a
-    # condition of the site's publishing: each engine's differences are being fixed.
+    # Playwright's builds of them (sim_tests/browser/browser.mjs; tools/run_tests.sh --pages).  Firefox's must
+    # pass (the run is red if it doesn't); WebKit's not yet (its webcam test is being looked into).  Neither is
+    # yet a condition of the site's publishing.
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    continue-on-error: true       # (not yet a condition: the run passes without it, as the site's publishing does)
+    continue-on-error: ${{ matrix.browser == 'webkit' }}
     strategy:
       fail-fast: false
       matrix:
