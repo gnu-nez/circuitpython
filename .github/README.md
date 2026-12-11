@@ -143,7 +143,7 @@ analyzer its precise clock), build it as [`ports/wasm/README.md`](../ports/wasm/
 
 ## Tested
 
-Every push builds all 14 targets and runs every test, twice: once with Node 22 and Electron 33, once with Node 26 and
+Every change builds all 14 targets and runs every test, twice: once with Node 22 and Electron 33, once with Node 26 and
 Electron 45 ([the workflow](workflows/wasm-port.yml)). The tests cover each board's own test suite, CircuitPython's
 own tests where they apply, the page in a real browser, the MCP server, and the website as it's published.
 

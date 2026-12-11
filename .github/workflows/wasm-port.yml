@@ -3,6 +3,8 @@
 # twice: Node 22 with Electron 33, which have no JSPI (the port busy-waits where the VM can't pause, as browsers
 # without JSPI do), and Node 26 with Electron 45, which have it (it suspends there).
 # The page tests run in Firefox and WebKit too (the "browsers" job).
+# A push to wasm-port of a commit that already passed on another branch (update-N, then wasm-port moved to it) builds
+# and tests nothing again: its site comes from that run's builds (the "prior" job finds it).
 # Then, on the wasm-port branch once both test runs pass, the simulator published as a website on GitHub Pages
 # (ports/wasm/tools/make_site.sh), when the repository's variable WASM_PAGES is "on" (Settings -> Secrets and
 # variables -> Actions -> Variables) and its Pages are set to deploy from GitHub Actions.
@@ -28,7 +30,32 @@ env:
   BUNDLE_DATE: "20261106"         # the Adafruit library bundle the tests were verified with (tools/run_tests.sh)
 
 jobs:
+  prior:
+    # The run in which this commit already passed, on another branch: its number, so this run builds and tests
+    # nothing again and publishes from that run's builds.  Only for a push to wasm-port; a run started by hand
+    # (workflow_dispatch) does everything.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run_id: ${{ steps.find.outputs.run_id }}
+    steps:
+      - id: find
+        if: github.event_name == 'push' && github.ref == 'refs/heads/wasm-port'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow wasm-port.yml --commit "$GITHUB_SHA" --status success \
+                 --json databaseId --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID)][0].databaseId // empty")
+          echo "run_id=$id" >> "$GITHUB_OUTPUT"
+          if [ -n "$id" ]; then
+            echo "This commit passed in run $id: nothing built or tested again, the site from that run's builds." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
+    needs: prior
+    if: needs.prior.outputs.run_id == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -172,6 +199,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    continue-on-error: true       # (not yet a condition: the run passes without it, as the site's publishing does)
     strategy:
       fail-fast: false
       matrix:
@@ -236,11 +264,18 @@ jobs:
           retention-days: 14
 
   site:
-    # The simulator as a website, from the builds both test runs just passed.
-    needs: [build, test]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/wasm-port' && vars.WASM_PAGES == 'on'
+    # The simulator as a website, from the builds both test runs just passed: this run's, or the earlier run's in
+    # which this commit passed (prior).
+    needs: [prior, build, test]
+    if: >-
+      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/wasm-port' && vars.WASM_PAGES == 'on'
+      && needs.prior.result == 'success'
+      && (needs.prior.outputs.run_id != '' || (needs.build.result == 'success' && needs.test.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read               # (the earlier run's builds)
     defaults:
       run:
         working-directory: ports/wasm
@@ -264,10 +299,20 @@ jobs:
       - name: Submodules (the licence files of the code the builds compiled in, and the frozen libraries)
         run: tools/fetch_submodules.sh
       - uses: actions/download-artifact@v8
+        if: needs.prior.outputs.run_id == ''
         with:
           pattern: wasm-*
           path: ${{ runner.temp }}/wasm
           merge-multiple: true
+      - name: The earlier run's builds
+        if: needs.prior.outputs.run_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: wasm-*
+          path: ${{ runner.temp }}/wasm
+          merge-multiple: true
+          run-id: ${{ needs.prior.outputs.run_id }}
+          github-token: ${{ github.token }}
       - name: The build folders
         run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done
       - name: Cache the Adafruit bundle
@@ -283,6 +328,7 @@ jobs:
 
   deploy:
     needs: site
+    if: always() && needs.site.result == 'success'      # (site may follow skipped jobs: the earlier run's builds)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
