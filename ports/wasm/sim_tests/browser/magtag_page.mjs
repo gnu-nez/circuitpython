@@ -73,8 +73,15 @@ const T0 = Date.now();
 const errors = [];
 // Each error with the page it happened on (and where), to find it again.
 const errWhere = () => page.url().replace(/^https?:\/\/[^/]+/, '');
-page.on('pageerror', (e) => errors.push(`${String(e)} [${errWhere()}${e.stack ? ' ' + e.stack.split('\n').slice(1, 3).map((l) => l.trim()).join(' ') : ''}]`));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} [${errWhere()} ${m.location()?.url?.replace(/^https?:\/\/[^/]+/, '') || ''}:${m.location()?.lineNumber ?? ''}]`); });
+// (And whether the page was being left: from the test's goto or reload, or the main frame's navigation request (a
+// click that navigates), until the next page has loaded.)
+let leaving = false;
+for (const k of ['goto', 'reload']) { const f = page[k].bind(page); page[k] = (...a) => { leaving = true; return f(...a); }; }
+page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) leaving = true; } catch { /* a service worker's */ } });
+page.on('load', () => { leaving = false; });
+const LEFT = ' (as the page was left)';
+page.on('pageerror', (e) => errors.push(`${String(e)} [${errWhere()}${e.stack ? ' ' + e.stack.split('\n').slice(1, 3).map((l) => l.trim()).join(' ') : ''}]${leaving ? LEFT : ''}`));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} [${errWhere()} ${m.location()?.url?.replace(/^https?:\/\/[^/]+/, '') || ''}:${m.location()?.lineNumber ?? ''}]${leaving ? LEFT : ''}`); });
 // The page probes a board's build locations with HEAD requests; a missing one
 // is expected (Chromium still logs it as an error).
 let probes404 = 0;
@@ -85,7 +92,12 @@ page.on('response', (r) => {
 // middle of a message: the browser logs ERR_INCOMPLETE_CHUNKED_ENCODING for /page/events.  That's
 // the test's server going away, not the page.)
 const mcpStreamCut = (e) => /ERR_INCOMPLETE_CHUNKED_ENCODING/.test(e) && /\/page\/events/.test(e);
-const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/^Failed to load resource.*404/.test(e) && skip-- > 0) && !mcpStreamCut(e)); };
+// (Firefox, a page being left whose worker was in a frame: the worker is stopped mid-frame, and Firefox reports
+// "uncaught exception: undefined" where the frame was called (js/jspi.mjs, the promising frame): an exception with no
+// value, the engine's own stopping of the worker, which no code of the page throws.  488's run, once, leaving the
+// RFM69 Feather's page.  Set aside, and said, only so: from that file, as the page was left.)
+const leftWorker = (e) => /^JavaScript Error: "uncaught exception: undefined" \{file: "[^"]*\/js\/jspi\.mjs"/.test(e) && e.endsWith(LEFT);
+const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/^Failed to load resource.*404/.test(e) && skip-- > 0) && !mcpStreamCut(e) && !leftWorker(e)); };
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; workerLines.report(); } };
 // (60 s unless a wait says otherwise: a board's first load compiles its firmware, and 20 s ran out once on GitHub,
@@ -1719,7 +1731,11 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         `keys pressed on the page (x, y and Tab on a button) aren't typed into the board, and "ok" is then sent on the serial input line: in the worker mode ${says(seen.worker)}; on the page's own thread ${says(seen['worker=0'])}`);
 }
 
-check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}`);
+{
+    const setAside = errors.filter(leftWorker);
+    check(realErrors().length === 0, `no page errors${realErrors().length ? ': ' + realErrors().join(' | ') : ''}${setAside.length
+        ? ` (set aside: ${setAside.length} from a worker stopped mid-frame as its page was left: ${setAside.join(' | ')})` : ''}`);
+}
 await app.close();
 server.close();
 console.log(`(${Math.round((Date.now() - T0) / 1000)} s)`);
