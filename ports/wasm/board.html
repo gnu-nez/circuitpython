@@ -427,6 +427,13 @@ function mountNetworkCard() {
 // with the Drive card's Edit (editingFile, saved with the bar's Save).
 let savingDrive = null;               // a save of the kept drive in progress (a promise), which Start fresh waits for
 let pageLeaving = false;              // the page is going (Start fresh, Load, a demo's way back): no more saving the drive
+// The page is being left: from beforeunload (Firefox stops the page's fetches after it, when a navigation starts, well
+// before pagehide), or pagehide; again here when it shows (from the back-forward cache), or a little after a
+// beforeunload that didn't leave (the page's timers stop once it's gone).
+let unloading = false, unloadingTimer = 0;
+addEventListener('beforeunload', () => { unloading = true; clearTimeout(unloadingTimer); unloadingTimer = setTimeout(() => { unloading = false; }, 3000); });
+addEventListener('pagehide', () => { unloading = true; clearTimeout(unloadingTimer); });
+addEventListener('pageshow', () => { unloading = false; });
 let demoRanOnFat = false;             // a demo ran on a FAT build's drive since the page loaded
 const DRIVE_CODE = '__drive__';
 let editingFile = null;
@@ -552,6 +559,18 @@ async function applySpeed() {
     speedSet = want;
     speedResult = { ...r, target: realSpeed(entry.id) };
     $('speed').title = `about the real board: ~${Math.round((r.measured || 0) / 1000)}k simple loop iterations a second (the real board's estimated at ~${Math.round(realSpeed(entry.id) / 1000)}k)`;
+}
+
+// A run that fails says so; one cut short by leaving the page doesn't: Firefox rejects the fetches a navigation stops,
+// "NetworkError when attempting to fetch resource", a page error if nothing catches it.
+function runCaught() {
+    run().catch(async (e) => {
+        // (A moment's wait first: a navigation that stopped the fetch may still be on its way.)
+        if (!unloading) await new Promise((r) => setTimeout(r, 500));
+        if (unloading) return;
+        setStatus(`Run failed: ${e?.message || e}`, 'error');
+        console.error(`Run failed: ${e?.message || e}`, e);
+    });
 }
 
 async function run() {
@@ -877,7 +896,7 @@ function mountDriveCard() {
         }
         // Auto-reload, as a board does when a file is saved to CIRCUITPY: a
         // running program starts again (with the new files).
-        if (/Running/.test($('status').textContent)) { writeConsole('\nCode stopped by auto-reload. Reloading soon.\n'); run(); }
+        if (/Running/.test($('status').textContent)) { writeConsole('\nCode stopped by auto-reload. Reloading soon.\n'); runCaught(); }
     };
     $('run').addEventListener('click', () => setTimeout(refresh, 300));
     refresh();
@@ -1172,7 +1191,7 @@ async function start() {
         applyMemory();
         $('memory').onchange = () => { try { localStorage.setItem('cpwasm-memory', $('memory').value); } catch { /* no storage */ } applyMemory(); };
     }
-    $('run').onclick = () => { startAudio(); run(); };
+    $('run').onclick = () => { startAudio(); runCaught(); };
     if (audio) $('soundWrap').hidden = false;
     $('stop').onclick = () => { debugCard?.beforeRun(); board.ctrlC(); setStatus('Stopped'); };
     $('reset').onclick = async () => {
@@ -1209,7 +1228,7 @@ async function start() {
         requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
-    if (params.has('autorun')) run();
+    if (params.has('autorun')) runCaught();
 }
 start().catch((e) => { setStatus('Failed to start: ' + e.message, 'error'); console.error(`Failed to start: ${e.message}`, e); });
 </script>

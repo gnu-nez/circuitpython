@@ -36,6 +36,7 @@ export function mountPartsCard(parent, { board, devices }) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.dataset.control = typeof c.label === 'function' ? c.kind : c.label;
+                let note = null;                 // (a failed action's message, beside its button)
                 b.textContent = typeof c.label === 'function' ? c.label(dev) : c.label;
                 if (c.kind === 'hold') {
                     // Held while the pointer (or Space/Enter) is down; let go when it leaves, too.
@@ -47,10 +48,23 @@ export function mountPartsCard(parent, { board, devices }) {
                     b.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') down(e); });
                     b.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') up(); });
                 } else {
-                    b.addEventListener('click', () => { c.act(dev); if (c.kind === 'toggle') b.textContent = c.label(dev); });
+                    // (An action that fails says so beside its button: "Use webcam" when the browser refuses the camera.)
+                    note = document.createElement('span');
+                    note.className = 'muted part-note';
+                    note.style.cssText = 'font-size:12px;color:#c0392b';
+                    b.addEventListener('click', () => {
+                        let done;
+                        try { done = c.act(dev); } catch (e) { done = Promise.reject(e); }   // (at once, as before: a toggle's label follows it)
+                        Promise.resolve(done).then(() => { note.textContent = ''; }, (e) => {
+                            note.textContent = `${typeof c.label === 'function' ? c.kind : c.label}: ${e?.message || e}`;
+                            console.warn(`[parts] ${note.textContent}`);
+                        });
+                        if (c.kind === 'toggle') b.textContent = c.label(dev);
+                    });
                     if (c.kind === 'toggle') indicators.push(() => { b.textContent = c.label(dev); });
                 }
                 box.appendChild(b);
+                if (note) box.appendChild(note);
             } else if (c.kind === 'slider') {
                 const l = document.createElement('label');
                 l.style.cssText = 'display:flex;gap:4px;align-items:center;font-size:13px;width:100%';

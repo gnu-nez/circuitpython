@@ -1361,10 +1361,12 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const ledView = await page.evaluate(async () => {
         const { LogicRecorder } = await import('./js/analyzer/recorder.mjs');
         void LogicRecorder;
-        return { probes: sim.analyzer.state().probes, role: document.querySelector('.la-role[data-i="1"]').textContent, notes: document.querySelector('.la-notes').textContent };
+        return { probes: sim.analyzer.state().probes, role: document.querySelector('.la-role[data-i="1"]').textContent, notes: document.querySelector('.la-notes').textContent,
+            ran: /Code done running/.test(document.getElementById('console').textContent) };
     });
+    // (Whether the program ran too: 484's Firefox run left this page with the run's fetch of the demo's files still going.)
     check(ledView.probes[1] === 13 && /digital/.test(ledView.role) && /Real changes, timed as the simulator makes them/.test(ledView.notes),
-        `on the page's own thread: CH2 on the red LED from the picker (${ledView.role}); its note says how it's timed`);
+        `on the page's own thread: CH2 on the red LED from the picker (${ledView.role}); its note says how it's timed (the program ${ledView.ran ? 'ran' : 'not done yet'})`);
 }
 
 // 40. The Raspberry Pi Pico 2 W: the blink demo lights the board view's LED (board.LED, on the

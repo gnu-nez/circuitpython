@@ -1,7 +1,6 @@
-// sim_tests/browser/custom_builder.mjs — the page's custom board builder (js/ui/custom-builder.mjs),
-// as a person uses it: opened from the picker, parts added and their pins chosen, a clash said, the
-// file exported, saved and opened (the page becomes the custom board, the picker lists it), a file imported.
-//   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/custom_builder.mjs   (it serves the page itself)
+// sim_tests/browser/webcam_page.mjs — the OV5640 part's "Use webcam" on a Pico 2 W, in worker mode and the page's
+// (more below, before the checks).
+//   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/webcam_page.mjs   (it serves the page itself)
 import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import { launchBrowser, ENGINE } from './browser.mjs';
 import path from 'node:path';
@@ -30,18 +29,26 @@ const page = await app.firstWindow();
 // picture (Chromium and Firefox give their fake devices, the permission granted).
 if (ENGINE === 'webkit') {
     await page.addInitScript(() => {
-        // (Playwright's WebKit may have no navigator.mediaDevices at all: there is no capture in it.)
-        if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
-        navigator.mediaDevices.getUserMedia = async () => {
-            const c = document.createElement('canvas'), g = c.getContext('2d');
-            c.width = 320; c.height = 240;
-            c.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01';   // (in the page: WebKit captures a canvas it renders)
-            document.body.append(c);
-            let n = 0;
-            const draw = () => { g.fillStyle = 'rgb(200, 40, 40)'; g.fillRect(0, 0, 320, 240); g.fillStyle = n++ % 2 ? '#c82828' : '#be2828'; g.fillRect(0, 0, 8, 8); };
-            draw(); setInterval(draw, 50);
-            return c.captureStream(20);
+        // (Playwright's WebKit may have no navigator.mediaDevices at all: there is no capture in it.  484's run: the
+        // page got WebKit's own refusal, NotAllowedError, so the stand-in goes on the prototype too, and says whether
+        // it was asked and what failed: window.__camStub.)
+        window.__camStub = { calls: 0, error: null };
+        const stub = async () => {
+            window.__camStub.calls++;
+            try {
+                const c = document.createElement('canvas'), g = c.getContext('2d');
+                c.width = 320; c.height = 240;
+                c.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01';   // (in the page: WebKit captures a canvas it renders)
+                document.body.append(c);
+                let n = 0;
+                const draw = () => { g.fillStyle = 'rgb(200, 40, 40)'; g.fillRect(0, 0, 320, 240); g.fillStyle = n++ % 2 ? '#c82828' : '#be2828'; g.fillRect(0, 0, 8, 8); };
+                draw(); setInterval(draw, 50);
+                return c.captureStream(20);
+            } catch (e) { window.__camStub.error = String(e); throw e; }
         };
+        if (typeof MediaDevices === 'function') MediaDevices.prototype.getUserMedia = stub;
+        if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
+        navigator.mediaDevices.getUserMedia = stub;
     });
 }
 
@@ -51,13 +58,14 @@ if (ENGINE === 'webkit') {
 // twice a second, printing the mean colour.  The test pattern first; the webcam's picture after the click (the mean
 // changes, the camera counts its frames); the pattern again after "Test pattern" (the white first bar).
 //   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/webcam_page.mjs        (from ports/wasm, the Pico 2 W built)
-let failed = 0;
+let failed = 0, skipped = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 // (What the page said wrong, and its video's state, printed with a failing check: WebKit's camera gave no frames.)
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') pageErrors.push(`${m.type()}: ${m.text()}`); });
-const videoState = () => page.evaluate(() => { const v = document.querySelector('video'); return { mediaDevices: Boolean(navigator.mediaDevices?.getUserMedia), video: v ? { readyState: v.readyState, paused: v.paused, size: `${v.videoWidth}x${v.videoHeight}` } : null }; });
+const videoState = () => page.evaluate(() => { const v = document.querySelector('video'); return { mediaDevices: Boolean(navigator.mediaDevices?.getUserMedia), stub: window.__camStub ?? null,
+    note: document.querySelector('[data-part="cam"] .part-note')?.textContent || '', video: v ? { readyState: v.readyState, paused: v.paused, size: `${v.videoWidth}x${v.videoHeight}` } : null }; });
 const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
 const { encodeCustomBoard } = await import('../../js/custom/board.mjs');
 const link = await encodeCustomBoard({ format: 'cpwasm-custom-board/1', name: 'Pico 2 W with a camera', base: 'raspberry_pi_pico2_w',
@@ -99,10 +107,17 @@ for (const mode of ['', '&worker=0']) {
     const differ = pattern && cam && pattern.mean.some((v, i) => Math.abs(v - cam.mean[i]) > 20);
     const ok = pattern && pattern.first === '0xffff' && differ && frames > 0 && back && back.first === '0xffff';
     if (!ok) console.log(`   the page: ${JSON.stringify(state)}; its errors: ${pageErrors.join(' | ') || 'none'}`);
+    // (Where the browser itself can't give the stand-in a stream, Playwright's WebKit: no camera to test with, said
+    // and skipped; the page then says why beside the button, and that is checked.)
+    if (!ok && ENGINE === 'webkit' && state.stub && (state.stub.calls === 0 || state.stub.error)) {
+        skipped++;
+        check(Boolean(state.note), `(${mode ? 'page' : 'worker'} mode) no camera stream in this browser to test with (the stand-in ${state.stub.calls ? `failed: ${state.stub.error}` : 'never asked: the browser refused first'}); the page says so beside the button: "${state.note}"`);
+        continue;
+    }
     check(ok,
         `the webcam as the camera's picture (${mode ? 'page' : 'worker'} mode): pattern mean ${pattern && pattern.mean}, webcam mean ${cam && cam.mean} (${frames} frames given), the pattern again (first ${back && back.first})`);
 }
 await app.close();
 server.close();
-console.log(failed ? `== FAILED (${failed} failed)` : '== all passed (0 failed)');
+console.log(failed ? `== FAILED (${failed} failed)` : skipped === 2 ? '== skipped: no camera stream in this browser to test the webcam with (Playwright\'s WebKit)' : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);
