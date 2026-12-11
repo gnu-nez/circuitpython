@@ -5,7 +5,7 @@
 # The page tests run in Firefox and WebKit too (the "browsers" job).
 # A push to wasm-port of a commit that already passed on another branch (update-N, then wasm-port moved to it) builds
 # and tests nothing again: its site comes from that run's builds (the "prior" job finds it).
-# Then, on the wasm-port branch once both test runs pass, the simulator published as a website on GitHub Pages
+# Then, on the wasm-port branch once both test runs and both browsers pass, the simulator published as a website on GitHub Pages
 # (ports/wasm/tools/make_site.sh), when the repository's variable WASM_PAGES is "on" (Settings -> Secrets and
 # variables -> Actions -> Variables) and its Pages are set to deploy from GitHub Actions.
 name: wasm port
@@ -194,13 +194,11 @@ jobs:
 
   browsers:
     # The page tests in the other engines the hosted site's visitors use: Firefox, and WebKit (Safari's), with
-    # Playwright's builds of them (sim_tests/browser/browser.mjs; tools/run_tests.sh --pages).  Firefox's must
-    # pass (the run is red if it doesn't); WebKit's not yet (its webcam test is being looked into).  Neither is
-    # yet a condition of the site's publishing.
+    # Playwright's builds of them (sim_tests/browser/browser.mjs; tools/run_tests.sh --pages).  Both must pass,
+    # as the test runs must: the site is published only when they do.
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    continue-on-error: ${{ matrix.browser == 'webkit' }}
     strategy:
       fail-fast: false
       matrix:
@@ -265,13 +263,14 @@ jobs:
           retention-days: 14
 
   site:
-    # The simulator as a website, from the builds both test runs just passed: this run's, or the earlier run's in
-    # which this commit passed (prior).
-    needs: [prior, build, test]
+    # The simulator as a website, from the builds both test runs and both browsers just passed: this run's, or the
+    # earlier run's in which this commit passed (prior: a run that succeeded, its browsers job included).
+    needs: [prior, build, test, browsers]
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/wasm-port' && vars.WASM_PAGES == 'on'
       && needs.prior.result == 'success'
-      && (needs.prior.outputs.run_id != '' || (needs.build.result == 'success' && needs.test.result == 'success'))
+      && (needs.prior.outputs.run_id != ''
+      || (needs.build.result == 'success' && needs.test.result == 'success' && needs.browsers.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
