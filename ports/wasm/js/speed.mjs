@@ -64,6 +64,42 @@ export function frameBudget(budgetUs, sinceMs) {
     return Math.max(1, Math.min(FULL_BUDGET_US, us));
 }
 
+/**
+ * How finely the clock moves (µs): Chrome's and Node's performance.now() by microseconds; Safari's by whole
+ * milliseconds (its timer precision, cut for privacy).  The VM times its share of a frame by that clock, so with
+ * a millisecond clock a share smaller than one runs until the clock next moves: about a millisecond, whatever it
+ * was asked ("about the real board" ran the CPX at four times its speed in WebKit, the calibration's shares
+ * down to 5 µs changing nothing).  Watched for six moves, or 20 ms at most.
+ */
+export function clockStepUs(now = () => performance.now()) {
+    let last = now(), min = Infinity, moves = 0;
+    const until = last + 20;
+    while (moves < 6) {
+        const t = now();
+        if (t !== last) { min = Math.min(min, t - last); last = t; moves++; }
+        if (t >= until) break;
+    }
+    return Number.isFinite(min) ? Math.max(1, Math.round(min * 1000)) : 1000;
+}
+
+/**
+ * Shares saved up, for a clock too coarse for them: a frame's share smaller than the clock's step isn't run
+ * (next() gives null: the frame leaves the VM alone) but added to the next ones, until together they make a step;
+ * then they run as one.  The same time on average, in fewer, larger shares the clock can measure.  A fine clock
+ * (a step under 100 µs), the default share (0) and full speed: every frame's share as it comes.
+ */
+export class SharesSaved {
+    constructor(stepUs = clockStepUs()) { this.stepUs = stepUs; this.owed = 0; }
+    next(budgetUs) {
+        if (this.stepUs < 100 || !budgetUs || budgetUs >= FULL_BUDGET_US) { this.owed = 0; return budgetUs; }
+        this.owed += budgetUs;
+        if (this.owed < this.stepUs) return null;
+        const share = Math.min(FULL_BUDGET_US, this.owed);
+        this.owed = 0;
+        return share;
+    }
+}
+
 export const MARK = '\u0002speed';         // the calibration program's output line: hidden from the console
 
 /** The real board's estimated speed (loops per second), or null (the generic board). */

@@ -12,6 +12,7 @@ import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder
 import http from 'node:http';
 import { watchWorkerLines } from './worker_lines.mjs';
 import { launchBrowser } from './browser.mjs';
+import { decodePng } from './png.mjs';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -230,6 +231,8 @@ await page.dispatchEvent('.cpx-button[data-key="A"]', 'pointerup');
 await page.evaluate(() => { document.getElementById('code').value = 'from adafruit_circuitplayground import cp\ncp.play_tone(523, 0.3)\nprint("toned")'; });
 await page.click('#run');
 await waitFor(() => /toned/.test(document.getElementById('console').textContent));
+// (A context started by the click can take a moment to run: Firefox's opens the sound device first.)
+await waitFor(() => sim.audio.context?.state === 'running', null, 5000).catch(() => {});
 const tone = await page.evaluate(() => ({ last: sim.audio.status().last, context: sim.audio.context?.state }));
 check(tone.last?.frequency === 523 && tone.context === 'running', `CPX sound: play_tone(523) reaches WebAudio (${tone.last?.frequency} Hz, context ${tone.context})`);
 await page.dispatchEvent('.cpx-pad[data-pad="A1"]', 'pointerup');
@@ -900,7 +903,23 @@ check(kept.code && kept.note && reverted && driveBefore.includes('/code.py') && 
 // within a factor of two of it (the speed table's own accuracy); a slower one
 // isn't slowed at all (the budget left at full speed); in between, neither
 // far slower than it can run nor far faster than the chip.
-await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express`);
+// Then the same on the page's own thread with the clock in whole milliseconds, as Safari's is (its
+// performance.now(), cut for privacy; the VM times its share by it): a share under a millisecond is saved up
+// and run every few frames (js/speed.mjs SharesSaved).  (Before 482 each share ran until the clock moved, about
+// a millisecond: in WebKit "about the real board" put the CPX at 300k loops a second, the calibration's shares
+// down to 5 µs changing nothing.)  The clock made coarse by an init script, for pages asking ?testclock=ms: whole
+// milliseconds whose ticks fall at the frames' starts, as WebKit's do (its frames, from timers, start just after the
+// clock moves; a coarse clock ticking anywhere in a frame cost only half a millisecond on average, and didn't show
+// it).  Without the saving, this ran at 174k (shares down to 47 µs changing nothing); with it, 83k.
+await page.addInitScript(() => {
+    if (!/[?&]testclock=ms\b/.test(location.search)) return;
+    const real = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
+    let phase = real();
+    performance.now = () => phase + Math.floor(real() - phase);
+    window.requestAnimationFrame = (cb) => raf((ts) => { phase = real(); cb(ts); });
+});
+for (const [q, how] of [['', ''], ['&worker=0&testclock=ms', ' with the clock in whole milliseconds, on the page\'s own thread']]) {
+await page.goto(`${base}/board.html?safemodewait=0&board=circuitplayground_express${q}`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
 {
     const loopFor = (label, n) => `import time\nt = time.monotonic_ns()\nfor i in range(${n}):\n    pass\nprint("${label}", ${n} * 1000000000 // max(1, time.monotonic_ns() - t))\n`;
@@ -918,11 +937,13 @@ await waitFor(() => window.sim && /Ready/.test(document.getElementById('status')
     const full = await loopRate('at full speed', 300000);
     await page.evaluate(() => localStorage.clear());
     const target = cal?.target || 80000;
-    const judged = full >= 2 * target ? lps > target / 2 && lps < target * 2
+    const judged = how && full >= 2 * target ? lps > target / 2 && lps < target * 1.6     // (the coarse clock: closer, as it was 2.2x)
+        : full >= 2 * target ? lps > target / 2 && lps < target * 2
         : full < target ? cal?.budgetUs === 8000 && lps > full / 2
             : lps > Math.min(target, full) / 2 && lps < target * 2;
     check(judged && hidden && cal,
-        `board speed "about the real board" on the CPX: a loop at ${lps} iterations a second (the SAMD21's estimated ~${target / 1000}k; this computer at full speed ${full}; calibration ${cal?.rounds?.map((r) => `${r.budgetUs} µs: ${r.measured}`).join(', ')}), the measuring hidden from the console`);
+        `board speed "about the real board" on the CPX${how}: a loop at ${lps} iterations a second (the SAMD21's estimated ~${target / 1000}k; this computer at full speed ${full}; calibration ${cal?.rounds?.map((r) => `${r.budgetUs} µs: ${r.measured}`).join(', ')}), the measuring hidden from the console`);
+}
 }
 
 // 27. The MagTag on battery, a touch alarm on D10: the status line says what
@@ -1541,6 +1562,10 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
             ctx.drawImage(b, 0, 0);
             return { size: `${b.width}x${b.height}`, last: b.width >= 480 && b.height >= 360 ? [...ctx.getImageData(479, 359, 1, 1).data.slice(0, 3)].join(',') : 'outside the canvas' };
         });
+        // And what's on the screen there (WebKit reads back black a canvas the worker draws on: its screenshot is
+        // what a visitor sees): the shown canvas's bottom-right, just inside its edge.
+        const shown = decodePng(await page.locator('canvas').first().screenshot());
+        s.canvas.shown = shown.rgb(shown.width - 3, shown.height - 3).join(',');
         await done();
         // microcontroller.delay_us() waits (review finding R37: the browser's poll_oneoff, which
         // wasi-libc's nanosleep calls, did nothing, so it returned at once).
@@ -1576,9 +1601,13 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         page.on('dialog', accept);
         await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.click('#startFresh')]).catch(() => {});
         page.off('dialog', accept);
+        // (The new page ready before the next goto: its load event comes before its modules have all loaded, and
+        // leaving it then, WebKit reported each import cut short as a page error, "Importing a module script failed".)
+        await ready().catch(() => {});
     }
-    check(['worker', 'worker=0'].every((m) => seen[m].canvas.size === '480x360' && seen[m].canvas.last === '0,252,0'),
-        `the generic board's canvas: ${both(seen, (s) => `${s.canvas.size}, the display's last pixel ${s.canvas.last}`)}`);
+    const green = (rgb) => { const [r, g, b] = rgb.split(',').map(Number); return r < 40 && g > 220 && b < 40; };   // (a screenshot's colour, near 0,252,0)
+    check(['worker', 'worker=0'].every((m) => seen[m].canvas.size === '480x360' && (seen[m].canvas.last === '0,252,0' || green(seen[m].canvas.shown))),
+        `the generic board's canvas: ${both(seen, (s) => `${s.canvas.size}, the display's last pixel ${s.canvas.last} (on the screen ${s.canvas.shown})`)}`);
     check(['worker', 'worker=0'].every((m) => seen[m].delay >= 190 && seen[m].delay < 600), `microcontroller.delay_us(200000) takes ${both(seen, (s) => `${s.delay} ms`)}`);
     check(['worker', 'worker=0'].every((m) => seen[m].typed === "'caf\u00e9 \u20ac5'"), `a typed "caf\u00e9 \u20ac5" reaches input() as ${both(seen, (s) => s.typed)}`);
     check(['worker', 'worker=0'].every((m) => seen[m].reset === 'code.py ran, then "Code done running."'), `Reset on a drive from the browser's storage: ${both(seen, (s) => s.reset)}`);

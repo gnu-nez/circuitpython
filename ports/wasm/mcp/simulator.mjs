@@ -28,7 +28,7 @@ import { fetchBackend } from '../js/net/fetch-http.mjs';
 import { standinsBackend } from '../js/net/standins.mjs';
 import { ConsoleLines } from '../js/console-lines.mjs';
 import { AudioSink } from '../js/audio/sink.mjs';
-import { frameBudget, FRAME_MS } from '../js/speed.mjs';
+import { frameBudget, FRAME_MS, SharesSaved } from '../js/speed.mjs';
 
 export const PORT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -327,9 +327,12 @@ export class Simulator {
         this.pose.tick(now);
         this.bus.tick(now);
         // The board speed setting's share of this frame: by the time since the last one (js/speed.mjs).
-        const budgetUs = frameBudget(this.budgetUs || 8000, this._lastFrameMs === undefined ? FRAME_MS : now - this._lastFrameMs);
+        // (A coarse clock: a share it can't time saved up for a later frame, this one leaving the VM alone: js/speed.mjs.)
+        this._shares ??= new SharesSaved();
+        const budgetUs = this._shares.next(frameBudget(this.budgetUs || 8000, this._lastFrameMs === undefined ? FRAME_MS : now - this._lastFrameMs));
         this._lastFrameMs = now;
         if (this._serialQueue.length) this._pushSerial();     // serial input that didn't fit before
+        if (budgetUs === null) return null;
         const r = this._ex.chassis_frame(Math.floor(now * 1000), budgetUs);   // less than 8000: the board speed setting
         if (r && typeof r.then === 'function') {
             this._inFrame = r.then((v) => { this._inFrame = null; this._afterFrame(v); }, (e) => { this._inFrame = null; throw e; });

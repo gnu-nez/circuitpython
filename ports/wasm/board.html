@@ -1211,7 +1211,7 @@ async function start() {
     requestAnimationFrame(frame);
     if (params.has('autorun')) run();
 }
-start().catch((e) => { setStatus('Failed to start: ' + e.message, 'error'); console.error(e); });
+start().catch((e) => { setStatus('Failed to start: ' + e.message, 'error'); console.error(`Failed to start: ${e.message}`, e); });
 </script>
 </body>
 </html>

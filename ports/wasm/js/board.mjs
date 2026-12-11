@@ -27,7 +27,7 @@ import { Display } from './display.mjs';
 import { HardwareState, I2CDevice } from './hardware.mjs';
 import { HardwareBus } from './bus.mjs';
 import { suspender } from './jspi.mjs';
-import { frameBudget, FRAME_MS } from './speed.mjs';
+import { frameBudget, FRAME_MS, SharesSaved } from './speed.mjs';
 import { fatHost } from './fat-host.mjs';
 import { HardwareTarget, WebUSBTarget, WebSerialTarget, TeeTarget } from './targets.mjs';
 
@@ -1291,11 +1291,15 @@ export class CircuitPython {
         if (this._frameInFlight || this._crashed) return;
         const nowMs = performance.now(), nowUs = (nowMs * 1000) | 0;
         // The board speed setting's share of this frame: by the time since the last one.
-        const budgetUs = frameBudget(this.budgetUs || 0, this._lastFrameMs === undefined ? FRAME_MS : nowMs - this._lastFrameMs);
+        // (A coarse clock, Safari's: a share it can't time is saved up for a later frame, this one leaving the VM
+        // alone: js/speed.mjs SharesSaved.)
+        this._shares ??= new SharesSaved();
+        const budgetUs = this._shares.next(frameBudget(this.budgetUs || 0, this._lastFrameMs === undefined ? FRAME_MS : nowMs - this._lastFrameMs));
         this._lastFrameMs = nowMs;
         try {
             this._bus.tick(performance.now());   // device models catch up first
             if (this._serialQueue.length) this._pushSerial();   // serial input that didn't fit before
+            if (budgetUs === null) { this._flushSerial(); this._raf = this._frameRequest(); return; }
 
             // Step 1: C does all port + supervisor + VM work
             if (this._frameAsync) {
@@ -1317,7 +1321,7 @@ export class CircuitPython {
      *  doing nothing, the state still "executing".)  Reset then reloads the page. */
     _frameFailed(e) {
         if (this._crashed) return;
-        console.error('[board] frame failed:', e);
+        console.error(`[board] frame failed: ${e?.message ?? e}`, e);   // (the message in the text itself: Firefox's console shows an Error argument as "Error")
         this._stopped(e?.message || e);
     }
 

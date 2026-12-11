@@ -30,7 +30,8 @@ const page = await app.firstWindow();
 // picture (Chromium and Firefox give their fake devices, the permission granted).
 if (ENGINE === 'webkit') {
     await page.addInitScript(() => {
-        if (!navigator.mediaDevices) return;
+        // (Playwright's WebKit may have no navigator.mediaDevices at all: there is no capture in it.)
+        if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
         navigator.mediaDevices.getUserMedia = async () => {
             const c = document.createElement('canvas'), g = c.getContext('2d');
             c.width = 320; c.height = 240;
@@ -52,6 +53,11 @@ if (ENGINE === 'webkit') {
 //   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/webcam_page.mjs        (from ports/wasm, the Pico 2 W built)
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
+// (What the page said wrong, and its video's state, printed with a failing check: WebKit's camera gave no frames.)
+const pageErrors = [];
+page.on('pageerror', (e) => pageErrors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') pageErrors.push(`${m.type()}: ${m.text()}`); });
+const videoState = () => page.evaluate(() => { const v = document.querySelector('video'); return { mediaDevices: Boolean(navigator.mediaDevices?.getUserMedia), video: v ? { readyState: v.readyState, paused: v.paused, size: `${v.videoWidth}x${v.videoHeight}` } : null }; });
 const ready = () => page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
 const { encodeCustomBoard } = await import('../../js/custom/board.mjs');
 const link = await encodeCustomBoard({ format: 'cpwasm-custom-board/1', name: 'Pico 2 W with a camera', base: 'raspberry_pi_pico2_w',
@@ -86,11 +92,14 @@ for (const mode of ['', '&worker=0']) {
     await page.waitForTimeout(1500);
     const cam = await waitFrames(pattern ? pattern.n : 0, 3);
     const frames = await page.evaluate(() => sim.devices.custom.cam.webcamFrames || 0);
+    const state = await videoState();
     await page.click('[data-part="cam"] button[data-control="Test pattern"]');
     await page.waitForTimeout(500);
     const back = await waitFrames(cam ? cam.n : 0, 3);
     const differ = pattern && cam && pattern.mean.some((v, i) => Math.abs(v - cam.mean[i]) > 20);
-    check(pattern && pattern.first === '0xffff' && differ && frames > 0 && back && back.first === '0xffff',
+    const ok = pattern && pattern.first === '0xffff' && differ && frames > 0 && back && back.first === '0xffff';
+    if (!ok) console.log(`   the page: ${JSON.stringify(state)}; its errors: ${pageErrors.join(' | ') || 'none'}`);
+    check(ok,
         `the webcam as the camera's picture (${mode ? 'page' : 'worker'} mode): pattern mean ${pattern && pattern.mean}, webcam mean ${cam && cam.mean} (${frames} frames given), the pattern again (first ${back && back.first})`);
 }
 await app.close();
