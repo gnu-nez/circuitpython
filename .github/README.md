@@ -9,6 +9,10 @@ firmware freezes in, so a program written for the board runs here as it would th
 
 **Try it in your browser: [gnu-nez.github.io/circuitpython](https://gnu-nez.github.io/circuitpython/)**
 
+**Or download it to run on your own computer: [the latest release](https://github.com/gnu-nez/circuitpython/releases)**
+[![The latest release](https://img.shields.io/github/v/release/gnu-nez/circuitpython?include_prereleases&sort=date&label=download)](https://github.com/gnu-nez/circuitpython/releases)
+(the `circuitpython-wasm-…zip` under its Assets; it needs Python 3, and `START-HERE.txt` inside says how to start it)
+
 ![The MagTag in the simulator: its e-paper showing a guide's "CLEAN" image, the board drawn with its pins, and the code editor and console beside it](readme/magtag.png)
 
 ## Twelve boards
