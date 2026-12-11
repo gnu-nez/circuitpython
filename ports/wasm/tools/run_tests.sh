@@ -30,7 +30,7 @@ BUNDLE_DATE=20261106                    # the Adafruit library bundle the tests 
 ALL=$(tools/targets.sh)
 TARGETS=${TARGETS:-$ALL}
 RESULTS=${RESULTS:-test-results}
-PAGES="magtag_page fat_page fat_persist custom_builder realpins_page webcam_page libinstall_page isolation_page memory_page site_page"
+PAGES="magtag_page fat_page fat_persist custom_builder realpins_page webcam_page libinstall_page isolation_page memory_page site_page release_page"
 HELPERS="flaky_part worker_lines browser png"   # (sim_tests/browser's modules the page tests import: not tests)
 
 PAGES_ONLY=0

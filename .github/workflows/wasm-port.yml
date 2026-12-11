@@ -8,13 +8,18 @@
 # Then, on the wasm-port branch once both test runs and both browsers pass, the simulator published as a website on GitHub Pages
 # (ports/wasm/tools/make_site.sh), when the repository's variable WASM_PAGES is "on" (Settings -> Secrets and
 # variables -> Actions -> Variables) and its Pages are set to deploy from GitHub Actions.
+# A published release (Releases -> Draft a new release: a new tag starting with "v" on wasm-port) gets the simulator as
+# a download attached (ports/wasm/tools/make_release.sh: the "release" job), from the builds its commit passed with.
 name: wasm port
 
 on:
   push:
+    branches: ["**"]              # (not tags: a release's tag is the release event's, below)
     paths: ["ports/wasm/**", "py/**", "extmod/**", "shared/**", "shared-module/**", "shared-bindings/**", "supervisor/**", "lib/**", "tests/**", "mpy-cross/**", ".github/workflows/wasm-port.yml"]
   pull_request:
     paths: ["ports/wasm/**", "py/**", "extmod/**", "shared/**", "shared-module/**", "shared-bindings/**", "supervisor/**", "lib/**", "tests/**", "mpy-cross/**", ".github/workflows/wasm-port.yml"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -32,8 +37,9 @@ env:
 jobs:
   prior:
     # The run in which this commit already passed, on another branch: its number, so this run builds and tests
-    # nothing again and publishes from that run's builds.  Only for a push to wasm-port; a run started by hand
-    # (workflow_dispatch) does everything.
+    # nothing again and publishes from that run's builds (a run whose builds are still kept: 14 days; not one that
+    # published from an earlier run's, which has none of its own).  For a push to wasm-port and a published release;
+    # a run started by hand (workflow_dispatch) does everything.  A release's tag is checked first.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -41,16 +47,33 @@ jobs:
     outputs:
       run_id: ${{ steps.find.outputs.run_id }}
     steps:
+      - name: A release's tag starts with "v"
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        # (py/version.py names the firmware from `git describe --tags --match "[!v]*"`: a tag not starting with v on
+        # the commit would become the version of any build made for it, and the builds' version header would fail.)
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::The release's tag \"$TAG\" must start with v, as v10.3.2-wasm-beta.1 (letters, digits, dots, dashes and underscores). Delete the release and its tag, and make it again with such a tag."
+            exit 1
+          fi
       - id: find
-        if: github.event_name == 'push' && github.ref == 'refs/heads/wasm-port'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/wasm-port') || github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow wasm-port.yml --commit "$GITHUB_SHA" --status success \
-                 --json databaseId --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID)][0].databaseId // empty")
+          id=""
+          for r in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow wasm-port.yml --commit "$GITHUB_SHA" --status success \
+                       --json databaseId --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | .databaseId"); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/artifacts?per_page=100" \
+                 --jq '[.artifacts[] | select(.name | startswith("wasm-"))] | length > 0 and all(.expired | not)' | grep -qx true; then
+              id=$r; break
+            fi
+          done
           echo "run_id=$id" >> "$GITHUB_OUTPUT"
           if [ -n "$id" ]; then
-            echo "This commit passed in run $id: nothing built or tested again, the site from that run's builds." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "This commit passed in run $id: nothing built or tested again; the site or the release from that run's builds." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
   build:
@@ -343,3 +366,88 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  release:
+    # A published release: the simulator as a download (tools/make_release.sh: the site, serve.py, the start scripts,
+    # START-HERE.txt), from the builds the release's commit passed with (prior's run, or this run's when it had none),
+    # checked as a downloader would use it (sim_tests/browser/release_page.mjs, every board), then attached to the
+    # release as circuitpython-wasm-<tag>.zip.  The only job that may write to the repository: its releases.
+    needs: [prior, build, test, browsers]
+    if: >-
+      always() && github.event_name == 'release' && needs.prior.result == 'success'
+      && (needs.prior.outputs.run_id != ''
+      || (needs.build.result == 'success' && needs.test.result == 'success' && needs.browsers.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write             # to attach the zip to the release
+      actions: read               # (the earlier run's builds)
+    defaults:
+      run:
+        working-directory: ports/wasm
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0          # (mpy-cross's version, as the builds')
+          filter: tree:0
+      - name: The 10.3.2 tag, from CircuitPython's repository (a fork may have no tags)
+        run: git fetch --no-tags --filter=tree:0 https://github.com/adafruit/circuitpython refs/tags/10.3.2:refs/tags/10.3.2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: System packages (xvfb and Electron's libraries, for the check)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb \
+            libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libgtk-3-0t64 libgbm1 libasound2t64 libxss1 libxshmfence1 libdrm2 libxkbcommon0 libcups2t64 > /dev/null
+      - name: Python build packages
+        run: pip install -r tools/requirements-build.txt
+      - name: mpy-cross (the library installer's .mpy files)
+        run: make -C ../../mpy-cross -j"$(nproc)"
+      - name: Submodules (the licence files of the code the builds compiled in, and the frozen libraries)
+        run: tools/fetch_submodules.sh
+      - uses: actions/download-artifact@v8
+        if: needs.prior.outputs.run_id == ''
+        with:
+          pattern: wasm-*
+          path: ${{ runner.temp }}/wasm
+          merge-multiple: true
+      - name: The earlier run's builds
+        if: needs.prior.outputs.run_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: wasm-*
+          path: ${{ runner.temp }}/wasm
+          merge-multiple: true
+          run-id: ${{ needs.prior.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: The build folders
+        run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done
+      - name: Cache the Adafruit bundle
+        uses: actions/cache@v5
+        with:
+          path: ports/wasm/build-tools
+          key: adafruit-bundle-py-${{ env.BUNDLE_DATE }}
+      - name: The site (tools/make_site.sh)
+        run: tools/make_site.sh "$RUNNER_TEMP/site" --source "${{ github.server_url }}/${{ github.repository }}/tree/$TAG/ports/wasm"
+      - name: The download (tools/make_release.sh)
+        run: |
+          tools/make_release.sh "$RUNNER_TEMP/release" --site "$RUNNER_TEMP/site" --name "circuitpython-wasm-$TAG" \
+            --source "${{ github.server_url }}/${{ github.repository }}/tree/$TAG/ports/wasm"
+      - name: Electron and playwright-core, for the check
+        run: |
+          mkdir -p ~/electron && cd ~/electron && npm init -y > /dev/null
+          npm install --no-audit --no-fund electron@45.6.0 playwright-core@1.65.2 > /dev/null
+      - name: The download, used as a downloader would (sim_tests/browser/release_page.mjs)
+        run: CPWASM_RELEASE_ZIP="$RUNNER_TEMP/release/circuitpython-wasm-$TAG.zip" ELECTRON_DIR=$HOME/electron xvfb-run -a node sim_tests/browser/release_page.mjs
+      - name: Attached to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" "$RUNNER_TEMP/release/circuitpython-wasm-$TAG.zip" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "Attached circuitpython-wasm-$TAG.zip to the release $TAG." | tee -a "$GITHUB_STEP_SUMMARY"

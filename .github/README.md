@@ -138,14 +138,16 @@ and commands for chips, levels and timing for pins.
 ## Run it yourself
 
 The hosted page above needs nothing installed. To run it from your own computer (which also gives the logic
-analyzer its precise clock), build it as [`ports/wasm/README.md`](../ports/wasm/README.md) describes and serve
-`ports/wasm` with `tools/serve.py`. Prebuilt downloads are planned.
+analyzer its precise clock), download it from [the Releases page](https://github.com/gnu-nez/circuitpython/releases):
+each release has the simulator as a zip. Extract it and run its start script (`START-HERE.txt` inside says how; it
+needs Python 3). Or build it as [`ports/wasm/README.md`](../ports/wasm/README.md) describes and serve `ports/wasm`
+with `tools/serve.py`.
 
 ## Tested
 
 Every change builds all 14 targets and runs every test, twice: once with Node 22 and Electron 33, once with Node 26 and
 Electron 45 ([the workflow](workflows/wasm-port.yml)). The tests cover each board's own test suite, CircuitPython's
-own tests where they apply, the page in a real browser, the MCP server, and the website as it's published. The page
+own tests where they apply, the page in a real browser, the MCP server, the website as it's published, and the download as a release has it. The page
 tests run again in Firefox and in WebKit (Safari's engine), and the website is published only when everything passes.
 
 ## Documentation

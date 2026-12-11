@@ -7,7 +7,7 @@ boards/**/boot_out.txt
 argcheck.d
 
 # The library installer's files, made from the Adafruit bundle by tools/make_library_index.py: served beside
-# the page, never committed (the bundle is external; the release package carries them as libraries.zip).
+# the page, never committed (the bundle is external; tools/make_site.sh makes them for the website and the download).
 /libraries/
 
 # Working notes, kept outside the repository

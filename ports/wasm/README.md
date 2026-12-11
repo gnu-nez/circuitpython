@@ -65,14 +65,30 @@ library installer's files, the licence notices for all of it (`tools/make_notice
 compiled in, from its build's dependency files, the libraries frozen into it and the installer's, with the full
 licence texts), and a front page listing the boards.  Its paths are all relative, so it works in a
 subfolder, as GitHub Pages serves a repository's site (`https://<user>.github.io/<repository>/`).  CI publishes it
-there from the `wasm-port` branch once both test runs pass, when the repository's Pages are set to deploy from GitHub
-Actions and its Actions variable `WASM_PAGES` is `on`; `sim_tests/browser/site_page.mjs` checks the site as Pages
-serves it.
+there from the `wasm-port` branch once both test runs and both browsers pass, when the repository's Pages are set to
+deploy from GitHub Actions and its Actions variable `WASM_PAGES` is `on`; `sim_tests/browser/site_page.mjs` checks the
+site as Pages serves it.
 
 A static host sends no cross-origin isolation headers, so the logic analyzer times pins with the browser's coarser
 clock (about 0.1 ms; `tools/serve.py` gives about 5 us locally).  The simulated network works there through the
 browser (sites that allow it) or the Learning Guides' stand-ins; the local relay is for a page served from your own
 computer.
+
+## As a download
+
+`tools/make_release.sh OUT_DIR` makes the simulator as a zip to run on one's own computer: the site (as above, or the
+one `--site` names), `serve.py` beside it (it serves the `site/` folder next to it, cross-origin isolated, on
+localhost only: 8000 or the next free port), a start script for Windows, macOS and Linux (each runs `serve.py --open`,
+which opens the page in the browser), and `START-HERE.txt`.  It needs Python 3; the network relay isn't in it (it's
+in the source).  `sim_tests/browser/release_page.mjs` uses the zip as a downloader would: unzipped, started with
+`./start-linux.sh`, every board run in the browser, cross-origin isolated, stopped with Ctrl+C.
+
+CI makes one for each published release: Releases -> Draft a new release, a new tag starting with `v` (as
+`v10.3.2-wasm-beta.1`) on `wasm-port`, "Set as a pre-release" for a beta, Publish.  The workflow's `release` job takes
+the builds that commit passed with (or builds and tests it first), makes the site and the zip, checks the zip as
+above, and attaches it to the release as `circuitpython-wasm-<tag>.zip`.  The tag must start with `v`:
+`py/version.py` names the firmware from the latest tag that doesn't (`git describe --tags --match "[!v]*"`), so
+any other tag would become the firmware's version; the job stops with that message.
 
 ## Build targets
 
@@ -140,8 +156,8 @@ works as before.  The MCP server's `start` reports what `code.py` needs (`librar
 
 The installer's files come from the bundle: `tools/make_library_index.py --bundle <unzipped py bundle>` writes
 `libraries/` (each library as `.mpy`, compiled by CircuitPython's own `mpy-cross`, and `index.json` with each one's
-files and requirements, from the bundle's own requirements files), served beside the page; the release package carries it as
-`libraries.zip`.  Each build writes `modules.json` beside its firmware (`tools/board_modules.py`): what the board has
+files and requirements, from the bundle's own requirements files), served beside the page; the website and the
+download carry it (`tools/make_site.sh`).  Each build writes `modules.json` beside its firmware (`tools/board_modules.py`): what the board has
 built in, so the installer offers only what's missing.  Without either, the page offers nothing.
 
 ## Release and debug-info builds
