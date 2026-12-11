@@ -344,7 +344,9 @@ jobs:
           path: ports/wasm/build-tools
           key: adafruit-bundle-py-${{ env.BUNDLE_DATE }}
       - name: The site (tools/make_site.sh)
-        run: tools/make_site.sh "$RUNNER_TEMP/site" --source "${{ github.server_url }}/${{ github.repository }}/tree/${{ github.ref_name }}/ports/wasm"
+        run: |
+          tools/make_site.sh "$RUNNER_TEMP/site" --source "${{ github.server_url }}/${{ github.repository }}/tree/${{ github.ref_name }}/ports/wasm" \
+            --releases "${{ github.server_url }}/${{ github.repository }}/releases"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site

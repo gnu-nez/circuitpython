@@ -19,7 +19,8 @@ const check = (ok, what, got) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`
 
 // The site, with two of the bundle's libraries (the whole bundle takes minutes; its index is the same kind).
 const top = tempDir('site-');
-const made = spawnSync('bash', [path.join(root, 'tools/make_site.sh'), path.join(top, 'circuitpython'), '--libraries', 'neopixel'],
+const RELEASES = 'https://github.com/OWNER/REPO/releases';     // (as CI gives it: the repository's Releases page)
+const made = spawnSync('bash', [path.join(root, 'tools/make_site.sh'), path.join(top, 'circuitpython'), '--libraries', 'neopixel', '--releases', RELEASES],
     { cwd: root, encoding: 'utf8' });
 check(made.status === 0, `tools/make_site.sh made the site (${(made.stdout.trim().split('\n').pop() || '').replace(top, '<tmp>')})`, made.stderr.slice(-600));
 if (made.status !== 0) { console.log('== FAILED (1 failed)'); process.exit(1); }
@@ -57,7 +58,7 @@ try {
     await page.goto(site);
     const links = await page.$$eval('a', (as) => as.map((a) => a.getAttribute('href')));
     const all = BOARDS.every((b) => links.includes(`board.html?board=${encodeURIComponent(b.id)}`));
-    check(all && links.includes('board.html'), `the front page: "Open the simulator" and each of the ${BOARDS.length} boards linked`, links);
+    check(all && links.includes('board.html') && links.includes(RELEASES), `the front page: "Open the simulator", "Download it" (the Releases page) and each of the ${BOARDS.length} boards linked`, links);
 
     let n = 0;
     for (const b of BOARDS) {

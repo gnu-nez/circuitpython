@@ -65,9 +65,9 @@ library installer's files, the licence notices for all of it (`tools/make_notice
 compiled in, from its build's dependency files, the libraries frozen into it and the installer's, with the full
 licence texts), and a front page listing the boards.  Its paths are all relative, so it works in a
 subfolder, as GitHub Pages serves a repository's site (`https://<user>.github.io/<repository>/`).  CI publishes it
-there from the `wasm-port` branch once both test runs and both browsers pass, when the repository's Pages are set to
-deploy from GitHub Actions and its Actions variable `WASM_PAGES` is `on`; `sim_tests/browser/site_page.mjs` checks the
-site as Pages serves it.
+there from the `wasm-port` branch (its front page linking the Releases page for the download: `--releases`) once both
+test runs and both browsers pass, when the repository's Pages are set to deploy from GitHub Actions and its Actions
+variable `WASM_PAGES` is `on`; `sim_tests/browser/site_page.mjs` checks the site as Pages serves it.
 
 A static host sends no cross-origin isolation headers, so the logic analyzer times pins with the browser's coarser
 clock (about 0.1 ms; `tools/serve.py` gives about 5 us locally).  The simulated network works there through the
