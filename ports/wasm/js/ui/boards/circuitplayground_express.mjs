@@ -68,7 +68,8 @@ function createDial(container, encoder) {
 async function startRealMicrophone(dev, showLevel) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ctx = new AudioContext();
-    await ctx.resume();                  // started by the user's click, so allowed to run
+    ctx.resume().catch(() => {});        // started by the user's click, so allowed to run (not awaited: with no sound
+                                         // device it may never start, and the tap below runs once it does)
     const source = ctx.createMediaStreamSource(stream);
     const tap = ctx.createScriptProcessor(1024, 1, 1);
     const mute = ctx.createGain();
@@ -82,7 +83,7 @@ async function startRealMicrophone(dev, showLevel) {
         showLevel?.(dev.microphone.level);
     };
     source.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
-    return () => { tap.disconnect(); stream.getTracks().forEach((t) => t.stop()); ctx.close(); dev.microphone.stopFeed(); };
+    return () => { tap.disconnect(); stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); dev.microphone.stopFeed(); };
 }
 
 export function mount({ dev, pose, board, params, entry, boardArea, controls, lower }) {

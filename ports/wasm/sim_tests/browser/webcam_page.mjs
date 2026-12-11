@@ -34,6 +34,8 @@ if (ENGINE === 'webkit') {
         navigator.mediaDevices.getUserMedia = async () => {
             const c = document.createElement('canvas'), g = c.getContext('2d');
             c.width = 320; c.height = 240;
+            c.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01';   // (in the page: WebKit captures a canvas it renders)
+            document.body.append(c);
             let n = 0;
             const draw = () => { g.fillStyle = 'rgb(200, 40, 40)'; g.fillRect(0, 0, 320, 240); g.fillStyle = n++ % 2 ? '#c82828' : '#be2828'; g.fillRect(0, 0, 8, 8); };
             draw(); setInterval(draw, 50);

@@ -237,7 +237,7 @@ export class AudioSink {
     pause(id, paused) {
         const e = this.playing.get(id);
         if (!e || !this.context) return;
-        if (paused) this.context.suspend(); else this.context.resume();
+        (paused ? this.context.suspend() : this.context.resume()).catch(() => {});   // (rejected when the page goes)
     }
 
     /** What's playing now (for MCP state and tests). */

@@ -47,6 +47,11 @@ const after = await text('/code.py');
 check(duringDemo !== null && after !== duringDemo && await text('/persist.txt') === 'kept across a reload', `after the demo "${demos[0]}", the drive's code.py is the kept one again (the demo's ${duringDemo?.length} bytes gone), and /persist.txt stayed`);
 // Save to a file (the picker stands in a file in the browser's private files: the native dialog can't
 // be clicked here), kept up to date; Download; Load; Copy to drive.
+// Only where the browser has the file picker (Chrome, Edge): Firefox and Safari have none, and there the button stays
+// hidden.  (WebKit's private files, the stand-in, failed there besides: "UnknownError".)
+const native = await page.evaluate(() => ({ picker: typeof window.showSaveFilePicker === 'function', hidden: document.getElementById('driveImageSave').hidden }));
+if (!native.picker) check(native.hidden, `"Save to a file": this browser has no file picker, and the button stays hidden (${native.hidden})`);
+else {
 await page.evaluate(() => { window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('picked.img', { create: true }); });
 await page.evaluate(() => document.getElementById('driveImageSave').hidden = false);
 await page.click('#driveImageSave'); await page.waitForTimeout(600);
@@ -54,6 +59,7 @@ await page.evaluate(async () => { await sim.board.writeFile('/later.txt', 'writt
 await page.waitForTimeout(2500);
 const picked = await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle('picked.img')).getFile(); const b = new Uint8Array(await f.arrayBuffer()); return { size: b.length, hasLater: new TextDecoder('latin1').decode(b).includes('written after the file was chosen') }; });
 check(picked.size === 2097152 && picked.hasLater, `"Save to a file": the image written there (${picked.size} bytes) and kept up to date (a later file in it: ${picked.hasLater})`);
+}
 // (Electron doesn't hand a page's downloads to the test: what the button would download is read
 // from the link it clicks.)
 const dl = await page.evaluate(async () => {

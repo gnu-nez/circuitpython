@@ -335,7 +335,7 @@ fi
 
 # (Not counted: what the page tests' X server and audio leave, the system's rather than the tests': Xvfb's socket folder
 # and its lock while it shuts down, PulseAudio's runtime folder where XDG_RUNTIME_DIR isn't set.)
-left=$(comm -13 <(echo "$TMP_BEFORE") <(ls -A "${TMPDIR:-/tmp}" | sort) | grep -vE '^(\.X11-unix|\.X[0-9]+-lock|pulse-[A-Za-z0-9]+)$')
+left=$(comm -13 <(echo "$TMP_BEFORE") <(ls -A "${TMPDIR:-/tmp}" | sort) | grep -vE '^(\.X11-unix|\.X[0-9]+-lock|pulse-[A-Za-z0-9]+|systemd-private-.*)$')   # (systemd-private-: a service the system started, e.g. timedated when Firefox asked the time zone)
 if [ -z "$left" ]; then log "the temp directory as the tests found it: nothing left"
 else log "the temp directory: $(echo "$left" | wc -l | tr -d ' ') left by the tests: $(echo "$left" | head -8 | tr '\n' ' ')"; status=1; failures+=("the temp directory"); fi
 if [ $status = 0 ]; then log "all passed (results: $RESULTS/$key*)"

@@ -288,7 +288,9 @@ const audio = entry.features.includes('speaker') ? new AudioSink({
 }) : null;
 const startAudio = () => {
     if (!audio || audio.context) return;
-    try { audio.context = new AudioContext(); audio.context.resume(); } catch { /* no WebAudio */ }
+    // (resume() can wait for good: a browser with no sound device, or that wants a click first.  Firefox then
+    // rejects it when the page goes, "Navigated away from page", an error in the console if not caught.)
+    try { audio.context = new AudioContext(); audio.context.resume().catch(() => {}); } catch { /* no WebAudio */ }
 };
 
 function setStatus(text, cls = '') { $('status').textContent = text; $('status').className = cls; }

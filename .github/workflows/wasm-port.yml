@@ -193,10 +193,16 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "26"
-      - name: System packages (xvfb)
+      - name: System packages (xvfb), and a sound device for the browser
+        # (A visitor's computer has one; GitHub's has none, and without one Firefox's WebAudio never starts: a
+        # PulseAudio server with a sink that plays to nothing.)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb > /dev/null
+          sudo apt-get install -y -qq xvfb pulseaudio > /dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nowhere > /dev/null
+          pactl set-default-sink nowhere
+          pactl info | grep -i "default sink"
       - name: Python packages (the Makefile's, for the site test's site)
         run: pip install -r tools/requirements-build.txt
       - name: mpy-cross (the library installer compiles with it)

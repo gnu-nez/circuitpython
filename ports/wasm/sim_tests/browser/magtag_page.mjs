@@ -271,7 +271,8 @@ const dial = await page.locator('.dial').boundingBox();
 const dcx = dial.x + dial.width / 2, dcy = dial.y + dial.height / 2, r = dial.width * 0.35;
 await page.mouse.move(dcx, dcy - r);
 await page.mouse.down();
-for (let a = 0; a <= 90; a += 10) { const t = (a - 90) * Math.PI / 180; await page.mouse.move(dcx + r * Math.cos(t), dcy + r * Math.sin(t)); }
+// (To 99°: five detents are 90°, and a drag that ends right on 90° can fall short by a rounding, as WebKit's did: 4.)
+for (let a = 0; a <= 99; a += 9) { const t = (a - 90) * Math.PI / 180; await page.mouse.move(dcx + r * Math.cos(t), dcy + r * Math.sin(t)); }
 await page.mouse.up();
 await waitFor(() => /position 5/.test(document.getElementById('console').textContent));
 const dialCount = await page.$eval('.dial-count', (el) => el.textContent);   // (said 0 before 478: the count the program had applied, when the dial was turned)
@@ -1031,7 +1032,11 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await page.evaluate(() => {
         document.getElementById('code').value = 'import time\ndef slow():\n    for i in range(3):\n        t = time.monotonic_ns()\n        time.sleep(0.6)\n        yield i, (time.monotonic_ns() - t) // 1000\nfor i, us in slow():\n    print("gen", i, us)\nprint("nested done")\n';
         window.__longTask = 0;
-        new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__longTask = Math.max(window.__longTask, e.duration); }).observe({ type: 'longtask' });
+        // (Firefox and Safari have no Long Tasks API: there a timer every 10 ms, a task being how much longer than
+        // that it waited.)
+        window.__longTaskBy = PerformanceObserver.supportedEntryTypes?.includes('longtask') ? 'longtask' : 'timer';
+        if (window.__longTaskBy === 'longtask') new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__longTask = Math.max(window.__longTask, e.duration); }).observe({ type: 'longtask' });
+        else { let last = performance.now(); setInterval(() => { const t = performance.now(), held = t - last - 10; last = t; if (held > 50) window.__longTask = Math.max(window.__longTask, held); }, 10); }
     });
     await page.evaluate(() => { setTimeout(() => { const t = performance.now(); while (performance.now() - t < 300) { /* hold the thread */ } }, 0); });   // a task of the page's own
     await waitFor(() => window.__longTask > 0, null, 5000).catch(() => {});
@@ -1046,12 +1051,12 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await page.click('#run');
     await waitFor(() => /nested done/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
     await page.waitForTimeout(500);                 // long tasks are reported a little after they end
-    const r = await page.evaluate(() => { window.__stopRaf = true; return { text: document.getElementById('console').textContent, rafs: window.__rafs, gap: Math.round(window.__rafGap), task: Math.round(window.__longTask) }; });
+    const r = await page.evaluate(() => { window.__stopRaf = true; return { text: document.getElementById('console').textContent, rafs: window.__rafs, gap: Math.round(window.__rafGap), task: Math.round(window.__longTask), by: window.__longTaskBy }; });
     const sleeps = [...r.text.matchAll(/gen (\d) (\d+)/g)].map((m) => ({ i: Number(m[1]), ms: Number(m[2]) / 1000 }));
     const lateBy = Math.max(50, r.gap) + 50;
     const right = sleeps.length === 3 && sleeps.every((s, k) => s.i === k && s.ms >= 599 && s.ms - 600 <= lateBy) && /nested done/.test(r.text);
     check(right && probe >= 250 && (!hasJspi || r.task < 200),
-        `a sleep inside a generator on the page's own thread: right (${right}: sleeps of ${sleeps.map((s) => s.ms.toFixed(1)).join(', ')} ms, each to be 600 ms and up to ${lateBy} ms late); ${hasJspi ? `with JSPI the page's thread stayed free (its longest task ${r.task} ms` : `no JSPI in this browser: as before (its longest task ${r.task} ms`}; a 300 ms loop was seen as ${probe} ms; longest gap between frames ${r.gap} ms, ${r.rafs} frames)`);
+        `a sleep inside a generator on the page's own thread: right (${right}: sleeps of ${sleeps.map((s) => s.ms.toFixed(1)).join(', ')} ms, each to be 600 ms and up to ${lateBy} ms late); ${hasJspi ? `with JSPI the page's thread stayed free (its longest task ${r.task} ms` : `no JSPI in this browser: as before (its longest task ${r.task} ms`}; a 300 ms loop was seen as ${probe} ms (by ${r.by === 'longtask' ? 'the Long Tasks API' : 'a 10 ms timer'}); longest gap between frames ${r.gap} ms, ${r.rafs} frames)`);
 }
 
 // 34. The Drive card with a program of one's own (the interval timer for the Galactic Unicorn:
