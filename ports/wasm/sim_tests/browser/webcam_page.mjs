@@ -92,7 +92,37 @@ while True:
 `;
 const lastMean = () => page.evaluate(() => { const m = [...document.getElementById('console').textContent.matchAll(/frame (\d+) mean (\d+) (\d+) (\d+) first (0x[0-9a-f]+)/g)].pop(); return m ? { n: +m[1], mean: [+m[2], +m[3], +m[4]], first: m[5] } : null; });
 const waitFrames = async (after, more = 2) => { await page.waitForFunction(([a, k]) => { const m = [...document.getElementById('console').textContent.matchAll(/frame (\d+) mean/g)].pop(); return m && +m[1] >= a + k; }, [after, more], { timeout: 20000 }).catch(() => {}); return lastMean(); };
-for (const mode of ['', '&worker=0']) {
+// In WebKit the page mode first, then the worker's, then the page's again (486's run: the page mode, second, got no
+// frame in 20 s, the worker's 14 at once; WebKitGTK 2.52 here gives both): is it the page mode, or a second stream?
+const MODES = ENGINE === 'webkit' ? ['&worker=0', '', '&worker=0'] : ['', '&worker=0'];
+// Where WebKit's video gets no frame: a fresh video on a fresh canvas stream beside it (is the page's media at all
+// working?), the main thread's timers meanwhile (is it starved?), and, in the page mode, the same with the board's
+// loop paused (does the VM on the page's thread hold the video back?).
+const mediaLook = (pageMode) => page.evaluate(async (pageMode) => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const timers = async (ms) => { let n = 0, max = 0, last = performance.now(); const end = last + ms;
+        while (performance.now() < end) { await wait(0); const t = performance.now(); max = Math.max(max, t - last); last = t; n++; } return { n, maxGapMs: Math.round(max) }; };
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = 64; c.height = 48; c.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01';
+    document.body.append(c);
+    let k = 0;
+    const draw = setInterval(() => { g.fillStyle = `rgb(${(k++ * 37) % 256}, 0, 0)`; g.fillRect(0, 0, 64, 48); }, 50);
+    const cam = document.querySelector('video');          // (the webcam's, before the fresh one is added)
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.srcObject = c.captureStream(20); v.style.cssText = c.style.cssText;
+    document.body.append(v);
+    v.play().catch(() => {});
+    const out = { running: { timers: await timers(3000), fresh: v.readyState, cam: cam?.readyState ?? null } };
+    if (pageMode) {
+        sim.board.pause();
+        out.paused = { timers: await timers(3000), fresh: v.readyState, cam: cam?.readyState ?? null };
+        sim.board.resume();
+    }
+    clearInterval(draw); v.srcObject.getTracks().forEach((t) => t.stop()); v.remove(); c.remove();
+    return out;
+}, pageMode);
+for (const [pass, mode] of MODES.entries()) {
+    const label = `${mode ? 'page' : 'worker'} mode${MODES.indexOf(mode) < pass ? ', again' : ''}`;
     await page.goto(`${base}/board.html?safemodewait=0&custom=${link}${mode}`); await ready();
     await page.evaluate((c) => { document.getElementById('code').value = c; }, code);
     await page.click('#run');
@@ -106,6 +136,8 @@ for (const mode of ['', '&worker=0']) {
     const cam = await waitFrames((await lastMean())?.n ?? (pattern ? pattern.n : 0), 3);
     const frames = await page.evaluate(() => sim.devices.custom.cam.webcamFrames || 0);
     const state = await videoState();
+    // (Before "Test pattern" stops the webcam: its video is looked at too.)
+    const look = frames === 0 && (ENGINE === 'webkit' || process.env.CPWASM_MEDIA_LOOK) ? await mediaLook(Boolean(mode)).catch((e) => String(e)) : null;
     await page.click('[data-part="cam"] button[data-control="Test pattern"]');
     await page.waitForTimeout(500);
     const back = await waitFrames(cam ? cam.n : 0, 3);
@@ -116,13 +148,14 @@ for (const mode of ['', '&worker=0']) {
     // and skipped; the page then says why beside the button, and that is checked.)
     if (!ok && ENGINE === 'webkit' && state.stub && (state.stub.calls === 0 || state.stub.error)) {
         skipped++;
-        check(Boolean(state.note), `(${mode ? 'page' : 'worker'} mode) no camera stream in this browser to test with (the stand-in ${state.stub.calls ? `failed: ${state.stub.error}` : 'never asked: the browser refused first'}); the page says so beside the button: "${state.note}"`);
+        check(Boolean(state.note), `(${label}) no camera stream in this browser to test with (the stand-in ${state.stub.calls ? `failed: ${state.stub.error}` : 'never asked: the browser refused first'}); the page says so beside the button: "${state.note}"`);
         continue;
     }
+    if (look) console.log(`   the page's media: ${JSON.stringify(look)}`);
     check(ok,
-        `the webcam as the camera's picture (${mode ? 'page' : 'worker'} mode): pattern mean ${pattern && pattern.mean}, webcam mean ${cam && cam.mean} (${frames} frames given, the first ${firstFrame === null ? 'not within 20 s' : `${(firstFrame / 1000).toFixed(1)} s after the click`}), the pattern again (first ${back && back.first})`);
+        `the webcam as the camera's picture (${label}): pattern mean ${pattern && pattern.mean}, webcam mean ${cam && cam.mean} (${frames} frames given, the first ${firstFrame === null ? 'not within 20 s' : `${(firstFrame / 1000).toFixed(1)} s after the click`}), the pattern again (first ${back && back.first})`);
 }
 await app.close();
 server.close();
-console.log(failed ? `== FAILED (${failed} failed)` : skipped === 2 ? '== skipped: no camera stream in this browser to test the webcam with (Playwright\'s WebKit)' : '== all passed (0 failed)');
+console.log(failed ? `== FAILED (${failed} failed)` : skipped === MODES.length ? '== skipped: no camera stream in this browser to test the webcam with (Playwright\'s WebKit)' : '== all passed (0 failed)');
 process.exit(failed ? 1 : 0);
