@@ -83,10 +83,12 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # (No job names of our own on the matrix jobs: GitHub's own, "build (magtag)", "test (22, 33.4.11)", "browsers
+      # (firefox)", read as plain "build", "test", "browsers" when a run skips them; a name with ${{ matrix.… }} in it
+      # is shown unexpanded then.)
       matrix:
         # tools/targets.sh's targets (tools/run_tests.sh stops if one isn't built)
         target: [standard, browser, magtag, cpx, pyportal, titano, galactic, cosmic, stellar, feather, cpb, pico2w, standard-debug, pyportal-debug]
-    name: build ${{ matrix.target }}
     defaults:
       run:
         working-directory: ports/wasm
@@ -143,7 +145,6 @@ jobs:
         include:
           - { node: "22", electron: "33.4.11" }
           - { node: "26", electron: "45.6.0" }
-    name: test (Node ${{ matrix.node }}, Electron ${{ matrix.electron }})
     defaults:
       run:
         working-directory: ports/wasm
@@ -226,7 +227,6 @@ jobs:
       fail-fast: false
       matrix:
         browser: [firefox, webkit]
-    name: pages (${{ matrix.browser }})
     defaults:
       run:
         working-directory: ports/wasm
