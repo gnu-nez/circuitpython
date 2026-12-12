@@ -42,7 +42,7 @@ try:
 except ImportError:  # not an RP2040 or RP2350 board
     rp2pio = None
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 __repo__ = "https://github.com/OWNER/CircuitPython_Galactic_Unicorn.git"
 
 _FRAMES = 14
@@ -674,8 +674,18 @@ class _Unicorn:
             self._audio.stop()
 
     def deinit(self):
+        """Turn the matrix off and free its pins.  With ``display=True`` this releases
+        the board's displays (``displayio.release_displays()``, the only way to end a
+        display in CircuitPython; on a Unicorn the matrix is the board's one display),
+        so a later ``unicorn(display=True)`` can make a new one.  A second call does nothing."""
+        if getattr(self, "_deinited", False):
+            return
+        self._deinited = True
         if self.display is not None:
+            import displayio
+
             self.display.root_group = None
+            displayio.release_displays()      # (deinitialises the matrix too, as the display's framebuffer)
             self._matrix.deinit()
         else:
             self._sm.deinit()

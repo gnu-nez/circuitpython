@@ -5,6 +5,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include <string.h>
+
 #include "py/objproperty.h"
 #include "py/runtime.h"
 #include "shared-bindings/microcontroller/Pin.h"
@@ -142,9 +144,17 @@ static MP_DEFINE_CONST_DICT(unicornmatrix_unicornmatrix_locals_dict, unicornmatr
 // from its background refresh (displayio renders the root group's changed
 // areas into get_bufinfo's buffer, then calls swapbuffers).
 
+// get_bufinfo can't raise: framebufferio calls it from the display's background
+// refresh, where nothing would catch the error (and on a real board, from the
+// displays' reset after code.py, where an uncaught error means safe mode).  A
+// deinitialised matrix gives an empty buffer instead, which framebufferio
+// takes as nothing to draw, as rgbmatrix's deinit leaves its buffer.
 static void unicornmatrix_get_bufinfo(mp_obj_t self_in, mp_buffer_info_t *bufinfo) {
     unicornmatrix_unicornmatrix_obj_t *self = MP_OBJ_TO_PTR(self_in);
-    check_for_deinit(self);
+    if (common_hal_unicornmatrix_unicornmatrix_deinited(self)) {
+        memset(bufinfo, 0, sizeof(*bufinfo));
+        return;
+    }
     *bufinfo = self->bufinfo;
 }
 
