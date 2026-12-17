@@ -4,3 +4,4 @@ t03_power|USB: True 4.75 V;battery: False 3.7 V
 t04_wifi|Radio 6 byte MAC
 t05_nvm|4096 255 255;b'abc';ValueError Slice and value different lengths.
 t06_hashlib|['new'];32 b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9;a9993e364706816aba3e25717850c26c9cd0d89d;md5: Unsupported hash algorithm
+t07_rp2pio_checks|out pins 8 on 4 pins ValueError program[0] shifts out more bits than pin count;out pins 4 on 4 pins ok;out pins, no out pin ValueError Missing first_out_pin. program[0] shifts out to pin(s);out without pull ValueError Program does OUT without loading OSR;pull then out ok;in pins 2 on 1 pin ValueError program[0] shifts in more bits than pin count;jmp pin, no jmp_pin ValueError Missing jmp_pin. program[0] jumps on pin;set pins, no set pin ValueError Missing first_set_pin. program[0] sets pin(s);mov pins, no out pin ValueError Missing first_out_pin. program[0] writes pin(s);wait on a pin not ours ValueError program[0] uses extra pin

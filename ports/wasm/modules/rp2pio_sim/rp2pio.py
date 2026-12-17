@@ -34,6 +34,76 @@ def _pins_from(gpio):
     raise ValueError("Pin count too large")
 
 
+def _check_programs(programs, *, wait_gpio_pins, pins, jmp_pin, first_in_pin, in_pin_count, first_out_pin,
+                    out_pin_count, first_set_pin, auto_pull, auto_push):
+    """What CircuitPython's rp2pio checks before it starts a state machine
+    (ports/raspberrypi/common-hal/rp2pio/StateMachine.c: consider_instruction and
+    what follows it), with its messages: a program a real board refuses is refused
+    here too.  (Pimoroni's Unicorn program, "out pins, 8" on 4 row pins, passed the
+    simulator and was refused by a real Galactic Unicorn.)"""
+    has_in, has_out, has_set = first_in_pin is not None, first_out_pin is not None, first_set_pin is not None
+    used = set(pins) | set(wait_gpio_pins)
+    offset = 16 if any(p >= 32 for p in used) else 0
+    in_loaded = out_loaded = in_used = out_used = False
+    for what, program in programs:
+        if program is None:
+            continue
+        for i, word in enumerate(program):
+            kind = word & 0xE000
+            if kind == 0x8000:                                   # push / pull
+                if (word & 0xE080) == 0x8000:
+                    in_loaded = True
+                else:
+                    out_loaded = True
+            if kind == 0x0000 and (word & 0x00E0) >> 5 == 6 and jmp_pin is None:
+                raise ValueError("Missing jmp_pin. %s[%u] jumps on pin" % (what, i))
+            if kind == 0x2000:                                   # wait
+                source, index = (word & 0x0060) >> 5, word & 0x001F
+                if source == 0 and index + offset not in used:
+                    raise ValueError("%s[%u] uses extra pin" % (what, i))
+                if source == 1:
+                    if not has_in:
+                        raise ValueError("Missing first_in_pin. %s[%u] waits based on pin" % (what, i))
+                    if index >= in_pin_count:
+                        raise ValueError("%s[%u] waits on input outside of count" % (what, i))
+            if kind == 0x4000:                                   # in
+                source, count = (word & 0x00E0) >> 5, word & 0x001F
+                if source == 0:
+                    if not has_in:
+                        raise ValueError("Missing first_in_pin. %s[%u] shifts in from pin(s)" % (what, i))
+                    if count > in_pin_count:
+                        raise ValueError("%s[%u] shifts in more bits than pin count" % (what, i))
+                if auto_push:
+                    in_loaded = True
+                in_used = True
+            if kind == 0x6000:                                   # out
+                count, destination = word & 0x001F, (word & 0x00E0) >> 5
+                if destination in (0, 4):
+                    if not has_out:
+                        raise ValueError("Missing first_out_pin. %s[%u] shifts out to pin(s)" % (what, i))
+                    if count > out_pin_count:
+                        raise ValueError("%s[%u] shifts out more bits than pin count" % (what, i))
+                if auto_pull:
+                    out_loaded = True
+                out_used = True
+            if kind == 0xE000 and (word & 0x00E0) >> 5 in (0, 4) and not has_set:   # set
+                raise ValueError("Missing first_set_pin. %s[%u] sets pin(s)" % (what, i))
+            if kind == 0xA000:                                   # mov
+                source, destination = word & 0x0007, (word & 0x00E0) >> 5
+                if destination == 0 and not has_out:
+                    raise ValueError("Missing first_out_pin. %s[%u] writes pin(s)" % (what, i))
+                if source == 0 and not has_in:
+                    raise ValueError("Missing first_in_pin. %s[%u] reads pin(s)" % (what, i))
+                if destination == 6:
+                    in_loaded = True
+                elif destination == 7:
+                    out_loaded = True
+    if not in_loaded and in_used:
+        raise ValueError("Program does IN without loading ISR")
+    if not out_loaded and out_used:
+        raise ValueError("Program does OUT without loading OSR")
+
+
 class StateMachine:
     def __init__(self, program, frequency, *, init=None, may_exec=None,
                  first_out_pin=None, out_pin_count=1, initial_out_pin_state=0, initial_out_pin_direction=0xFFFFFFFF,
@@ -47,6 +117,14 @@ class StateMachine:
                  wrap_target=0, wrap=-1, offset=-1, **kwargs):
         if not 0 < len(program) <= 64:
             raise ValueError("Program size invalid")
+        _ranges = [(first, count) for first, count in ((first_out_pin, out_pin_count), (first_in_pin, in_pin_count),
+                   (first_set_pin, set_pin_count), (first_sideset_pin, sideset_pin_count), (jmp_pin, 1)) if first is not None]
+        _check_programs((("program", program), ("init", init), ("may_exec", may_exec)),
+                        wait_gpio_pins=[_gpio(p) for p in kwargs.get("wait_gpio_pins", ()) or ()],
+                        pins=[_gpio(first) + i for first, count in _ranges for i in range(count)],
+                        jmp_pin=jmp_pin, first_in_pin=first_in_pin, in_pin_count=in_pin_count,
+                        first_out_pin=first_out_pin, out_pin_count=out_pin_count, first_set_pin=first_set_pin,
+                        auto_pull=auto_pull, auto_push=auto_push)
         self._frequency = min(int(frequency), 125_000_000) if frequency else 125_000_000
         self._id = _next_id[0]
         _next_id[0] += 1

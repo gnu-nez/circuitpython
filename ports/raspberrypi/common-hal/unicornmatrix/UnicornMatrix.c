@@ -74,7 +74,7 @@ void common_hal_unicornmatrix_unicornmatrix_start(unicornmatrix_unicornmatrix_ob
         false,                                  // wait for TX stall
         false, 32, true,                        // RX (unused)
         false,                                  // not user-interruptible
-        0, 23,                                  // wrap target, wrap
+        0, 24,                                  // wrap target, wrap (the program's last instruction)
         PIO_ANY_OFFSET,
         PIO_FIFO_TYPE_DEFAULT,
         PIO_MOV_STATUS_DEFAULT, PIO_MOV_N_DEFAULT);

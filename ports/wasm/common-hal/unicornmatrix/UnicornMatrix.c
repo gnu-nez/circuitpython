@@ -34,7 +34,7 @@ void common_hal_unicornmatrix_unicornmatrix_start(unicornmatrix_unicornmatrix_ob
     char cfg[200];
     int n = snprintf(cfg, sizeof(cfg),
         "{\"frequency\":125000000,\"pins\":{\"out\":[%d,4],\"set\":[%d,3],\"sideset\":[%d,1]},"
-        "\"auto_pull\":true,\"pull_threshold\":32,\"out_shift_right\":true,\"sideset_enable\":true,\"wrap_target\":0,\"wrap\":23}",
+        "\"auto_pull\":true,\"pull_threshold\":32,\"out_shift_right\":true,\"sideset_enable\":true,\"wrap_target\":0,\"wrap\":24}",
         self->row_bit_0->number, self->column_data->number, self->column_clock->number);
     size_t len;
     const uint16_t *program = unicornmatrix_program(self, &len);

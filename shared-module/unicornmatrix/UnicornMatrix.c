@@ -24,17 +24,27 @@
 
 #define FRAMES (14)
 
-// Pimoroni's galactic_unicorn.pio, assembled.  The Cosmic and Stellar's is the
-// same but for instruction 18: out null, 16 (their padding) instead of 8.
-static const uint16_t program_galactic[24] = {
-    0x6048, 0x6008, 0x7121, 0xE004, 0x0026, 0xE005, 0xBA42, 0x7121,
-    0xE004, 0x002B, 0xE005, 0xBA42, 0x7121, 0xE004, 0x0030, 0xE005,
-    0x7A65, 0x0082, 0x6068, 0xE506, 0xE000, 0x6040, 0x0096, 0xE004,
+// Pimoroni's galactic_unicorn.pio, assembled, but for its second instruction:
+// Pimoroni's "out pins, 8" writes the row byte to the 4 row-select pins (the
+// hardware takes the low 4 bits), and CircuitPython's rp2pio refuses an OUT of
+// more bits than out_pin_count ("program[1] shifts out more bits than pin
+// count", on a real Galactic Unicorn).  Here "out pins, 4" then "out null, 4":
+// the same 8 bits taken, the same bitstream, one instruction more (so the
+// jumps' targets after it are one more, and the wrap is 24).  The Cosmic and
+// Stellar's is the same but for instruction 19: out null, 16 (their padding)
+// instead of 8.
+#define PROGRAM_LEN (25)
+static const uint16_t program_galactic[PROGRAM_LEN] = {
+    0x6048, 0x6004, 0x6064, 0x7121, 0xE004, 0x0027, 0xE005, 0xBA42,
+    0x7121, 0xE004, 0x002C, 0xE005, 0xBA42, 0x7121, 0xE004, 0x0031,
+    0xE005, 0x7A65, 0x0083, 0x6068, 0xE506, 0xE000, 0x6040, 0x0097,
+    0xE004,
 };
-static const uint16_t program_16[24] = {
-    0x6048, 0x6008, 0x7121, 0xE004, 0x0026, 0xE005, 0xBA42, 0x7121,
-    0xE004, 0x002B, 0xE005, 0xBA42, 0x7121, 0xE004, 0x0030, 0xE005,
-    0x7A65, 0x0082, 0x6070, 0xE506, 0xE000, 0x6040, 0x0096, 0xE004,
+static const uint16_t program_16[PROGRAM_LEN] = {
+    0x6048, 0x6004, 0x6064, 0x7121, 0xE004, 0x0027, 0xE005, 0xBA42,
+    0x7121, 0xE004, 0x002C, 0xE005, 0xBA42, 0x7121, 0xE004, 0x0031,
+    0xE005, 0x7A65, 0x0083, 0x6070, 0xE506, 0xE000, 0x6040, 0x0097,
+    0xE004,
 };
 
 // Pimoroni's GAMMA_14BIT (pimoroni-pico/common/pimoroni_common.hpp): (n / 255) ^ 2.2 * 16383.
@@ -64,7 +74,7 @@ static const uint16_t gamma_14bit[256] = {
 };
 
 const uint16_t *unicornmatrix_program(unicornmatrix_unicornmatrix_obj_t *self, size_t *len) {
-    *len = 24;
+    *len = PROGRAM_LEN;
     return self->frame_bytes == 60 ? program_galactic : program_16;
 }
 

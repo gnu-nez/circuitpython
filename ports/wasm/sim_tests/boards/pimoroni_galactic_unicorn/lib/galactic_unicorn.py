@@ -42,19 +42,25 @@ try:
 except ImportError:  # not an RP2040 or RP2350 board
     rp2pio = None
 
-__version__ = "0.4.1"
+__version__ = "0.4.2"
 __repo__ = "https://github.com/OWNER/CircuitPython_Galactic_Unicorn.git"
 
 _FRAMES = 14
 
 # Pimoroni's galactic_unicorn.pio (cosmic_ and stellar_unicorn.pio are the same but for
-# the padding they discard after the pixels: out null, 16), assembled with adafruit_pioasm:
+# the padding they discard after the pixels: out null, 16), assembled with adafruit_pioasm,
+# but for the row select: Pimoroni's "out pins, 8" writes the row byte to the 4 row pins
+# (the PIO takes the low 4 bits), and CircuitPython's rp2pio refuses an OUT of more bits
+# than out_pin_count ("program[1] shifts out more bits than pin count", on a real Galactic
+# Unicorn), so "out pins, 4" and "out null, 4": the same 8 bits taken, the same bitstream,
+# one instruction more.
 #
 #   .program galactic_unicorn
 #   .side_set 1 opt
 #   .wrap_target
 #     out y, 8                        ; row pixel count (minus 1)
-#     out pins, 8                     ; row select
+#     out pins, 4                     ; row select (the row byte's low 4 bits)
+#     out null, 4                     ; (its other 4, unused)
 #   pixels:
 #     out x, 1       side 0  [1]      ; blue bit
 #     set pins, 0b100                 ; data low, blank high
@@ -87,35 +93,36 @@ _PROGRAM_GALACTIC = array.array(
     "H",
     (
         0x6048,
-        0x6008,
+        0x6004,
+        0x6064,
         0x7121,
         0xE004,
-        0x0026,
+        0x0027,
         0xE005,
         0xBA42,
         0x7121,
         0xE004,
-        0x002B,
+        0x002C,
         0xE005,
         0xBA42,
         0x7121,
         0xE004,
-        0x0030,
+        0x0031,
         0xE005,
         0x7A65,
-        0x0082,
+        0x0083,
         0x6068,
         0xE506,
         0xE000,
         0x6040,
-        0x0096,
+        0x0097,
         0xE004,
     ),
 )
 
-# The Cosmic's and Stellar's: the same, discarding 16 bits of padding (instruction 18).
+# The Cosmic's and Stellar's: the same, discarding 16 bits of padding (instruction 19).
 _PROGRAM_16 = array.array("H", _PROGRAM_GALACTIC)
-_PROGRAM_16[18] = 0x6070
+_PROGRAM_16[19] = 0x6070
 
 # 8-bit level to 14-bit LED on-time: Pimoroni's GAMMA_14BIT
 # (pimoroni-pico/common/pimoroni_common.hpp), (n / 255) ** 2.2 * 16383 + 0.5,
@@ -461,7 +468,7 @@ class _Unicorn:
             pull_threshold=32,
             out_shift_right=True,
             wrap_target=0,
-            wrap=23,
+            wrap=24,
         )
         # 32-bit transfers, as Pimoroni's DMA does: rp2pio moves one element of
         # the buffer per transfer, and the FIFO takes a whole word per transfer
