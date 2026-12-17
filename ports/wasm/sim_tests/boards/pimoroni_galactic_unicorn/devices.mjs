@@ -10,7 +10,8 @@ export function setup(bus, { program }) {
     dev = attachBoard(bus);
     sink = bus.attachAudio(new AudioSink());
     if (testName(program) === 't04_dma_size') bus.addPinDevice(new At(300, () => { dev.sample = dev.matrix.rgb(5, 5).join(','); }, bus));
-    if (testName(program) === 't03_sound_light') bus.addPinDevice(new At(300, () => dev.light.setBrightness(0.1), bus));
+    // (A hand over the sensor: a real Unicorn read 272 so, against about 420 in the room, the default.)
+    if (testName(program) === 't03_sound_light') bus.addPinDevice(new At(300, () => dev.light.setBrightness(272 / 65535), bus));
     if (testName(program) === 't02_matrix') bus.addPinDevice(new At(300, () => dev.buttons.A.press(), bus));
 }
 // The displayio tests' matrix is looked at while the program runs (when it prints its last line): once

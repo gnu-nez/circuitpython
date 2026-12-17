@@ -19,9 +19,15 @@ export const PINS = {
     light: 28, ampEnable: 22, i2sData: 9, i2sBclk: 10, i2sLrclk: 11, sda: 4, scl: 5,
 };
 
+// The light sensor's reading in a lit room, as a fraction of the ADC's 65535: a real Galactic
+// Unicorn (CircuitPython 10.3.2, 2026-12-16) read 416-448 in a room, 272 with a hand over the
+// sensor, 1024 / 8866 / 56653 with a phone's flashlight brought closer: the room is low on the
+// scale, and only a light close by fills it.
+export const ROOM_LIGHT = 420 / 65535;
+
 // kind: 'galactic' (53x11), 'cosmic' (32x32) or 'stellar' (16x16): the Unicorns share
 // these pins and parts, and differ only in the matrix.
-export function attachBoard(bus, { light = 0.5, kind = 'galactic' } = {}) {
+export function attachBoard(bus, { light = ROOM_LIGHT, kind = 'galactic' } = {}) {
     const matrix = bus.addPinDevice(new GalacticUnicornMatrix({ kind }));
     const buttons = {};
     for (const [k, pin] of Object.entries(PINS.buttons)) buttons[k] = bus.addPinDevice(new Button(pin, { activeLow: true }));

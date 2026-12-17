@@ -630,7 +630,7 @@ server.registerTool('pose', {
 
 server.registerTool('sensor', {
     title: 'Set a sensor',
-    description: 'Set what a sensor senses: light (0..1 brightness; MagTag, CPX, PyPortal, Unicorns), battery (volts; MagTag), temperature (°C; CPX, PyPortal), sound (0..1 loudness at the microphone; CPX); and attached parts: moisture (the soil sensor, about 200 dry to 2000 wet), thermocouple (°C at the MCP9600 probe).',
+    description: 'Set what a sensor senses: light (0..1 brightness; MagTag, CPX, PyPortal, Unicorns; on a Unicorn a lit room reads as about 0.006, 420 of 65535), battery (volts; MagTag), temperature (°C; CPX, PyPortal), sound (0..1 loudness at the microphone; CPX); and attached parts: moisture (the soil sensor, about 200 dry to 2000 wet), thermocouple (°C at the MCP9600 probe).',
     inputSchema: z.object({ name: z.enum(['light', 'battery', 'temperature', 'sound', 'moisture', 'thermocouple']), value: z.number() }),
 }, async ({ name, value }) => guarded(async () => {
     const s = need(), d = s.devices;

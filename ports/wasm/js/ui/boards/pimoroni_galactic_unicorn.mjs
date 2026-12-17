@@ -7,6 +7,7 @@
 // state machine loops), its nine buttons (click and hold, or keys), and the
 // light sensor.
 
+import { ROOM_LIGHT } from '../../boards/pimoroni_galactic_unicorn.mjs';
 
 const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
 const BUTTONS = [['A', 'A', 'a'], ['B', 'B', 'b'], ['C', 'C', 'c'], ['D', 'D', 'd'], ['SLEEP', 'Sleep', 's'],
@@ -22,7 +23,7 @@ export function mount({ dev, boardArea, controls }) {
       </div></div>`));
     controls.append(html(`
       <span class="muted">Light</span>
-      <div class="row"><input type="range" id="light" min="0" max="100" value="50"><span id="lightVal"></span></div>`));
+      <div class="row"><input type="range" id="light" min="0" max="100" step="0.5"><span id="lightVal"></span></div>`));
     const $ = (id) => document.getElementById(id);
     for (const [key, label, hotkey] of BUTTONS) {
         const b = document.createElement('button');
@@ -32,7 +33,18 @@ export function mount({ dev, boardArea, controls }) {
         b.onpointerup = b.onpointerleave = () => dev.buttons[key].release();
         $('unicornButtons').appendChild(b);
     }
-    const showLight = () => { dev.light.setBrightness($('light').value / 100); $('lightVal').textContent = `${$('light').value}%`; };
+    // The slider on a log scale of the sensor's reading, 1 to 65535: a real Unicorn reads about 420
+    // in a lit room (the middle of the slider), a few hundred covered, and fills the scale only
+    // under a light close by (js/boards/pimoroni_galactic_unicorn.mjs: ROOM_LIGHT).
+    const FULL = 65535, LOG_FULL = Math.log(FULL);
+    const words = (n) => (n < 300 ? 'dim' : n < 1000 ? 'a room' : n < 10000 ? 'bright' : 'a light close by');
+    const showLight = () => {
+        const reading = Math.round(Math.exp($('light').value / 100 * LOG_FULL));
+        dev.light.setBrightness(reading / FULL);
+        $('lightVal').textContent = `${reading} (${words(reading)})`;
+    };
+    const start = Number.isFinite(dev.light.brightness) ? dev.light.brightness : ROOM_LIGHT;   // (the worker mode's twin may not say)
+    $('light').value = String(Math.round(Math.log(Math.max(1, start * FULL)) / LOG_FULL * 200) / 2);
     $('light').oninput = showLight; showLight();
 
     const ctx = $('unicorn').getContext('2d');
