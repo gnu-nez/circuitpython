@@ -3,13 +3,18 @@
 # twice: Node 22 with Electron 33, which have no JSPI (the port busy-waits where the VM can't pause, as browsers
 # without JSPI do), and Node 26 with Electron 45, which have it (it suspends there).
 # The page tests run in Firefox and WebKit too (the "browsers" job).
+# A run builds only when the firmware's inputs changed: when the only files that differ from an earlier run's are ones
+# that never go into a firmware build (ports/wasm/tools/not_firmware.txt: the page's JavaScript and HTML, the tests, the
+# docs, the site and download scripts), it tests that run's builds instead (the "prior" job finds them, by the
+# fingerprint of everything else: ports/wasm/tools/firmware_inputs.py).  A run started by hand can ask to build anyway.
 # A push to wasm-port of a commit that already passed on another branch (update-N, then wasm-port moved to it) builds
-# and tests nothing again: its site comes from that run's builds (the "prior" job finds it).
+# and tests nothing again: its site comes from the builds that run tested.
 # Then, on the wasm-port branch once both test runs and both browsers pass, the simulator published as a website on GitHub Pages
 # (ports/wasm/tools/make_site.sh), when the repository's variable WASM_PAGES is "on" (Settings -> Secrets and
 # variables -> Actions -> Variables) and its Pages are set to deploy from GitHub Actions.
 # A published release (Releases -> Draft a new release: a new tag starting with "v" on wasm-port) gets the simulator as
-# a download attached (ports/wasm/tools/make_release.sh: the "release" job), from the builds its commit passed with.
+# a download attached (ports/wasm/tools/make_release.sh: the "release" job), from builds made from its own commit and
+# tested with it: never an earlier commit's (if its commit's run used one, the release builds and tests everything).
 name: wasm port
 
 on:
@@ -21,6 +26,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: "Build every target, even if an earlier run's builds have the same inputs"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,16 +46,24 @@ env:
 
 jobs:
   prior:
-    # The run in which this commit already passed, on another branch: its number, so this run builds and tests
-    # nothing again and publishes from that run's builds (a run whose builds are still kept: 14 days; not one that
-    # published from an earlier run's, which has none of its own).  For a push to wasm-port and a published release;
-    # a run started by hand (workflow_dispatch) does everything.  A release's tag is checked first.
+    # Which builds this run uses, and whether it needs to test them (the step summary says):
+    # - tested_in: the run in which this commit already passed, on another branch (a push to wasm-port after update-N
+    #   passed, or a published release): nothing is built or tested again.  A release takes only a run that built its
+    #   own commit; a push to wasm-port, any (its builds as that run had them).
+    # - builds_from: the run whose builds to use, when another run built from the same firmware inputs (the fingerprint
+    #   of every file but those tools/not_firmware.txt lists: tools/firmware_inputs.py); empty: this run builds.
+    #   Never for a release, nor when a run started by hand asks to build.
+    # Only this workflow's runs from this repository count (not a pull request's from a fork), and only while all their
+    # builds are kept (14 days).  A release's tag is checked first.
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
+      contents: read
       actions: read
     outputs:
-      run_id: ${{ steps.find.outputs.run_id }}
+      fingerprint: ${{ steps.inputs.outputs.fingerprint }}
+      tested_in: ${{ steps.find.outputs.tested_in }}
+      builds_from: ${{ steps.find.outputs.builds_from }}
     steps:
       - name: A release's tag starts with "v"
         if: github.event_name == 'release'
@@ -58,27 +76,73 @@ jobs:
             echo "::error::The release's tag \"$TAG\" must start with v, as v10.3.2-wasm-beta.1 (letters, digits, dots, dashes and underscores). Delete the release and its tag, and make it again with such a tag."
             exit 1
           fi
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none           # (the fingerprint reads git's trees, not files' contents)
+          sparse-checkout: ports/wasm/tools
+      - id: inputs
+        name: The firmware's inputs (tools/firmware_inputs.py)
+        run: echo "fingerprint=$(python3 ports/wasm/tools/firmware_inputs.py)" >> "$GITHUB_OUTPUT"
       - id: find
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/wasm-port') || github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
+          FP: ${{ steps.inputs.outputs.fingerprint }}
+          REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild }}
         run: |
-          id=""
-          for r in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow wasm-port.yml --commit "$GITHUB_SHA" --status success \
-                       --json databaseId --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | .databaseId"); do
-            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/artifacts?per_page=100" \
-                 --jq '[.artifacts[] | select(.name | startswith("wasm-"))] | length > 0 and all(.expired | not)' | grep -qx true; then
-              id=$r; break
-            fi
-          done
-          echo "run_id=$id" >> "$GITHUB_OUTPUT"
-          if [ -n "$id" ]; then
-            echo "This commit passed in run $id: nothing built or tested again; the site or the release from that run's builds." | tee -a "$GITHUB_STEP_SUMMARY"
+          api() { gh api "repos/$GITHUB_REPOSITORY/$1" "${@:2}"; }
+          targets=$(ports/wasm/tools/targets.sh | wc -w)
+          # This workflow's run from this repository (a fork's pull request runs code the repository's owner never saw).
+          trusted() { api "actions/runs/$1" --jq '(.path | split("@")[0]) == ".github/workflows/wasm-port.yml" and .head_repository.id == .repository.id' | grep -qx true; }
+          # All of a run's builds (wasm-<target>), still kept.
+          has_builds() { [ "$(api "actions/runs/$1/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired | not) | select(.name | startswith("wasm-"))] | length')" -ge "$targets" ]; }
+          # The run whose builds a run tested: itself, or the one its builds-from-<run> mark names.
+          builds_of() {
+            if has_builds "$1"; then echo "$1"; return; fi
+            local from; from=$(api "actions/runs/$1/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | .name | select(startswith("builds-from-")) | ltrimstr("builds-from-")' | head -1)
+            if [ -n "$from" ] && trusted "$from" && has_builds "$from"; then echo "$from"; fi
+          }
+          tested_in=""; builds_from=""
+          if [ "$REBUILD" != true ] && { [ "$GITHUB_EVENT_NAME" = release ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/wasm-port ]; }; }; then
+            for r in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow wasm-port.yml --commit "$GITHUB_SHA" --status success \
+                         --json databaseId --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | .databaseId"); do
+              trusted "$r" || continue
+              b=$(builds_of "$r")
+              [ -n "$b" ] || continue
+              [ "$GITHUB_EVENT_NAME" = release ] && [ "$b" != "$r" ] && continue      # (a release: its own commit's builds)
+              tested_in=$r; builds_from=$b; break
+            done
           fi
+          if [ -z "$builds_from" ] && [ "$REBUILD" != true ] && [ "$GITHUB_EVENT_NAME" != release ]; then
+            for r in $(api "actions/artifacts?name=firmware-$FP&per_page=100" \
+                         --jq ".artifacts | sort_by(.created_at) | reverse | .[] | select(.expired | not) | .workflow_run.id | select(. != $GITHUB_RUN_ID)"); do
+              if trusted "$r" && has_builds "$r"; then builds_from=$r; break; fi
+            done
+          fi
+          echo "tested_in=$tested_in" >> "$GITHUB_OUTPUT"
+          echo "builds_from=$builds_from" >> "$GITHUB_OUTPUT"
+          {
+            echo "Firmware inputs (tools/firmware_inputs.py): \`$FP\`"
+            if [ -n "$builds_from" ]; then
+              c=$(api "actions/runs/$builds_from" --jq '.head_sha' || true)
+              if [ "$c" = "$GITHUB_SHA" ]; then echo "Builds: run $builds_from's, made from this commit: nothing built here."
+              else echo "Builds: run $builds_from's, made from commit ${c:0:8}, whose firmware inputs are this commit's: nothing built here (the firmware's version names ${c:0:8})."; fi
+            elif [ "$REBUILD" = true ]; then echo "Builds: made here (asked for by hand)."
+            else echo "Builds: made here."; fi
+            [ -n "$tested_in" ] && echo "Tests: this commit passed in run $tested_in: nothing tested again."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$builds_from" ]; then echo "$builds_from" > "$RUNNER_TEMP/builds-from.txt"; fi
+      - name: Mark the run whose builds this run uses (a later run of this commit finds them by it)
+        if: steps.find.outputs.builds_from != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: builds-from-${{ steps.find.outputs.builds_from }}
+          path: ${{ runner.temp }}/builds-from.txt
+          retention-days: 14
 
   build:
     needs: prior
-    if: needs.prior.outputs.run_id == ''
+    if: needs.prior.outputs.builds_from == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -135,8 +199,28 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  built:
+    # Every target built: this run's builds marked with their inputs' fingerprint, for a later run to find (prior).
+    needs: [prior, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: printf 'firmware inputs %s\ncommit %s\nrun %s\n' "${{ needs.prior.outputs.fingerprint }}" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/firmware.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware-${{ needs.prior.outputs.fingerprint }}
+          path: ${{ runner.temp }}/firmware.txt
+          retention-days: 14
+
   test:
-    needs: build
+    needs: [prior, build]
+    # (This run's builds, or an earlier run's with the same inputs; not when this commit already passed.)
+    if: >-
+      always() && needs.prior.result == 'success' && needs.prior.outputs.tested_in == ''
+      && (needs.prior.outputs.builds_from != '' || needs.build.result == 'success')
+    permissions:
+      contents: read
+      actions: read               # (an earlier run's builds)
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
@@ -191,10 +275,20 @@ jobs:
       - name: Submodules (the sources the tests read, as the builds had them)
         run: tools/fetch_submodules.sh
       - uses: actions/download-artifact@v8
+        if: needs.prior.outputs.builds_from == ''
         with:
           pattern: wasm-*
           path: ${{ runner.temp }}/wasm
           merge-multiple: true
+      - name: The earlier run's builds (the same firmware inputs)
+        if: needs.prior.outputs.builds_from != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: wasm-*
+          path: ${{ runner.temp }}/wasm
+          merge-multiple: true
+          run-id: ${{ needs.prior.outputs.builds_from }}
+          github-token: ${{ github.token }}
       - name: The build folders
         run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done
       - name: Cache the Adafruit bundle
@@ -220,7 +314,13 @@ jobs:
     # The page tests in the other engines the hosted site's visitors use: Firefox, and WebKit (Safari's), with
     # Playwright's builds of them (sim_tests/browser/browser.mjs; tools/run_tests.sh --pages).  Both must pass,
     # as the test runs must: the site is published only when they do.
-    needs: build
+    needs: [prior, build]
+    if: >-
+      always() && needs.prior.result == 'success' && needs.prior.outputs.tested_in == ''
+      && (needs.prior.outputs.builds_from != '' || needs.build.result == 'success')
+    permissions:
+      contents: read
+      actions: read               # (an earlier run's builds)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -260,10 +360,20 @@ jobs:
       - name: Submodules (the sources the site's licence notices read)
         run: tools/fetch_submodules.sh
       - uses: actions/download-artifact@v8
+        if: needs.prior.outputs.builds_from == ''
         with:
           pattern: wasm-*
           path: ${{ runner.temp }}/wasm
           merge-multiple: true
+      - name: The earlier run's builds (the same firmware inputs)
+        if: needs.prior.outputs.builds_from != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: wasm-*
+          path: ${{ runner.temp }}/wasm
+          merge-multiple: true
+          run-id: ${{ needs.prior.outputs.builds_from }}
+          github-token: ${{ github.token }}
       - name: The build folders
         run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done
       - name: Cache the Adafruit bundle
@@ -286,14 +396,15 @@ jobs:
           retention-days: 14
 
   site:
-    # The simulator as a website, from the builds both test runs and both browsers just passed: this run's, or the
-    # earlier run's in which this commit passed (prior: a run that succeeded, its browsers job included).
+    # The simulator as a website, from the builds both test runs and both browsers just passed: this run's, an earlier
+    # run's with the same firmware inputs, or those of the run in which this commit passed (prior).
     needs: [prior, build, test, browsers]
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/wasm-port' && vars.WASM_PAGES == 'on'
       && needs.prior.result == 'success'
-      && (needs.prior.outputs.run_id != ''
-      || (needs.build.result == 'success' && needs.test.result == 'success' && needs.browsers.result == 'success'))
+      && (needs.prior.outputs.tested_in != ''
+      || ((needs.prior.outputs.builds_from != '' || needs.build.result == 'success')
+          && needs.test.result == 'success' && needs.browsers.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -322,19 +433,19 @@ jobs:
       - name: Submodules (the licence files of the code the builds compiled in, and the frozen libraries)
         run: tools/fetch_submodules.sh
       - uses: actions/download-artifact@v8
-        if: needs.prior.outputs.run_id == ''
+        if: needs.prior.outputs.builds_from == ''
         with:
           pattern: wasm-*
           path: ${{ runner.temp }}/wasm
           merge-multiple: true
       - name: The earlier run's builds
-        if: needs.prior.outputs.run_id != ''
+        if: needs.prior.outputs.builds_from != ''
         uses: actions/download-artifact@v8
         with:
           pattern: wasm-*
           path: ${{ runner.temp }}/wasm
           merge-multiple: true
-          run-id: ${{ needs.prior.outputs.run_id }}
+          run-id: ${{ needs.prior.outputs.builds_from }}
           github-token: ${{ github.token }}
       - name: The build folders
         run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done
@@ -371,13 +482,14 @@ jobs:
 
   release:
     # A published release: the simulator as a download (tools/make_release.sh: the site, serve.py, the start scripts,
-    # START-HERE.txt), from the builds the release's commit passed with (prior's run, or this run's when it had none),
+    # START-HERE.txt), from builds made from the release's own commit, which passed with it (the run prior found, or this
+    # run's when there was none),
     # checked as a downloader would use it (sim_tests/browser/release_page.mjs, every board), then attached to the
     # release as circuitpython-wasm-<tag>.zip.  The only job that may write to the repository: its releases.
     needs: [prior, build, test, browsers]
     if: >-
       always() && github.event_name == 'release' && needs.prior.result == 'success'
-      && (needs.prior.outputs.run_id != ''
+      && (needs.prior.outputs.tested_in != ''
       || (needs.build.result == 'success' && needs.test.result == 'success' && needs.browsers.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -414,19 +526,19 @@ jobs:
       - name: Submodules (the licence files of the code the builds compiled in, and the frozen libraries)
         run: tools/fetch_submodules.sh
       - uses: actions/download-artifact@v8
-        if: needs.prior.outputs.run_id == ''
+        if: needs.prior.outputs.builds_from == ''
         with:
           pattern: wasm-*
           path: ${{ runner.temp }}/wasm
           merge-multiple: true
       - name: The earlier run's builds
-        if: needs.prior.outputs.run_id != ''
+        if: needs.prior.outputs.builds_from != ''
         uses: actions/download-artifact@v8
         with:
           pattern: wasm-*
           path: ${{ runner.temp }}/wasm
           merge-multiple: true
-          run-id: ${{ needs.prior.outputs.run_id }}
+          run-id: ${{ needs.prior.outputs.builds_from }}
           github-token: ${{ github.token }}
       - name: The build folders
         run: for f in "$RUNNER_TEMP"/wasm/*.tgz; do tar -xzf "$f"; done

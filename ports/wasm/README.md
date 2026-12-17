@@ -54,6 +54,13 @@ tools/build_all.sh                    # every target (or name some: tools/build_
 TESTS=1 MCP_TEST=1 ELECTRON_DIR=/path/to/electron tools/build_all.sh    # and then every test
 ```
 
+CI builds only when the firmware's inputs changed.  `tools/not_firmware.txt` lists the files no build reads (the
+page's JavaScript and HTML, the tests, the docs, the site and download scripts); when the only files that differ from
+an earlier run's are those, CI tests that run's builds instead of building again (its summary says which run's, and
+the firmware's version names that run's commit).  `python3 tools/firmware_inputs.py --changed origin/wasm-port` says
+whether a change needs builds.  Every other file is an input: when unsure, a file stays off the list.  Actions -> wasm
+port -> Run workflow, with "Build every target" ticked, builds anyway.
+
 `tools/run_tests.sh` says what the tests need besides Node (a folder with `electron`
 and `playwright-core` installed for the page tests, `xvfb-run` on Linux), and keeps
 each test's output in `test-results/`.  `tools/setup_electron.sh DIR 45` makes that folder (CI's two: Electron 33
@@ -95,7 +102,8 @@ in the source).  `sim_tests/browser/release_page.mjs` uses the zip as a download
 
 CI makes one for each published release: Releases -> Draft a new release, a new tag starting with `v` (as
 `v10.3.2-wasm-beta.1`) on `wasm-port`, "Set as a pre-release" for a beta, Publish.  The workflow's `release` job takes
-the builds that commit passed with (or builds and tests it first), makes the site and the zip, checks the zip as
+the builds that commit passed with, made from that commit itself (or builds and tests it first: never an earlier
+commit's builds, even with the same inputs), makes the site and the zip, checks the zip as
 above, and attaches it to the release as `circuitpython-wasm-<tag>.zip`.  The tag must start with `v`:
 `py/version.py` names the firmware from the latest tag that doesn't (`git describe --tags --match "[!v]*"`), so
 any other tag would become the firmware's version; the job stops with that message.

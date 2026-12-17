@@ -179,6 +179,7 @@ if [ "$BROWSER" = electron ]; then log "tests: Node $(node --version)${ELECTRON_
 else log "tests: Node $(node --version), the pages in $(browser_label)$([ $PAGES_ONLY = 1 ] && echo ' (the page tests alone)'); targets: $TARGETS"; fi
 if [ $PAGES_ONLY = 0 ]; then
 cmd_test "the pin tables up to date" node tools/gen-pin-tables.mjs --check
+node_test "CI's list of files no build reads" sim_tests/ci/test_firmware_inputs.mjs
 cmd_test "every JavaScript and Python file parses" syntax_check
 if has standard; then
   rm -rf build-standard; ln -s build-standard-sdk34 build-standard      # the port's own tests expect this name

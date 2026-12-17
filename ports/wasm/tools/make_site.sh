@@ -60,7 +60,10 @@ python3 tools/make_notices.py "$OUT/licenses" --libraries "$OUT/libraries/index.
 
 # The front page: what this is, each board (js/boards/index.mjs's list), the download, the source and the build it's from.
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
-SOURCE="$SOURCE" RELEASES="$RELEASES" COMMIT="$COMMIT" DATE="$(date -u +%Y-%m-%d)" node --input-type=module -e "
+# The firmware's own version, which names the commit it was built from: CI may publish a later commit's site with an
+# earlier run's builds, when the firmware's inputs are the same (.github/workflows/wasm-port.yml, tools/firmware_inputs.py).
+FIRMWARE=$(sed -n 's/^#define MICROPY_GIT_TAG "\(.*\)"$/\1/p' "$(tools/targets.sh dir browser)/genhdr/mpversion.h" 2>/dev/null)
+SOURCE="$SOURCE" RELEASES="$RELEASES" COMMIT="$COMMIT" FIRMWARE="${FIRMWARE:-unknown}" DATE="$(date -u +%Y-%m-%d)" node --input-type=module -e "
 import { BOARDS } from './js/boards/index.mjs';
 import { writeFileSync } from 'node:fs';
 const esc = (s) => String(s).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]);
@@ -102,7 +105,7 @@ writeFileSync(process.argv[1], \`<!doctype html>
   <p class=\"muted\">Programs run in your browser, and the board's drive is kept in its storage. The simulated network is off
     unless you turn it on for a board. Credits are with \${src} (ports/wasm/README.md);
     <a href=\"licenses/NOTICES.txt\">licences and notices</a> for the code built into each board's firmware.</p>
-  <p class=\"muted\">Built from commit \${esc(process.env.COMMIT)} on \${esc(process.env.DATE)}.</p>
+  <p class=\"muted\">Built from commit \${esc(process.env.COMMIT)} on \${esc(process.env.DATE)}; the boards' firmware is CircuitPython \${esc(process.env.FIRMWARE)}.</p>
 </body>
 </html>
 \`);
