@@ -45,9 +45,19 @@ done
 MCP_TEST=1 ELECTRON_DIR=/path/to/electron tools/run_tests.sh
 ```
 
+Or in one command, which downloads wasi-sdk 34 and binaryen 133 into `build-tools/` unless `WASI_SDK` and
+`WASM_OPT` name yours, and picks up where it left off when run again:
+
+```bash
+tools/check_tools.sh                  # first, if you like: can this machine build and test it? (changes nothing)
+tools/build_all.sh                    # every target (or name some: tools/build_all.sh magtag cpx)
+TESTS=1 MCP_TEST=1 ELECTRON_DIR=/path/to/electron tools/build_all.sh    # and then every test
+```
+
 `tools/run_tests.sh` says what the tests need besides Node (a folder with `electron`
 and `playwright-core` installed for the page tests, `xvfb-run` on Linux), and keeps
-each test's output in `test-results/`.
+each test's output in `test-results/`.  `tools/setup_electron.sh DIR 45` makes that folder (CI's two: Electron 33
+and 45).
 
 The page tests also run in Firefox and WebKit (Safari's engine), in CI's "browsers" job; both must
 pass, and the site is published only when they do:
@@ -189,6 +199,14 @@ Some Node tests use Adafruit's library bundle: set `CPWASM_BUNDLE_LIB` to
 its `lib/` folder.  `sim_tests/browser/magtag_page.mjs` drives the page in
 Chromium (Electron and Playwright), or with `CPWASM_BROWSER` in Firefox, WebKit or a
 Chrome (`sim_tests/browser/browser.mjs`).
+
+The Learning Guide survey runs Adafruit's Learning Guide programs on a simulated board and sorts what happens
+(`sim_tests/survey/survey.mjs` says how):
+
+```bash
+sim_tests/survey/fetch_guides.sh ~/guides           # the guides' programs and the surveyed projects' files
+GUIDES=~/guides CPWASM_BUNDLE_LIB=/path/to/bundle/lib sim_tests/survey/survey_boards.sh ~/survey titano   # or every surveyed board
+```
 
 ## Architecture
 
