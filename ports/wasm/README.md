@@ -320,13 +320,13 @@ The host's side:
 
 - **The port** began as johnnohj's CircuitPython WebAssembly port
   (https://github.com/johnnohj/circuitpython, branch `browser-board`, commit
-  `5c06c20`), imported unchanged as its first commit and credited to him: the
-  frame-budgeted VM that pauses and resumes, the supervisor, the
+  `5c06c20`), imported unchanged as the series' fourth commit and credited to
+  him: the frame-budgeted VM that pauses and resumes, the supervisor, the
   `common-hal` modules on memory-mapped state, the JavaScript host
   (`js/board.mjs`, the WASI filesystem, the display, and `jsffi`, since removed), the variants
-  and the design notes.  His two fixes to CircuitPython's core (the REPL's
-  `parse_compile_execute` call, `terminalio`'s nested function) come first in
-  the series too.
+  and the design notes.  His two fixes to CircuitPython's core (`terminalio`'s
+  nested function, the REPL's `parse_compile_execute` calls) are the first two
+  commits, and a VM hook the port uses is the third.
 - **Ideas from cp-desktop-lab** (https://github.com/MakerClassCZ/cp-desktop-lab,
   Vladimir Smitka, MIT), reimplemented here, no code copied: the Learning Guide
   survey's method (`sim_tests/survey/survey.mjs`, after its

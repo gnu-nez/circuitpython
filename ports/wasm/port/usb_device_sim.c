@@ -142,8 +142,9 @@ static void enumerate(void) {
     }
     #endif
     // The USB drive, after CDC and before HID (usb_desc.c), as usb_msc_flash.c's usb_msc_add_descriptor counts it: one
-    // interface, an IN and an OUT endpoint sharing one number (its second number only #ifdef
-    // TUD_ENDPOINT_ONE_DIRECTION_ONLY, which no CircuitPython port defines: TinyUSB's is CFG_-prefixed), and its name.
+    // interface, an IN and an OUT endpoint sharing one number, and its name.  (A second number only #ifdef
+    // TUD_ENDPOINT_ONE_DIRECTION_ONLY, which TinyUSB's tusb_mcu.h defines for chips whose endpoint numbers each serve one
+    // direction, such as the Spresense's CXD56; none of the simulated chips is one.)
     // (First counted with two numbers, a misreading: the RP2's usb_cdc data then wrongly needed too many endpoints.)
     if (storage_usb_enabled()) {
         counts.current_interface++;
