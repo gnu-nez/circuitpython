@@ -1,7 +1,8 @@
 # Build and test the CircuitPython-compatible WASM port (ports/wasm): each simulator target in a job of its own
 # (ports/wasm/tools/targets.sh), then every test (ports/wasm/tools/run_tests.sh, its one list) against all of them,
 # twice: Node 22 with Electron 33, which have no JSPI (the port busy-waits where the VM can't pause, as browsers
-# without JSPI do), and Node 26 with Electron 45, which have it (it suspends there).
+# without JSPI do), and Node 26 with Electron 45, which have it (it suspends there); each runtime's list in three
+# shares, a job each (SHARD=i/3, balanced by ports/wasm/tools/test_times.txt).
 # The page tests run in Firefox and WebKit too (the "browsers" job).
 # A run builds only when the firmware's inputs changed: when the only files that differ from an earlier run's are ones
 # that never go into a firmware build (ports/wasm/tools/not_firmware.txt: the page's JavaScript and HTML, the tests, the
@@ -147,7 +148,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      # (No job names of our own on the matrix jobs: GitHub's own, "build (magtag)", "test (22, 33.4.11)", "browsers
+      # (No job names of our own on the matrix jobs: GitHub's own, "build (magtag)", "test (22, 1, 33.4.11)", "browsers
       # (firefox)", read as plain "build", "test", "browsers" when a run skips them; a name with ${{ matrix.… }} in it
       # is shown unexpanded then.)
       matrix:
@@ -226,6 +227,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Each runtime's tests in three shares, a job each (tools/run_tests.sh SHARD=i/3, balanced by
+        # tools/test_times.txt): about 6 minutes of tests each, where one job took 17 to 21 (run 50554936317).
+        node: ["22", "26"]
+        share: [1, 2, 3]
         include:
           - { node: "22", electron: "33.4.11" }
           - { node: "26", electron: "45.6.0" }
@@ -301,12 +306,12 @@ jobs:
           mkdir -p ~/electron && cd ~/electron && npm init -y > /dev/null
           npm install --no-audit --no-fund electron@${{ matrix.electron }} playwright-core@1.65.2 > /dev/null
           node -p "'Electron ' + require('electron/package.json').version"
-      - name: The tests (tools/run_tests.sh)
-        run: MCP_TEST=1 ELECTRON_DIR=$HOME/electron tools/run_tests.sh
+      - name: The tests (tools/run_tests.sh), share ${{ matrix.share }} of 3
+        run: SHARD=${{ matrix.share }}/3 MCP_TEST=1 ELECTRON_DIR=$HOME/electron tools/run_tests.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: test-results-node${{ matrix.node }}-electron${{ matrix.electron }}
+          name: test-results-node${{ matrix.node }}-electron${{ matrix.electron }}-share${{ matrix.share }}
           path: ports/wasm/test-results
           retention-days: 14
 

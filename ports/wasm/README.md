@@ -193,6 +193,11 @@ The linker's own output stays beside them as `circuitpython.linked.wasm`, the so
 
 `tools/run_tests.sh` runs them all, as CI does (above); `tools/run_tests.sh --list`
 names each test file, and every one in `sim_tests/` must be in its list (it checks).
+CI runs each runtime's list in three shares, a job each: `SHARD=2/3 tools/run_tests.sh` runs
+the second, and `SHARD=2/3 tools/run_tests.sh --plan` names its tests without running them.
+The shares are balanced by `tools/test_times.txt`, each test's time in CI; after tests are
+added or get slower, `python3 tools/test_times.py test-results*/*.tsv > tools/test_times.txt`
+remakes it from a run's results (the journals record each test's seconds).
 One at a time:
 
 ```bash

@@ -34,6 +34,7 @@
 #include "py/mphal.h"
 #include "port/port_memory.h"
 #include "port/budget.h"
+#include "port/serial.h"
 #include "py/bc.h"
 #include "py/objfun.h"
 #include "py/objmodule.h"
@@ -77,9 +78,18 @@ extern int32_t wasm_host_suspend(uint32_t ms);
 __attribute__((import_module("hw"), import_name("can_suspend")))
 extern int32_t wasm_host_can_suspend(void);
 
-/** Suspend the whole stack for up to ms (JSPI), where the host can: 1 if it did, 0 if not. */
+/** Suspend the whole stack for up to ms (JSPI), where the host can: 1 if it did, 0 if not.
+ *  The host drains the console's ring meanwhile (its onTick), so the spilled output moves into it here, as at a
+ *  frame's end: that also ends the console's backpressure once the spill is down to half (port/serial.c).  Without it
+ *  a frame that printed more than the ring holds stayed under backpressure (a 1 us budget) to its end, suspending at
+ *  every check for a millisecond's wait and moving no output: 16,000 lines took two minutes under JSPI (Node 26,
+ *  Chrome), two seconds without. */
 int32_t wasm_suspend(uint32_t ms) {
-    return wasm_host_can_suspend() ? wasm_host_suspend(ms) : 0;
+    if (!wasm_host_can_suspend() || !wasm_host_suspend(ms)) {
+        return 0;
+    }
+    serial_tx_flush_pending();
+    return 1;
 }
 
 wasm_call_site_t wasm_call_site;

@@ -1,7 +1,8 @@
 // Pausing where the VM can't (Python called from C), with JSPI (js/jspi.mjs):
 // a time.sleep() inside a generator a for loop drives and inside __init__, and a
-// long computation inside a generator.  The program's own timings are right
-// either way; what differs is whether the host keeps running meanwhile (the
+// long computation inside a generator; then a power cycle, a UART read's wait,
+// and a program that prints more than the console holds.  The first program's
+// own timings are right either way; what differs is whether the host keeps running meanwhile (the
 // device models tick, output arrives): with JSPI the longest gap between the
 // host's ticks stays around a frame, without it a sleep holds the host for
 // its whole length.  Run with a Node that has JSPI (25+) to test it; with one
@@ -80,7 +81,8 @@ if (JSPI) {
     const sim = new Simulator({ board: 'generic', drive: root, wasmPath: process.argv[2] || 'build-standard-sdk34/circuitpython.wasm' });
     await sim.start();
     sim.runFile('/code.py');
-    await new Promise((r) => setTimeout(r, 1000));
+    // (Until two ticks, up to 5 s: a fixed second wasn't always enough for the first on a slow machine.)
+    for (const t = performance.now(); (sim.log.match(/tick/g) || []).length < 2 && performance.now() - t < 5000;) await new Promise((r) => setTimeout(r, 50));
     const before = (sim.log.match(/tick/g) || []).length;
     await sim.powerCycle();
     const at = sim.log.length;
@@ -136,6 +138,30 @@ print("uart done")
             && got.two?.value === "b'ab'" && got['at-once']?.value === 'None' && notes === 1,
             `without JSPI (this Node has none) a UART read returns at once with what's waiting, and the console says so once (${notes}): ${says}`);
     }
+    sim.close();
+}
+// A program that prints more than the console's ring holds, from Python called from C (a closure: CircuitPython's own
+// synthio tests print half a megabyte that way, from their helper's decorator): the rest spills, and the console's
+// backpressure (a 1 us budget, port/serial.c) asks for the frame to end, which it can't there.  With JSPI the stack
+// suspends instead, and each suspension must move the spill into the ring the host has just drained (port/vm_abort.c's
+// wasm_suspend), or the frame stays under backpressure to its end, suspending at every check for a millisecond while no
+// output moves: these 16,000 lines took 99 s and 86,606 suspensions under Node 26 before, 1.4 s and 172 after.  Every
+// line must arrive, in order, either way.
+{
+    const { Simulator } = await import('../../mcp/simulator.mjs');
+    const N = 16000;
+    writeFileSync(path.join(root, 'code.py'), `def make(n):\n    def run():\n        for i in range(n):\n            print(i, 0.9653322, 0.9653322, 0.9653322, 0.9653322)\n    return run\nmake(${N})()\nprint("lots done")\n`);
+    const sim = new Simulator({ board: null, drive: root, wasmPath: process.argv[2] || 'build-standard-sdk34/circuitpython.wasm', quiet: true });
+    await sim.start();
+    const s0 = sim._jspi?.suspensions?.() ?? 0;
+    sim.runFile('/code.py', { announceEnd: false });
+    const t1 = performance.now();
+    while (!/lots done/.test(sim.log) && performance.now() - t1 < 60000) await new Promise((r) => setTimeout(r, 50));
+    const ms = Math.round(performance.now() - t1), susp = (sim._jspi?.suspensions?.() ?? 0) - s0;
+    const nums = sim.log.replace(/\r/g, '').split('\n').filter((l) => / 0\.9653322$/.test(l)).map((l) => Number(l.split(' ')[0]));
+    const inOrder = nums.length === N && nums.every((v, i) => v === i);
+    check(inOrder && (!JSPI || susp < 2000),
+        `${N} printed lines all arrived in order (${nums.length}) in ${(ms / 1000).toFixed(1)} s` + (JSPI ? `, with ${susp} suspensions (fewer than 2,000)` : ' (no JSPI here)'));
     sim.close();
 }
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);

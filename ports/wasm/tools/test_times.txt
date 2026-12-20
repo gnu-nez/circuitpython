@@ -1,0 +1,135 @@
+# Each test's seconds in CI, the longer of its two runtimes: tools/run_tests.sh's shares of the list (SHARD=i/n) are
+# balanced by them, and a test not named here counts 5.  Made by tools/test_times.py from run 50554936317's test jobs
+# (update-500, Node 22 and Node 26; 2026-12-19), three by hand: the MagTag's three panels (174, which those logs gave
+# to the line after it, MagTag test_speaker: 2, timed here), and the synthio test at Node 22's 6 (its Node 26 time,
+# 250, came from the console backpressure under JSPI, fixed with this table).  Refresh from a run's journals:
+#   python3 tools/test_times.py test-results*/*.tsv > tools/test_times.txt
+Bluetooth between boards	1
+CI's list of files no build reads	2
+CPX	9
+CPX parts: Crickit	2
+CPX parts: two boards	2
+CPX: IR hold	1
+CPX: board speed	2
+Circuit Playground Bluefruit	2
+CircuitPython's own audio: what the host hears	4
+CircuitPython's own synthio tests, against its own Unix build	6
+Cosmic Unicorn	1
+ESP-IDF's FSM hardware tests on the ULP-FSM interpreter	1
+FeatherWings	4
+Galactic Unicorn	5
+JSPI: suspending where the VM can't pause	6
+LoRa and RFM69 between boards	6
+MCP server, end to end	145
+MagTag test_alarms	3
+MagTag test_speaker	2
+MagTag test_waveform	1
+MagTag, three panels	174
+Pico 2 W: OneWire (a DS18B20)	2
+Pico 2 W: a full build's modules (CircuitPython's own tests)	1
+Pico 2 W: an MCP9808, a PCF8523, an SD card, PWM audio	4
+Pico 2 W: an SSD1327, an AW9523, an IS31FL3731, an MCP2515	2
+PyPortal	15
+PyPortal Titano	1
+PyPortal parts: SD card and MP3	1
+PyPortal parts: sensors	2
+REPL, input(), boot.py, boot_out.txt	15
+Raspberry Pi Pico 2 W	2
+Stellar Unicorn	1
+_bleio: HCI and native, an AirLift part	3
+_eve: display-list words against gd2-lib	1
+a chip reset: the memory at power-on, what the chip keeps	17
+a program as a server (socketpool, the host's visitors)	1
+a program's output all out before it ends	1
+an empty generated header made again (an interrupted build)	2
+an error that nothing handles	2
+analogbufio: analog levels in time; keypad_demux	1
+browser test	162
+canio: the MagTag's CAN, between boards	4
+countio and frequencyio: edges in time	2
+custom boards: the file, its checks, MCP and the runner	2
+cyw43: the Pico 2 W's Wi-Fi chip (CywPin, power management)	1
+debugger (PyPortal)	1
+debugger (generic)	1
+debugger: VS Code (DAP)	1
+each board's memory as the real board's (the memory model)	1
+espcamera: the MagTag's camera	1
+espidf: the MagTag's ESP-IDF module	1
+espnow: two MagTags on the air	3
+espulp: ULPAlarm from deep sleep	1
+espulp: a ULP-RISC-V program, memorymap	1
+espulp: the FSM co-processor (ULP() as on a board)	1
+every JavaScript and Python file parses	9
+exFAT cards (an mkfs.exfat image, fsck.exfat after)	1
+fidelity gate: every board against its real firmware	29
+floppyio on the Pico 2 W (RP2): adafruit_floppy, sectors, a bad CRC, the timeout	4
+floppyio on the PyPortal (SAMD): its rate and 10.3.2's debug line	4
+floppyio: the drive model's MFM encoder against the IBM format	1
+frozen content made again when a manifest changes (a 10.3.2 bug)	1
+generic (browser)	12
+generic (standard)	11
+i2ctarget: the board as an I2C target	3
+logic analyzer: directives in comments	1
+logic analyzer: directives in imported modules	1
+logic analyzer: recording and decoding	1
+logic analyzer: the PIO emulator	1
+max3421e: a MAX3421E's USB keyboard	2
+mdns: two boards on the simulated LAN	22
+memorymap on the Bluefruit (nRF52840): its rules, GPIO P0 on the pins	1
+memorymap on the Feather RP2040: its table and SIO offsets	1
+memorymap on the Pico 2 W (RP2350): RP2's rules (and a 10.3.2 bug), SIO on the pins	1
+microcontroller.cpu.uid as each chip's (length, value, the ESP32-S2's MAC)	1
+network backends	17
+network stand-ins (the Learning Guides' services, offline)	10
+page: custom_builder	9
+page: fat_page	3
+page: fat_persist	21
+page: isolation_page	4
+page: libinstall_page	3
+page: memory_page	3
+page: realpins_page	7
+page: release_page	21
+page: site_page	19
+page: webcam_page	9
+picodvi: a DVI framebuffer through framebufferio	3
+port test test_hardware	1
+port test test_repl	1
+port test test_standard	1
+ps2io: a PS/2 keyboard	1
+real pins over USB: outputs mirrored through a raw REPL	6
+rgbmatrix: a HUB75 panel (Protomatter)	3
+riscv-tests on the ULP's RV32IMC interpreter	3
+samd: the PyPortal's clocks (CircuitPython's own clock code)	1
+select.select: as a full build has it, its wait letting input in (JSPI)	1
+sharpdisplay: a Sharp Memory LCD	3
+simulated safe mode: every way in, with its negative controls	8
+spitarget: the board as an SPI target	1
+synthio's pitch as a board computes it (powf, not exp2f)	1
+the C stack measured from its top	1
+the FAT drive: the host's access, drive images	1
+the NeoKey 1x4 (seesaw)	2
+the OV5640 camera and imagecapture (RGB565, YUV, JPEG)	1
+the browser's file system (WASI's errors)	1
+the library installer: what a program needs, installed into /lib, run	1
+the maths library as each chip's port links it, bit for bit	6
+the page's twins: every board's device module	1
+the pin tables up to date	1
+the settings stamp covers the per-object flags	2
+the stand-ins' replies, for the fields each guide reads	1
+the status LED, as CircuitPython's: each board's, its cycles, the window, the REPL	29
+usb_audio on the Bluefruit: enable's rules, the host's rate, microphone and speaker	3
+usb_audio on the Pico 2 W (RP2)	3
+usb_audio: the CPB Morse guide, as published and corrected	11
+usb_cdc on the MagTag (ESP32-S2)	4
+usb_cdc on the Pico 2 W: data both ways, the console one stream	4
+usb_hid on battery: USB busy	3
+usb_hid on the CPX (SAMD21, the standard variant: usb_device.mk)	1
+usb_hid on the MagTag (ESP32-S2)	1
+usb_hid on the Pico 2 W: adafruit_hid typing, mouse, consumer control, Caps Lock	1
+usb_hid on the PyPortal (SAMD51)	1
+usb_host: a USB keyboard, usb.core and the keyboard workflow	3
+usb_midi on the MagTag: off by default, boot.py enables it	2
+usb_midi on the Pico 2 W: adafruit_midi both ways, packets as a board sends them	1
+usb_video on the Feather RP2040	3
+usb_video on the Pico 2 W (RP2350): a webcam, frames and colours at the host	3
+watchdog: each chip family's rules	12

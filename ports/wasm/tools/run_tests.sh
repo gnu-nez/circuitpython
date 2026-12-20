@@ -13,6 +13,13 @@
 #                                                   (npx playwright-core install firefox webkit), playwright-core in
 #                                                   ELECTRON_DIR (sim_tests/browser/browser.mjs)
 #   tools/run_tests.sh --list                       the test files it runs, one per line
+#   SHARD=2/3 tools/run_tests.sh                    the second of three shares of the list (CI runs each in a job of
+#                                                   its own): each test goes to the share with the least time so far,
+#                                                   in the list's order, by tools/test_times.txt's seconds (5 for a
+#                                                   test it doesn't name), so every share makes the same split; the
+#                                                   shares must run with the same settings (TARGETS, MCP_TEST, ...)
+#   SHARD=2/3 tools/run_tests.sh --plan             which tests that share would run, and its estimated time, without
+#                                                   running them (no SHARD: every test)
 # The tests that need every target (MCP, the pages) run only when every target is tested.
 #
 # Settings: CPWASM_BUNDLE_LIB (the Adafruit bundle's lib folder; else the bundle the tests were verified with is
@@ -35,6 +42,8 @@ HELPERS="flaky_part worker_lines browser png"   # (sim_tests/browser's modules t
 
 PAGES_ONLY=0
 [ "${1:-}" = --pages ] && PAGES_ONLY=1
+PLAN=0
+[ "${1:-}" = --plan ] && PLAN=1
 BROWSER=${CPWASM_BROWSER:-electron}
 if [ "${1:-}" = --list ]; then
   grep -oE '(sim_tests/[A-Za-z0-9_./-]+/|tests/|mcp/)test_[A-Za-z0-9_]+\.mjs' "$SELF" | sort -u
@@ -46,14 +55,14 @@ log() { printf '\n== %s\n' "$*"; }
 has() { case " $TARGETS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 for t in $TARGETS; do
   d=$(tools/targets.sh dir "$t") || exit 2
-  [ -f "$d/circuitpython.wasm" ] || { echo "$t isn't built ($d/circuitpython.wasm): make $(tools/targets.sh args "$t")" >&2; exit 2; }
+  [ $PLAN = 1 ] || [ -f "$d/circuitpython.wasm" ] || { echo "$t isn't built ($d/circuitpython.wasm): make $(tools/targets.sh args "$t")" >&2; exit 2; }
 done
 all=1; for t in $ALL; do has "$t" || all=0; done
 
 # The start-up window (a board's 1 s in which a reset means safe mode) skipped: the tests start at once.  The
 # safe-mode and status LED tests wait for it where they test it.
 export CPWASM_SAFE_MODE_WAIT=0
-if [ -z "${CPWASM_BUNDLE_LIB:-}" ]; then
+if [ -z "${CPWASM_BUNDLE_LIB:-}" ] && [ $PLAN = 0 ]; then
   B="build-tools/adafruit-circuitpython-bundle-py-$BUNDLE_DATE"
   if [ ! -d "$B/lib" ]; then
     log "the Adafruit bundle the tests use ($BUNDLE_DATE), into build-tools/"
@@ -78,16 +87,40 @@ browser_label() {
   esac
 }
 # The journal: each finished test, for this commit and runtime ($RESULTS/<commit>-<node>-<electron>.tsv: label, 0
-# passed or 1 failed, its result line).  A new commit, Node or Electron gets a new one.
+# passed or 1 failed, its result line, its seconds: tools/test_times.py reads them).  A new commit, Node or Electron
+# gets a new one (a share of the list, its own: -share<i>-of-<n>).
+# SHARD=i/n: this run's share of the list (above).  mine LABEL: 0 if the test is this share's.  Every test is weighed,
+# whichever share it falls to, so each share's run makes the same split.
+TIMES=tools/test_times.txt
+SHARD=${SHARD:-}; shard_i=0; shard_n=0; planned=0; planned_s=0
+if [ -n "$SHARD" ]; then
+  if [[ $SHARD =~ ^([0-9]+)/([0-9]+)$ ]] && [ "${BASH_REMATCH[1]}" -ge 1 ] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ]; then
+    shard_i=${BASH_REMATCH[1]}; shard_n=${BASH_REMATCH[2]}
+  else echo "SHARD is i/n, with 1 <= i <= n: $SHARD" >&2; exit 2; fi
+  shard_load=(); for ((k = 0; k < shard_n; k++)); do shard_load[k]=0; done
+fi
 key="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)-node$(node --version)-$(browser_label)"
+[ "$shard_n" = 0 ] || key="$key-share$shard_i-of-$shard_n"
 mkdir -p "$RESULTS"
 journal="$RESULTS/$key.tsv"
 [ "${FRESH:-0}" = 1 ] && rm -f "$journal"
 [ -f "$journal" ] && [ "${RESUME:-1}" = 1 ] && echo "   (resuming: $(awk -F'\t' '$2==0' "$journal" | wc -l | tr -d ' ') tests passed in an earlier run of this commit and runtime: shown, not run again)"
 passed_before() { [ "${RESUME:-1}" = 1 ] && [ -f "$journal" ] && awk -F'\t' -v l="$1" '$1==l && $2==0 {f=1} END {exit !f}' "$journal"; }
 earlier() { awk -F'\t' -v l="$1" '$1==l && $2==0 {o=$3} END {print o}' "$journal"; }
-record() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$journal"; [ "$2" = 0 ] || failures+=("$1"); }
+record() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$((SECONDS - t0))" >> "$journal"; [ "$2" = 0 ] || failures+=("$1"); }
 failures=()
+weight() { awk -F'\t' -v l="$1" '!/^#/ && $1 == l {print $2; f = 1; exit} END {if (!f) print 5}' "$TIMES" 2>/dev/null || echo 5; }
+mine() {
+  local w k best=0
+  w=$(weight "$1")
+  if [ "$shard_n" != 0 ]; then
+    for ((k = 1; k < shard_n; k++)); do [ "${shard_load[k]}" -lt "${shard_load[best]}" ] && best=$k; done
+    shard_load[best]=$(( shard_load[best] + w ))
+    [ $(( best + 1 )) = "$shard_i" ] || return 1
+  fi
+  [ $PLAN = 1 ] || return 0
+  printf '   %-48s %s s\n' "$1" "$w"; planned=$((planned + 1)); planned_s=$((planned_s + w)); return 1   # (planned, not run)
+}
 logname() { echo "$RESULTS/$key-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-' | tr -s '-' | sed 's/-$//').log"; }
 # A fresh Electron profile: wait (up to 10 s) for the last test's Electron to exit, then clear it (an Electron still
 # closing writes to it, and a clear that fails leaves the last test's settings behind).
@@ -103,6 +136,7 @@ limited() { if command -v timeout >/dev/null; then timeout -k 15 "$TEST_TIMEOUT"
 # A suite (sim_tests/run_all.sh): its last line is its result.  Its whole output is kept, and a failing test is
 # shown with what it expected and what it got.
 suite() {
+  mine "$1" || return 0; t0=$SECONDS
   printf '   %-48s ' "$1"; if passed_before "$1"; then echo "$(earlier "$1")  (earlier run)"; return; fi
   local label=$1 st=0 rc=0 full out; shift
   full=$(limited "$@" 2>/dev/null) || { rc=$?; st=1; }
@@ -114,6 +148,7 @@ suite() {
 }
 # A node test: its PASS and FAIL lines counted; "== skipped: why" (a tool it needs is missing) recorded as skipped.
 node_test() {
+  mine "$1" || return 0; t0=$SECONDS
   printf '   %-48s ' "$1"; if passed_before "$1"; then echo "$(earlier "$1")  (earlier run)"; return; fi
   local label=$1 st=0 out why p f; shift
   out=$( { limited node "$@" 2>&1; echo "__exit $?"; } | grep -v "ExperimentalWarning\|trace-warnings")
@@ -130,6 +165,7 @@ node_test() {
 }
 # A command that passes by its exit status.
 cmd_test() {
+  mine "$1" || return 0; t0=$SECONDS
   printf '   %-48s ' "$1"; if passed_before "$1"; then echo "$(earlier "$1")  (earlier run)"; return; fi
   local label=$1 out; shift
   local run=(limited); declare -F "$1" >/dev/null && run=()      # (a function here: no time limit)
@@ -149,6 +185,7 @@ syntax_check() {
 # ("== skipped: why", what the browser can't do, recorded as skipped).
 page_test() {
   local label=$1 pt=$2 out plog; shift 2
+  mine "$label" || return 0; t0=$SECONDS
   printf '   %-48s ' "$label"
   if passed_before "$label"; then echo "$(earlier "$label")  (earlier run)"; return; fi
   local run=(node "sim_tests/browser/$pt.mjs" "$@"); command -v xvfb-run >/dev/null && run=(xvfb-run -a "${run[@]}")
@@ -180,6 +217,7 @@ else log "tests: Node $(node --version), the pages in $(browser_label)$([ $PAGES
 if [ $PAGES_ONLY = 0 ]; then
 cmd_test "the pin tables up to date" node tools/gen-pin-tables.mjs --check
 node_test "CI's list of files no build reads" sim_tests/ci/test_firmware_inputs.mjs
+node_test "CI's shares of the tests" sim_tests/ci/test_shares.mjs
 cmd_test "every JavaScript and Python file parses" syntax_check
 if has standard; then
   rm -rf build-standard; ln -s build-standard-sdk34 build-standard      # the port's own tests expect this name
@@ -202,12 +240,16 @@ if has standard; then
 fi
 has browser && suite "generic (browser)" sim_tests/run_all.sh build-browser-sdk34
 if has magtag; then
-  if passed_before "MagTag, three panels"; then printf '   %-48s %s  (earlier run)\n' "MagTag, three panels" "$(earlier "MagTag, three panels")"
+  if ! mine "MagTag, three panels"; then :
+  elif passed_before "MagTag, three panels"; then printf '   %-48s %s  (earlier run)\n' "MagTag, three panels" "$(earlier "MagTag, three panels")"
   else
+    t0=$SECONDS
     printf '   %s\n' "MagTag, three panels:"; panels=$(sim_tests/boards/adafruit_magtag_2.9_grayscale/run_all_panels.sh) || true
     echo "$panels" | sed 's/^/      /'; echo "$panels" > "$(logname "MagTag, three panels")"
+    # (Its result on a line of its own as well, as every test's: tools/test_times.py times a test by that line.)
     if [ "$(echo "$panels" | grep -c ' 0 failed')" = 3 ]; then record "MagTag, three panels" 0 "$(echo "$panels" | sed 's/  */ /g' | paste -sd'/' -)"
-    else record "MagTag, three panels" 1 "failed"; status=1; fi
+      printf '   %-48s %s\n' "MagTag, three panels" "3 panels passed"
+    else record "MagTag, three panels" 1 "failed"; status=1; printf '   %-48s %s\n' "MagTag, three panels" "FAILED"; fi
   fi
   node_test "MagTag test_speaker" sim_tests/boards/adafruit_magtag_2.9_grayscale/test_speaker.mjs
   node_test "MagTag test_alarms" sim_tests/boards/adafruit_magtag_2.9_grayscale/test_alarms.mjs
@@ -321,19 +363,23 @@ fi
 has pyportal-debug && BOARD=adafruit_pyportal node_test "debugger (PyPortal)" sim_tests/debugger/test_debugger.mjs build-adafruit_pyportal-debug/circuitpython.wasm
 if [ -n "${MCP_TEST:-}" ]; then
   if [ $all = 1 ]; then
-    (cd mcp && npm install --no-audit --no-fund >/dev/null)
+    [ $PLAN = 1 ] || (cd mcp && npm install --no-audit --no-fund >/dev/null)
     node_test "MCP server, end to end" mcp/test_mcp.mjs
   else echo "   MCP test skipped: it needs every target"; fi
 fi
 fi   # (PAGES_ONLY)
 if [ -n "${ELECTRON_DIR:-}" ]; then
   if [ $all = 1 ]; then
-    (cd mcp && npm install --no-audit --no-fund >/dev/null)      # (the MagTag page's MCP check uses mcp/'s SDK)
+    [ $PLAN = 1 ] || (cd mcp && npm install --no-audit --no-fund >/dev/null)      # (the MagTag page's MCP check uses mcp/'s SDK)
     page_test "browser test" magtag_page "$RESULTS/page-screenshots"
     for pt in $PAGES; do [ "$pt" = magtag_page ] || page_test "page: $pt" "$pt"; done
   else echo "   page tests skipped: they need every target"; fi
 fi
 
+if [ $PLAN = 1 ]; then
+  log "$([ "$shard_n" = 0 ] && echo "every test" || echo "share $shard_i of $shard_n"): $planned tests, about $planned_s s by $TIMES"
+  exit 0
+fi
 # (Not counted: what the page tests' X server and audio leave, the system's rather than the tests': Xvfb's socket folder
 # and its lock while it shuts down, PulseAudio's runtime folder where XDG_RUNTIME_DIR isn't set.)
 left=$(comm -13 <(echo "$TMP_BEFORE") <(ls -A "${TMPDIR:-/tmp}" | sort) | grep -vE '^(\.X11-unix|\.X[0-9]+-lock|pulse-[A-Za-z0-9]+|systemd-private-.*)$')   # (systemd-private-: a service the system started, e.g. timedated when Firefox asked the time zone)

@@ -23,6 +23,8 @@ ports/wasm/sim_tests/**
 ports/wasm/tests/**
 tests/**
 ports/wasm/tools/run_tests.sh
+ports/wasm/tools/test_times.txt
+ports/wasm/tools/test_times.py
 ports/wasm/tools/check_test_libraries.py
 ports/wasm/tools/fidelity_gate.py
 
