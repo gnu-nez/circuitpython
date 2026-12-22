@@ -70,6 +70,7 @@ int pyexec_frozen_module(const char *name, bool allow_keyboard_interrupt, pyexec
 int pyexec_vstr(vstr_t *str, bool allow_keyboard_interrupt, pyexec_result_t *result);
 void pyexec_event_repl_init(void);
 int pyexec_event_repl_process_char(int c);
+void pyexec_event_repl_restart(void);   // CIRCUITPY-CHANGE: see MICROPY_PORT_REPL_EXECUTE
 extern uint8_t pyexec_repl_active;
 
 // CIRCUITPY-CHANGE: atexit support
