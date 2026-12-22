@@ -31,8 +31,19 @@
 #if MICROPY_PY_GC && MICROPY_ENABLE_GC
 
 // collect(): run a garbage collection
+// CIRCUITPY-CHANGE: a port can run an explicit gc.collect() its own way
+// (MICROPY_PORT_GC_COLLECT_EXPLICIT(self): the WebAssembly port collects at
+// once only when it's called straight from Python, where no C code holds
+// objects in its locals).
+#ifdef MICROPY_PORT_GC_COLLECT_EXPLICIT
+MP_DECLARE_CONST_FUN_OBJ_0(gc_collect_obj);
+#endif
 static mp_obj_t py_gc_collect(void) {
+    #ifdef MICROPY_PORT_GC_COLLECT_EXPLICIT
+    MICROPY_PORT_GC_COLLECT_EXPLICIT(MP_OBJ_FROM_PTR(&gc_collect_obj));
+    #else
     gc_collect();
+    #endif
     #if MICROPY_PY_GC_COLLECT_RETVAL
     return MP_OBJ_NEW_SMALL_INT(MP_STATE_MEM(gc_collected));
     #else
@@ -64,7 +75,9 @@ MP_DEFINE_CONST_FUN_OBJ_0(gc_isenabled_obj, gc_isenabled);
 static mp_obj_t gc_mem_free(void) {
     gc_info_t info;
     gc_info(&info);
-    #if MICROPY_GC_SPLIT_HEAP_AUTO
+    // CIRCUITPY-CHANGE: a port whose heap grows only to put off a collection
+    // (the WebAssembly port) reports what's free in the heap it has.
+    #if MICROPY_GC_SPLIT_HEAP_AUTO && !MICROPY_GC_MEM_FREE_WITHOUT_GROWTH
     // Include max_new_split value here as a more useful heuristic
     return MP_OBJ_NEW_SMALL_INT(info.free + info.max_new_split);
     #else
