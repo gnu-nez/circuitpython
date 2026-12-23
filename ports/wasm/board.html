@@ -1023,7 +1023,7 @@ async function start() {
         if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
         try { if (t) localStorage.setItem('cpwasm-theme', t); else localStorage.removeItem('cpwasm-theme'); } catch { /* no storage */ }
     };
-    window.sim = window.magtag = {       // for automated tests and the console
+    window.sim = {       // for automated tests and the console
         board, devices: dev, log, pose, entry, network, audio, worker: Boolean(board.remote), cards,
         get analyzer() { return analyzerUi; },
         get speed() { return speedResult; },   // the board speed's last calibration: { budgetUs, measured, rounds, target }

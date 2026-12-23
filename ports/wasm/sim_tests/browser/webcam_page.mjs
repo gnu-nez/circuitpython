@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-// The page, served from the port's folder on a free port (as magtag_page.mjs serves it).
+// The page, served from the port's folder on a free port (as board_page.mjs serves it).
 import http from 'node:http';
 import { readFileSync as readServed } from 'node:fs';
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',

@@ -37,7 +37,7 @@ BUNDLE_DATE=20261106                    # the Adafruit library bundle the tests 
 ALL=$(tools/targets.sh)
 TARGETS=${TARGETS:-$ALL}
 RESULTS=${RESULTS:-test-results}
-PAGES="magtag_page fat_page fat_persist custom_builder realpins_page webcam_page libinstall_page isolation_page memory_page site_page release_page"
+PAGES="board_page fat_page fat_persist custom_builder realpins_page webcam_page libinstall_page isolation_page memory_page site_page release_page"
 HELPERS="flaky_part worker_lines browser png"   # (sim_tests/browser's modules the page tests import: not tests)
 
 PAGES_ONLY=0
@@ -190,7 +190,7 @@ page_test() {
   if passed_before "$label"; then echo "$(earlier "$label")  (earlier run)"; return; fi
   local run=(node "sim_tests/browser/$pt.mjs" "$@"); command -v xvfb-run >/dev/null && run=(xvfb-run -a "${run[@]}")
   plog=$(logname "$pt")
-  # A fresh Electron profile for each: with one left from an earlier run the MagTag page's frame-gap check failed 6
+  # A fresh Electron profile for each: with one left from an earlier run the page test's frame-gap check failed 6
   # times in 6 on an ARM64 machine; cleared, 11 of 15 passed.
   fresh_profile
   ELECTRON_DIR="$ELECTRON_DIR" limited "${run[@]}" > "$plog" 2>&1; [ $? = 124 ] && echo "== timed out after $TEST_TIMEOUT s (it didn't end)" >> "$plog"
@@ -371,9 +371,9 @@ fi
 fi   # (PAGES_ONLY)
 if [ -n "${ELECTRON_DIR:-}" ]; then
   if [ $all = 1 ]; then
-    [ $PLAN = 1 ] || (cd mcp && npm install --no-audit --no-fund >/dev/null)      # (the MagTag page's MCP check uses mcp/'s SDK)
-    page_test "browser test" magtag_page "$RESULTS/page-screenshots"
-    for pt in $PAGES; do [ "$pt" = magtag_page ] || page_test "page: $pt" "$pt"; done
+    [ $PLAN = 1 ] || (cd mcp && npm install --no-audit --no-fund >/dev/null)      # (the page test's MCP check uses mcp/'s SDK)
+    page_test "browser test" board_page "$RESULTS/page-screenshots"
+    for pt in $PAGES; do [ "$pt" = board_page ] || page_test "page: $pt" "$pt"; done
   else echo "   page tests skipped: they need every target"; fi
 fi
 

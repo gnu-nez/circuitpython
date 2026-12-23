@@ -209,7 +209,7 @@ node sim_tests/repl/test_repl_input.mjs                         # and the other 
 ```
 
 Some Node tests use Adafruit's library bundle: set `CPWASM_BUNDLE_LIB` to
-its `lib/` folder.  `sim_tests/browser/magtag_page.mjs` drives the page in
+its `lib/` folder.  `sim_tests/browser/board_page.mjs` drives the page in
 Chromium (Electron and Playwright), or with `CPWASM_BROWSER` in Firefox, WebKit or a
 Chrome (`sim_tests/browser/browser.mjs`).
 

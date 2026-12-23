@@ -1,4 +1,4 @@
-# Layout check for the MagTag simulator (also runs unchanged on a real MagTag).
+# Layout check for the simulator's MagTag (also runs unchanged on a real MagTag).
 # Shows the 4 panel gray levels, terminalio text at two scales, and reacts to buttons A-D
 # with a label update and a NeoPixel, refreshing no faster than the panel allows.
 import time

@@ -22,7 +22,7 @@ SCRIPT = (HERE / 'run_tests.sh').read_text()
 def labels():
     found = set(re.findall(r'(?:node_test|suite|cmd_test|page_test|mine) "([^"$]+)"', SCRIPT))
     pages = re.search(r'^PAGES="([^"]*)"', SCRIPT, re.M).group(1).split()
-    found |= {f'page: {p}' for p in pages if p != 'magtag_page'}
+    found |= {f'page: {p}' for p in pages if p != 'board_page'}
     return sorted(found, key=len, reverse=True)          # (the longest first: a label can begin another)
 
 

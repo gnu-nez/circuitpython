@@ -1,12 +1,12 @@
-// Browser test of magtag.html in a real Chromium (Electron), or Firefox or WebKit
-// (CPWASM_BROWSER: sim_tests/browser/browser.mjs), driven by Playwright.  Serves ports/wasm over HTTP, runs the demos, flips the board,
-// presses buttons, and checks what the panel shows against the BMP files.
+// The page test: board.html with every board, in a real Chromium (Electron), or Firefox or WebKit
+// (CPWASM_BROWSER: sim_tests/browser/browser.mjs), driven by Playwright.  Serves ports/wasm over HTTP, runs each board's demos,
+// presses its buttons, and checks what its display, LEDs and cards show.
 //
-//   xvfb-run -a node sim_tests/browser/magtag_page.mjs [screenshot-dir]
+//   xvfb-run -a node sim_tests/browser/board_page.mjs [screenshot-dir]
 //
 // Needs (outside the repo): npm install electron playwright-core, and
 // ELECTRON_DIR pointing at the folder holding node_modules (default: cwd).
-// Run from ports/wasm after building BOARD=adafruit_magtag_2.9_grayscale.
+// Run from ports/wasm after building every target (tools/targets.sh).
 
 import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import http from 'node:http';
@@ -110,7 +110,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if
 // for the PyPortal Titano under Electron 33.)
 const waitFor = (fn, arg, timeout = 60000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
 const shot = async (name) => { if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, name) }); } };
-const glass = () => page.evaluate(() => Array.from(magtag.devices.panel.landscape().levels));
+const glass = () => page.evaluate(() => Array.from(sim.devices.panel.landscape().levels));
 // A wait that runs out, or anything else thrown, stops the test: it says so as a FAIL line, with the page as it stood
 // (where, its status, the console's end, a screenshot: stopped.png), and ends with the result line the runner reads.
 // (Before, it stopped with only Node's stack: no result line, and nothing of the page.)
@@ -136,47 +136,47 @@ await page.goto(`${base}/board.html?safemodewait=0&board=generic`);
 await page.waitForFunction(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });   // leaving earlier aborts its fetches
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${base}/magtag.html?demo=wake_on_flip&autorun`);   // the old link redirects to board.html
-await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
+await waitFor(() => window.sim && sim.state().refreshes >= 1 && /Deep sleep/.test(sim.state().status));
 check(/board\.html\?.*board=adafruit_magtag/.test(page.url()), `magtag.html redirects to ${page.url().replace(base, '')}`);
 check(identify(await glass()) === 'clean.bmp', 'wake_on_flip: shows clean.bmp, then deep sleep');
 await shot('1-wake_on_flip-clean.png');
 await page.keyboard.press('f');
-await waitFor(() => magtag.state().refreshes >= 2 && /Deep sleep/.test(magtag.state().status));
+await waitFor(() => sim.state().refreshes >= 2 && /Deep sleep/.test(sim.state().status));
 check(identify(await glass()) === 'dirty.bmp upside down', 'flip (F key): wakes, shows dirty.bmp upside down');
 await shot('2-wake_on_flip-dirty-flipped.png');
 await page.click('#flip');
-await waitFor(() => magtag.state().refreshes >= 3 && /Deep sleep/.test(magtag.state().status));
+await waitFor(() => sim.state().refreshes >= 3 && /Deep sleep/.test(sim.state().status));
 check(identify(await glass()) === 'clean.bmp', 'flip back (button): wakes, shows clean.bmp');
 
 // 2. wake_on_button: clean -> A -> dirty -> B -> clean
 await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&demo=wake_on_button&autorun`);
-await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
+await waitFor(() => window.sim && sim.state().refreshes >= 1 && /Deep sleep/.test(sim.state().status));
 check(identify(await glass()) === 'clean.bmp', 'wake_on_button: shows clean.bmp');
 const press = async (k) => { await page.dispatchEvent(`.mt-button[data-key="${k}"]`, 'pointerdown');
     await page.waitForTimeout(200); await page.dispatchEvent(`.mt-button[data-key="${k}"]`, 'pointerup'); };
 await press('A');
-await waitFor(() => magtag.state().refreshes >= 2 && /Deep sleep/.test(magtag.state().status));
+await waitFor(() => sim.state().refreshes >= 2 && /Deep sleep/.test(sim.state().status));
 check(identify(await glass()) === 'dirty.bmp', 'button A: wakes, shows dirty.bmp');
 await page.keyboard.down('b'); await page.waitForTimeout(200); await page.keyboard.up('b');
-await waitFor(() => magtag.state().refreshes >= 3 && /Deep sleep/.test(magtag.state().status));
+await waitFor(() => sim.state().refreshes >= 3 && /Deep sleep/.test(sim.state().status));
 check(identify(await glass()) === 'clean.bmp', 'button B (keyboard): wakes, shows clean.bmp');
 
 // 3. layout_check: swatches, then button C lights NeoPixel C (blue)
 await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&demo=layout_check&autorun`);
-await waitFor(() => window.magtag && magtag.state().refreshes >= 1);
-const swatches = await page.evaluate(() => { const v = magtag.devices.panel.landscape();
+await waitFor(() => window.sim && sim.state().refreshes >= 1);
+const swatches = await page.evaluate(() => { const v = sim.devices.panel.landscape();
     return [0, 1, 2, 3].map((k) => v.levels[108 * v.width + 8 + 44 * k + 22]); });
 check(swatches.join(' ') === '0 1 2 3', `layout_check: gray swatches ${swatches.join(' ')}`);
 await page.waitForTimeout(5200);      // the panel's 5 s minimum between refreshes
 await press('C');
-await waitFor(() => magtag.state().refreshes >= 2);
-const px = await page.evaluate(() => magtag.state().pixels);
+await waitFor(() => sim.state().refreshes >= 2);
+const px = await page.evaluate(() => sim.state().pixels);
 check(px[2][2] > 0 && px[0].every((c) => c === 0), `button C: NeoPixel C blue ${JSON.stringify(px[2])}`);
 await shot('3-layout_check.png');
 
 // 4. The board view, wiring and 3D control.
 await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale&demo=wake_on_flip&autorun`);
-await waitFor(() => window.magtag && magtag.state().refreshes >= 1 && /Deep sleep/.test(magtag.state().status));
+await waitFor(() => window.sim && sim.state().refreshes >= 1 && /Deep sleep/.test(sim.state().status));
 const labels = await page.evaluate(() => [...document.querySelectorAll('.mt-label')].map((t) => t.textContent));
 check(labels.some((t) => t.includes('A · D15 · GPIO15')) && labels.some((t) => t.includes('STEMMA QT')),
     `board view labels pins (${labels.length} labels)`);
@@ -197,17 +197,17 @@ await page.mouse.down();
 for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + i * 30, cy);   // 360 px * 0.5 = 180 deg roll
 await page.mouse.up();
 await page.keyboard.up('Shift');
-const after = await page.evaluate(() => magtag.state());
+const after = await page.evaluate(() => sim.state());
 check(after.orientation === 'upside_down' && after.accelG[1] < -0.9, `3D drag (roll 180°): ${after.orientation}, y ${after.accelG[1].toFixed(2)} g`);
-await waitFor(() => magtag.state().refreshes >= 2 && /Deep sleep/.test(magtag.state().status));
+await waitFor(() => sim.state().refreshes >= 2 && /Deep sleep/.test(sim.state().status));
 check(identify(await glass()) === 'dirty.bmp upside down', '3D drag wakes the board through INT1: dirty.bmp upside down');
 // Tilt it for the screenshot, then reset.
-await page.evaluate(() => { magtag.pose.reset(); magtag.pose.rotate('x', -25); magtag.pose.rotate('y', 35); });
+await page.evaluate(() => { sim.pose.reset(); sim.pose.rotate('x', -25); sim.pose.rotate('y', 35); });
 await page.locator('#lower').scrollIntoViewIfNeeded();
 await page.waitForTimeout(400);
 await shot('5-3d-orientation.png');
 await page.click('.pose-tools [data-act="reset"]');
-const reset = await page.evaluate(() => magtag.state());
+const reset = await page.evaluate(() => sim.state());
 check(reset.orientation === 'upright' && Math.abs(reset.accelG[1] - 1) < 1e-6, 'Reset: upright, +1 g on Y');
 await page.locator('#wiring').scrollIntoViewIfNeeded();
 await shot('6-wiring.png');
