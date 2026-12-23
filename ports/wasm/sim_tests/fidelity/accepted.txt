@@ -60,7 +60,6 @@ adafruit_pyportal|missing|hashlib|new in CircuitPython 11 on the PyPortal, with 
 adafruit_pyportal|missing|socketpool|new in CircuitPython 11 on the PyPortal, with airlift: not in the simulator yet (to add after the move to 11)
 adafruit_feather_rp2040_rfm|missing|async_spi|new in CircuitPython 11: not in the simulator yet (to add after the move to 11)
 adafruit_feather_rp2040_rfm|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not in the simulator yet (to add after the move to 11)
-raspberry_pi_pico2_w|missing|alarm|new in CircuitPython 11 on the RP2350: not in the simulator's Pico 2 W yet (to add after the move to 11)
 raspberry_pi_pico2_w|missing|async_spi|new in CircuitPython 11: not in the simulator yet (to add after the move to 11)
 raspberry_pi_pico2_w|missing|picogame|new in CircuitPython 11 on the RP2350: not in the simulator yet (to add after the move to 11)
 raspberry_pi_pico2_w|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not in the simulator yet (to add after the move to 11)

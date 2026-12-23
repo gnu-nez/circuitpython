@@ -256,6 +256,9 @@ void common_hal_alarm_set_deep_sleep_alarms(size_t n_alarms, const mp_obj_t *ala
         hold_pin_number(p);
     }
     size_t times = 0;
+    #ifdef CHIP_ALARM_DEEP_SLEEP_PIN_ALARMS_MAX
+    size_t pins = 0;
+    #endif
     #if WASM_ALARM_ESP32S2_PIN_RULES
     size_t low = 0, high = 0;           // for the ESP32-S2's rule below (the MagTag)
     #endif
@@ -265,6 +268,11 @@ void common_hal_alarm_set_deep_sleep_alarms(size_t n_alarms, const mp_obj_t *ala
             if (!((WASM_ALARM_DEEP_SLEEP_PINS >> p->pin->number) & 1)) {
                 mp_raise_ValueError(MP_ERROR_TEXT("Can only alarm on RTC IO from deep sleep."));
             }
+            #ifdef CHIP_ALARM_DEEP_SLEEP_PIN_ALARMS_MAX
+            if (++pins > CHIP_ALARM_DEEP_SLEEP_PIN_ALARMS_MAX) {
+                mp_raise_ValueError_varg(MP_ERROR_TEXT("Too many %q"), MP_QSTR_PinAlarm);
+            }
+            #endif
             #if WASM_ALARM_ESP32S2_PIN_RULES
             if (p->value) {
                 high++;

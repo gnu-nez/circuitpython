@@ -24,6 +24,8 @@
 
 // Through a chip reset (port/chip_reset.c): An ESP32-S2's (ports/espressif/common-hal/alarm/SleepMemory.c): the RTC domain, so sleep_memory, RTC memory and the time, survives a software reset, the watchdog and a deep-sleep wake, not the RESET button (an EN reset).
 #define CHIP_SLEEP_MEMORY_KEPT(kind) ((kind) != CHIP_RESET_BUTTON)
+// alarm.sleep_memory's length, bytes: ports/espressif's SLEEP_MEMORY_LENGTH for the ESP32-S2.
+#define CHIP_SLEEP_MEMORY_LENGTH (4 * 1024)
 #define CHIP_RTC_TIME_RULE CHIP_RTC_TIME_CONTINUES
 
 // USB endpoints (simulated safe mode's check, port/usb_device_sim.c): CircuitPython 11.0.1's ports/espressif/mpconfigport.mk:413-415 (IN and OUT 5 and 7).

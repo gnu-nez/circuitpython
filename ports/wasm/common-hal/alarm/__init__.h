@@ -21,6 +21,8 @@
 #ifndef WASM_ALARM_ESP32S2_PIN_RULES
 #define WASM_ALARM_ESP32S2_PIN_RULES (0)
 #endif
+// And the chip's (chips/<chip>/chip.h, through SleepMemory.h): CHIP_ALARM_DEEP_SLEEP_PIN_ALARMS_MAX, the most pin
+// alarms deep sleep takes (the RP2350's four).
 
 extern const alarm_sleep_memory_obj_t alarm_sleep_memory_obj;
 extern void alarm_reset(void);

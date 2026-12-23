@@ -15,8 +15,6 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 # onewireio, as the real firmware has it; the port's own OneWire.c does the bus's slots through the
 # host (common-hal/onewireio), in place of shared-module's bit-banged one.
 
-# alarm: the real Pico 2 W's firmware leaves it off (ports/raspberrypi, the CYW43 boards).
-CIRCUITPY_ALARM = 0
 # microcontroller.internal_memory, as on the RP2350: the Pico 2 W's heap is in internal RAM, so its block changes nothing.
 CIRCUITPY_INTERNAL_MEMORY = 1
 
