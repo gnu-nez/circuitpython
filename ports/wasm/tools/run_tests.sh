@@ -350,6 +350,7 @@ has galactic && suite "Galactic Unicorn" sim_tests/run_all.sh build-pimoroni_gal
 has cosmic   && suite "Cosmic Unicorn" sim_tests/run_all.sh build-pimoroni_cosmic_unicorn-browser sim_tests/boards/pimoroni_cosmic_unicorn
 has stellar  && suite "Stellar Unicorn" sim_tests/run_all.sh build-pimoroni_stellar_unicorn-browser sim_tests/boards/pimoroni_stellar_unicorn
 has pico2w   && suite "Raspberry Pi Pico 2 W" sim_tests/run_all.sh build-raspberry_pi_pico2_w-browser sim_tests/boards/raspberry_pi_pico2_w
+has fruitjam && node_test "Fruit Jam: pins, the DVI display at boot, PSRAM, its parts" sim_tests/boards/adafruit_fruit_jam/test_fruit_jam.mjs
 if has feather; then
   node_test "LoRa and RFM69 between boards" sim_tests/lora/test_lora.mjs
   node_test "FeatherWings" sim_tests/featherwings/test_featherwings.mjs

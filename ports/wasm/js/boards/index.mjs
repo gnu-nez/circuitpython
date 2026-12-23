@@ -164,6 +164,28 @@ export const BOARDS = [
         },
     },
     {
+        id: 'adafruit_fruit_jam',
+        name: 'Adafruit Fruit Jam',
+        maker: 'Adafruit',
+        chip: 'RP2350B',
+        summary: 'Mini computer: DVI video out (board.DISPLAY at boot), 8 MB PSRAM, USB host, five NeoPixels, three buttons, red LED',
+        features: ['fruit jam', 'rp2350', 'rp2350b', 'dvi', 'hdmi', 'video', 'display', 'picodvi', 'psram', 'usb host',
+            'neopixels', 'buttons', 'led', 'i2c', 'stemma qt', 'rp2pio', 'pio'],
+        wasm: ['build-adafruit_fruit_jam-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_fruit_jam.mjs',
+        ui: 'js/ui/boards/adafruit_fruit_jam.mjs',
+        art: null,
+        options: {
+            monitor: { label: 'Monitor', default: 'hd',
+                choices: { hd: '1080p monitor (the board starts at 720x400)', vga: '4:3 monitor (640x480)', none: 'No monitor' } },
+        },
+        demoBase: 'boards/adafruit_fruit_jam/demos/',
+        demos: {
+            lights_and_buttons: { title: 'NeoPixel rainbow, buttons and the red LED', files: ['code.py'] },
+            dvi_shapes: { title: 'Shapes on the DVI display', files: ['code.py'] },
+        },
+    },
+    {
         id: 'pimoroni_cosmic_unicorn',
         name: 'Pimoroni Cosmic Unicorn',
         maker: 'Pimoroni',

@@ -13,7 +13,8 @@ export class LED {
         this.changes = 0;
     }
 
-    attach(bus) { this.on = (bus.readPin(this.pin) === 1) !== this.activeLow; }
+    // (At attach nothing drives the pin yet: an active-low LED starts dark, not lit by the low a floating pin reads.)
+    attach(bus) { this.on = !this.activeLow && bus.readPin(this.pin) === 1; }
 
     // Lit while the MCU drives its pin to the LED's on level; dark when the pin isn't driven (an
     // input, or reset), whatever it reads then (review finding R44: it stayed lit).

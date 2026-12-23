@@ -17,6 +17,7 @@ import { PINS as PYPORTAL } from '../boards/adafruit_pyportal.mjs';
 import { PINS as UNICORN } from '../boards/pimoroni_galactic_unicorn.mjs';
 import { PINS as FEATHER } from '../boards/adafruit_feather_rp2040_rfm.mjs';
 import { PINS as PICO2W, HEADER as PICO2W_HEADER } from '../boards/raspberry_pi_pico2_w.mjs';
+import { PINS as FRUITJAM } from '../boards/adafruit_fruit_jam.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
 function el(tag, attrs, parent, text) {
@@ -116,6 +117,19 @@ const BOARDS = {
             { side: 'right', part: 'Header (for parts of your own)', signals: PICO2W_HEADER.filter(([, p]) => p !== 4 && p !== 5).map(([n, p]) => [n, p, 'out']) },
         ],
         analog: { [PICO2W.vsys]: volts(dev.vsys) },
+    }),
+    adafruit_fruit_jam: () => ({
+        chip: 'RP2350B', note: 'Fruit Jam', pinName: gpio,
+        groups: [
+            { side: 'left', part: 'DVI (HSTX) to the monitor', signals: [['CKN · CKP', 12, 'pio'], ['D0N · D0P', 14, 'pio'], ['D1N · D1P', 16, 'pio'], ['D2N · D2P', 18, 'pio']] },
+            { side: 'left', part: 'board.I2C (STEMMA QT; the monitor\'s DDC, EDID at 0x50)', bus: 'i2c', signals: [['SDA', FRUITJAM.sda, 'bus'], ['SCL', FRUITJAM.scl, 'bus']] },
+            { side: 'left', part: 'USB host (two USB-A ports, through the hub)', signals: [['USB_HOST_DATA_PLUS', 1, 'pio'], ['USB_HOST_DATA_MINUS', 2, 'pio'], ['USB_HOST_5V_POWER', FRUITJAM.usbPower, 'out']] },
+            { side: 'left', part: 'Reset of the audio DAC and the ESP32-C6', signals: [['PERIPH_RESET', FRUITJAM.periphReset, 'out']] },
+            { side: 'right', part: 'NeoPixels ×5', bus: 'pixels', signals: [['NEOPIXEL', FRUITJAM.neopixel, 'bus']] },
+            { side: 'right', part: 'Red LED (lit when low; the IR receiver shares it)', signals: [['LED · IR', FRUITJAM.led, 'out']] },
+            { side: 'right', part: 'Buttons', signals: Object.entries(FRUITJAM.buttons).map(([n, p]) => [n, p, 'in']) },
+        ],
+        analog: {},
     }),
     adafruit_feather_rp2040_rfm: (dev, rfm69) => ({
         chip: 'RP2040', pinName: gpio,

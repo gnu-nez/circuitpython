@@ -33,6 +33,7 @@ BOARDS = {   # simulated board: (build folder, variant, the real board, its Circ
     'pimoroni_galactic_unicorn': ('build-pimoroni_galactic_unicorn-browser', 'browser', 'pimoroni_galactic_unicorn', 'raspberrypi'),
     'pimoroni_cosmic_unicorn': ('build-pimoroni_cosmic_unicorn-browser', 'browser', 'pimoroni_cosmic_unicorn', 'raspberrypi'),
     'pimoroni_stellar_unicorn': ('build-pimoroni_stellar_unicorn-browser', 'browser', 'pimoroni_stellar_unicorn', 'raspberrypi'),
+    'adafruit_fruit_jam': ('build-adafruit_fruit_jam-browser', 'browser', 'adafruit_fruit_jam', 'raspberrypi'),
     'raspberry_pi_pico2_w': ('build-raspberry_pi_pico2_w-browser', 'browser', 'raspberry_pi_pico2_w', 'raspberrypi'),
 }
 RENAMED = {'busdevice': 'adafruit_bus_device', 'pixelmap': '_pixelmap', 'pixelbuf': 'adafruit_pixelbuf', 'future': '__future__',

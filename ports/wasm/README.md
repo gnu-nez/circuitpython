@@ -9,11 +9,11 @@ CircuitPython running in the browser and Node.js via WebAssembly.
 
 ## Quick start
 
-Eleven simulated boards and a generic one run on one page, in Node.js tests,
+Twelve simulated boards and a generic one run on one page, in Node.js tests,
 and through an MCP server: the Adafruit MagTag, Circuit Playground Express
-and Bluefruit, PyPortal and PyPortal Titano, Feather RP2040 RFM95/RFM69,
-Pimoroni's Galactic, Cosmic and Stellar Unicorns, and the Raspberry Pi
-Pico 2 W.
+and Bluefruit, PyPortal and PyPortal Titano, Feather RP2040 RFM95/RFM69 and
+Fruit Jam, Pimoroni's Galactic, Cosmic and Stellar Unicorns, and the Raspberry
+Pi Pico 2 W.
 
 From the repository root, with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases)
 34 and [binaryen](https://github.com/WebAssembly/binaryen/releases) 133 (`wasm-opt`):
@@ -124,7 +124,8 @@ Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 `pimoroni_galactic_unicorn`, `pimoroni_cosmic_unicorn`, `pimoroni_stellar_unicorn`,
 `adafruit_feather_rp2040_rfm` (also the RFM69 Feather on the page),
 `raspberry_pi_pico2_w` (an RP2350A: chips/rp2350, with the CYW43439's LED,
-SMPS_MODE and VBUS_SENSE as CYW0-CYW2).  Run
+SMPS_MODE and VBUS_SENSE as CYW0-CYW2), `adafruit_fruit_jam` (an RP2350B: chips/rp2350's
+package B, GPIO0-47; its 8 MB PSRAM a second pool, port/rp2_psram_heap.c).  Run
 `tools/fetch_submodules.sh <target>` before a target's first build.
 Changing a module setting rebuilds what depends on it by itself.
 

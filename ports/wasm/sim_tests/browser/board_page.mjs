@@ -1424,6 +1424,35 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         `the Pico 2 W: the LED on the CYW43439 lights in the board view as the program blinks it (${[...seen].join('/')}); on a 4.10 V battery the program reads "${(con.match(/battery[^\n]*/) || ['-'])[0]}"`);
 }
 
+// 45. The Adafruit Fruit Jam: the monitor above the board view shows the DVI port's picture (the shapes demo draws on
+// board.DISPLAY, which CircuitPython started at boot at 720x400 on the default 1080p monitor); the lights demo colours
+// the board view's NeoPixels, and BUTTON1 clicked on the board view changes its speed.
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam&demo=dvi_shapes&autorun`);
+    await waitFor(() => window.sim && /DVI display 720 x 400/.test(document.getElementById('console').textContent), null, 60000).catch(() => {});
+    await page.waitForTimeout(1500);
+    const screen = await page.evaluate(() => {
+        const c = document.getElementById('fjScreen'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const seen = new Set();
+        for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+        return { colors: seen.size, label: document.getElementById('fjMonitor').textContent, con: document.getElementById('console').textContent };
+    });
+    await shot('45-fruit-jam.png');
+    await page.selectOption('#demo', 'lights_and_buttons');
+    await page.waitForTimeout(300);
+    await page.click('#run');
+    await waitFor(() => /BUTTON1 speed/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    await page.waitForTimeout(500);
+    const box = await page.locator('#fjView .fj-button[data-name="BUTTON1"] rect').boundingBox();
+    if (box) { await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(250); await page.mouse.up(); }
+    await waitFor(() => /speed 4/.test(document.getElementById('console').textContent), null, 10000).catch(() => {});
+    const lights = await page.evaluate(() => ({ fills: [...document.querySelectorAll('#fjView .fj-pixel')].map((e) => e.getAttribute('fill')),
+        con: document.getElementById('console').textContent }));
+    check(/DVI display 720 x 400/.test(screen.con) && screen.colors >= 5 && /1080p monitor/.test(screen.label)
+        && lights.fills.length === 5 && lights.fills.every((f) => f !== '#222') && /speed 4/.test(lights.con),
+        `the Fruit Jam: the monitor shows the shapes demo at 720x400 (${screen.colors} colours sampled; "${screen.label}"); the five NeoPixels lit (${lights.fills.join(' ')}); BUTTON1 clicked: "${(lights.con.match(/speed \d+/) || ['-'])[0]}"`);
+}
+
 // 41. The logic analyzer's directives and filter: a program's comments set CH1 to SDA (without
 // starting), a filter (reads from 0x19) and a span, start before an I2C read, mark after it, write
 // to 0x42 (no device) and stop; a misplaced directive warns in the console.  > goes to the match
@@ -1475,7 +1504,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const wiringBoards = [];
     for (const id of ['adafruit_magtag_2.9_grayscale', 'circuitplayground_express', 'circuitplayground_bluefruit', 'adafruit_pyportal',
         'adafruit_pyportal_titano', 'pimoroni_galactic_unicorn', 'pimoroni_cosmic_unicorn', 'pimoroni_stellar_unicorn',
-        'adafruit_feather_rp2040_rfm', 'adafruit_feather_rp2040_rfm69']) {
+        'adafruit_feather_rp2040_rfm', 'adafruit_feather_rp2040_rfm69', 'adafruit_fruit_jam']) {
         await page.goto(`${base}/board.html?safemodewait=0&board=${id}`);
         await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
         const w = await page.evaluate(() => ({ wires: document.querySelectorAll('#wiring svg.mt-wiring .wr-line').length,
@@ -1509,9 +1538,9 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent), null, 60000);
     await page.waitForTimeout(4000);
     const corner = await page.evaluate(() => window.sim.devices.display.rgb(470, 310));
-    check(wiringBoards.length === 10 && genericNone && drive.rows >= 2 && drive.inside && feather.can && feather.boot && rfm69
+    check(wiringBoards.length === 11 && genericNone && drive.rows >= 2 && drive.inside && feather.can && feather.boot && rfm69
         && [16, 32, 64].every((v, i) => Math.abs(corner[i] - v) <= 4),      // 0x102040 through the display's RGB565
-        `every board's wiring view with a legend (${wiringBoards.length}/10; none on the generic board); the Drive card's ${drive.rows} rows inside a 260 px card; the Feather's board view (RFM95W, BOOT on it; RFM69HCW on the other); the Titano's demo reaches (470, 310): ${corner}`);
+        `every board's wiring view with a legend (${wiringBoards.length}/11; none on the generic board); the Drive card's ${drive.rows} rows inside a 260 px card; the Feather's board view (RFM95W, BOOT on it; RFM69HCW on the other); the Titano's demo reaches (470, 310): ${corner}`);
 }
 
 // 29. MCP attached to the page (attach_page): an MCP client drives the

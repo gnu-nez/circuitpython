@@ -1,0 +1,6 @@
+include("$(PORT_DIR)/variants/browser/manifest.py")
+module("rp2pio.py", "../../modules/rp2pio_sim", opt=3)
+module("sdcardio.py", "../../modules/sdcard_sim", opt=3)
+module("pulseio.py", "../../modules/pulseio_sim", opt=3)
+module("rotaryio.py", "../../modules/rotaryio_sim", opt=3)
+module("_bleio.py", "../../modules/ble_sim", opt=3)

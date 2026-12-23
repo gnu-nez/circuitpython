@@ -1,0 +1,109 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/ui/boards/adafruit_fruit_jam.mjs — the Adafruit Fruit Jam's page: the monitor on its DVI port (the board's picture
+// at the mode's own output size, 720x400 or 640x480, which the browser scales as a monitor would; "no signal" without
+// one), and the board from above: its five NeoPixels, the red LED, the three buttons (click and hold), its connectors.
+
+import { PINS } from '../../boards/adafruit_fruit_jam.mjs';
+import { DVI_SCREEN, MONITORS, dviPixelOf } from '../../devices/dvi_monitor.mjs';
+
+const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
+
+export function mount({ board, dev, boardArea }) {
+    const [SW, SH] = DVI_SCREEN;
+    const W = 560, H = 250, x0 = 30, y0 = 40, bw = 500, bh = 170;
+    // A connector on the board's edge, its label inside the board (lx, ly: where).
+    const connector = (x, y, w, h, label, lx, ly, anchor = 'start', fill = '#b8bcc2') => `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${fill}" stroke="#7b8087"/>
+        <text x="${lx}" y="${ly}" text-anchor="${anchor}" class="fj-label">${label}</text></g>`;
+    const pixels = Array.from({ length: 5 }, (_, i) => `<circle class="fj-pixel" cx="${x0 + 70 + i * 26}" cy="${y0 + 74}" r="8" fill="#222" stroke="#555"/>`).join('');
+    const buttons = Object.keys(PINS.buttons).map((name, i) => `<g class="fj-button" data-name="${name}" style="cursor:pointer">
+        <title>${name}${i === 0 ? ' (also BOOT)' : ''}: click and hold</title>
+        <rect x="${x0 + 330 + i * 46}" y="${y0 + bh - 52}" width="30" height="30" rx="4" fill="#e8e8e8" stroke="#999"/>
+        <circle cx="${x0 + 345 + i * 46}" cy="${y0 + bh - 37}" r="9" fill="#333"/>
+        <text x="${x0 + 345 + i * 46}" y="${y0 + bh - 9}" text-anchor="middle" class="fj-label">${i + 1}</text></g>`).join('');
+    boardArea.append(html(`<div id="boardWrap" style="flex-direction:column;align-items:center;gap:8px">
+      <div style="display:flex;flex-direction:column;align-items:center">
+        <canvas id="fjScreen" width="${SW}" height="${SH}" style="width:100%;max-width:720px;background:#000;border:10px solid #222;border-radius:6px" aria-label="The monitor on the Fruit Jam's DVI port"></canvas>
+        <div class="muted" style="font-size:12px" id="fjMonitor"></div></div>
+      <svg id="fjView" viewBox="0 0 ${W} ${H}" style="width:100%;max-width:640px" role="img" aria-label="Adafruit Fruit Jam, seen from above">
+        <style>
+          .fj-pcb { fill: #2b2b2e; stroke: #111; stroke-width: 1.5; }
+          .fj-silk { font: 700 14px system-ui, sans-serif; fill: #f2f2f2; }
+          .fj-label { font: 9px system-ui, sans-serif; fill: #d6d6d6; }
+          .fj-button.down rect { fill: #bbb; }
+        </style>
+        <rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="12" class="fj-pcb"/>
+        ${connector(x0 - 10, y0 + 18, 30, 22, 'USB-C', x0 + 26, y0 + 33)}
+        ${connector(x0 - 12, y0 + 92, 40, 28, 'USB host', x0 + 34, y0 + 110)}
+        ${connector(x0 - 12, y0 + 126, 40, 28, 'USB host', x0 + 34, y0 + 144)}
+        ${connector(x0 + 130, y0 - 10, 74, 24, 'DVI (HDMI)', x0 + 167, y0 + 28, 'middle')}
+        ${connector(x0 + bw - 80, y0 - 8, 52, 20, 'microSD', x0 + bw - 54, y0 + 26, 'middle', '#9aa0a6')}
+        ${connector(x0 + bw - 22, y0 + 56, 30, 26, 'headphones', x0 + bw - 28, y0 + 73, 'end', '#3a3a3a')}
+        <rect x="${x0 + 220}" y="${y0 + 52}" width="60" height="60" rx="3" fill="#202124" stroke="#555"/>
+        <text x="${x0 + 250}" y="${y0 + 86}" text-anchor="middle" class="fj-label" style="font-weight:700">RP2350B</text>
+        <rect x="${x0 + 300}" y="${y0 + 46}" width="64" height="48" rx="3" fill="#cfd3d8" stroke="#8d939a"/>
+        <text x="${x0 + 332}" y="${y0 + 74}" text-anchor="middle" style="font:700 9px system-ui;fill:#3b4046">ESP32-C6</text>
+        ${pixels}
+        <text x="${x0 + 122}" y="${y0 + 96}" text-anchor="middle" class="fj-label">NeoPixels</text>
+        <rect x="${x0 + 193}" y="${y0 + 71}" width="10" height="7" rx="1.5" fill="#d9d9d9"/>
+        <circle id="fjLed" cx="${x0 + 198}" cy="${y0 + 74.5}" r="10" fill="#ff2a2a" opacity="0"/>
+        <text x="${x0 + 198}" y="${y0 + 96}" text-anchor="middle" class="fj-label">LED</text>
+        <text x="${x0 + 140}" y="${y0 + bh - 18}" class="fj-silk">Fruit Jam</text>
+        ${buttons}
+      </svg>
+      <div class="muted" style="font-size:12px">click and hold a button · the NeoPixels and the red LED are live · the monitor shows the DVI port's picture</div></div>`));
+    const $ = (id) => document.getElementById(id);
+    const kind = dev.edid?.kind;
+    $('fjMonitor').textContent = kind ? `${MONITORS[kind].name}: the board chose its mode at boot` : 'no monitor (settings.toml\'s CIRCUITPY_PICODVI_ENABLE = "always" starts the display anyway)';
+    for (const el of document.querySelectorAll('#fjView .fj-button')) {
+        const b = dev.buttons[el.dataset.name];
+        const down = () => { b.press(); el.classList.add('down'); };
+        const up = () => { b.release(); el.classList.remove('down'); };
+        el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); down(); });
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+    }
+    const screen = $('fjScreen'), ctx = screen.getContext('2d');
+    let image = null;
+    let shown = -1;
+    // The picture at the mode's output size: each output pixel from the framebuffer pixel under it (a 320x240
+    // framebuffer doubled to 640x480, as the HSTX doubles it).
+    const paint = () => {
+        const m = dev.dvi.mode, frame = dev.dvi.frame;
+        const [W, H] = m ? [m.outWidth, m.outHeight] : [SW, SH];
+        if (screen.width !== W || screen.height !== H || !image) { screen.width = W; screen.height = H; image = ctx.createImageData(W, H); }
+        const px = image.data;
+        if (!m || !frame) {
+            ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = '#888'; ctx.font = '20px system-ui'; ctx.textAlign = 'center';
+            ctx.fillText('no signal', W / 2, H / 2);
+            return;
+        }
+        const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+        for (let y = 0; y < H; y++) {
+            const sy = Math.min(m.height - 1, Math.floor(y * m.height / H));
+            for (let x = 0; x < W; x++) {
+                const [r, g, b] = dviPixelOf(view, m.stride, m.depth, Math.min(m.width - 1, Math.floor(x * m.width / W)), sy);
+                const o = (y * W + x) * 4;
+                px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = 255;
+            }
+        }
+        ctx.putImageData(image, 0, 0);
+    };
+    const pixelEls = [...document.querySelectorAll('#fjView .fj-pixel')];
+    return {
+        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live.',
+        update() {
+            if (dev.dvi && dev.dvi.frames !== shown) {
+                shown = dev.dvi.frames;
+                paint();
+            }
+            $('fjLed').setAttribute('opacity', dev.led.on ? '0.8' : '0');
+            dev.pixels.colors.forEach(([r, g, b], i) => { if (pixelEls[i]) pixelEls[i].setAttribute('fill', r || g || b ? `rgb(${r},${g},${b})` : '#222'); });
+        },
+    };
+}
+
+export { PINS };

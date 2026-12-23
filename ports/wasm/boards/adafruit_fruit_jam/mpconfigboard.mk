@@ -1,0 +1,21 @@
+# Adafruit Fruit Jam (RP2350B, 8 MB PSRAM, DVI out, USB host, an ESP32-C6 co-processor), simulated.
+# Build with: make VARIANT=browser BOARD=adafruit_fruit_jam
+ifneq ($(VARIANT),browser)
+$(error The Fruit Jam needs the browser variant (displayio, picodvi, as the RP2350 build has): add VARIANT=browser)
+endif
+WASM_CHIP = rp2350
+WASM_CHIP_PACKAGE = B
+FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
+
+# The heap is in the 8 MB PSRAM and DMA-capable buffers (the DVI framebuffer) in internal RAM, as ports/raspberrypi's
+# port_malloc has them (port/rp2_psram_heap.c).
+WASM_RP2_PSRAM_SIZE = 8388608
+
+# microcontroller.internal_memory: its areas come from internal RAM (port_malloc's DMA-capable pool).
+CIRCUITPY_INTERNAL_MEMORY = 1
+
+# CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
+WASM_AUDIO_C = 1
+WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiotap audiofilewriter audioi2sin
+WASM_AUDIO_OUTS = audiopwmio audiobusio
+WASM_MODULES_ON = picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video usb_hid usb_midi usb_cdc async_spi picogame

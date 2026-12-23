@@ -15,7 +15,7 @@ firmware freezes in, so a program written for the board runs here as it would th
 
 ![The MagTag in the simulator: its e-paper showing a guide's "CLEAN" image, the board drawn with its pins, and the code editor and console beside it](readme/magtag.png)
 
-## Twelve boards
+## Thirteen boards
 
 | Board | Chip | What's simulated |
 | --- | --- | --- |
@@ -28,6 +28,7 @@ firmware freezes in, so a program written for the board runs here as it would th
 | Pimoroni Cosmic Unicorn | RP2040 (Pico W) | 32×32 RGB LED matrix |
 | Pimoroni Stellar Unicorn | RP2040 (Pico W) | 16×16 RGB LED matrix |
 | Raspberry Pi Pico 2 W | RP2350 | Wi-Fi chip and its LED, GP0-GP28 for parts of your own |
+| Adafruit Fruit Jam | RP2350B | DVI video out (its display starts at boot), 8 MB PSRAM, USB host, NeoPixels, buttons |
 | Adafruit Feather RP2040 RFM95 | RP2040 + SX1276 | LoRa radio, FeatherWings |
 | Adafruit Feather RP2040 RFM69 | RP2040 + SX1231 | Packet radio, FeatherWings |
 | Generic WASM board | WebAssembly | A framebuffer display, pins and buses for parts wired in code |
