@@ -104,6 +104,15 @@ CFLAGS += -I$(MBEDTLS_HASHLIB_GEN) \
 	-DTF_PSA_CRYPTO_CONFIG_FILE='"$(TOP)/ports/wasm/port/tf_psa_crypto_config_hashlib.h"'
 endif
 
+# async_spi: SPI transfers awaited in asyncio (shared-bindings/async_spi, its Lock and awaitables from
+# supervisor/shared/awaitable.c), built on request (WASM_MODULES_ON) for the boards whose real firmware has it (the
+# RP2040 and RP2350 ones), over the host's SPI devices as busio.SPI is (common-hal/async_spi).
+ifneq ($(filter async_spi,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_ASYNC_SPI=1
+SRC_C += shared-bindings/async_spi/__init__.c shared-bindings/async_spi/SPI.c \
+	common-hal/async_spi/__init__.c common-hal/async_spi/SPI.c supervisor/shared/awaitable.c
+endif
+
 # _airlift and socketpool: an AirLift's ESP32 (nina-fw) shared by the core and libraries such as ESP32SPI, and the
 # core's sockets over it, CircuitPython's own (shared-module/_airlift), built on request (WASM_MODULES_ON) for the
 # boards whose real firmware has them (the PyPortal), on the board's CIRCUITPY_AIRLIFT_* pins and its SPI bus; the
