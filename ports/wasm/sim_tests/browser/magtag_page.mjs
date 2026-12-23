@@ -94,14 +94,15 @@ page.on('response', (r) => {
 const mcpStreamCut = (e) => /ERR_INCOMPLETE_CHUNKED_ENCODING/.test(e) && /\/page\/events/.test(e);
 // (Firefox, a page being left whose worker was in a frame: the worker is stopped mid-frame, and Firefox reports
 // "uncaught exception: undefined" where the frame was called (js/jspi.mjs, the promising frame): an exception with no
-// value, the engine's own stopping of the worker, which no code of the page throws.  488's run, once, leaving the
-// RFM69 Feather's page.  Set aside, and said, only so: from that file, as the page was left.)
+// value, the engine's own stopping of the worker, which no code of the page throws.  Its console text, as Playwright
+// gives it, is in brackets: [JavaScript Error: "uncaught exception: undefined" {file: ".../js/jspi.mjs" line: 67}].
+// Set aside, and said, only so: from that file, as the page was left.)
 // (WebKit, a page being left while it fetched a file of its own: the fetch is stopped, and WebKit reports "Fetch API
 // cannot load <the file> due to access control checks", its words for any request it didn't complete, though the
 // page's code caught the rejection (libBoard's modules.json: 494's run, the page-thread MagTag left mid-Run).  Set
 // aside, and said, only so: a file of this test's own server, as the page was left.)
 const leftFetch = (e) => /^Fetch API cannot load http:\s?\/+127\.0\.0\.1:\d+\/\S+ due to access control checks\./.test(e) && e.endsWith(LEFT);
-const leftWorker = (e) => (/^JavaScript Error: "uncaught exception: undefined" \{file: "[^"]*\/js\/jspi\.mjs"/.test(e) && e.endsWith(LEFT)) || leftFetch(e);
+const leftWorker = (e) => (/^\[JavaScript Error: "uncaught exception: undefined" \{file: "[^"]*\/js\/jspi\.mjs" line: \d+\}\] /.test(e) && e.endsWith(LEFT)) || leftFetch(e);
 const realErrors = () => { let skip = probes404; return errors.filter((e) => !(/^Failed to load resource.*404/.test(e) && skip-- > 0) && !mcpStreamCut(e) && !leftWorker(e)); };
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; workerLines.report(); } };
