@@ -11,7 +11,7 @@ import { DVI_SCREEN, MONITORS, dviPixelOf } from '../../devices/dvi_monitor.mjs'
 
 const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
 
-export function mount({ board, dev, boardArea }) {
+export function mount({ board, dev, boardArea, controls }) {
     const [SW, SH] = DVI_SCREEN;
     const W = 560, H = 250, x0 = 30, y0 = 40, bw = 500, bh = 170;
     // A connector on the board's edge, its label inside the board (lx, ly: where).
@@ -54,7 +54,18 @@ export function mount({ board, dev, boardArea }) {
         ${buttons}
       </svg>
       <div class="muted" style="font-size:12px">click and hold a button · the NeoPixels and the red LED are live · the monitor shows the DVI port's picture</div></div>`));
+    controls.append(html(`<span class="muted">Audio</span>
+      <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span id="fjAudio" style="font-size:13px"></span>
+        <label><input type="checkbox" id="fjHeadset"> headphones in the jack</label></div>`));
     const $ = (id) => document.getElementById(id);
+    $('fjHeadset').checked = Boolean(dev.dac?.headset);
+    $('fjHeadset').onchange = () => {
+        const on = $('fjHeadset').checked;
+        dev.dac.headset = on;
+        if (board.remote) board.setAt(['dac'], 'headset', on);
+    };
+    const level = (o) => (o.on ? `${o.db.toFixed(1)} dB` : 'off');
     const kind = dev.edid?.kind;
     $('fjMonitor').textContent = kind ? `${MONITORS[kind].name}: the board chose its mode at boot` : 'no monitor (settings.toml\'s CIRCUITPY_PICODVI_ENABLE = "always" starts the display anyway)';
     for (const el of document.querySelectorAll('#fjView .fj-button')) {
@@ -94,13 +105,18 @@ export function mount({ board, dev, boardArea }) {
     };
     const pixelEls = [...document.querySelectorAll('#fjView .fj-pixel')];
     return {
-        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live.',
+        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live. Audio: the TLV320DAC3100 plays I2S sound (audiobusio.I2SOut on I2S_BCLK, I2S_WS, I2S_DIN) once a program sets it up (adafruit_tlv320, or the Fruit Jam library\'s Peripherals); the Audio line shows each output\'s level, and the page plays what it lets through. The DVI port\'s own sound (supervisor.runtime.audio, at 640x480) plays as it is.',
         update() {
             if (dev.dvi && dev.dvi.frames !== shown) {
                 shown = dev.dvi.frames;
                 paint();
             }
             $('fjLed').setAttribute('opacity', dev.led.on ? '0.8' : '0');
+            if (dev.dac) {
+                const l = dev.dac.levels();
+                $('fjAudio').textContent = dev.dac.inReset ? 'the DAC is held in reset (PERIPH_RESET low)'
+                    : `headphones ${level(l.headphone)} · speaker ${level(l.speaker)}`;
+            }
             dev.pixels.colors.forEach(([r, g, b], i) => { if (pixelEls[i]) pixelEls[i].setAttribute('fill', r || g || b ? `rgb(${r},${g},${b})` : '#222'); });
         },
     };

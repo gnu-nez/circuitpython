@@ -168,9 +168,9 @@ export const BOARDS = [
         name: 'Adafruit Fruit Jam',
         maker: 'Adafruit',
         chip: 'RP2350B',
-        summary: 'Mini computer: DVI video out (board.DISPLAY at boot), 8 MB PSRAM, USB host, five NeoPixels, three buttons, red LED',
+        summary: 'Mini computer: DVI video out (board.DISPLAY at boot), 8 MB PSRAM, USB host, TLV320 audio (headphones, speaker), five NeoPixels, three buttons, red LED',
         features: ['fruit jam', 'rp2350', 'rp2350b', 'dvi', 'hdmi', 'video', 'display', 'picodvi', 'psram', 'usb host',
-            'neopixels', 'buttons', 'led', 'i2c', 'stemma qt', 'rp2pio', 'pio'],
+            'neopixels', 'buttons', 'led', 'i2c', 'stemma qt', 'rp2pio', 'pio', 'speaker', 'audio', 'headphones', 'i2s', 'tlv320'],
         wasm: ['build-adafruit_fruit_jam-browser/circuitpython.wasm'],
         module: 'js/boards/adafruit_fruit_jam.mjs',
         ui: 'js/ui/boards/adafruit_fruit_jam.mjs',
@@ -183,6 +183,8 @@ export const BOARDS = [
         demos: {
             lights_and_buttons: { title: 'NeoPixel rainbow, buttons and the red LED', files: ['code.py'] },
             dvi_shapes: { title: 'Shapes on the DVI display', files: ['code.py'] },
+            tune: { title: 'A tune through the TLV320 DAC (headphones or speaker)', files: ['code.py', 'lib/adafruit_tlv320.py',
+                'lib/adafruit_bus_device/__init__.py', 'lib/adafruit_bus_device/i2c_device.py', 'lib/adafruit_bus_device/spi_device.py'] },
         },
     },
     {

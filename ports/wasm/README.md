@@ -354,8 +354,9 @@ The host's side:
   - Adafruit's CircuitPython libraries copied into some demos and tests
     (`adafruit_bitmap_font`, `adafruit_display_text`, `adafruit_ticks`,
     `adafruit_touchscreen`, `adafruit_rfm9x`, `adafruit_rfm69`,
-    `adafruit_irremote`), MIT: Scott Shawcroft, Tim Cocks, Kevin Matocha,
-    Jeff Epler, Tony DiCola, Carter Nelson, Roy Hooper and others.
+    `adafruit_irremote`, `adafruit_tlv320`, `adafruit_bus_device`), MIT: Scott
+    Shawcroft, Tim Cocks, Kevin Matocha, Jeff Epler, Tony DiCola, Carter
+    Nelson, Roy Hooper, Liz Clark, Sam Blenny and others.
   - Examples from the Adafruit Learning System, MIT: the MagTag's
     wake-on-flip and wake-on-button demos and their images (Carter Nelson for
     Adafruit), the Circuit Playground Bluefruit Morse Code Paddle (Tim Cocks

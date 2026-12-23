@@ -1426,7 +1426,8 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 
 // 45. The Adafruit Fruit Jam: the monitor above the board view shows the DVI port's picture (the shapes demo draws on
 // board.DISPLAY, which CircuitPython started at boot at 720x400 on the default 1080p monitor); the lights demo colours
-// the board view's NeoPixels, and BUTTON1 clicked on the board view changes its speed.
+// the board view's NeoPixels, and BUTTON1 clicked on the board view changes its speed; the tune demo sets up the DAC
+// (adafruit_tlv320), and the Audio line shows the speaker's level.
 {
     await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam&demo=dvi_shapes&autorun`);
     await waitFor(() => window.sim && /DVI display 720 x 400/.test(document.getElementById('console').textContent), null, 60000).catch(() => {});
@@ -1448,9 +1449,16 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await waitFor(() => /speed 4/.test(document.getElementById('console').textContent), null, 10000).catch(() => {});
     const lights = await page.evaluate(() => ({ fills: [...document.querySelectorAll('#fjView .fj-pixel')].map((e) => e.getAttribute('fill')),
         con: document.getElementById('console').textContent }));
+    // The tune demo: the DAC set up by adafruit_tlv320, the speaker's level on the Audio line.
+    await page.selectOption('#demo', 'tune');
+    await page.waitForTimeout(300);
+    await page.click('#run');
+    await waitFor(() => /speaker on;/.test(document.getElementById('console').textContent), null, 30000).catch(() => {});
+    await page.waitForTimeout(500);
+    const audioLine = await page.evaluate(() => document.getElementById('fjAudio').textContent);
     check(/DVI display 720 x 400/.test(screen.con) && screen.colors >= 5 && /1080p monitor/.test(screen.label)
-        && lights.fills.length === 5 && lights.fills.every((f) => f !== '#222') && /speed 4/.test(lights.con),
-        `the Fruit Jam: the monitor shows the shapes demo at 720x400 (${screen.colors} colours sampled; "${screen.label}"); the five NeoPixels lit (${lights.fills.join(' ')}); BUTTON1 clicked: "${(lights.con.match(/speed \d+/) || ['-'])[0]}"`);
+        && lights.fills.length === 5 && lights.fills.every((f) => f !== '#222') && /speed 4/.test(lights.con) && /speaker -18\.0 dB/.test(audioLine),
+        `the Fruit Jam: the monitor shows the shapes demo at 720x400 (${screen.colors} colours sampled; "${screen.label}"); the five NeoPixels lit (${lights.fills.join(' ')}); BUTTON1 clicked: "${(lights.con.match(/speed \d+/) || ['-'])[0]}"; the tune demo's DAC: "${audioLine}"`);
 }
 
 // 41. The logic analyzer's directives and filter: a program's comments set CH1 to SDA (without

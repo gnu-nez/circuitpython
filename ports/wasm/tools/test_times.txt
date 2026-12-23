@@ -19,6 +19,7 @@ ESP-IDF's FSM hardware tests on the ULP-FSM interpreter	1
 FeatherWings	4
 Galactic Unicorn	5
 Fruit Jam: pins, the DVI display at boot, PSRAM, its parts	2
+Fruit Jam: its TLV320 DAC and what the page hears	2
 JSPI: suspending where the VM can't pause	6
 LoRa and RFM69 between boards	6
 MCP server, end to end	145
