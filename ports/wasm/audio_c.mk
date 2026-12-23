@@ -25,7 +25,6 @@ GIT_SUBMODULES += lib/mp3
 CFLAGS += -DCIRCUITPY_AUDIOMP3=1 -DMP3DEC_GENERIC        # (lib/mp3's portable C: it picks code by processor, and WebAssembly is none it knows)
 SRC_C += shared-bindings/audiomp3/__init__.c shared-bindings/audiomp3/MP3Decoder.c shared-module/audiomp3/__init__.c shared-module/audiomp3/MP3Decoder.c
 SRC_MOD += lib/mp3/src/bitstream.c lib/mp3/src/buffers.c lib/mp3/src/dct32.c lib/mp3/src/dequant.c lib/mp3/src/dqchan.c lib/mp3/src/huffman.c lib/mp3/src/hufftabs.c lib/mp3/src/imdct.c lib/mp3/src/mp3dec.c lib/mp3/src/mp3tabs.c lib/mp3/src/polyphase.c lib/mp3/src/scalfact.c lib/mp3/src/stproc.c lib/mp3/src/subband.c lib/mp3/src/trigtabs.c
-$(BUILD)/shared-module/audiomp3/MP3Decoder.o: CFLAGS += -include errno.h   # (it uses EINVAL; ARM toolchains include errno.h through other headers, WASI's doesn't)
 $(BUILD)/lib/mp3/src/buffers.o: CFLAGS += -include "shared-module/audiomp3/__init__.h" -D'MPDEC_ALLOCATOR(x)=mp3_alloc(x)' -D'MPDEC_FREE(x)=mp3_free(x)' -fwrapv
 endif
 # synthio and the effects (all of them CircuitPython's own C, nothing chip-specific), as the board's real firmware
