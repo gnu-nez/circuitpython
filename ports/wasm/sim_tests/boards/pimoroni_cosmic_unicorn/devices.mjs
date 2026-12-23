@@ -2,7 +2,21 @@
 import { attachBoard } from '../../../js/boards/pimoroni_galactic_unicorn.mjs';
 let dev = null;
 export function setup(bus) { dev = attachBoard(bus, { kind: 'cosmic' }); }
-export function report() {
+// t02's matrix is looked at while the program runs (when it prints its line): once it has ended, its
+// display is released.
+let seen = null;
+export function onOutput(text) {
+    if (!/^display \d+ \d+/m.test(text)) return;
+    let red = 0, green = 0;
+    for (let y = 0; y < dev.matrix.height; y++) for (let x = 0; x < dev.matrix.width; x++) {
+        const [r, g, b] = dev.matrix.rgb(x, y);
+        if (r > 200 && g === 0 && b === 0) red++;
+        if (g > 200 && r === 0 && b === 0) green++;
+    }
+    seen = `[matrix] red LEDs ${red}, green LEDs ${green}`;
+}
+export function report(bus, { program }) {
+    if (/t02_library_display/.test(program)) return [seen ?? '[matrix] not seen while the program ran'];
     const pts = [[0, 0], [31, 0], [20, 5], [5, 20], [31, 31]];
     let lit = 0;
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) if (dev.matrix.rgb(x, y).some((v) => v > 0)) lit++;

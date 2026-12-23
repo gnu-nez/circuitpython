@@ -488,6 +488,20 @@ await waitFor(() => sim.state().lit > 20, null, 20000);
 const lit1 = await page.evaluate(() => sim.state().lit);
 await shot('17-unicorn-displayio.png');
 check(lit1 > 20, `Galactic Unicorn with displayio: the label and shape light ${lit1} LEDs`);
+// The same demo on the Cosmic and the Stellar Unicorns.
+const litOn = {};
+for (const b of ['pimoroni_cosmic_unicorn', 'pimoroni_stellar_unicorn']) {
+    try {
+        await page.goto(`${base}/board.html?safemodewait=0&board=${b}&demo=displayio_text&autorun`);
+        await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+        await waitFor(() => sim.state().lit > 20, null, 20000);
+        litOn[b] = await page.evaluate(() => sim.state().lit);
+    } catch (e) {
+        litOn[b] = `none (${String(e?.message || e).split('\n')[0]}; the board's status: ${await page.evaluate(() => document.getElementById('status')?.textContent).catch(() => '?')})`;
+    }
+}
+check(Object.values(litOn).every((n) => n > 20),
+    `the same on the Cosmic Unicorn (${litOn.pimoroni_cosmic_unicorn} LEDs) and the Stellar Unicorn (${litOn.pimoroni_stellar_unicorn} LEDs)`);
 
 // 14 and 14b need JSPI: the debugger stops by suspending the whole WebAssembly stack
 // (port/debugger.c).  Without it (Electron 33), a breakpoint doesn't stop the program, which runs to

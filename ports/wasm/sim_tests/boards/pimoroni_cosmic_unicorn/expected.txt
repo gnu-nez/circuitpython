@@ -1,1 +1,2 @@
 t01_matrix|pimoroni_cosmic_unicorn CosmicUnicorn 32 32;[matrix] 32x32 lit 5: (0,0) 254,0,0  (31,0) 0,254,0  (20,5) 0,0,254  (5,20) 254,254,0  (31,31) 254,254,254
+t02_library_display|display 32 32;[matrix] red LEDs 29, green LEDs 30
