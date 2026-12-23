@@ -248,6 +248,8 @@ class SocketPool:
         self._radio = radio
 
     def socket(self, family=2, type=1, proto=0):
+        if type == SocketPool.SOCK_RAW:
+            raise NotImplementedError("raw sockets aren't simulated")
         return Socket(self, family, type, proto)
 
     def getaddrinfo(self, host, port, family=0, type=0, proto=0, flags=0):

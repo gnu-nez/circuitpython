@@ -19,6 +19,19 @@ The bridge's backends (`js/net/`):
 
 On the page, the Network card turns it on (off by default), chooses fetch or the relay, and holds the allow and deny lists.
 
+## Raw sockets (not simulated)
+
+Real boards have raw sockets (`SOCK_RAW`, for example ICMP to ping a host): the ESP32-S2's socketpool has had them
+all along, and CircuitPython 11 adds them on the RP2 boards with Wi-Fi (`MICROPY_PY_LWIP_SOCK_RAW`, which the
+fidelity gate lists as a known gap for them).  The simulator doesn't: `pool.socket(pool.AF_INET, pool.SOCK_RAW,
+pool.IPPROTO_ICMP)` raises `NotImplementedError`, rather than behaving as a TCP socket.
+
+Adding them would take about a day.  The bridge can't send raw packets itself (a browser can't at all, and Node only
+with administrator rights), so it would answer ICMP echo requests itself, with a made-up round-trip time, for hosts
+it can resolve, and refuse other protocols.  The socket here would send the ICMP message and hand back the reply
+with its IPv4 header in front, as lwIP's raw sockets do; and it would need tests in Node and on the page.  Even
+then a ping would show the bridge's answer, not the real network's.
+
 ## The radio's identity, per port
 
 `wifi.radio`'s MAC and default hostname follow the board's port (they were the MagTag's for every board until 415):
