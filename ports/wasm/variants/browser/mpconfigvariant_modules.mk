@@ -113,6 +113,17 @@ SRC_C += shared-bindings/async_spi/__init__.c shared-bindings/async_spi/SPI.c \
 	common-hal/async_spi/__init__.c common-hal/async_spi/SPI.c supervisor/shared/awaitable.c
 endif
 
+# picogame: CircuitPython's game engine (shared-bindings/picogame, shared-module/picogame), built on request
+# (WASM_MODULES_ON) for the boards whose real firmware has it (the RP2350 ones), with its strip-rendering Display
+# (CIRCUITPY_PICOGAME_FAST_DISPLAY: a real RP2 board builds it because its busio sends asynchronously; here busio's
+# sends are the host's, synchronous, which the Display also takes).  No RGB444 (no panel on the board declares it)
+# and no RAM framebuffer (the DVI boards'), as on the Pico 2 W.
+ifneq ($(filter picogame,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_PICOGAME=1 -DCIRCUITPY_PICOGAME_FAST_DISPLAY=1 -DCIRCUITPY_PICOGAME_RGB444=0 \
+	-DCIRCUITPY_PICOGAME_FRAMEBUFFER=0 -DCIRCUITPY_PICOGAME3D=0
+SRC_C += $(patsubst ../../%,%,$(wildcard ../../shared-bindings/picogame/*.c ../../shared-module/picogame/*.c))
+endif
+
 # _airlift and socketpool: an AirLift's ESP32 (nina-fw) shared by the core and libraries such as ESP32SPI, and the
 # core's sockets over it, CircuitPython's own (shared-module/_airlift), built on request (WASM_MODULES_ON) for the
 # boards whose real firmware has them (the PyPortal), on the board's CIRCUITPY_AIRLIFT_* pins and its SPI bus; the

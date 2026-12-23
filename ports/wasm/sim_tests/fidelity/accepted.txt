@@ -56,7 +56,6 @@ adafruit_magtag_2.9_grayscale|missing|audiopwmio|new in CircuitPython 11 on the 
 adafruit_magtag_2.9_grayscale|missing|cryptography|new in CircuitPython 11: not in the simulator yet (to add after the move to 11)
 adafruit_magtag_2.9_grayscale|missing|hardwarekey|new in CircuitPython 11 (the ESP32-S2's eFuse keys): not in the simulator yet (to add after the move to 11)
 adafruit_feather_rp2040_rfm|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not in the simulator yet (to add after the move to 11)
-raspberry_pi_pico2_w|missing|picogame|new in CircuitPython 11 on the RP2350: not in the simulator yet (to add after the move to 11)
 raspberry_pi_pico2_w|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not in the simulator yet (to add after the move to 11)
 pimoroni_galactic_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not in the simulator yet (to add after the move to 11)
 pimoroni_cosmic_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not in the simulator yet (to add after the move to 11)

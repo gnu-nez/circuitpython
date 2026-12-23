@@ -276,6 +276,7 @@ if has pyportal; then
   node_test "Pico 2 W: OneWire (a DS18B20)" sim_tests/boards/raspberry_pi_pico2_w/test_onewire.mjs
   node_test "Pico 2 W: an MCP9808, a PCF8523, an SD card, PWM audio" sim_tests/boards/raspberry_pi_pico2_w/test_parts.mjs
   node_test "Pico 2 W: an SSD1327, an AW9523, an IS31FL3731, an MCP2515" sim_tests/boards/raspberry_pi_pico2_w/test_parts2.mjs
+  node_test "Pico 2 W: picogame on an ST7789" sim_tests/boards/raspberry_pi_pico2_w/test_picogame.mjs
   node_test "Pico 2 W: a full build's modules (CircuitPython's own tests)" sim_tests/boards/raspberry_pi_pico2_w/test_modules.mjs
   node_test "CircuitPython's own audio: what the host hears" sim_tests/audio/test_audio_c.mjs
   node_test "watchdog: each chip family's rules" sim_tests/watchdog/test_watchdog.mjs

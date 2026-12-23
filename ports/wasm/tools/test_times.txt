@@ -29,6 +29,7 @@ Pico 2 W: OneWire (a DS18B20)	2
 Pico 2 W: a full build's modules (CircuitPython's own tests)	1
 Pico 2 W: an MCP9808, a PCF8523, an SD card, PWM audio	4
 Pico 2 W: an SSD1327, an AW9523, an IS31FL3731, an MCP2515	2
+Pico 2 W: picogame on an ST7789	2
 PyPortal	15
 PyPortal Titano	1
 PyPortal parts: SD card and MP3	1
