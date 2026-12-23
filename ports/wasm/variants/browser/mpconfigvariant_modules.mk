@@ -104,6 +104,18 @@ CFLAGS += -I$(MBEDTLS_HASHLIB_GEN) \
 	-DTF_PSA_CRYPTO_CONFIG_FILE='"$(TOP)/ports/wasm/port/tf_psa_crypto_config_hashlib.h"'
 endif
 
+# _airlift and socketpool: an AirLift's ESP32 (nina-fw) shared by the core and libraries such as ESP32SPI, and the
+# core's sockets over it, CircuitPython's own (shared-module/_airlift), built on request (WASM_MODULES_ON) for the
+# boards whose real firmware has them (the PyPortal), on the board's CIRCUITPY_AIRLIFT_* pins and its SPI bus; the
+# ESP32 is the simulated one (js/devices/esp32spi.mjs).  (SocketPool() takes only the core's own network interface,
+# which Python can't reach, as on the board: the web workflow uses it, which the simulator doesn't run.)
+ifneq ($(filter airlift,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_AIRLIFT=1 -DCIRCUITPY_SOCKETPOOL=1
+SRC_C += shared-bindings/_airlift/__init__.c \
+	$(addprefix shared-module/_airlift/, __init__.c network.c socketpool.c transport.c) \
+	$(addprefix shared-bindings/socketpool/, __init__.c SocketPool.c Socket.c)
+endif
+
 # hmac: CircuitPython's own (shared-bindings/hmac: new, update, digest, hexdigest, copy, compare_digest), built on
 # request (WASM_MODULES_ON) for the boards whose real firmware has it, over hashlib's PSA core with HMAC added
 # (port/tf_psa_crypto_config_hashlib.h) and mbedtls's own HMAC (psa_crypto_mac.c).

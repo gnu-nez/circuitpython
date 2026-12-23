@@ -18,9 +18,9 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 
 # The full-build modules this board's real firmware hasn't (tools/compare_modules.sh; the browser variant
 # builds the rest).
-WASM_MODULES_OFF = bitops lvfontio bitmapfilter qrio hashlib keypad_demux analogbufio
+WASM_MODULES_OFF = bitops lvfontio bitmapfilter qrio keypad_demux analogbufio
 # frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
-WASM_MODULES_ON = frequencyio spitarget ps2io samd sharpdisplay rgbmatrix max3421e floppyio usb_hid usb_midi usb_cdc
+WASM_MODULES_ON = frequencyio spitarget ps2io samd sharpdisplay rgbmatrix max3421e floppyio usb_hid usb_midi usb_cdc airlift
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio
