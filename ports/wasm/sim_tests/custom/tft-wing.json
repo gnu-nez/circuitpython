@@ -1,0 +1,6 @@
+{
+  "format": "cpwasm-custom-board/1",
+  "name": "TFT wing test",
+  "base": "adafruit_feather_rp2040_rfm",
+  "parts": [ { "id": "wing", "type": "tft35", "pins": { "cs": "D9", "dc": "D10" } } ]
+}

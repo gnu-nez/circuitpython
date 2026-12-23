@@ -1,0 +1,49 @@
+# Files that never go into a firmware build.  When the only files that differ from an earlier run's are these, CI
+# uses that run's builds instead of building again (the workflow's "prior" job; tools/firmware_inputs.py).  Every
+# other file in the repository counts as a firmware input: a change to it builds every target again.
+#
+# Strict on purpose: a file is here only if no build step reads it.  Checked by building every target with all of
+# these files deleted: the builds were identical, file for file, to builds with them (2026-12-17).
+# Never here: this file, tools/firmware_inputs.py, .github/workflows/wasm-port.yml, tools/targets.sh,
+# tools/fetch_submodules.sh, tools/requirements-build.txt, tools/board_modules.py (the build runs it).
+#
+# Glob patterns from the repository's root: * stays within a folder, ** goes across folders.
+
+# The page: its JavaScript and HTML
+ports/wasm/js/**
+ports/wasm/board.html
+ports/wasm/magtag.html
+
+# The demos the page puts on a board's drive (not frozen into the firmware)
+ports/wasm/boards/*/demos/**
+
+# The tests: the port's, and CircuitPython's (the port's tests run some of them)
+ports/wasm/sim_tests/**
+ports/wasm/tests/**
+tests/**
+ports/wasm/tools/run_tests.sh
+ports/wasm/tools/test_times.txt
+ports/wasm/tools/test_times.py
+ports/wasm/tools/check_test_libraries.py
+ports/wasm/tools/fidelity_gate.py
+
+# The MCP server, the VS Code debugger's adapter, the page's network relay
+ports/wasm/mcp/**
+ports/wasm/tools/dap/**
+ports/wasm/tools/netrelay.mjs
+
+# The docs
+ports/wasm/*.md
+ports/wasm/design/**
+
+# The website and the download (made from the builds, after them)
+ports/wasm/tools/make_site.sh
+ports/wasm/tools/make_release.sh
+ports/wasm/tools/serve.py
+ports/wasm/tools/make_library_index.py
+ports/wasm/tools/make_notices.py
+
+# Scripts for building and testing on your own computer (CI doesn't run them)
+ports/wasm/tools/build_all.sh
+ports/wasm/tools/check_tools.sh
+ports/wasm/tools/setup_electron.sh

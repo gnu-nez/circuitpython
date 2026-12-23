@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CircuitPython board simulator</title>
+<!-- The tab's icon, in the page: no request for /favicon.ico, which a site has nowhere to serve (a 404 in the console). -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%236a3fb5'/%3E%3Ccircle cx='8' cy='8' r='3.5' fill='%23fff'/%3E%3C/svg%3E">
+<script>
+  // The theme: "light" or "dark" chosen in the header (or ?theme=), else the system's setting.
+  try {
+    const t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('cpwasm-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  } catch { /* no storage */ }
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f3f2ee; --fg: #1d1d1f; --muted: #5c5c63; --panel: #ffffff;
+    --board: #1e1f23; --board-edge: #3a3c43; --accent: #2f6fd6; --code-bg: #fbfbf9;
+    --border: #d8d6cf;
+    --warn-bg: #fff3cd; --warn-fg: #6b4e00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #17181b; --fg: #e8e8ea; --muted: #a1a1a8; --panel: #212226;
+      --board: #0e0f11; --board-edge: #45474e; --accent: #6f9ff0; --code-bg: #1b1c1f;
+      --border: #34363c;
+      --warn-bg: #3d3115; --warn-fg: #f3d58a;
+    }
+  }
+  /* The theme: as the system's setting (above), or chosen in the header (data-theme). */
+  :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #17181b; --fg: #e8e8ea; --muted: #a1a1a8; --panel: #212226;
+      --board: #0e0f11; --board-edge: #45474e; --accent: #6f9ff0; --code-bg: #1b1c1f;
+      --border: #34363c;
+      --warn-bg: #3d3115; --warn-fg: #f3d58a;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--fg); }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex;
+           gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .sub { color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 960px) minmax(320px, 1fr); gap: 20px;
+         padding: 20px; align-items: start; }
+  @media (max-width: 1200px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  #boardWrap { display: flex; justify-content: center; padding: 6px 0 2px; overflow: hidden; }
+  #boardView { position: relative; width: 100%; max-width: 900px; transition: transform .35s ease; }
+  #boardView.away .mt-panel, #boardView.away .mt-art { filter: brightness(.55); }
+  .mt-art, .mt-panel, .mt-overlay { position: absolute; left: 0; width: 100%; }
+  .mt-art { user-select: none; pointer-events: none; }
+  .mt-overlay { top: 0; height: 100%; overflow: visible; }
+  .mt-panel { image-rendering: pixelated; border-radius: 1px; }
+  .mt-button { cursor: pointer; }
+  .mt-button rect { fill: transparent; stroke: transparent; }
+  .mt-button rect.down { fill: rgba(47,111,214,.35); stroke: #2f6fd6; stroke-width: .7; }
+  .mt-light { fill: none; stroke: #ffd34d; stroke-width: 1.2; }
+  .mt-label { font: 3.2px system-ui, sans-serif; fill: var(--fg); }
+  .mt-dim { fill: var(--muted); }
+  .mt-pinname { font: 2.3px ui-monospace, monospace; fill: #fff; paint-order: stroke; stroke: #000; stroke-width: .5px; }
+  .mt-pin { fill: none; stroke: #ff9f1a; stroke-width: .6; }
+  #indicators { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 8px 0 4px; }
+  .led { width: 14px; height: 14px; border-radius: 50%; background: #3c2a2a; border: 1px solid var(--border); display: inline-block; vertical-align: middle; }
+  .led.on { background: #ff3b30; box-shadow: 0 0 10px #ff3b30; }
+  #lower { display: grid; grid-template-columns: 300px 1fr; gap: 16px; margin-top: 16px; align-items: start; }
+  @media (max-width: 1000px) { #lower { grid-template-columns: 1fr; } }
+  .card h2 { font-size: 14px; margin: 0 0 8px; }
+  .drive-list { font-size: 12px; margin-top: 6px; }
+  .drive-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 3px 2px; border-top: 1px solid var(--border); }
+  .drive-row:first-child { border-top: none; }
+  .drive-name { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; }
+  .drive-size { white-space: nowrap; }
+  .drive-actions { display: flex; gap: 4px; margin-left: auto; }
+  .card { min-width: 0; overflow-wrap: anywhere; }
+  .card input[type=file] { max-width: 100%; }
+  .pose3d { position: relative; }
+  .pose-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .pose-spring { font-size: 12px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+  .pose-tools button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .pose-ref { align-items: center; }
+  .pose-ref-label { font-size: 12px; color: var(--muted); }
+  .pose-stage { position: relative; height: 230px; perspective: 700px; display: flex; align-items: center;
+                justify-content: center; border: 1px dashed var(--border); border-radius: 8px; cursor: grab; touch-action: none; }
+  .pose-stage:active { cursor: grabbing; }
+  .pose-board { position: relative; transform-style: preserve-3d; }
+  .pose-face { position: absolute; background: #1e1f23; border: 1px solid #45474e; backface-visibility: hidden; }
+  .pose-front { background-size: 100% 100%; background-color: #e9e9e9; }
+  .pose-back { display: flex; align-items: center; justify-content: center; color: #9fe3a6; font: 600 13px ui-monospace, monospace;
+               background: repeating-linear-gradient(45deg, #183d24 0 6px, #1a4428 6px 12px); }
+  .pose-back span { border: 1px solid #6c8f73; padding: 6px 10px; background: #2b2d33; color: #ddd; }
+  .pose-axes { position: absolute; bottom: 4px; right: 8px; font-size: 11px; color: var(--muted); }
+  .pose-readout { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; font-size: 12px; }
+  .pose-hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .pose3d.off .pose-stage, .pose3d.off .pose-tools, .pose3d.off .pose-readout { opacity: .35; pointer-events: none; }
+  .pose-disabled { position: absolute; inset: 40px 10px auto; text-align: center; font-weight: 600; }
+  .mt-wiring { width: 100%; height: auto; }
+  /* The Feather RP2040 RFM board view (js/ui/feather-board-view.mjs). */
+  .fw-board { width: 100%; max-width: 640px; height: auto; display: block; }
+  .fw-pcb { fill: #15161a; stroke: #2c2e35; stroke-width: 2; }
+  .fw-hole { fill: var(--bg, #f4f2ee); stroke: #b89a4a; stroke-width: 3; }
+  .fw-metal { fill: #b9bcc2; stroke: #8c8f96; stroke-width: 1.5; }
+  .fw-jst { fill: #ece8dc; stroke: #b9b3a2; stroke-width: 1.5; }
+  .fw-chip { fill: #26272c; stroke: #3d3f46; stroke-width: 1.5; }
+  .fw-chiptext { fill: #c7c8cd; font: 600 14px ui-monospace, monospace; }
+  .fw-can { fill: #c9ccd2; stroke: #8f939a; stroke-width: 2; }
+  .fw-cantext { fill: #2a2c31; font: 700 17px system-ui, sans-serif; }
+  .fw-cansub { fill: #45474d; font: 12px system-ui, sans-serif; }
+  .fw-glow { fill: none; stroke: transparent; stroke-width: 6; }
+  .fw-glow.tx { stroke: #ff9a2e; filter: drop-shadow(0 0 6px #ff9a2e); }
+  .fw-glow.rx { stroke: #3ccf6e; filter: drop-shadow(0 0 4px #3ccf6e); }
+  .fw-pad { fill: #c8a24c; stroke: #8e7330; stroke-width: 1; }
+  .fw-silk { fill: #e9e9ec; font: 600 10px system-ui, sans-serif; }
+  .fw-pin { fill: var(--fg); font: 600 11px ui-monospace, monospace; }
+  .fw-name { fill: #77797f; font: 600 11px system-ui, sans-serif; }
+  .fw-btn-body { fill: #d6d6d9; stroke: #9a9aa0; stroke-width: 1; }
+  .fw-btn-cap { fill: #303135; }
+  .fw-button.held .fw-btn-cap { fill: #6aa8ff; }
+  .fw-led { fill: #4a2626; }
+  .fw-led.on { fill: #ff3b30; filter: drop-shadow(0 0 6px #ff3b30); }
+  .fw-pixel { fill: #f2f2f2; stroke: #bbb; stroke-width: 1; }
+  .fw-pixel.lit { filter: drop-shadow(0 0 8px currentColor); }
+  .fw-chg { fill: #5a4422; }
+  /* The wiring view's legend. */
+  .wr-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; margin-top: 6px; color: var(--muted); }
+  .wr-legend svg { vertical-align: middle; margin-right: 5px; }
+  .wr-chip { fill: #2b2d33; stroke: #45474e; }
+  .wr-chipname { fill: #e8e8ea; font: 600 16px ui-monospace, monospace; }
+  .wr-dim { fill: #a1a1a8; font: 11px system-ui, sans-serif; }
+  .wr-part { fill: var(--fg); font: 600 14px system-ui, sans-serif; }
+  .wr-signal { fill: var(--fg); font: 13px ui-monospace, monospace; }
+  .wr-probe { stroke: var(--panel); stroke-width: 1.5; }
+  .wr-gpio { fill: var(--muted); font: 12px ui-monospace, monospace; }
+  .wr-state { fill: var(--muted); font: 12px system-ui, sans-serif; }
+  .wr-line { stroke: #8a8d96; stroke-width: 1.5; }
+  .wr-line.wr-high { stroke: #ff8c1a; stroke-width: 2.5; }
+  .wr-line.wr-low { stroke: #5c5f68; }
+  .wr-line.wr-analog { stroke: #3fa7d6; stroke-width: 2; }
+  .wr-line.wr-active { stroke: #39c26b; stroke-width: 3; }
+  .wr-line.wr-pio { stroke: #9b6bd6; stroke-width: 2; stroke-dasharray: 5 3; }
+  #controls { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; margin-top: 12px; }
+  #controls .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; padding: 5px 12px; border-radius: 7px; border: 1px solid var(--border);
+           background: var(--panel); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #status { font-weight: 600; }
+  #picker { position: relative; }
+  #boardFilter { width: 280px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); font: inherit; }
+  #boardList { position: absolute; z-index: 20; top: 34px; left: 0; width: 520px; max-width: 90vw; background: var(--panel);
+               border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 6px; }
+  #boardList[hidden] { display: none; }
+  .board-item { display: block; width: 100%; text-align: left; border: 0; border-radius: 7px; padding: 8px 10px; background: transparent; }
+  .board-item:hover, .board-item.current { background: rgba(47,111,214,.12); }
+  .board-item b { display: block; }
+  .board-item span { color: var(--muted); font-size: 12px; }
+  .board-none { padding: 8px 10px; color: var(--muted); }
+  .net-card { grid-column: 1 / -1; }
+  .net-controls { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; margin-top: 8px; }
+  .net-controls input[size] { width: 100%; max-width: 520px; }
+  .generic-display { image-rendering: pixelated; width: 100%; max-width: 800px; height: auto; background: #000; border-radius: 6px; }
+  #status.sleep { color: #3f7fe0; } #status.error { color: #d23c3c; }
+  textarea { width: 100%; min-height: 360px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;
+             background: var(--code-bg); color: var(--fg); border: 1px solid var(--border);
+             border-radius: 8px; padding: 10px; resize: vertical; tab-size: 4; }
+  #console { height: 220px; overflow: auto; margin: 0; white-space: pre-wrap;
+             font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--code-bg);
+             border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+  .muted { color: var(--muted); }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px;
+        border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="boardName">CircuitPython board simulator</h1>
+  <div id="picker">
+    <input id="boardFilter" type="search" placeholder="Board: type to filter (name, chip, part…)" autocomplete="off" aria-label="Filter boards">
+    <div id="boardList" role="listbox" hidden></div>
+  </div>
+  <span class="sub" id="boardSummary"></span>
+  <button type="button" id="resetLayout" title="Put this board's cards back where they started, unfolded" style="margin-left:auto">Reset layout</button>
+  <select id="theme" aria-label="Theme" title="Colours: as your system's light or dark setting, or always light or dark (remembered)">
+    <option value="">Theme: system</option><option value="light">Theme: light</option><option value="dark">Theme: dark</option></select>
+  <button type="button" id="startFresh" title="Reload the page as on a first visit: the drive's files go, and this board's saved code edits, card layout and Shared drive setting are forgotten">Start fresh</button>
+</header>
+<main>
+  <section id="leftColumn">
+    <div class="card" id="boardCard">
+      <div id="boardArea"></div>
+      <div id="controls">
+        <span class="muted">Status</span><span id="status">Loading…</span>
+      </div>
+    </div>
+    <div id="lower"></div>
+  </section>
+  <section id="rightColumn">
+    <div class="card" id="codeCard">
+      <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+        <span id="optionsArea" style="display:contents"></span>
+        <select id="demo"></select>
+        <button class="primary" id="run">Run code.py</button>
+        <label class="muted" style="font-size:13px" title="Before Run: stand-ins (placeholders) for fonts, images and sounds code.py names that aren't on the drive, each listed in the console. A guide often expects files its download doesn't include."><input type="checkbox" id="standins"> make up missing files</label>
+        <label class="muted" style="font-size:13px" title="Before Run: the libraries code.py imports that this board hasn't built in and its drive's /lib hasn't, from the Adafruit bundle, offered to install into /lib (Install or Cancel: nothing there is replaced). After an ImportError, the library it names, the same way."><input type="checkbox" id="libinstall" checked> offer libraries</label>
+        <button type="button" id="copyToDrive" hidden title="Copy this demo, with your edits, onto the drive you keep: its code.py replaces the drive's code.py. Demos run on a scratch drive; this puts one on yours.">Copy to drive</button>
+        <label id="soundWrap" hidden title="Play the board's speaker through this computer"><input type="checkbox" id="sound" checked> sound
+          <input type="range" id="volume" min="0" max="100" value="80" style="width:70px;vertical-align:middle" title="Volume" aria-label="Volume"></label>
+        <select id="speed" title="How fast the board runs Python: as fast as this computer can, or about as fast as the real board (for code whose timing depends on the chip being slow)" aria-label="Board speed">
+          <option value="full">full speed</option><option value="board">about the real board</option></select>
+        <select id="memory" title="The board's memory: as the real board's (its RAM, what CircuitPython leaves it), or no memory limits, which no board has (for testing whether a program fails only for memory)">
+          <option value="board">board's memory</option><option value="unlimited">no memory limits (not board-like)</option></select>
+        <select id="power" title="How the board is powered: over USB CircuitPython only pretends to deep sleep (with its messages); on battery it really sleeps (silent; reset_reason DEEP_SLEEP_ALARM after)" aria-label="Power" hidden>
+          <option value="usb">USB power</option><option value="battery">battery</option></select>
+        <button id="stop" title="Ctrl-C">Stop</button>
+        <button id="reset" title="Restart the board, as its RESET button does: the program stops, boot.py runs again, then the drive's code.py; the drive's files stay. Hold one of the board's buttons (its key, such as A) while you click, for a boot.py that looks at it.">Reset</button>
+      </div>
+      <div id="fileBar" hidden style="font-size:12px;margin-bottom:4px">Editing <code id="fileBarName"></code> on the drive.
+        <button type="button" id="fileSave" style="font-size:12px">Save</button> <button type="button" id="fileClose" style="font-size:12px">Close</button></div>
+      <textarea id="code" spellcheck="false" aria-label="code.py"></textarea>
+      <div class="muted" id="driveCodeNote" style="font-size:12px;margin-top:2px" hidden>This is <code>code.py</code> on the drive: Save + Run saves your changes there, then runs it, as saving it on a board does.</div>
+      <div id="historyRow" hidden style="font-size:12px;margin-top:2px"><label class="muted">History:
+        <select id="history" aria-label="Earlier versions of this file" title="Every version of this file the page has seen: as you added it, and each one Save or Save + Run wrote over it. Picking one puts it in the editor; nothing changes on the drive until you save or run again."></select></label></div>
+      <div class="muted" id="codeSaved" style="font-size:12px;margin-top:2px" hidden>Your edits to this demo are kept in this browser. <button type="button" id="revert" style="font-size:12px">Back to the demo's code</button></div>
+      <p class="muted" id="help" style="margin:8px 0"></p>
+      <pre id="console" aria-label="Serial console"></pre>
+      <div class="row" style="margin-top:4px">
+        <input id="serialIn" type="text" autocomplete="off" spellcheck="false" style="flex:1;font-family:ui-monospace,monospace"
+          aria-label="Serial input" placeholder="Type here, then Enter: a line for the program's input(), or the REPL (>>>) when nothing runs">
+        <button type="button" id="serialSend">Send</button>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog id="libDialog" aria-labelledby="libDialogTitle">
+  <p id="libDialogTitle" style="margin-top:0"><b>Libraries this program needs</b></p>
+  <p id="libDialogText"></p>
+  <ul id="libDialogList"></ul>
+  <p class="muted" id="libDialogNote" style="font-size:13px"></p>
+  <button class="primary" id="libDialogInstall">Install into /lib</button>
+  <button id="libDialogCancel">Cancel</button>
+</dialog>
+<script type="module">
+import { loadImage, saveImage, removeImage, loadKept, saveKept, removeKept } from './js/fat-store.mjs';
+import { standIn, assetsMentioned } from './js/standins.mjs';
+import { importsOf, missingLibraries, installLibraries, importErrorModule } from './js/libinstall.mjs';
+import { CircuitPython } from './js/board.mjs';
+import { attachHighlight, languageOf, HIGHLIGHT_CSS } from './js/ui/highlight.mjs';
+import { BOARDS, byId, filterBoards } from './js/boards/index.mjs';
+import { BoardPose } from './js/ui/pose.mjs';
+import { NetworkBridge, offlineBackend } from './js/net/bridge.mjs';
+import { relayBackend } from './js/net/relay-client.mjs';
+import { fetchBackend } from './js/net/fetch-http.mjs';
+import { standinsBackend } from './js/net/standins.mjs';
+import { AudioSink } from './js/audio/sink.mjs';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+// ?custom=: a custom board (js/custom/board.mjs), its base board with parts on its pins.
+const { readCustomBoard, decodeCustomBoard, withCustomParts } = await import('./js/custom/board.mjs');
+let customBoard = null, customErrors = null, customFile = null;
+if (params.get('custom')) {
+    try {
+        customFile = await decodeCustomBoard(params.get('custom'));
+        const r = readCustomBoard(customFile, { knownBases: BOARDS.map((b) => b.id) });
+        if (r.ok) customBoard = Object.assign(r.board, { warnings: r.warnings }); else customErrors = r.errors;
+    } catch (e) { customErrors = [`the link's custom board can't be read (${e.message})`]; }
+}
+const entry = (customBoard && byId(customBoard.base)) || byId(params.get('board')) || BOARDS[0];
+const boardTitle = customBoard ? `CUSTOM - ${customBoard.name}` : entry.name;
+let board, dev, ui, wiring = null;
+let debugCard = null;
+const pose = new BoardPose();
+const log = [];
+// The network: boards with Wi-Fi get a bridge, off until
+// the user turns it on in the Network card.
+let network = entry.features.includes('wifi') ? new NetworkBridge({ enabled: false, backend: offlineBackend() }) : null;
+// Sound (boards with a speaker): WebAudio, once a click has allowed it; the
+// board's speaker-enable pin and the page's sound switch must both be on.
+let audioBus = null;
+const audio = entry.features.includes('speaker') ? new AudioSink({
+    // (In the worker mode the worker checks the speaker pin and the amplifiers: here only the sound switch.)
+    enabled: () => $('sound')?.checked !== false && (board?.remote || entry.speakerEnablePin === undefined || audioBus?.readPin(entry.speakerEnablePin) === 1
+        || Boolean(audioBus?.speakerOutputs?.some((on) => on()))),     // another amplifier on A0 (the Crickit's)
+}) : null;
+const startAudio = () => {
+    if (!audio || audio.context) return;
+    // (resume() can wait for good: a browser with no sound device, or that wants a click first.  Firefox then
+    // rejects it when the page goes, "Navigated away from page", an error in the console if not caught.)
+    try { audio.context = new AudioContext(); audio.context.resume().catch(() => {}); } catch { /* no WebAudio */ }
+};
+
+function setStatus(text, cls = '') { $('status').textContent = text; $('status').className = cls; }
+const status = () => $('status').textContent;
+
+// The board speed's calibration (js/speed.mjs) runs a hidden program: what it
+// prints goes here, not to the console.
+let capture = null;
+const consoleListeners = [];     // MCP's page link (js/ui/mcp-link.mjs) hears the console too
+function writeConsole(text) {
+    if (capture !== null) { capture.text += text; return; }
+    for (const f of consoleListeners) f(text);
+    const clean = text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
+    log.push(clean);
+    if (clean.includes('ImportError') && $('libinstall')?.checked) offerLibraryForImportError(log.slice(-20).join(''));
+    const c = $('console');
+    c.textContent += clean;
+    c.scrollTop = c.scrollHeight;
+    // What a deep sleep waits for comes in a hidden escape sequence (port/port_step.c).
+    const m = text.match(/\x1b\]cpwasm;deep-sleep;([^\x1b]*)\x1b\\/);
+    if (m) setStatus(`Deep sleep — waiting for ${m[1]}`, 'sleep');
+    if (/Traceback/.test(clean)) setStatus('Error (see console)', 'error');
+}
+
+// ── the board picker: type to filter, pick to load (?board=) ──
+function renderList(text) {
+    const list = $('boardList');
+    list.innerHTML = '';
+    const found = filterBoards(text);
+    for (const b of found) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'board-item' + (b.id === entry.id ? ' current' : '');
+        item.dataset.board = b.id;
+        item.innerHTML = `<b></b><span></span>`;
+        item.querySelector('b').textContent = b.name;
+        item.querySelector('span').textContent = `${b.maker} · ${b.chip} · ${b.summary}`;
+        item.onclick = () => { const p = new URLSearchParams(); p.set('board', b.id); location.search = p.toString(); };
+        list.appendChild(item);
+    }
+    // The custom boards saved in this browser (js/ui/custom-builder.mjs), then the builder.
+    const q = (text || '').trim().toLowerCase();
+    for (const cb of savedCustomBoards()) {
+        if (q && !`custom ${cb.name} ${cb.base} ${cb.parts.map((p) => p.type).join(' ')}`.toLowerCase().includes(q)) continue;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'board-item' + (customBoard && customBoard.name === cb.name ? ' current' : '');
+        item.innerHTML = '<b></b><span></span>';
+        item.querySelector('b').textContent = `CUSTOM - ${cb.name}`;
+        item.querySelector('span').textContent = `on ${byId(cb.base)?.name || cb.base} · ${cb.parts.length} part${cb.parts.length === 1 ? '' : 's'}: ${cb.parts.map((p) => p.type).join(', ')}`;
+        item.onclick = async () => { location.href = await customBoardUrl(cb); };
+        list.appendChild(item);
+    }
+    const build = document.createElement('button');
+    build.type = 'button';
+    build.className = 'board-item';
+    build.id = 'buildCustom';
+    build.innerHTML = '<b></b><span></span>';
+    build.querySelector('b').textContent = customBoard ? '✎ Edit this custom board…' : '＋ Build a custom board…';
+    build.querySelector('span').textContent = 'A base board with parts wired to its pins: buttons, encoders, sensors, NeoPixels…';
+    build.onclick = () => { $('boardList').hidden = true; builder.open(customFile || null); };
+    list.appendChild(build);
+    if (!found.length && list.children.length <= 1) list.insertAdjacentHTML('afterbegin', '<div class="board-none">No board matches.</div>');
+}
+const { createCustomBuilder, savedCustomBoards, customBoardUrl } = await import('./js/ui/custom-builder.mjs');
+const builder = createCustomBuilder({ boards: BOARDS, start: customFile });
+$('boardFilter').addEventListener('focus', () => { renderList($('boardFilter').value); $('boardList').hidden = false; });
+$('boardFilter').addEventListener('input', () => { renderList($('boardFilter').value); $('boardList').hidden = false; });
+document.addEventListener('pointerdown', (e) => { if (!$('picker').contains(e.target)) $('boardList').hidden = true; });
+$('boardFilter').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { $('boardList').hidden = true; e.target.blur(); }
+    if (e.key === 'Enter') { const first = $('boardList').querySelector('.board-item'); if (first) first.click(); }
+});
+
+// ── the Network card (Wi-Fi boards): off by default, the user's lists, the log ──
+function mountNetworkCard() {
+    const card = document.createElement('div');
+    card.className = 'card net-card';
+    card.innerHTML = `
+      <h2>Network <span class="muted" id="netState">(off)</span></h2>
+      <label><input type="checkbox" id="netOn"> Allow this board to use the network</label>
+      <div class="net-controls">
+        <span class="muted">Through</span>
+        <div class="row"><select id="netBackend">
+          <option value="fetch">this browser (HTTP and HTTPS only; the site must allow it)</option>
+          <option value="relay">the local relay (everything: run tools/netrelay.mjs)</option>
+          <option value="standins">stand-ins for the Learning Guides' web services (offline)</option>
+        </select></div>
+        <span class="muted">Relay</span><div class="row"><input id="netRelay" size="44" placeholder="ws://127.0.0.1:8765/?token=..." aria-label="Relay address"></div>
+        <span class="muted">Allow</span><div class="row"><input id="netAllow" size="44" placeholder="empty: any public host · e.g. api.example.com, *.adafruit.io" aria-label="Allow list"></div>
+        <span class="muted">Deny</span><div class="row"><input id="netDeny" size="44" placeholder="e.g. ads.example.com" aria-label="Deny list"></div>
+      </div>
+      <p class="muted" style="margin:6px 0">Private and local addresses stay blocked unless you list them under Allow. Every connection is logged here and in the console.</p>
+      <pre id="netLog" aria-label="Network log" style="height:110px;overflow:auto;margin:0;font:12px ui-monospace,monospace;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:6px"></pre>`;
+    $('lower').appendChild(card);
+    const list = (v) => v.split(',').map((x) => x.trim()).filter(Boolean);
+    const apply = () => {
+        if (network.configure) {                 // the worker mode: the bridge is in the worker
+            network.configure({ enabled: $('netOn').checked, backend: $('netBackend').value, relay: $('netRelay').value.trim(),
+                allow: list($('netAllow').value), deny: list($('netDeny').value) });
+            $('netState').textContent = $('netOn').checked ? `(on, through ${$('netBackend').value === 'relay' ? 'the relay' : 'this browser'})` : '(off)';
+            return;
+        }
+        network.enabled = $('netOn').checked;
+        network.backend = !network.enabled ? offlineBackend()
+            : $('netBackend').value === 'relay' ? relayBackend($('netRelay').value.trim())
+            : $('netBackend').value === 'standins' ? standinsBackend() : fetchBackend();
+        network.setLists({ allow: list($('netAllow').value), deny: list($('netDeny').value) });
+        $('netState').textContent = network.enabled ? `(on, through ${network.backend.name})` : '(off)';
+        network.log(network.enabled ? `network on, through ${network.backend.name}; allow: ${list($('netAllow').value).join(', ') || 'any public host'}${list($('netDeny').value).length ? '; deny: ' + list($('netDeny').value).join(', ') : ''}` : 'network off');
+    };
+    for (const id of ['netOn', 'netBackend', 'netRelay', 'netAllow', 'netDeny']) $(id).addEventListener('change', apply);
+    // The settings are kept in this browser (localStorage), all but on/off:
+    // the network starts off every time (off until it is turned on).
+    const NET_KEY = 'cpwasm-network';
+    try {
+        const kept = JSON.parse(localStorage.getItem(NET_KEY) || '{}');
+        for (const [id, k] of [['netBackend', 'backend'], ['netRelay', 'relay'], ['netAllow', 'allow'], ['netDeny', 'deny']]) if (kept[k] !== undefined) $(id).value = kept[k];
+    } catch { /* nothing kept */ }
+    for (const id of ['netBackend', 'netRelay', 'netAllow', 'netDeny']) $(id).addEventListener('change', () => {
+        try { localStorage.setItem(NET_KEY, JSON.stringify({ backend: $('netBackend').value, relay: $('netRelay').value, allow: $('netAllow').value, deny: $('netDeny').value })); } catch { /* no storage */ }
+    });
+    network.onLog = (line) => {
+        writeConsole(line + '\n');
+        const el = $('netLog');
+        el.textContent += line + '\n';
+        el.scrollTop = el.scrollHeight;
+    };
+}
+
+// ── demos and running code ──
+// What the editor holds: a demo's code.py (its edits kept in this browser), the drive's own
+// code.py (DRIVE_CODE in the demo list: what Run saves and runs), or another drive file opened
+// with the Drive card's Edit (editingFile, saved with the bar's Save).
+let savingDrive = null;               // a save of the kept drive in progress (a promise), which Start fresh waits for
+let pageLeaving = false;              // the page is going (Start fresh, Load, a demo's way back): no more saving the drive
+// The page is being left: from beforeunload (Firefox stops the page's fetches after it, when a navigation starts, well
+// before pagehide), or pagehide; again here when it shows (from the back-forward cache), or a little after a
+// beforeunload that didn't leave (the page's timers stop once it's gone).
+let unloading = false, unloadingTimer = 0;
+addEventListener('beforeunload', () => { unloading = true; clearTimeout(unloadingTimer); unloadingTimer = setTimeout(() => { unloading = false; }, 3000); });
+addEventListener('pagehide', () => { unloading = true; clearTimeout(unloadingTimer); });
+addEventListener('pageshow', () => { unloading = false; });
+let demoRanOnFat = false;             // a demo ran on a FAT build's drive since the page loaded
+const DRIVE_CODE = '__drive__';
+let editingFile = null;
+let driveRefresh = null;
+// Every version of a drive file the page has seen (in this page's memory, as the drive is):
+// as added, and each one a save wrote over it, so a change that didn't work can be undone.
+const versions = new Map();          // path -> [{ label, text }], oldest first
+const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function recordVersion(path, text, label) {
+    if (text == null) return;
+    const list = versions.get(path) || [];
+    if (list.length && list[list.length - 1].text === text) return;
+    list.push({ label, text });
+    if (list.length > 50) list.shift();
+    versions.set(path, list);
+}
+// The editor's drive file (code.py on the drive, or one opened with Edit), or null.
+const editorPath = () => editingFile || ($('demo').value === DRIVE_CODE ? '/code.py' : null);
+function showHistory() {
+    const path = editorPath();
+    const list = (path && versions.get(path)) || [];
+    $('historyRow').hidden = list.length < 2;
+    const sel = $('history');
+    sel.replaceChildren(new Option(`${list.length} versions of ${path || ''}`, ''));
+    list.map((v, i) => [v, i]).reverse().forEach(([v, i]) => sel.add(new Option(v.label, String(i))));
+}
+// Before writing a drive file: keep what was there (if new to the page), then what's written.
+async function saveVersioned(path, text) {
+    if (!versions.get(path)?.length) recordVersion(path, await readDriveText(path), 'on the drive before');
+    board.writeFile(path, text);
+    recordVersion(path, text, `saved ${clock()}`);
+    showHistory();
+}
+const codeKey = () => `cpwasm-code-${entry.id}-${$('demo').value}`;
+async function readDriveText(path) {
+    const d = await board.readFile(path);
+    return d ? new TextDecoder().decode(d) : null;
+}
+async function savedDemoCode() {
+    let saved = null;
+    try { saved = localStorage.getItem(codeKey()); } catch { /* no storage */ }
+    return { saved, code: saved ?? (await loadDemo($('demo').value))['code.py'] };
+}
+async function showDemoCode() {
+    editingFile = null;
+    $('fileBar').hidden = true;
+    const drive = $('demo').value === DRIVE_CODE;
+    $('driveCodeNote').hidden = !drive;
+    // As Adafruit's web editor says it: with the drive's code.py, running it means saving it.
+    $('run').textContent = drive ? 'Save + Run' : 'Run code.py';
+    showHistory();
+    if (drive) {
+        $('code').value = (await readDriveText('/code.py')) ?? '';
+        $('codeSaved').hidden = true;
+        return;
+    }
+    const { saved, code } = await savedDemoCode();
+    $('code').value = code;
+    $('codeSaved').hidden = saved === null;
+}
+function ensureDriveOption() {
+    if (![...$('demo').options].some((o) => o.value === DRIVE_CODE)) $('demo').add(new Option('code.py on the drive', DRIVE_CODE), 0);
+}
+// The drive's code.py in the editor (and selected in the list), for Run.
+async function useDriveCode() {
+    ensureDriveOption();
+    $('demo').value = DRIVE_CODE;
+    await showDemoCode();
+}
+// Another of the drive's files in the editor, with Save and Close.
+async function openDriveFile(path) {
+    if (path === '/code.py') return useDriveCode();
+    editingFile = path;
+    $('code').value = (await readDriveText(path)) ?? '';
+    $('fileBarName').textContent = path;
+    $('fileBar').hidden = false;
+    $('codeSaved').hidden = true;
+    $('driveCodeNote').hidden = true;
+    showHistory();
+}
+async function saveDriveFile() {
+    if (!editingFile) return true;
+    if (await board.codeHasDrive?.()) { driveIsCodes(editingFile); return false; }
+    await saveVersioned(editingFile, $('code').value);
+    writeConsole(`\n[page] Saved ${editingFile} on the drive (History has the earlier versions).\n`);
+    driveRefresh?.();
+    return true;
+}
+
+async function loadDemo(name) {
+    const d = entry.demos[name];
+    if (d.source) return { 'code.py': d.source };
+    const files = {};
+    for (const f of d.files) {
+        const r = await fetch(entry.demoBase + name + '/' + f);
+        files[f] = f.endsWith('.py') ? await r.text() : new Uint8Array(await r.arrayBuffer());
+    }
+    for (const [dest, src] of Object.entries(entry.libs || {})) files[dest] = await (await fetch(src)).text();
+    return files;
+}
+
+// "About the real board": measure how fast a loop runs here and give the VM
+// the share of the time that makes it about the real chip's speed (once per
+// page; js/speed.mjs).
+let speedSet = null, speedResult = null;   // speedResult: the last calibration (sim.speed)
+async function applySpeed() {
+    const want = $('speed').value;
+    if (want === speedSet) return;
+    const { FULL_BUDGET_US, realSpeed, calibrate } = await import('./js/speed.mjs');
+    if (want !== 'board' || !realSpeed(entry.id)) { await board.setBudget(FULL_BUDGET_US); speedSet = want; $('speed').title = 'full speed: as fast as this computer runs it'; return; }
+    setStatus('Measuring this computer, to run at about the real board\'s speed…');
+    const runHidden = async (code) => {
+        capture = { text: '' };
+        try {
+            board.writeFile('/__speed__.py', code);
+            board.execFile('/__speed__.py');
+            for (let i = 0; i < 600 && !/\u0002speed \d+/.test(capture.text); i++) await new Promise((r) => setTimeout(r, 25));
+            for (let i = 0; i < 100 && board.state === 'executing'; i++) await new Promise((r) => setTimeout(r, 20));
+            return capture.text;
+        } finally { capture = null; await board.removeFile('/__speed__.py'); }
+    };
+    const r = await calibrate({ run: runHidden, setBudget: (us) => board.setBudget(us), target: realSpeed(entry.id) });
+    speedSet = want;
+    speedResult = { ...r, target: realSpeed(entry.id) };
+    $('speed').title = `about the real board: ~${Math.round((r.measured || 0) / 1000)}k simple loop iterations a second (the real board's estimated at ~${Math.round(realSpeed(entry.id) / 1000)}k)`;
+}
+
+// A run that fails says so; one cut short by leaving the page doesn't: Firefox rejects the fetches a navigation stops,
+// "NetworkError when attempting to fetch resource", a page error if nothing catches it.
+function runCaught() {
+    run().catch(async (e) => {
+        // (A moment's wait first: a navigation that stopped the fetch may still be on its way.)
+        if (!unloading) await new Promise((r) => setTimeout(r, 500));
+        if (unloading) return;
+        setStatus(`Run failed: ${e?.message || e}`, 'error');
+        console.error(`Run failed: ${e?.message || e}`, e);
+    });
+}
+
+async function run() {
+    debugCard?.beforeRun();
+    // Like saving code.py on a board: a program that's still running is
+    // stopped first, then the new one starts.
+    if (board.state === 'executing') {
+        board.ctrlC();
+        for (let i = 0; i < 100 && board.state === 'executing'; i++) await new Promise((r) => setTimeout(r, 20));
+    }
+    await applySpeed();
+    // A drive file open in the editor is saved first, as saving it on a board restarts code.py.
+    if (editingFile && !(await saveDriveFile())) return;
+    const codeHasDrive = await board.codeHasDrive?.();
+    if ($('demo').value === DRIVE_CODE) {
+        // The drive's own code.py: saved first if the editor changed it; the board's libraries
+        // added where the drive has none.  Unchanged, it runs even while the code has the drive.
+        const onDrive = await readDriveText('/code.py');
+        const code = editingFile ? onDrive : $('code').value;
+        if (code === null) { writeConsole("\n[page] There's no code.py on the drive: add one in the Drive card, or pick a demo.\n"); return; }
+        if (code !== onDrive) {
+            if (codeHasDrive) { driveIsCodes('code.py'); return; }
+            await saveVersioned('/code.py', code);
+        }
+        if (!codeHasDrive) {
+            for (const [dest, src] of Object.entries(entry.libs || {})) {
+                if (!(await board.readFile('/' + dest))) board.writeFile('/' + dest, await (await fetch(src)).text());
+            }
+        }
+    } else {
+        // As on a board: if its boot.py gave CIRCUITPY to its code, the computer can't write it.
+        if (codeHasDrive) { driveIsCodes('code.py'); return; }
+        const files = await loadDemo($('demo').value);
+        if ((await board.fatWrites?.()) >= 0) demoRanOnFat = true;   // its files go on this drive: see the demo menu
+        files['code.py'] = editingFile ? (await savedDemoCode()).code : $('code').value;
+        for (const [path, data] of Object.entries(files)) board.writeFile('/' + path, data);
+    }
+    // "Make up missing files" (off unless chosen): stand-ins for what code.py names but the drive
+    // hasn't (js/standins.mjs), each listed in the console.
+    const madeUp = $('standins').checked ? await makeStandIns() : [];
+    $('console').textContent = '';
+    if (madeUp.length) writeConsole(`[page] Made up ${madeUp.length} stand-in file${madeUp.length > 1 ? 's' : ''} (placeholders, not the real ones): ${madeUp.join(', ')}\n`);
+    if ($('libinstall').checked) await offerLibrariesForCode();
+    setStatus('Running code.py');
+    board.execFile('/code.py');
+}
+
+// Stand-ins for the fonts, images and sounds code.py names that aren't on the drive (an image the
+// size of the board's display, as the guide survey makes them).
+const STANDIN_DISPLAY = { 'adafruit_magtag_2.9_grayscale': { width: 296, height: 128 }, adafruit_pyportal: { width: 320, height: 240 }, adafruit_pyportal_titano: { width: 480, height: 320 } };
+// The library installer (js/libinstall.mjs): the bundle's libraries as tools/make_library_index.py serves them
+// (libraries/), and what this board has without anything in /lib (its build's modules.json, beside its firmware).
+// Nothing is offered when either is missing (an override firmware, a site without libraries/): no guessing.
+let libIndex, libBoardHas, libWasmUrl = null, libOffered = new Set();
+// What the board has without anything in /lib: its build's modules.json, beside the firmware it runs (none for a
+// firmware the user supplied: nothing is offered then).
+async function libBoard() {
+    if (libBoardHas === undefined) {
+        libBoardHas = null;
+        if (libWasmUrl) {
+            try {
+                const r = await fetch(libWasmUrl.replace(/circuitpython(\.debuginfo)?\.wasm$/, 'modules.json'));
+                const m = r.ok ? await r.json() : null;
+                if (m) libBoardHas = new Set([...m.builtin, ...m.frozen]);
+            } catch { /* nothing offered */ }
+        }
+    }
+    return libBoardHas;
+}
+// The bundle's index, fetched only once a program needs something the board and its drive haven't (a site without
+// libraries/ then answers 404 once, and the console says why nothing can be offered).
+async function libIndexFor(names) {
+    if (libIndex === undefined) {
+        try { const r = await fetch('libraries/index.json'); libIndex = r.ok ? await r.json() : null; } catch { libIndex = null; }
+        if (!libIndex) writeConsole(`[page] Not on this board: ${names.join(', ')}.  This site serves no libraries (libraries/, made by tools/make_library_index.py), so none can be offered.\n`);
+    }
+    return libIndex;
+}
+// The imports neither the board nor its drive has.
+async function libMissing(imports, boardHas) {
+    const out = [];
+    for (const n of imports) if (!boardHas.has(n) && !(await libOnDrive(n))) out.push(n);
+    return out;
+}
+async function libOnDrive(name) {
+    for (const p of [`/lib/${name}.mpy`, `/lib/${name}.py`, `/lib/${name}/__init__.mpy`, `/lib/${name}/__init__.py`, `/${name}.py`])
+        if (await board.readFile(p)) return true;
+    return false;
+}
+// The dialog: resolves true for Install, false for Cancel (or Escape).
+function libAsk(names, index, why) {
+    const d = $('libDialog');
+    $('libDialogText').textContent = why;
+    $('libDialogList').replaceChildren(...names.map((n) => Object.assign(document.createElement('li'), { textContent: n })));
+    $('libDialogNote').textContent = `From the Adafruit bundle (${index.bundle}), as .mpy files, into the drive's /lib, as circup installs them on a board. A file already in /lib is kept, not replaced. Cancel leaves the drive as it is.`;
+    return new Promise((resolve) => {
+        const done = (v) => { d.close(); $('libDialogInstall').onclick = $('libDialogCancel').onclick = d.oncancel = null; resolve(v); };
+        $('libDialogInstall').onclick = () => done(true);
+        $('libDialogCancel').onclick = () => done(false);
+        d.oncancel = () => done(false);
+        d.showModal();
+    });
+}
+async function libInstall(names, index) {
+    const r = await installLibraries(names, index, {
+        fetchFile: async (f) => new Uint8Array(await (await fetch('libraries/' + f)).arrayBuffer()),
+        readFile: (p) => board.readFile(p), writeFile: (p, b) => board.writeFile(p, b) });
+    writeConsole(`[page] Installed ${names.join(', ')} into /lib (${r.written.length} file${r.written.length === 1 ? '' : 's'})` +
+        (r.kept.length ? `; kept what was already there: ${r.kept.join(', ')}` : '') + '.\n');
+}
+// Before Run: what code.py imports that the board and its drive haven't, offered at once.
+async function offerLibrariesForCode() {
+    const boardHas = await libBoard();
+    const src = boardHas && await board.readFile('/code.py');
+    if (!src) return;
+    const missing = await libMissing(importsOf(new TextDecoder().decode(src)), boardHas);
+    const index = missing.length && await libIndexFor(missing);
+    if (!index) return;
+    const ctx = { index, boardHas };
+    const { install } = await missingLibraries(missing, index, { boardHas, driveHas: libOnDrive });
+    const fresh = install.filter((n) => !libOffered.has(n));
+    if (!fresh.length) return;
+    fresh.forEach((n) => libOffered.add(n));
+    if (await libAsk(install, ctx.index, "code.py imports libraries this board doesn't have built in, and its /lib doesn't have them (each after what it needs):")) await libInstall(install, ctx.index);
+}
+// After an ImportError: the library it names, if the bundle has it (offered once a page).
+async function offerLibraryForImportError(text) {
+    const name = importErrorModule(text);
+    if (!name || libOffered.has(name)) return;
+    const boardHas = await libBoard();
+    const index = boardHas && !boardHas.has(name) && await libIndexFor([name]);
+    if (!index || !index.libraries[name]) return;
+    const ctx = { index, boardHas };
+    libOffered.add(name);
+    const { install } = await missingLibraries([name], ctx.index, { boardHas: ctx.boardHas, driveHas: libOnDrive });
+    if (install.length && await libAsk(install, ctx.index, `The program stopped: no module named '${name}'. The bundle has it:`)) {
+        await libInstall(install, ctx.index);
+        writeConsole('[page] Run again to use it.\n');
+    }
+}
+
+async function makeStandIns() {
+    const src = await board.readFile('/code.py');
+    if (!src) return [];
+    const made = [];
+    for (const name of assetsMentioned(new TextDecoder().decode(src))) {
+        const p = name.startsWith('/') ? name : '/' + name;
+        if (await board.readFile(p)) continue;
+        const data = standIn(name, STANDIN_DISPLAY[entry.id] || {});
+        if (data) { await board.writeFile(p, data); made.push(p); }
+    }
+    return made;
+}
+
+// CIRCUITPY is the board's code's (its boot.py called storage.remount("/", readonly=False)):
+// say so, as a computer's "read-only" would, and how to get it back.
+function driveIsCodes(what) {
+    writeConsole(`\n[page] Can't write ${what}: the board's boot.py gave CIRCUITPY to its code `
+        + '(storage.remount("/", readonly=False)), so it is read-only to the computer, as on a real board. '
+        + 'Press Reset in a way that its boot.py leaves the drive to the computer (for example holding the button it checks), then try again.\n');
+    setStatus("CIRCUITPY is the board's code's (its boot.py): Reset to write files");
+}
+
+function boardOptions() {
+    const out = {};
+    for (const [key, opt] of Object.entries(entry.options || {})) {
+        const v = params.get(key);
+        out[key] = v && opt.choices[v] ? v : opt.default;
+    }
+    return out;
+}
+
+// The first of a board's build locations that exists (make's default
+// build folder, or another name such as build-browser-sdk34).
+async function firstAvailable(urls) {
+    for (const u of urls) {
+        try { if ((await fetch(u, { method: 'HEAD' })).ok) return u; } catch { /* try the next */ }
+    }
+    return urls[0];
+}
+
+// The drive (CIRCUITPY): its files, to look at, add, download or remove.
+// ── the logic analyzer (js/analyzer, js/ui/analyzer-card.mjs) ──
+let analyzerUi = null;
+async function mountAnalyzerCard(wiringDesc) {
+    const { mountAnalyzer, localClient } = await import('./js/ui/analyzer-card.mjs');
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.gridColumn = '1 / -1';
+    card.innerHTML = '<h2>Logic analyzer</h2><div id="analyzer"></div>';
+    $('lower').append(card);
+    // The probes' pins: the board's named ones (from its wiring), then every GPIO.
+    const pins = [], seen = new Set(), gpio = (p) => `GPIO${p}`;
+    // (A custom board's parts name their pins first: "pin · GP10" says more than the header's "GP10".)
+    for (const g of [...(wiringDesc?.groups || [])].sort((a, b) => (b.custom ? 1 : 0) - (a.custom ? 1 : 0))) {
+        for (const [signal, pin] of g.signals) {
+            if (typeof pin !== 'number' || seen.has(pin)) continue;
+            seen.add(pin);
+            pins.push({ pin, name: `${signal} · ${(wiringDesc.pinName || gpio)(pin)}` });
+        }
+    }
+    for (let p = 0; p < 48; p++) if (!seen.has(p)) pins.push({ pin: p, name: gpio(p) });
+    let client;
+    if (board.remote) {
+        const a = (op, ...args) => board.analyzer(op, ...args);
+        client = { start: () => a('start'), stop: () => a('stop'), clear: () => a('clear'), status: () => a('status'), limits: (o) => a('limits', o),
+            view: (p, ta, tb, w, o) => a('view', p, ta, tb, w, o), findTrigger: (c, s) => a('findTrigger', c, s),
+            devices: () => a('devices'), matching: (f) => a('matching', f), nextMatch: (f, t, d) => a('nextMatch', f, t, d), transactions: (f, n) => a('transactions', f, n) };
+        board.onLogic = (d) => analyzerUi?.directive(d);       // the worker did the recorder's part
+    } else {
+        const { LogicRecorder } = await import('./js/analyzer/recorder.mjs');
+        const { applyToRecorder } = await import('./js/analyzer/directives.mjs');
+        const recorder = new LogicRecorder(board.bus);
+        client = localClient(recorder);
+        board.bus.onLogic = (d) => { recorder.rebind(board.bus); applyToRecorder(d, recorder); analyzerUi?.directive(d); };
+    }
+    analyzerUi = mountAnalyzer($('analyzer'), { client, pins, print: (line) => writeConsole(line + '\n') });
+    // The wiring view marks the probed pins.
+    const colours = ['#e5484d', '#f5a623', '#30a46c', '#3e63dd'];
+    setInterval(() => wiring?.setProbes?.(new Map(analyzerUi.probes().map((p, i) => [p, colours[i]]).filter(([p]) => p !== null))), 300);
+}
+
+function mountDriveCard() {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<h2>Drive (CIRCUITPY)</h2>
+      <div class="row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px">
+        <label>Add files: <input type="file" id="driveAdd" multiple aria-label="Add files to the drive"></label>
+        <label class="muted">into the folder <input id="driveDir" value="/" size="8" aria-label="Folder on CIRCUITPY"></label>
+        <button type="button" id="driveRefresh">Refresh</button>
+        <button type="button" id="driveClear" title="Remove every file from the drive">Remove all</button></div>
+      <div class="muted" style="font-size:12px;margin-top:2px">The folder is on CIRCUITPY as your code sees it: <code>/</code> is the top, where
+        <code>code.py</code>, <code>boot.py</code> and settings files go; <code>/lib</code> holds libraries. A <code>code.py</code> added at the top
+        opens in the editor as "code.py on the drive", and Run runs it.</div>
+      <div class="row" id="driveImageRow" hidden style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;margin-top:6px">
+        <span class="muted">The drive as an image file:</span>
+        <button type="button" id="driveImageSave" hidden title="Choose a file on your computer: the drive is written there now and again whenever it changes (Chrome and Edge).">Save to a file…</button>
+        <button type="button" id="driveImageDownload" title="Download the drive as a FAT disk image (a board's CIRCUITPY, as a file your computer can open).">Download</button>
+        <label title="Load a drive image: it replaces the drive this page keeps for this board, and the board starts again from it.">Load: <input type="file" id="driveImageLoad" accept=".img,.bin" aria-label="Load a drive image"></label>
+        <span class="muted" id="driveImageNote"></span></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"
+        title="A real board lets only one side write CIRCUITPY at a time: your computer, or the code (after its boot.py calls storage.remount(&quot;/&quot;, readonly=False)), because both writing at once would corrupt the drive. Ticked, this page and the code can both write it, without a boot.py. That isn't like a board: a program that saves files here may fail on a real one with OSError: [Errno 30] Read-only filesystem.">
+        <input type="checkbox" id="driveShared"> Shared drive: the code and this page can both write CIRCUITPY <span class="muted">(not like a board)</span></label>
+      <div id="driveSharedWarning" hidden style="margin-top:4px;padding:4px 8px;border-radius:6px;font-size:12px;background:var(--warn-bg);color:var(--warn-fg)">
+        ⚠ Not like a board: here the code can write CIRCUITPY without a <code>boot.py</code>, and the page can write it while the code does. On a real board, a program that saves files needs a <code>boot.py</code> that calls <code>storage.remount("/", readonly=False)</code>, and then the computer can't write the drive.</div>
+      <div id="driveList" class="drive-list"></div>`;
+    $('lower').append(card);
+    // Shared drive: off by default (as on a board); ?drive=shared or the box turns it on, and it's remembered.
+    const sharedSaved = (() => { try { return localStorage.getItem('cpwasm-drive-shared') === '1'; } catch { return false; } })();
+    const applyShared = (on, announce) => {
+        $('driveShared').checked = on;
+        $('driveSharedWarning').hidden = !on;
+        board.setDriveShared?.(on);
+        try { localStorage.setItem('cpwasm-drive-shared', on ? '1' : '0'); } catch { /* private mode */ }
+        if (announce) writeConsole(on ? "\n[page] Shared drive on: the code and this page can both write CIRCUITPY (not like a board).\n"
+            : "\n[page] Shared drive off: CIRCUITPY is as on a board again (read-only to the code unless its boot.py remounts it; that takes effect at the next Reset if a boot.py gave it to the code).\n");
+    };
+    applyShared(params.get('drive') === 'shared' || (params.get('drive') !== 'board' && sharedSaved), false);
+    $('driveShared').onchange = () => applyShared($('driveShared').checked, true);
+    const fmt = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
+    const refresh = async () => {
+        const files = await board.listFiles();
+        const t = $('driveList');
+        t.replaceChildren();
+        for (const f of files) {
+            // A row that wraps: the name (broken anywhere if it must), its size, and the buttons,
+            // which go under the name when the card is narrow.
+            const tr = document.createElement('div');
+            tr.className = 'drive-row';
+            tr.innerHTML = `<span class="drive-name"></span><span class="muted drive-size">${fmt(f.size)}</span>
+              <span class="drive-actions"><button type="button" data-a="edit" hidden>Edit</button><button type="button" data-a="get">Download</button><button type="button" data-a="rm">Remove</button></span>`;
+            tr.firstChild.textContent = f.path;
+            // Text files open in the editor (code.py as "code.py on the drive").
+            if (/\.(py|toml|txt|json|md|csv|cfg|ini|html|js)$/i.test(f.path)) {
+                const b = tr.querySelector('[data-a="edit"]');
+                b.hidden = false;
+                b.onclick = () => openDriveFile(f.path);
+            }
+            tr.querySelector('[data-a="get"]').onclick = async () => {
+                const data = await board.readFile(f.path);
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([data || new Uint8Array(0)]));
+                a.download = f.path.split('/').pop();
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            };
+            tr.querySelector('[data-a="rm"]').onclick = async () => {
+                if (await board.codeHasDrive?.()) { driveIsCodes(`remove ${f.path}`); return; }
+                await board.removeFile(f.path); refresh();
+            };
+            t.append(tr);
+        }
+        if (!files.length) t.innerHTML = '<div class="muted">(empty: add files above, or Run a demo, which writes its code.py here)</div>';
+    };
+    driveRefresh = refresh;
+    $('driveRefresh').onclick = refresh;
+    $('driveClear').onclick = async () => {
+        if (await board.codeHasDrive?.()) { driveIsCodes('remove the files'); return; }
+        const files = await board.listFiles();
+        if (!files.length || !confirm(`Remove all ${files.length} files from the drive?`)) return;
+        for (const f of files) await board.removeFile(f.path);
+        writeConsole(`\n[page] Removed all ${files.length} files from the drive.\n`);
+        if ($('demo').value === DRIVE_CODE) await showDemoCode();
+        refresh();
+    };
+    $('driveAdd').onchange = async () => {
+        const dir = ('/' + $('driveDir').value.replace(/^\/+|\/+$/g, '') + '/').replace('//', '/');
+        if (await board.codeHasDrive?.()) { driveIsCodes('those files'); $('driveAdd').value = ''; return; }
+        const added = [...$('driveAdd').files].map((f) => dir + f.name);
+        for (const f of $('driveAdd').files) {
+            const bytes = new Uint8Array(await f.arrayBuffer());
+            board.writeFile(dir + f.name, bytes);
+            if (/\.(py|toml|txt|json|md|csv|cfg|ini|html|js)$/i.test(f.name) && bytes.length < 1 << 20) {
+                recordVersion(dir + f.name, new TextDecoder().decode(bytes), `added ${clock()}`);
+            }
+        }
+        $('driveAdd').value = '';
+        setTimeout(refresh, 100);
+        // A code.py at the top: it's what the board runs, so the editor shows it and Run runs it.
+        if (added.includes('/code.py')) {
+            await useDriveCode();
+            writeConsole('\n[page] code.py added to the drive: it is in the editor as "code.py on the drive", and Run runs it.\n');
+        }
+        // Auto-reload, as a board does when a file is saved to CIRCUITPY: a
+        // running program starts again (with the new files).
+        if (/Running/.test($('status').textContent)) { writeConsole('\nCode stopped by auto-reload. Reloading soon.\n'); runCaught(); }
+    };
+    $('run').addEventListener('click', () => setTimeout(refresh, 300));
+    refresh();
+}
+
+async function start() {
+    document.title = `${boardTitle} — CircuitPython simulator`;
+    if (customErrors) writeConsole(`[page] The link's custom board isn't right, so this is ${entry.name}:\n  ${customErrors.join('\n  ')}\n`);
+    for (const w of customBoard?.warnings || []) writeConsole(`[page] ${w}\n`);
+    $('boardName').textContent = boardTitle;
+    $('boardSummary').textContent = `${entry.chip} · ${entry.summary}`;
+    $('boardFilter').value = '';
+    const options = boardOptions();
+    for (const [key, opt] of Object.entries(entry.options || {})) {
+        const sel = document.createElement('select');
+        sel.id = `opt-${key}`;
+        sel.title = `${opt.label} (reloads the page)`;
+        for (const [v, label] of Object.entries(opt.choices)) sel.add(new Option(label, v, false, v === options[key]));
+        sel.onchange = () => { params.set(key, sel.value); location.search = params.toString(); };
+        $('optionsArea').appendChild(sel);
+    }
+    for (const [name, d] of Object.entries(entry.demos)) $('demo').add(new Option(d.title, name));
+    const canvas = entry.canvas ? document.createElement('canvas') : null;
+    const boardModule = entry.module ? await import('./' + entry.module) : null;
+    // ?debug: the board's debug build (breakpoints and stepping), if it's been built.
+    // The debugger's code loads only then, so the normal page doesn't carry it.
+    const debugUi = params.has('debug') ? await import('./js/ui/debugger-card.mjs') : null;
+    // Bluetooth LE: boards whose firmware has _bleio (registry ble: true).
+    const bleUi = entry.ble ? await import('./js/ui/ble-card.mjs') : null;
+    let ble = null;
+    const debugUrl = debugUi ? await firstAvailable([debugUi.debugBuildUrl(entry)]) : null;
+    // The VM and the device models run in a worker (js/worker/), so a long
+    // computation doesn't stall the page; the network, Bluetooth and the
+    // debugger run there too.  ?worker=0 runs them on the page's own thread
+    // instead (as before; also the fallback without Workers).
+    // The board's drive (FAT, as on a board) is kept in the browser's own storage, per board
+    // (js/fat-store.mjs): loaded before the board starts (a normal build ignores it).
+    const driveKey = customBoard ? `drive:custom:${customBoard.name}` : `drive:${entry.id}`;   // a custom board keeps its own drive
+    const storedDrive = await loadImage(driveKey);
+    const useWorker = params.get('worker') !== '0' && typeof Worker === 'function';
+    // ?wasm=: another build of this board (its debug-info build, another build folder), from this
+    // site only.  A build runs with the page's imports, so a link naming another site's file
+    // would run that site's code here (js/board.mjs refuses it too): it is ignored, and said.
+    let ownWasm = null;
+    if (params.get('wasm')) {
+        let u = null;
+        try { u = new URL(params.get('wasm'), location.href); } catch { /* not a URL */ }
+        if (u && u.origin !== 'null' && u.origin === location.origin) ownWasm = u.href;
+        else writeConsole(`[page] ?wasm= ignored: only this site's own builds are loaded (not ${params.get('wasm').slice(0, 120)}). The board's own build is used.\n`);
+    }
+    const wasmUrl = ownWasm || debugUrl || await firstAvailable(entry.wasm);
+    libWasmUrl = ownWasm ? null : wasmUrl;     // (the library installer: this build's modules.json)
+    if (useWorker) {
+        const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
+        board = await createRemoteBoard({ wasmUrl, entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
+            onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl),
+            safeModeWait: params.get('safemodewait') !== '0' });   // (?safemodewait=0: the page tests skip the start-up window; not a board's)
+        audioBus = board.bus;
+        if (board.network) network = board.network;     // the Network card configures the worker's bridge
+    } else board = await CircuitPython.create({
+        wasmUrl,
+        safeModeWait: params.get('safemodewait') !== '0',   // (the page tests' ?safemodewait=0; a board waits)
+        canvas,
+        fatImage: storedDrive,
+        persist: false,
+        autoLifecycle: false,
+        keyboard: false,                       // keys pressed on the page aren't typed into the board: the serial input line is (as in the worker mode)
+        jspi: params.get('jspi') !== '0',      // ?jspi=0: never suspend the whole stack (as before JSPI)
+        onStdout: writeConsole,
+        onStderr: (t) => { if (!t.startsWith('[sup]')) writeConsole(t); },
+        setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (bleUi) ble = bleUi.makePageRadio(bus); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return withCustomParts((b, o) => (boardModule ? boardModule.attachBoard(b, o) : {}), customBoard)(bus, { ...(entry.attach || {}), ...options }); },
+    });
+    dev = board.devices || {};
+    const uiModule = await import('./' + entry.ui);
+    ui = uiModule.mount({ board, dev, pose, entry, canvas, params,
+        boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });
+    $('help').innerHTML = ui.help || '';
+    // A custom board's parts, with their controls (js/ui/parts-card.mjs).
+    if (customBoard) {
+        const { mountPartsCard } = await import('./js/ui/parts-card.mjs');
+        mountPartsCard($('lower'), { board: customBoard, devices: dev.custom || {} });
+    }
+    // Every board's wiring: what each pin is connected to, live (js/ui/wiring-view.mjs).
+    const { wiringFor, createWiringView } = await import('./js/ui/wiring-view.mjs');
+    let wiringDesc = wiringFor(entry.id, dev);
+    if (customBoard) {           // a custom board's parts, after the base board's own (js/custom/board.mjs)
+        const { customWiringGroups, FREE_GROUP } = await import('./js/custom/board.mjs');
+        wiringDesc = wiringDesc || { chip: entry.chip, pinName: (p) => `GPIO${p}`, groups: [], analog: {} };
+        const mine = customWiringGroups(customBoard), used = new Set(mine.flatMap((g) => g.signals.map((s) => s[1])));
+        // A pin a part uses leaves the base board's free header (it's drawn with its part instead).
+        const base = wiringDesc.groups.map((g) => (FREE_GROUP.test(g.part) ? { ...g, signals: g.signals.filter(([, pin]) => !used.has(pin)) } : g)).filter((g) => g.signals.length);
+        wiringDesc = { ...wiringDesc, groups: [...base, ...mine] };
+    }
+    if (wiringDesc) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.style.gridColumn = '1 / -1';           // the whole width: it's a wide diagram
+        card.innerHTML = '<h2>Wiring: what each pin is connected to</h2><div id="wiring" style="max-width:960px"></div>';
+        $('lower').append(card);
+        wiring = createWiringView($('wiring'), { bus: board.bus, ...wiringDesc,
+            // A click clips a probe on; the page stays where it is (several can be clipped on in a
+            // row), and the line's coloured marker shows which channel it went to.
+            onProbe: (pin) => { analyzerUi?.addProbe(pin); } });
+    }
+    await mountAnalyzerCard(wiringDesc);
+    if (network) mountNetworkCard();
+    const bleCard = board.remote && board.ble ? bleUi.mountBleCard({ lower: $('lower'), params, backend: board.ble })
+        : ble ? bleUi.mountBleCard({ lower: $('lower'), air: ble.air, radio: ble.radio, params }) : null;
+    if (debugUi) debugCard = debugUi.mountDebuggerCard({ board, entry, params, lower: $('lower'), code: $('code'), debugMode: true, setStatus });
+    // Real pins over USB (js/ui/realpins-card.mjs): the board's pins, from the pin tables.
+    try {
+        const tables = await (await fetch('./js/boards/pin-tables.json')).json();
+        const pinsHere = tables.boards?.[customBoard?.base || entry.id]?.pins;
+        if (pinsHere) (await import('./js/ui/realpins-card.mjs')).mountRealPinsCard($('lower'), { board, pins: pinsHere });
+    } catch (e) { console.warn('real pins card:', e.message); }
+    // Every card gets a bar: drag to move it, fold it up, pop it out (js/ui/cards.mjs).
+    const { setupCards } = await import('./js/ui/cards.mjs');
+    const cards = setupCards({ boardId: entry.id, containers: { left: $('leftColumn'), lower: $('lower'), right: $('rightColumn') },
+        defaultTitles: new Map([[$('boardCard'), boardTitle], [$('codeCard'), 'code.py and the serial console']]) });
+    $('resetLayout').onclick = () => cards.reset();
+    $('theme').value = document.documentElement.dataset.theme || '';
+    $('theme').onchange = () => {
+        const t = $('theme').value;
+        if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+        try { if (t) localStorage.setItem('cpwasm-theme', t); else localStorage.removeItem('cpwasm-theme'); } catch { /* no storage */ }
+    };
+    window.sim = window.magtag = {       // for automated tests and the console
+        board, devices: dev, log, pose, entry, network, audio, worker: Boolean(board.remote), cards,
+        get analyzer() { return analyzerUi; },
+        get speed() { return speedResult; },   // the board speed's last calibration: { budgetUs, measured, rounds, target }
+        state: () => ({ board: entry.id, status: status(), ...ui.state() }),
+        ...ui.api,
+        debug: debugCard?.api || null,
+        ble: bleCard ? { ...bleCard, radio: ble?.radio, air: ble?.air } : null,
+    };
+    addEventListener('keydown', (e) => {
+        if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName) || e.repeat) return;
+        if (ui.key(e, true)) e.preventDefault();
+    });
+    addEventListener('keyup', (e) => {
+        if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName)) return;
+        ui.key(e, false);
+    });
+    // The edited code.py is kept per board and demo (localStorage), until "Back to the demo's code";
+    // the drive's code.py and other drive files are saved on the drive (Run, Save) instead.
+    $('code').addEventListener('input', () => {
+        if (editingFile || $('demo').value === DRIVE_CODE) return;
+        try { localStorage.setItem(codeKey(), $('code').value); $('codeSaved').hidden = false; } catch { /* no storage */ }
+    });
+    $('fileSave').onclick = () => saveDriveFile();
+    $('history').onchange = () => {
+        const path = editorPath(), v = versions.get(path)?.[Number($('history').value)];
+        if (!v || $('history').value === '') return;
+        $('code').value = v.text;
+        writeConsole(`\n[page] The version of ${path} "${v.label}" is in the editor; ${path === '/code.py' && !editingFile ? 'Save + Run' : 'Save'} puts it on the drive.\n`);
+        $('history').value = '';
+    };
+    $('fileClose').onclick = () => showDemoCode();
+    $('revert').onclick = async () => { try { localStorage.removeItem(codeKey()); } catch { /* no storage */ } await showDemoCode(); };
+    try { $('standins').checked = localStorage.getItem('cpwasm-standins') === '1'; } catch { /* no storage */ }
+    $('standins').onchange = () => { try { localStorage.setItem('cpwasm-standins', $('standins').checked ? '1' : '0'); } catch { /* no storage */ } };
+    $('demo').onchange = () => {
+        // Back to the drive's own code.py after a demo ran on a FAT build: the board starts again
+        // from the stored drive, so the demo's files don't stay on the drive you keep.
+        if ($('demo').value === DRIVE_CODE && demoRanOnFat) { pageLeaving = true; location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`; return; }
+        showDemoCode();
+    };
+    // Saving a FAT build's drive: after its writes settle (half a second without one), but not while
+    // a demo is chosen (a demo's files aren't the drive you keep: see above); to the file chosen
+    // with "Save to a file…" too, while the browser lets the page write it.
+    const fatBuild = (await board.fatWrites?.()) >= 0;
+    const imageName = `CIRCUITPY-${entry.id}.img`;
+    let imageFile = fatBuild ? await loadKept(`file:${entry.id}`) : null;   // a FileSystemFileHandle (Chrome, Edge)
+    const note = (t) => { $('driveImageNote').textContent = t; };
+    const writeImageFile = async (img) => {
+        // (A handle without the permission methods, such as one in the browser's private files, may write.)
+        if (!imageFile || (imageFile.queryPermission ? await imageFile.queryPermission({ mode: 'readwrite' }) : 'granted') !== 'granted') return false;
+        const w = await imageFile.createWritable(); await w.write(img); await w.close();
+        note(`Saved to ${imageFile.name} ${new Date().toLocaleTimeString()}; kept up to date.`);
+        return true;
+    };
+    {
+        let seen = -1, changedAt = 0, saved = -2, saving = false;
+        setInterval(async () => {
+            if (saving || pageLeaving || !fatBuild || $('demo').value !== DRIVE_CODE) return;
+            const w = await board.fatWrites();
+            if (w !== seen) { seen = w; changedAt = Date.now(); return; }
+            if (w === saved || Date.now() - changedAt < 500) return;
+            saving = true;
+            savingDrive = (async () => { const img = await board.fatImage(); if (img) { await saveImage(driveKey, img); saved = w; await writeImageFile(img).catch(() => {}); } })();
+            try { await savingDrive; } finally { saving = false; savingDrive = null; }
+        }, 500);
+    }
+    // "Copy to drive": a demo (with your edits) onto the drive you keep.  Demos run on a scratch
+    // drive, so the files wait in the page's storage, the board starts again from the kept drive,
+    // and they're written there.
+    const showCopy = () => { $('copyToDrive').hidden = !fatBuild || $('demo').value === DRIVE_CODE; };
+    showCopy();
+    $('demo').addEventListener('change', showCopy);
+    $('copyToDrive').onclick = async () => {
+        if (!confirm(`Copy the demo "${$('demo').value}", with your edits, onto the drive you keep for this board? Its code.py replaces the drive's code.py.`)) return;
+        const files = await loadDemo($('demo').value);
+        files['code.py'] = editingFile ? (await savedDemoCode()).code : $('code').value;
+        pageLeaving = true;
+        await saveKept(`copy:${entry.id}`, files);
+        location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`;
+    };
+    if (fatBuild) {
+        const pending = await loadKept(`copy:${entry.id}`);
+        if (pending) {
+            await removeKept(`copy:${entry.id}`);
+            for (let i = 0; i < 50 && !(await board.listFiles()).some((f) => f.path === '/settings.toml'); i++) await new Promise((r) => setTimeout(r, 100));
+            for (const [p, data] of Object.entries(pending)) await board.writeFile('/' + p, data);
+            await useDriveCode();
+            writeConsole(`\n[page] Copied ${Object.keys(pending).length} files onto the drive: ${Object.keys(pending).join(', ')}.\n`);
+            driveRefresh?.();
+        }
+    }
+    if (audio) {
+        const v = Number(localStorage.getItem('cpwasm-volume') ?? 80);
+        $('volume').value = v; audio.setVolume(v / 100);
+        $('volume').oninput = () => { audio.setVolume($('volume').value / 100); try { localStorage.setItem('cpwasm-volume', $('volume').value); } catch { /* no storage */ } };
+    }
+    mountDriveCard();
+    // (The drive image's row is in the Drive card, mounted just now.)
+    if (fatBuild) {
+        $('driveImageRow').hidden = false;
+        const canPick = typeof window.showSaveFilePicker === 'function';
+        $('driveImageSave').hidden = !canPick;
+        if (imageFile) { $('driveImageSave').textContent = `Keep saving to ${imageFile.name}`; note('Click to carry on saving to that file (the browser asks once a visit).'); }
+        $('driveImageSave').onclick = async () => {
+            try {
+                if (imageFile && (imageFile.requestPermission ? await imageFile.requestPermission({ mode: 'readwrite' }) : 'granted') === 'granted') { /* carry on with it */ }
+                else imageFile = await window.showSaveFilePicker({ suggestedName: imageName, types: [{ description: 'Drive image', accept: { 'application/octet-stream': ['.img'] } }] });
+                await saveKept(`file:${entry.id}`, imageFile);
+                $('driveImageSave').textContent = 'Save to a file…';
+                await writeImageFile(await board.fatImage());
+            } catch (e) { if (e.name !== 'AbortError') note(`Couldn't save to the file: ${e.message}`); }
+        };
+        $('driveImageDownload').onclick = async () => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([await board.fatImage()], { type: 'application/octet-stream' }));
+            a.download = imageName; a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        };
+        $('driveImageLoad').onchange = async () => {
+            const f = $('driveImageLoad').files[0];
+            if (!f) return;
+            const img = new Uint8Array(await f.arrayBuffer()), size = (await board.fatImage()).length;
+            if (img.length !== size) { note(`${f.name} is ${img.length} bytes; this board's drive is ${size}.`); $('driveImageLoad').value = ''; return; }
+            if (!confirm(`Load ${f.name}: it replaces the drive this page keeps for this board, and the board starts again from it.`)) { $('driveImageLoad').value = ''; return; }
+            pageLeaving = true;
+            await saveImage(driveKey, img);
+            location.href = `${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(params), demo: DRIVE_CODE })}`;
+        };
+    }
+    // Syntax colouring behind the editor (js/ui/highlight.mjs): Python for code.py and demos,
+    // the file's own language for a drive file opened with Edit.
+    document.head.append(Object.assign(document.createElement('style'), { textContent: HIGHLIGHT_CSS }));
+    attachHighlight($('code'), { language: () => (editingFile ? languageOf(editingFile) : 'python') });
+    // ?mcp=PORT&mcptoken=TOKEN: an MCP server (attach_page) drives this page's board.
+    if (params.has('mcp') && params.has('mcptoken')) {
+        const { connectMcp } = await import('./js/ui/mcp-link.mjs');
+        connectMcp({ port: Number(params.get('mcp')), token: params.get('mcptoken'), board, sim: window.sim, entry, run,
+            getCode: () => $('code').value, setCode: (t) => { $('code').value = t; },
+            status: () => $('status').textContent, consoleListeners, cardArea: document.querySelector('#lower') || document.querySelector('main') });
+    }
+    // The serial console's input line: board.sendLine (a running program's
+    // input(), or the REPL when nothing runs).
+    const sendSerial = () => { board.sendLine($('serialIn').value); $('serialIn').value = ''; };
+    $('serialIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendSerial(); } });
+    $('serialSend').onclick = sendSerial;
+    // The power (USB or battery): shown for boards with deep sleep; ?power=battery.
+    if (entry.features.includes('deep sleep') || entry.features.includes('alarm')) {
+        $('power').hidden = false;
+        if (params.get('power') === 'battery') $('power').value = 'battery';
+        const applyPower = () => board.setPower($('power').value === 'usb');
+        $('power').onchange = applyPower;
+        applyPower();
+    }
+    // The board speed: kept in the browser; only boards with a real chip have "about the real board".
+    {
+        const { realSpeed } = await import('./js/speed.mjs');
+        if (!realSpeed(entry.id)) $('speed').querySelector('[value="board"]').disabled = true;
+        try { const v = localStorage.getItem('cpwasm-speed'); if (v && realSpeed(entry.id)) $('speed').value = v; } catch { /* no storage */ }
+        $('speed').onchange = () => { try { localStorage.setItem('cpwasm-speed', $('speed').value); } catch { /* no storage */ } };
+    }
+    // The board's memory, or none of its limits (not board-like): kept in the browser, applied to the board as it runs.
+    {
+        try { const v = localStorage.getItem('cpwasm-memory'); if (v === 'board' || v === 'unlimited') $('memory').value = v; } catch { /* no storage */ }
+        const applyMemory = () => board?.setMemoryUnlimited?.($('memory').value === 'unlimited');
+        applyMemory();
+        $('memory').onchange = () => { try { localStorage.setItem('cpwasm-memory', $('memory').value); } catch { /* no storage */ } applyMemory(); };
+    }
+    $('run').onclick = () => { startAudio(); runCaught(); };
+    if (audio) $('soundWrap').hidden = false;
+    $('stop').onclick = () => { debugCard?.beforeRun(); board.ctrlC(); setStatus('Stopped'); };
+    $('reset').onclick = async () => {
+        debugCard?.beforeRun();
+        if (!(await board.hardReset?.())) { location.reload(); return; }   // a build without cp_hard_reset
+        $('console').textContent = '';
+        writeConsole("[page] Reset: the board restarted, as with its RESET button: boot.py runs again, then the drive's code.py; the drive's files stay.\n");
+        setStatus('Reset');
+        setTimeout(() => driveRefresh?.(), 500);
+    };
+    $('startFresh').onclick = () => {
+        if (!confirm("Start fresh: the page reloads as on a first visit. The drive's files go, and this board's saved code edits, card layout and Shared drive setting are forgotten.")) return;
+        try {
+            for (const k of Object.keys(localStorage)) if (k.startsWith(`cpwasm-code-${entry.id}-`)) localStorage.removeItem(k);
+            localStorage.removeItem('cpwasm-drive-shared');
+            localStorage.removeItem('cpwasm-standins');
+            for (const k of Object.keys(localStorage)) if (k.startsWith('cpwasm-pose-ref-')) localStorage.removeItem(k);
+            localStorage.removeItem('cpwasm-theme');
+        } catch { /* no storage */ }
+        cards.reset({ reload: false });      // (the page goes below, once the kept drive is gone)
+        pageLeaving = true;                  // no more saves, and a save in progress ends before the drive goes
+        Promise.resolve(savingDrive).catch(() => {}).then(() => removeImage(driveKey)).finally(() => { location.href = `${location.pathname}?board=${encodeURIComponent(entry.id)}`; });
+    };
+    if (params.get('demo') && entry.demos[params.get('demo')]) $('demo').value = params.get('demo');
+    // The drive's own code.py: asked for (?demo=__drive__, as the demo menu's way back), or a FAT
+    // build's stored drive was loaded (that drive is the user's: its code.py comes first).
+    if (params.get('demo') === DRIVE_CODE || (storedDrive && !params.get('demo') && board.fatWrites && (await board.fatWrites()) >= 0)) await useDriveCode();
+    await showDemoCode();
+    setStatus('Ready — press Run');
+    const frame = () => {
+        const updateAll = () => { ui.update(); wiring?.update(); };
+        if (board.remote) { board.sync(); board.reading(updateAll); } else updateAll();
+        cards.sync();
+        requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    if (params.has('autorun')) runCaught();
+}
+start().catch((e) => { setStatus('Failed to start: ' + e.message, 'error'); console.error(`Failed to start: ${e.message}`, e); });
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Binary files of the port's own (test assets, the gzipped references, images), which CircuitPython's top
+# .gitattributes doesn't list: its "* text eol=lf" would otherwise turn a CR LF pair inside one into LF (it did,
+# in a gzipped reference, which then failed its CRC).
+*.gz binary
+*.raw binary
+*.mp3 binary
+*.bmp binary
+*.gif binary
+*.bin binary

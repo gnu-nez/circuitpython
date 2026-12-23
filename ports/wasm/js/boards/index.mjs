@@ -1,0 +1,208 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-License-Identifier: MIT
+//
+// js/boards/index.mjs — the simulated boards.  One list,
+// shared by the page (board.html), the MCP server (mcp/simulator.mjs) and
+// the tests, so they can't drift apart.  Paths are relative to ports/wasm:
+// URLs for the page, files for Node.
+//
+// Each board:
+//   id           CircuitPython's board id (BOARD=... for make), used in ?board=
+//   name, maker, chip, summary, features (for the picker and its filter)
+//   wasm         the build to load (and a fallback list for Node)
+//   module       the board module: attach(bus, options) wires its devices
+//   ui           the page's board-specific UI: mount(ctx)
+//   art          artwork for the board view and the 3D model, if any
+//   options      board options (choices shown on the page, MCP launch args)
+//   demos        demo programs: name -> {title, files}, under demoBase
+//   canvas       the page should give CircuitPython a canvas (framebuffer display)
+
+export const BOARDS = [
+    {
+        id: 'adafruit_magtag_2.9_grayscale',
+        name: 'Adafruit MagTag 2.9" Grayscale',
+        maker: 'Adafruit',
+        chip: 'ESP32-S2',
+        summary: '2.9" 4-gray e-paper, LIS3DH accelerometer, buttons A-D, 4 NeoPixels, light sensor, Wi-Fi (offline)',
+        features: ['e-paper', 'display', 'accelerometer', 'lis3dh', 'buttons', 'neopixels', 'light sensor',
+            'battery', 'wifi', 'deep sleep', 'stemma qt', 'i2c', 'speaker'],
+        wasm: ['build-adafruit_magtag_2.9_grayscale-browser/circuitpython.wasm'],
+        speakerEnablePin: 16,        // SPEAKER_ENABLE: the speaker only sounds while it's high
+        module: 'js/boards/adafruit_magtag_2.9_grayscale.mjs',
+        ui: 'js/ui/boards/adafruit_magtag_2.9_grayscale.mjs',
+        art: 'boards/adafruit_magtag_2.9_grayscale/art/magtag-front.svg',
+        options: {
+            panel: { label: 'Panel', default: 'ssd1680',
+                choices: { ssd1680: 'MagTag 2025 (SSD1680)', il0373: 'MagTag original (IL0373)' } },
+        },
+        demoBase: 'boards/adafruit_magtag_2.9_grayscale/demos/',
+        demos: {
+            wake_on_flip: { title: 'Dishwasher status: wake on flip', files: ['code.py', 'images/clean.bmp', 'images/dirty.bmp'] },
+            wake_on_button: { title: 'Dishwasher status: wake on button', files: ['code.py', 'images/clean.bmp', 'images/dirty.bmp'] },
+            layout_check: { title: 'Layout check', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'circuitplayground_express',
+        name: 'Adafruit Circuit Playground Express',
+        maker: 'Adafruit',
+        chip: 'SAMD21 (ATSAMD21G18)',
+        summary: '10 NeoPixels, LIS3DH accelerometer, buttons A/B, slide switch, 7 touch pads, light and temperature sensors, speaker',
+        features: ['neopixels', 'accelerometer', 'lis3dh', 'buttons', 'slide switch', 'touch', 'capacitive touch',
+            'light sensor', 'temperature', 'thermistor', 'speaker', 'audio', 'i2c', 'cpx', 'samd21'],
+        wasm: ['build-circuitplayground_express-standard/circuitpython.wasm'],
+        speakerEnablePin: 30,        // PA30: the speaker only sounds while it's high
+        module: 'js/boards/circuitplayground_express.mjs',
+        ui: 'js/ui/boards/circuitplayground_express.mjs',
+        art: 'boards/circuitplayground_express/art/cpx-front.svg',
+        options: {},
+        demoBase: 'boards/circuitplayground_express/demos/',
+        demos: {
+            blink_buttons: { title: 'Buttons, switch and tilt', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'circuitplayground_bluefruit',
+        name: 'Adafruit Circuit Playground Bluefruit',
+        maker: 'Adafruit',
+        chip: 'nRF52840 (Bluetooth LE)',
+        summary: 'The CPX\'s parts on an nRF52840 with Bluetooth LE: 10 NeoPixels, LIS3DH, buttons A/B, slide switch, touch pads, light and temperature sensors, speaker (PWM), microphone; a phone (like Bluefruit Connect) on the page',
+        features: ['ble', 'bluetooth', 'bluefruit', 'nrf52840', 'neopixels', 'accelerometer', 'lis3dh', 'buttons', 'slide switch', 'touch',
+            'light sensor', 'temperature', 'speaker', 'audio', 'microphone', 'i2c', 'cpb', 'circuit playground'],
+        wasm: ['build-circuitplayground_bluefruit-browser/circuitpython.wasm'],
+        speakerEnablePin: 36,        // P1_04: the speaker only sounds while it's high
+        ble: true,                   // _bleio: the Bluetooth card and the phone
+        module: 'js/boards/circuitplayground_bluefruit.mjs',
+        ui: 'js/ui/boards/circuitplayground_express.mjs',
+        art: 'boards/circuitplayground_bluefruit/art/cpb-front.svg',
+        options: {},
+        demoBase: 'boards/circuitplayground_express/demos/',
+        demos: {
+            blink_buttons: { title: 'Buttons, switch and tilt', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'adafruit_pyportal',
+        name: 'Adafruit PyPortal',
+        maker: 'Adafruit',
+        chip: 'SAMD51 (ATSAMD51J20) + ESP32',
+        summary: '3.2" 320x240 TFT touchscreen, NeoPixel, light and temperature sensors, speaker, SD card, ESP32 Wi-Fi coprocessor',
+        features: ['display', 'tft', 'ili9341', 'touchscreen', 'touch', 'neopixels', 'light sensor', 'temperature', 'adt7410',
+            'speaker', 'audio', 'i2c', 'stemma', 'esp32', 'airlift', 'wifi', 'samd51', 'pyportal'],
+        wasm: ['build-adafruit_pyportal-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_pyportal.mjs',
+        ui: 'js/ui/boards/adafruit_pyportal.mjs',
+        art: 'boards/adafruit_pyportal/art/pyportal-back.svg',
+        ble: true,                   // _bleio (BLE through the AirLift): the Bluetooth card
+        speakerEnablePin: 27,        // PA27: the speaker only sounds while it's high
+        options: {},
+        demoBase: 'boards/adafruit_pyportal/demos/',
+        demos: {
+            hello: { title: 'Hello, and a dot that follows your finger', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'adafruit_pyportal_titano',
+        name: 'Adafruit PyPortal Titano',
+        maker: 'Adafruit',
+        chip: 'SAMD51 (ATSAMD51J20) + ESP32',
+        summary: '3.5" 480x320 touchscreen (HX8357), ESP32 Wi-Fi coprocessor, light and temperature sensors, speaker, SD card; the big PyPortal',
+        features: ['display', 'tft', 'hx8357', 'titano', 'touchscreen', 'touch', 'neopixels', 'light sensor', 'temperature', 'adt7410',
+            'speaker', 'audio', 'i2c', 'stemma', 'esp32', 'airlift', 'wifi', 'samd51', 'pyportal'],
+        wasm: ['build-adafruit_pyportal_titano-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_pyportal.mjs',
+        ui: 'js/ui/boards/adafruit_pyportal.mjs',
+        art: 'boards/adafruit_pyportal_titano/art/titano-back.svg',
+        ble: true,                   // _bleio (BLE through the AirLift): the Bluetooth card
+        speakerEnablePin: 27,        // PA27: the speaker only sounds while it's high
+        options: {},
+        attach: { display: { width: 480, height: 320 }, adt7410: false },   // given to attachBoard (options are the page's choices)
+        demoBase: 'boards/adafruit_pyportal_titano/demos/',
+        demos: {
+            hello: { title: 'Hello, and a dot that follows your finger', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'raspberry_pi_pico2_w',
+        name: 'Raspberry Pi Pico 2 W',
+        maker: 'Raspberry Pi',
+        chip: 'RP2350 (Pico 2 W)',
+        summary: 'RP2350A, CYW43439 Wi-Fi, the green LED (on the Wi-Fi chip), VBUS sense and a VSYS monitor; GP0-GP28 on the header for parts of your own',
+        features: ['rp2350', 'pico', 'pico 2', 'pico 2 w', 'pico w', 'wifi', 'led', 'i2c', 'rp2pio', 'pio', 'raspberry pi'],
+        wasm: ['build-raspberry_pi_pico2_w-browser/circuitpython.wasm'],
+        module: 'js/boards/raspberry_pi_pico2_w.mjs',
+        ui: 'js/ui/boards/raspberry_pi_pico2_w.mjs',
+        art: null,
+        options: {},
+        demoBase: 'boards/raspberry_pi_pico2_w/demos/',
+        demos: {
+            blink: { title: 'Blink the LED', files: ['code.py'] },
+            pins_and_power: { title: 'Pins and power: VBUS, VSYS, A0', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'adafruit_feather_rp2040_rfm',
+        name: 'Adafruit Feather RP2040 RFM95',
+        maker: 'Adafruit',
+        chip: 'RP2040 + SX1276 (RFM95 LoRa)',
+        summary: 'LoRa radio (RFM95, 915 MHz) on SPI, NeoPixel, red LED, BOOT button; radios in this page\'s tabs can talk to each other',
+        features: ['lora', 'rfm95', 'rfm9x', 'sx1276', 'radio', 'feather', 'rp2040', 'neopixel', 'spi', 'i2c', 'stemma'],
+        wasm: ['build-adafruit_feather_rp2040_rfm-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_feather_rp2040_rfm.mjs',
+        ui: 'js/ui/boards/adafruit_feather_rp2040_rfm.mjs',
+        art: null,
+        options: {},
+        demoBase: 'boards/adafruit_feather_rp2040_rfm/demos/',
+        demos: {
+            ping: { title: 'LoRa ping: BOOT sends, packets received light the NeoPixel', files: ['code.py', 'lib/adafruit_rfm9x.py', 'lib/neopixel.py'] },
+        },
+    },
+    {
+        id: 'adafruit_feather_rp2040_rfm69',
+        name: 'Adafruit Feather RP2040 RFM69',
+        maker: 'Adafruit',
+        chip: 'RP2040 + SX1231 (RFM69 FSK)',
+        summary: 'FSK packet radio (RFM69HCW, 915 MHz) on SPI, NeoPixel, red LED, BOOT button; radios in this page\'s tabs can talk to each other',
+        features: ['rfm69', 'sx1231', 'fsk', 'packet radio', 'radio', 'feather', 'rp2040', 'neopixel', 'spi', 'i2c', 'stemma'],
+        wasm: ['build-adafruit_feather_rp2040_rfm-browser/circuitpython.wasm'],
+        module: 'js/boards/adafruit_feather_rp2040_rfm.mjs',
+        ui: 'js/ui/boards/adafruit_feather_rp2040_rfm.mjs',
+        art: null,
+        options: {},
+        attach: { radio: 'rfm69' },   // the same board definition, with the RFM69 version's radio
+        demoBase: 'boards/adafruit_feather_rp2040_rfm/demos/',
+        demos: {
+            ping69: { title: 'RFM69 ping: BOOT sends, packets received light the NeoPixel', files: ['code.py', 'lib/adafruit_rfm69.py', 'lib/neopixel.py'] },
+        },
+    },
+    {
+        id: 'generic',
+        name: 'Generic WASM board',
+        maker: 'CircuitPython WASM port',
+        chip: 'WebAssembly',
+        summary: "The port's own board: a 400x220 framebuffer display, pins and buses for wiring parts in code",
+        features: ['display', 'framebuffer', 'i2c', 'spi', 'gpio'],
+        wasm: ['build-browser/circuitpython.wasm', 'build-browser-sdk34/circuitpython.wasm'],
+        nodeWasm: ['build-standard/circuitpython.wasm', 'build-standard-sdk34/circuitpython.wasm'],
+        module: null,
+        ui: 'js/ui/boards/generic.mjs',
+        canvas: true,
+        options: {},
+        demoBase: null,
+        demos: {
+            hello: { title: 'Hello', source: 'import board, time\nprint("Hello from CircuitPython!")\nprint(dir(board))\n' },
+        },
+    },
+];
+
+export const byId = (id) => BOARDS.find((b) => b.id === id) || null;
+
+/** Boards whose name, maker, chip, summary or features contain every word of `text`. */
+export function filterBoards(text) {
+    const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return BOARDS.filter((b) => {
+        const hay = [b.id, b.name, b.maker, b.chip, b.summary, ...b.features].join(' ').toLowerCase();
+        return words.every((w) => hay.includes(w));
+    });
+}

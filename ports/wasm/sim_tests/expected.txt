@@ -1,0 +1,52 @@
+t1_sleep_nested|inner 0;inner 1;inner 2;outer got 30;result 31
+t2_budget_nested|sum 39999800000
+t3_generator_sleep|gen [0, 1, 4]
+t4_c_callback_budget|sorted [19, 18, 17]
+t5_c_callback_sleep|sorted2 [3, 2, 1]
+t6_asyncio|gather [3, 1, 2]
+t7_try_except_sleep|caught x
+t8_property_sleep|prop 42
+t9_module_loop_sleep|tick 0;tick 1;tick 2
+t10_sleep_timing|slept 0.2
+t11_blink_order|[('on', 0.0), ('off', 0.3), ('on', 0.6), ('off', 0.9)]
+t0_basic_call|f() 5;len 3;comp [0, 1, 4, 9]
+t12_small_int_loop|masked 210960 210960
+t13_bigint_toplevel|top 19999900000
+t14_uncaught_exception|before;Traceback (most recent call last):;  File "/sim_tests/t14_uncaught_exception.py", line 4, in <module>;  File "/sim_tests/t14_uncaught_exception.py", line 2, in f;ValueError: boom
+t15_sleep_in_init|init waited 0.2
+t16_sleep_then_except|caught 1;done
+t17_gc_pressure|ok 2000 [1999, '1999']
+t18_hw_bus|scan ['0x42'];auto-inc [1, 2, 3];no-inc [1, 1, 1];missing 19;spi [2, 3, 4];unselected [255];mirror True;mirror False
+t19_light_sleep|slept 0.3 True True
+t20_deep_sleep_time|boot 1 microcontroller.ResetReason.POWER_ON None;Pretending to deep sleep until alarm, CTRL-C or file write.;Woken up by alarm.;boot 2 microcontroller.ResetReason.POWER_ON TimeAlarm;Pretending to deep sleep until alarm, CTRL-C or file write.;Woken up by alarm.;boot 3 microcontroller.ResetReason.POWER_ON TimeAlarm;done
+t21_monotonic_from_boot|starts near 0: True
+t22_settings_toml|CIRCUITPY_WIFI_SSID 'home';NUMBER '42';QUOTED 'a "b" cé';IGNORED None;MISSING None;default
+t23_exception_chain|cause ZeroDivisionError
+t24_sys_stdio|out;written;err;True
+t25_errno_traceback_case|ENOENT 2 2 True;Traceback (most recent call last):;  File "/sim_tests/t25_errno_traceback_case.py", line 10, in <module>;ZeroDivisionError: division by zero;format_exception Traceback (most recent call last):;  File "/sim_tests/t25_errno_traceback_case.py", line 10, in <module>;ZeroDivisionError: division by zero;sysname is not the platform True;case-insensitive open True
+t26_ulab|array array([3.0, 5.0, 7.0, 9.0], dtype=float32) 10.0 2.5;std 1.118 max 4.0 argmax 3;fft peak bin 4;inv array([[0.5, 0.0],;       [0.0, 0.25]], dtype=float32) dot array([2.0, 4.0], dtype=float32);version True
+t27_floats_as_boards|0.3 0.3333333 3.141592;16777220.0 inf;ten 0.1s True;3 days + 1 ms 0.0
+t28_gc_safe_points|rounds 30 r29 435;flat True;sorted [49, 48, 47];map 1000 999 50;dict 3000 [2999, '2999'] 4498500
+t29_struct_half_float|0.0 b'\x00\x00' 0.0 0.0;1.5 b'\x00>' 1.5 1.5;-2.25 b'\x80\xc0' -2.25 -2.25;65504.0 b'\xff{' 65504.0 65504.0;6.103516e-05 b'\x00\x04' 6.103516e-05 6.103516e-05;32767.9 b'\x00x' 32768.0 32768.0;2047.9 b'\x00h' 2048.0 2048.0;1.0004884 b'\x00<' 1.0 1.0;1.001465 b'\x02<' 1.0019532 1.0019532;5.960466e-08 b'\x01\x00' 5.960466e-08 5.960466e-08;3e-08 b'\x01\x00' 5.960466e-08 5.960466e-08;65519.0 b'\xff{' 65504.0 65504.0;70000.0 b'\x00|' inf inf;1000000000.0 b'\x00|' inf inf;-1000000000.0 b'\x00\xfc' -inf -inf;(inf,) (-inf,) True;bytearray(b'\x00<\x008\x00\xb4') (0.5, -0.25) 2 6
+t31_star_args|star-args calls: 1440000;nested star-args recursion: 0
+t32_drive_readonly|readonly: True;open w refused: True;mkdir refused: True;rename refused: True;remove refused: True;[sim] storage.remount() outside boot.py: allowed here, but a board with USB connected refuses it (RuntimeError: Cannot remount path when visible via USB.);remount allowed;read: True
+t33_drive_boot_remount|boot.py output:;readonly: False;wrote and renamed: saved;removed: True
+t34_mcu_reset|boot.py output:;boot.py ran;code.py, resetting; the last reset: microcontroller.ResetReason.POWER_ON;boot.py output:;boot.py ran;code.py again, after the reset: microcontroller.ResetReason.SOFTWARE;Code done running.;Press any key to enter the REPL. Use CTRL-D to reload.
+t35_display_keeps_group|Group 1 Group 1 TileGrid;refreshed
+t36_neopixel_long_strip|sent 300;sent 1024;the strip got 300 bytes, ending 7 99 101 7; pixel 99 shows [101,99,7];the strip got 1024 bytes, ending 252 253 254 255; pixel 99 shows [42,41,43]
+t37_cpu_uid|lengths [16] values 1;uid 423F2899F5B00349BE8A633F53FB8439;boot_out.txt ['UID:423F2899F5B00349BE8A633F53FB8439'] True
+t38_random|os.urandom(8): 8 bytes, two calls differ: True and not all zero: True;os.urandom(1000): 1000 bytes, varied;random: True True
+t39_uart_short_read|waiting 2;read(4) b'ab' then waiting 0;readinto(4) 4 b'cdef';read(4) b'gh';read(4), nothing there None;readline b'line one\n' b'line' None
+t40_reload_resets|boot.py output:;first run: UART open, I2C locked True;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;after 9 reloads: I2C lock True;and a UART opens
+t41_pwm_stops|left on;the device on D5 was told: 32768 at 440 Hz, then 0 at 0 Hz
+t42_board_read_only|board.LED = True: AttributeError("can't set attribute 'LED'",);board.FOO = 1: AttributeError("can't set attribute 'FOO'",);del board.D7: AttributeError("can't set attribute 'D7'",);Pin Pin False
+t43_restart_frees_heap|boot.py output:;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;soft reboot;after 12 runs of 30 MB each, and the file left open holds: 'written in run 11, never closed'
+t44_analog_out|left on;the device on A0 (GPIO14) was told: 0, 32768, 65535, 0;the tap saw: 0, 32768, 65535, 0
+t45_reload_at_once|boot.py output:;soft reboot;second run; the statement after reload() ran: False
+t46_heap_limit_note|[sim] The heap reached the simulator's limit (256 MB) inside one call that runs Python from C (sum(), sorted(), tuple() and the like, over a generator or with a key function). The simulator collects garbage only between such calls, so it couldn't there; a board would have, and gone on. A build made with SPILL_POINTERS=1 collects anywhere (and runs more slowly).;MemoryError
+t47_error_nothing_handles|before;Traceback (most recent call last):;  File "/sim_tests/t47_error_nothing_handles.py", line 9, in <module>;Exception: ;[sim] An error that nothing handles (on a board: a restart into safe mode, "NLR jump failed"):;Traceback (most recent call last):;  File "/sim_tests/t47_error_nothing_handles.py", line 7, in __repr__;ValueError: bad repr;[sim] The board stopped: an error that nothing handles (above). It can't go on from here: launch the board again.
+t48_output_to_input|D8 driven high;D8 an input: True;pull-down: False;pull-up: True;no pull: True;D9, which a device holds high: True;driven low, then an input: True;with a pull-down: True;pad: False 190;touch the pad;pad touched: True 790;D11: No pulldown on pin; 1Mohm recommended;D8 driven high: the LED lit;D8 an input: the LED dark
+t49_refused|I2C, SCL and SDA the same pin: Invalid pins;SPI, MOSI and MISO the same pin: Invalid pins;SPI, clock and MOSI the same pin: Invalid pins;SPI, clock and MISO the same pin: Invalid pins;UART, TX and RX the same pin: Invalid pins;PWM at 0 Hz: Invalid frequency;PWM set to 0 Hz: Invalid frequency;PWM frequency still 500;UART write with no TX: No tx pin;UART read with no RX: No rx pin;D6 to D10 free after the refusals
+t50_re_match|('pin', '13');(0, 6) (0, 3) 4 6;GP## and GP##;1a 2b;True
+t51_struct_keywords|6;(2, 3) (1, 2, 3) 7;b'\x00\x004\x12\xcd\xab\x00\x00'
+t52_math_random|math: acos acosh asin asinh atan atan2 atanh ceil copysign cos cosh degrees dist e erf erfc exp expm1 fabs floor fmod frexp gamma isfinite isinf isnan ldexp lgamma log log10 log2 modf pi pow radians sin sinh sqrt tan tanh trunc;random: choice getrandbits randint random randrange seed uniform;seed 42: [29, 88, 75, 96, 62] f 66;special: True True True True

@@ -1,0 +1,94 @@
+// This file is part of the CircuitPython project: https://circuitpython.org
+//
+// SPDX-FileCopyrightText: Based on ports/wasm/chassis/chassis_constants.h by CircuitPython contributors
+// SPDX-FileCopyrightText: Adapted by CircuitPython WASM Port Devs
+//
+// SPDX-License-Identifier: MIT
+//
+// port/constants.h — Shared constants for C/JS FFI.
+//
+// This is the canonical source.  (The host's JavaScript has the few values it needs written
+// out where it uses them, in js/bus.mjs; the mirror file js/constants.mjs, which nothing
+// imported, is gone.)
+//
+// Convention: all constants are plain #defines (no enums) so the
+// values are trivially portable to JS.
+//
+// Design refs:
+//   design/wasm-layer.md                    (wasm layer model)
+//   design/behavior/01-hardware-init.md     (GPIO layout)
+//   design/behavior/04-script-execution.md  (phase machine)
+
+#ifndef PORT_CONSTANTS_H
+#define PORT_CONSTANTS_H
+
+// ── Frame return codes ──
+// Returned by the frame function to tell JS what happened.
+#define RC_DONE         0   // frame complete, no more work
+#define RC_YIELD        1   // budget exhausted, more work pending
+#define RC_ERROR        3   // something went wrong
+
+// ── Port flags (port_state_t.flags) ──
+// Bitfield in the port state struct, readable by both C and JS.
+#define PF_INITIALIZED  (1 << 0)
+#define PF_HAL_DIRTY    (1 << 2)
+
+// ── Port state struct offsets (port_state_t) ──
+// Hard-coded byte offsets so JS can read the struct directly from
+// linear memory without parsing.  Must match port_memory.h layout.
+#define PS_PHASE         0
+#define PS_SUB_PHASE     4
+#define PS_FRAME_COUNT   8
+#define PS_NOW_US       12
+#define PS_BUDGET_US    16
+#define PS_ELAPSED_US   20
+#define PS_STATUS       24
+#define PS_FLAGS        28
+
+// ── GPIO slot layout (12 bytes per pin) ──
+// GPIO_MAX_PINS pins (the chip's: chips/<chip>/chip.h); this layer only supplies the
+// index/position.
+// See design/behavior/01-hardware-init.md.
+#define GPIO_SLOT_SIZE      12
+#include WASM_CHIP_H          // GPIO_MAX_PINS for the board's chip (chips/<chip>/chip.h)
+
+#define GPIO_ENABLED         0
+#define GPIO_DIRECTION       1  // C owns: 0=input, 1=output
+#define GPIO_VALUE           2  // C owns: 0=low/False, 1=high/True
+#define GPIO_PULL            3  // JS owns: pull up/down toggle
+#define GPIO_ROLE            4
+#define GPIO_FLAGS           5
+#define GPIO_CATEGORY        6
+#define GPIO_LATCHED         7
+// Bytes 8-11 reserved
+
+// ── GPIO roles ──
+#define ROLE_UNCLAIMED      0x00
+#define ROLE_DIGITAL_IN     0x01
+#define ROLE_DIGITAL_OUT    0x02
+#define ROLE_ADC            0x03
+#define ROLE_DAC            0x04
+#define ROLE_PWM            0x05
+#define ROLE_NEOPIXEL       0x06
+#define ROLE_I2C            0x07
+#define ROLE_SPI            0x08
+#define ROLE_UART           0x09
+
+// ── GPIO flags ──
+// Per-pin dirty tracking for JS/C coordination.
+#define GF_JS_WROTE         0x01  // JS wrote this slot since last C read
+#define GF_C_WROTE          0x02  // C wrote this slot since last JS read
+#define GF_C_READ           0x04  // C has read this slot at least once
+#define GF_LATCHED          0x08  // value is latched (edge-triggered)
+
+// ── C→JS notification types (ffi.notify) ──
+// Lightweight notifications from C to JS during a frame.
+#define NOTIFY_PIN_CHANGED   1   // C wrote a pin value (data: NOTIFY_DRIVEN, or NOTIFY_RELEASED: the
+                                 // MCU stopped driving it, and the value is what the pin reads now)
+#define NOTIFY_PIN_INPUT     2   // C made a pin an input, or changed its pull, without having driven
+                                 // it: the value is its pull's level (or what it had), and a device
+                                 // driving it wins (js/bus.mjs)
+#define NOTIFY_DRIVEN        0
+#define NOTIFY_RELEASED      1
+
+#endif // PORT_CONSTANTS_H
