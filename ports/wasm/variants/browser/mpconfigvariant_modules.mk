@@ -104,6 +104,30 @@ CFLAGS += -I$(MBEDTLS_HASHLIB_GEN) \
 	-DTF_PSA_CRYPTO_CONFIG_FILE='"$(TOP)/ports/wasm/port/tf_psa_crypto_config_hashlib.h"'
 endif
 
+# hardwarekey and cryptography: the ESP32-S2's eFuse keys (board.EFUSE_KEY0 to EFUSE_KEY5) and what uses them, built
+# on request (WASM_MODULES_ON) for the boards whose real firmware has them (the MagTag).  The keys are the host's
+# (js/devices/efuse.mjs: blank until one is burned through MCP), loaded at each chip start (common-hal/hardwarekey);
+# cryptography is CircuitPython's own but for its RSA key, whose Digital Signature peripheral the port simulates
+# (common-hal/cryptography), over mbedtls's bignums and PSA's AES; its ec module verifies with PSA's P-256 ECDSA.
+ifneq ($(filter hardwarekey,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_HARDWAREKEY=1
+SRC_C += shared-bindings/hardwarekey/__init__.c shared-bindings/hardwarekey/HardwareKey.c \
+	shared-module/hardwarekey/HardwareKey.c common-hal/hardwarekey/__init__.c common-hal/hardwarekey/HardwareKey.c
+endif
+ifneq ($(filter cryptography,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_CRYPTOGRAPHY=1
+SRC_C += $(filter-out shared-module/cryptography/hazmat/primitives/asymmetric/rsa/DigitalSignatureKey.c, \
+	$(sort $(patsubst ../../%,%,$(shell find ../../shared-bindings/cryptography ../../shared-module/cryptography -name '*.c')))) \
+	common-hal/cryptography/hazmat/primitives/asymmetric/rsa/DigitalSignatureKey.c
+SRC_MOD += $(addprefix lib/mbedtls/tf-psa-crypto/drivers/builtin/src/, \
+	bignum.c bignum_core.c ecp.c ecp_curves.c ecdsa.c psa_crypto_ecp.c aes.c psa_crypto_cipher.c cipher.c cipher_wrap.c) \
+	$(addprefix lib/mbedtls/tf-psa-crypto/utilities/, asn1parse.c asn1write.c)
+# (It sizes signatures with MBEDTLS_ECDSA_MAX_LEN, which ESP-IDF's mbedtls headers bring in by the way and
+# TF-PSA-Crypto's psa_util.h doesn't: given here.)
+$(BUILD)/shared-bindings/cryptography/%.o $(BUILD)/shared-module/cryptography/%.o: \
+	CFLAGS += -DMBEDTLS_DECLARE_PRIVATE_IDENTIFIERS -include mbedtls/private/ecdsa.h
+endif
+
 # async_spi: SPI transfers awaited in asyncio (shared-bindings/async_spi, its Lock and awaitables from
 # supervisor/shared/awaitable.c), built on request (WASM_MODULES_ON) for the boards whose real firmware has it (the
 # RP2040 and RP2350 ones), over the host's SPI devices as busio.SPI is (common-hal/async_spi).

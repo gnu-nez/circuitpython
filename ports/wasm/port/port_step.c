@@ -199,6 +199,9 @@ static bool vm_ended(void) {
 // board bus's and held ones keep theirs.
 #if CIRCUITPY_BOARD_I2C || CIRCUITPY_BOARD_SPI || CIRCUITPY_BOARD_UART
 #include "shared-module/board/__init__.h"
+#if CIRCUITPY_HARDWAREKEY
+#include "common-hal/hardwarekey/__init__.h"
+#endif
 #endif
 void wasm_uart_reset(void);             // common-hal/busio/UART.c
 static void reset_run_pins(void) {
@@ -422,6 +425,10 @@ static void core_init(void) {
     static bool chip_started = false;
     if (!chip_started) {
         reset_all_pins();
+        #if CIRCUITPY_HARDWAREKEY
+        // board.EFUSE_KEY0 to EFUSE_KEY5, from the host's eFuse blocks, as ports/espressif's port_init reads them.
+        wasm_hardwarekey_init();
+        #endif
         chip_started = true;
     }
 

@@ -183,7 +183,7 @@ export class Simulator {
         this.bus = bus;
         this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
         bus.onAnnounce = this.quiet ? null : (t) => this._lines.host(t + '\n');
-        this.devices = this.board ? BOARDS[this.board].attach(bus, this.boardOptions) || {} : (this.attachDevices ? (await this.attachDevices(bus)) || {} : {});
+        this.devices = this.board ? BOARDS[this.board].attach(bus, keep?.efuse ? { ...this.boardOptions, efuse: keep.efuse } : this.boardOptions) || {} : (this.attachDevices ? (await this.attachDevices(bus)) || {} : {});
         if (this.custom) {                                 // a custom board's parts, after the base board's own
             const a = attachCustomParts(bus, this.custom);
             this.devices.custom = a.devices;
@@ -237,10 +237,23 @@ export class Simulator {
 
     /** Power off and on: a fresh chip; device models restart, the e-paper image stays. */
     async powerCycle() {
-        const keep = { panel: this.devices.panel };
+        const keep = { panel: this.devices.panel, efuse: this.devices.efuse };   // (eFuses: the chip's own)
         this._saveDriveImageSync();       // the drive survives the power cycle, as a board's flash does
         this._write('\n[sim] power cycle\n');
         await this._boot(keep);
+    }
+
+    /** Burns a key into one of the ESP32-S2's eFuse key blocks (js/devices/efuse.mjs): slot 0-5, purpose 'hmac' or
+     *  'ds', key 32 bytes as hex; read-protected unless readProtect is false.  Then the board power-cycles, as a
+     *  board does after espefuse.py, so board.EFUSE_KEY<slot> has it.  An eFuse can't be burned twice. */
+    async setHardwareKey(slot, purpose, keyHex, { readProtect = true } = {}) {
+        const efuse = this.devices.efuse;
+        if (!efuse) throw new Error(`${this.board || 'this board'} has no eFuse key blocks (the MagTag's ESP32-S2 has)`);
+        const hex = String(keyHex).replace(/^0x/, '');
+        if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('key: 32 bytes as 64 hex digits');
+        efuse.burn(slot, purpose, Uint8Array.from(hex.match(/../g).map((b) => parseInt(b, 16))), { readProtect });
+        await this.powerCycle();
+        return efuse.list();
     }
 
     /** The board's power: 'usb' (CircuitPython pretends to deep sleep: its messages, the reset reason kept)

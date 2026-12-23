@@ -52,8 +52,6 @@
 *|setting|MICROPY_USE_INTERNAL_PRINTF|the port's own machinery, which a program doesn't see: MicroPython's printf
 *|setting|MICROPY_VFS_ROM|the port's own machinery, which a program doesn't see: the ROM filesystem its frozen stand-ins live in
 *|setting|MICROPY_PERSISTENT_CODE_TRACK_BSS_RODATA|WebAssembly can't run native code: the real boards load native .mpy files (precompiled machine code; no board here enables @micropython.native or @viper), the simulator can't (later work: native code, to investigate)
-adafruit_magtag_2.9_grayscale|missing|cryptography|new in CircuitPython 11: not in the simulator yet (to add after the move to 11)
-adafruit_magtag_2.9_grayscale|missing|hardwarekey|new in CircuitPython 11 (the ESP32-S2's eFuse keys): not in the simulator yet (to add after the move to 11)
 adafruit_feather_rp2040_rfm|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not simulated, a known gap (modules/network_sim/README.md: Raw sockets)
 raspberry_pi_pico2_w|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not simulated, a known gap (modules/network_sim/README.md: Raw sockets)
 pimoroni_galactic_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not simulated, a known gap (modules/network_sim/README.md: Raw sockets)

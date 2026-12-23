@@ -26,6 +26,7 @@ import { Button } from '../devices/button.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
 import { LED } from '../devices/led.mjs';
 import { LightSensor, BatteryMonitor } from '../devices/analog.mjs';
+import { EfuseKeys } from '../devices/efuse.mjs';
 
 export const PINS = {
     panel: { busy: 5, reset: 6, dc: 7, cs: 8, mosi: 35, sck: 36 },
@@ -42,7 +43,7 @@ export const PINS = {
  * @param {object} [options] {panel: 'ssd1680' (2025 edition) or 'il0373'
  *   (the original MagTag); panelUserId (SSD1680: 0x44 FPC-7519 rev.b, the
  *   default; 0x00 the earlier SSD1680 panel); refreshMs, orientation,
- *   light (0..1), batteryVolts}
+ *   light (0..1), batteryVolts, efuse (an EfuseKeys to keep: a power cycle's chip)}
  */
 export const PANELS = {
     ssd1680: 'SSD1680 (MagTag 2025 edition)',
@@ -51,6 +52,7 @@ export const PANELS = {
 
 export function attachMagTag(bus, {
     panel: panelKind = 'ssd1680', panelUserId = 0x44, refreshMs = 1000, orientation = 'upright', light = 0.5, batteryVolts = 4.0,
+    efuse = new EfuseKeys(),
 } = {}) {
     if (!PANELS[panelKind]) throw new Error(`unknown MagTag panel ${panelKind}; known: ${Object.keys(PANELS).join(', ')}`);
     const panel = bus.addSPI(panelKind === 'il0373'
@@ -66,7 +68,8 @@ export function attachMagTag(bus, {
     const battery = bus.addPinDevice(new BatteryMonitor(PINS.battery, batteryVolts));
     const speaker = bus.addPinDevice(new PwmSpeaker(PINS.speaker));
     const touch = { D10: bus.addPinDevice(new TouchPad(PINS.d10)) };
-    return { panel, accel, buttons, pixels, led, light: lightSensor, battery, speaker, touch };
+    efuse.attach(bus);                          // the ESP32-S2's eFuse key blocks (a chip's: kept across power cycles)
+    return { panel, accel, buttons, pixels, led, light: lightSensor, battery, speaker, touch, efuse };
 }
 
 /** The registry's entry point (js/boards/index.mjs): every board module exports attachBoard. */

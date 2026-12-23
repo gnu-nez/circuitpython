@@ -254,6 +254,7 @@ if has magtag; then
   node_test "MagTag test_speaker" sim_tests/boards/adafruit_magtag_2.9_grayscale/test_speaker.mjs
   node_test "MagTag test_alarms" sim_tests/boards/adafruit_magtag_2.9_grayscale/test_alarms.mjs
   node_test "MagTag test_waveform" sim_tests/boards/adafruit_magtag_2.9_grayscale/test_waveform.mjs
+  node_test "MagTag: eFuse keys, hmac and cryptography" sim_tests/boards/adafruit_magtag_2.9_grayscale/test_hardwarekey.mjs
 fi
 if has cpx; then
   suite "CPX" sim_tests/run_all.sh build-circuitplayground_express-standard sim_tests/boards/circuitplayground_express

@@ -22,6 +22,7 @@ JSPI: suspending where the VM can't pause	6
 LoRa and RFM69 between boards	6
 MCP server, end to end	145
 MagTag test_alarms	3
+MagTag: eFuse keys, hmac and cryptography	1
 MagTag test_speaker	2
 MagTag test_waveform	1
 MagTag, three panels	174

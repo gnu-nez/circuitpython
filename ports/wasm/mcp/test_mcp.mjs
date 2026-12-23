@@ -60,6 +60,10 @@ check(p2.json.angles.pitch === -30 && p2.json.orientation === 'upright', `pose: 
 const mv = await call('pose', { move_to: { x: 5 } });
 check(Math.abs(mv.json.position_cm[0] - 5) < 1e-6, 'pose: move_to keeps the board where it was moved');
 
+// The MagTag's eFuse key blocks: blank on a new chip (set_hardware_key with no key lists them).
+const ek = await call('set_hardware_key', {});
+check(!ek.error && ek.json.blocks.length === 6 && ek.json.blocks.every((b) => b.purpose === 'unused'), 'set_hardware_key: the six eFuse key blocks listed, blank');
+
 // Files, stop, exec, buttons, sensors, pins.
 const stop = await call('stop');
 check(stop.json.state.phase !== 'code' && !stop.json.state.deepSleep, 'stop: cancels the deep sleep');

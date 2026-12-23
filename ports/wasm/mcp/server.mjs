@@ -473,6 +473,31 @@ server.registerTool('stop', {
     return text({ state: s.state(), console: s.readConsole() });
 }));
 
+server.registerTool('set_hardware_key', {
+    title: 'Burn a key into an eFuse key block',
+    description: 'The MagTag (ESP32-S2) only.  Its six eFuse key blocks, board.EFUSE_KEY0 to EFUSE_KEY5 (hardwarekey), are blank, as on a new chip.  '
+        + 'This burns a 32-byte key into one, as espefuse.py burn_key does: purpose hmac (HMAC_UP: hmac.new(board.EFUSE_KEYn, ...)) '
+        + 'or ds (HMAC_DOWN_DIGITAL_SIGNATURE: with ds_params from Espressif\'s configure_ds.py for that key, '
+        + 'cryptography.hazmat.primitives.asymmetric.rsa.load_digital_signature_key()).  A block can be burned once; programs can use '
+        + 'the key but not read it.  The board then power-cycles, as after burning a real one (the drive is kept).  No key: lists the blocks.',
+    inputSchema: z.object({
+        slot: z.number().int().min(0).max(5).optional(),
+        purpose: z.enum(['hmac', 'ds']).optional(),
+        key: z.string().optional().describe('32 bytes as 64 hex digits'),
+        read_protect: z.boolean().default(true).describe('false: as espefuse.py --no-read-protect (HardwareKey.exportable then reports it)'),
+    }),
+}, async ({ slot, purpose, key, read_protect }) => guarded(async () => {
+    const s = need();
+    if (key === undefined) {
+        if (!s.devices.efuse) throw new Error('this board has no eFuse key blocks (the MagTag has)');
+        return text({ blocks: s.devices.efuse.list() });
+    }
+    if (slot === undefined || purpose === undefined) throw new Error('slot and purpose with the key');
+    const blocks = await s.setHardwareKey(slot, purpose, key, { readProtect: read_protect });
+    await s.startSettled();
+    return text({ blocks, state: s.state(), console: s.readConsole() });
+}));
+
 server.registerTool('power_cycle', {
     title: 'Power cycle',
     description: 'Turn the board off and on (a fresh chip; sleep memory is lost; the e-paper keeps its image). Optionally run code.py. '
