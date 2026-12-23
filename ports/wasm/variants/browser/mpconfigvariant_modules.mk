@@ -238,12 +238,15 @@ endif
 # picodvi (CircuitPython's own binding, ports/raspberrypi/bindings/picodvi: Framebuffer, shown with framebufferio;
 # AudioOut, the sound in the DVI signal, with audiocore, as ports/raspberrypi/mpconfigport.mk has it on the RP2350),
 # built on request (WASM_MODULES_ON) for the RP2350 boards, over the port's own common-hal/picodvi (the RP2350's modes,
-# pins and buffer layout; the page's DVI monitor scans it out; the host plays the sound).
+# pins and buffer layout; the page's DVI monitor scans it out; the host plays the sound).  A board whose DVI port is in
+# its pins (DEFAULT_DVI_BUS_*: the Fruit Jam) starts its display at boot with CircuitPython's own picodvi_autoconstruct
+# (ports/raspberrypi/common-hal/picodvi/__init__.c, as it is), board.DISPLAY.
 ifneq ($(filter picodvi,$(WASM_MODULES_ON)),)
 CIRCUITPY_PICODVI_AUDIOOUT := $(if $(filter 1,$(WASM_AUDIO_C)),1,0)
 CFLAGS += -DCIRCUITPY_PICODVI=1 -DCIRCUITPY_PICODVI_AUDIOOUT=$(CIRCUITPY_PICODVI_AUDIOOUT) -Ishims/picodvi
 SRC_C += ports/raspberrypi/bindings/picodvi/__init__.c ports/raspberrypi/bindings/picodvi/Framebuffer.c common-hal/picodvi/Framebuffer.c \
-	ports/raspberrypi/bindings/picodvi/AudioOut.c $(if $(filter 1,$(CIRCUITPY_PICODVI_AUDIOOUT)),common-hal/picodvi/AudioOut.c)
+	ports/raspberrypi/bindings/picodvi/AudioOut.c $(if $(filter 1,$(CIRCUITPY_PICODVI_AUDIOOUT)),common-hal/picodvi/AudioOut.c) \
+	ports/raspberrypi/common-hal/picodvi/__init__.c
 endif
 
 # espidf (CircuitPython's own binding, ports/espressif/bindings/espidf), built on request (WASM_MODULES_ON) for the

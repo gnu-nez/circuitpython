@@ -5,12 +5,30 @@
 // framebuffer ("framebuffer in use"), in a 640-pixel-wide mode only ("Invalid framebuffer": the audio rides in the
 // 640x480 signal's horizontal sync); the rates every DVI sink takes, 32000, 44100 and 48000 Hz ("Invalid
 // sample_rate"), one or two channels, 8- or 16-bit samples; the AudioOut lasts as long as its framebuffer.  The sound
-// is pulled by the port's audio "DMA" (port/audio_stream.c) and played by the host.  (Not here yet: the board's own
-// AudioOut, supervisor.runtime.audio, on a board whose DVI port is in its pins: none of the simulated boards has one.)
+// is pulled by the port's audio "DMA" (port/audio_stream.c) and played by the host.  A board whose DVI port is in its
+// pins (the Fruit Jam) has its own AudioOut, supervisor.runtime.audio, made with the display it starts at boot
+// (picodvi_autoconstruct): static, it outlives each VM, which stops its sound.
+#include <string.h>
 #include "py/runtime.h"
 #include "bindings/picodvi/AudioOut.h"
 #include "common-hal/picodvi/AudioOut.h"
 #include "shared-module/audiocore/__init__.h"
+#include "shared-bindings/supervisor/Runtime.h"
+
+#if defined(DEFAULT_DVI_BUS_CLK_DP)
+picodvi_audioout_obj_t picodvi_board_audioout = {
+    .base = { .type = &mp_type_NoneType },
+};
+
+static bool is_board_audioout(const picodvi_audioout_obj_t *self) {
+    return self == &picodvi_board_audioout;
+}
+#else
+static bool is_board_audioout(const picodvi_audioout_obj_t *self) {
+    (void)self;
+    return false;
+}
+#endif
 
 static void set_sample(picodvi_audioout_obj_t *self, mp_obj_t sample) {
     self->sample = sample;
@@ -27,6 +45,9 @@ void picodvi_audioout_framebuffer_deinit(picodvi_framebuffer_obj_t *framebuffer)
         audioout->sample = MP_OBJ_NULL;
         audioout->framebuffer = NULL;
         picodvi_framebuffer_set_audioout(framebuffer, MP_OBJ_NULL);
+        if (is_board_audioout(audioout)) {
+            audioout->base.type = &mp_type_NoneType;
+        }
     }
 }
 
@@ -49,8 +70,36 @@ void picodvi_audioout_reset(void) {
     if (active_picodvi == NULL || active_picodvi->audioout == MP_OBJ_NULL) {
         return;
     }
-    common_hal_picodvi_audioout_deinit(MP_OBJ_TO_PTR(active_picodvi->audioout));
+    picodvi_audioout_obj_t *self = MP_OBJ_TO_PTR(active_picodvi->audioout);
+    if (is_board_audioout(self)) {
+        common_hal_picodvi_audioout_stop(self);
+        return;
+    }
+    common_hal_picodvi_audioout_deinit(self);
 }
+
+#if defined(DEFAULT_DVI_BUS_CLK_DP)
+bool picodvi_audioout_construct_board(picodvi_framebuffer_obj_t *framebuffer) {
+    picodvi_audioout_obj_t *self = &picodvi_board_audioout;
+    if (framebuffer->output_width != 640 || framebuffer->audioout != MP_OBJ_NULL) {
+        return false;
+    }
+    memset(self, 0, sizeof(*self));
+    self->base.type = &picodvi_audioout_type;
+    self->framebuffer = framebuffer;
+    self->stream.sample = MP_OBJ_NULL;
+    set_sample(self, MP_OBJ_NULL);
+    picodvi_framebuffer_set_audioout(framebuffer, MP_OBJ_FROM_PTR(self));
+    return true;
+}
+
+mp_obj_t common_hal_supervisor_runtime_get_audio(void) {
+    if (picodvi_board_audioout.base.type != &picodvi_audioout_type) {
+        return mp_const_none;
+    }
+    return MP_OBJ_FROM_PTR(&picodvi_board_audioout);
+}
+#endif
 
 bool common_hal_picodvi_audioout_deinited(picodvi_audioout_obj_t *self) {
     return self->framebuffer == NULL;
@@ -63,6 +112,9 @@ void common_hal_picodvi_audioout_deinit(picodvi_audioout_obj_t *self) {
     common_hal_picodvi_audioout_stop(self);
     picodvi_framebuffer_set_audioout(self->framebuffer, MP_OBJ_NULL);
     self->framebuffer = NULL;
+    if (is_board_audioout(self)) {
+        self->base.type = &mp_type_NoneType;
+    }
 }
 
 void common_hal_picodvi_audioout_play(picodvi_audioout_obj_t *self, mp_obj_t sample, bool loop) {

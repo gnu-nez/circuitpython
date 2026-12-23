@@ -52,3 +52,45 @@ export class DVIMonitor {
         }
     }
 }
+
+// The monitor's EDID (VESA E-EDID 1.3), as it answers on the DDC lines at 0x50.  CircuitPython reads it to choose the
+// DVI mode a board starts at boot (picodvi_autoconstruct): 720x400 on a monitor whose preferred mode is 1080p (or 4K,
+// 8K) and which takes 720x400@70, else 640x480.  The kinds: 'hd' a 1920x1080 monitor (720x400 and 640x480 in its
+// established timings), 'vga' a 1024x768 one (640x480 only), null no monitor (no answer).
+export const MONITORS = {
+    hd: { name: '1080p monitor', preferred: [1920, 1080], clock: 14850, established: 0xa0 },
+    vga: { name: '4:3 monitor (1024x768)', preferred: [1024, 768], clock: 6500, established: 0x20 },
+};
+
+export function makeEdid({ preferred: [w, h], clock, established }) {
+    const e = new Uint8Array(128);
+    e.set([0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00], 0);
+    e.set([0x4c, 0x2d, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 1, 36, 1, 3], 8);   // maker "SIM", product 1, week 1 2026, EDID 1.3
+    e[20] = 0x80;                    // digital input
+    e[35] = established;             // 0x80: 720x400@70, 0x20: 640x480@60
+    for (let i = 38; i < 54; i += 2) { e[i] = 1; e[i + 1] = 1; }     // no standard timings
+    // The first detailed timing descriptor, the preferred mode: pixel clock (10 kHz units), active and blanking.
+    const hb = 280, vb = 45;
+    e.set([clock & 255, clock >> 8, w & 255, hb & 255, ((w >> 8) << 4) | (hb >> 8), h & 255, vb & 255, ((h >> 8) << 4) | (vb >> 8)], 54);
+    e[71] = 0x10;                    // the other three descriptors: dummies
+    e[89] = 0x10;
+    e[107] = 0x10;
+    let sum = 0;
+    for (let i = 0; i < 127; i++) sum += e[i];
+    e[127] = (256 - (sum & 255)) & 255;
+    return e;
+}
+
+/** The monitor on the DDC lines (I2C, 0x50): its EDID, read from the offset written; no answer without a monitor. */
+export class DviEdid {
+    constructor(kind = 'hd') { this.setKind(kind); this.ptr = 0; }
+    setKind(kind) { this.kind = kind; this.edid = kind ? makeEdid(MONITORS[kind]) : null; }
+    i2cTransfer(out, inLen) {
+        if (!this.edid) return null;
+        if (out.length) this.ptr = out[0] & 127;
+        const r = new Uint8Array(inLen);
+        for (let i = 0; i < inLen; i++) r[i] = this.edid[(this.ptr + i) & 127];
+        this.ptr = (this.ptr + inLen) & 127;
+        return r;
+    }
+}

@@ -18,3 +18,5 @@ typedef struct {
 
 void picodvi_audioout_framebuffer_deinit(picodvi_framebuffer_obj_t *framebuffer);
 void picodvi_audioout_reset(void);
+bool picodvi_audioout_construct_board(picodvi_framebuffer_obj_t *framebuffer);
+extern picodvi_audioout_obj_t picodvi_board_audioout;
