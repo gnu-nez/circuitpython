@@ -28,8 +28,8 @@ usb_host_port_obj_t *common_hal_usb_host_port_construct(const mcu_pin_obj_t *dp,
     }
     assert_pin_free(dp);
     assert_pin_free(dm);
-    claim_pin(dp);
-    claim_pin(dm);
+    claim_pin_for(dp, self);
+    claim_pin_for(dm, self);
     self->base.type = &usb_host_port_type;
     self->dp = dp;
     self->dm = dm;

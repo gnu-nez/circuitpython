@@ -28,6 +28,7 @@ typedef struct {
 // Pin management
 void reset_all_pins(void);
 void reset_pin_number(uint8_t pin_number);
+bool board_reset_pin_number(uint8_t pin_number);
 bool pin_number_is_held(uint8_t pin_number);
 void hold_pin_number(uint8_t pin_number);
 void pin_release_holds(void);

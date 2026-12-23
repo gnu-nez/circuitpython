@@ -133,10 +133,18 @@ void reset_all_pins(void) {
 // across runs as on a board.
 void release_unclaimed_pin_roles(void) {
     for (int i = 0; i < GPIO_MAX_PINS; i++) {
-        if ((pin_table[i] == NULL || !pin_claimed[i]) && hal_pin_is_claimed(i) && !pin_number_is_held(i)) {
+        if ((pin_table[i] == NULL || !pin_claimed[i]) && hal_pin_is_claimed(i) && !pin_number_is_held(i)
+            && !board_reset_pin_number(i)) {
             hal_release_pin(i);
         }
     }
+}
+
+// A board's own reset state for a pin (the RP2 port's board_reset_pin_number): true when the board has set the pin
+// itself (a board.c that keeps a pin driven), which then isn't released.
+MP_WEAK bool board_reset_pin_number(uint8_t pin_number) {
+    (void)pin_number;
+    return false;
 }
 
 // Reset one pin to its quiescent state (the chip's reset state: hal_release_pin),
@@ -149,6 +157,9 @@ void reset_pin_number(uint8_t pin_number) {
         pin_claimed[pin_number] = false;
         pin_owner[pin_number] = NULL;
         _held_mask &= ~((uint64_t)1 << pin_number);
+        if (board_reset_pin_number(pin_number)) {
+            return;
+        }
         hal_release_pin(pin_number);   // preserves the category
     }
 }
