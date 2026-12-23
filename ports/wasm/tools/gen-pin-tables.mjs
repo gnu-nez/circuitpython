@@ -12,24 +12,34 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(root, 'js', 'boards', 'pin-tables.json');
 
-function chipPins(chip) {
+// A chip's pins, in the package a board has: the RP2350B's (package B) GPIO30-47 only where it's B
+// (chips/rp2350/pins.h's #if WASM_CHIP_PACKAGE_B).
+function chipPins(chip, packageB = false) {
     const f = path.join(root, 'chips', chip, 'pins.h');
     const pins = {};
-    for (const m of readFileSync(f, 'utf8').matchAll(/^CHIP_PIN\((\w+),\s*(\d+)\)/gm)) pins[m[1]] = Number(m[2]);
+    const text = readFileSync(f, 'utf8').replace(/^#if WASM_CHIP_PACKAGE_B\n[\s\S]*?^#endif\n/gm, (block) => (packageB ? block : ''));
+    for (const m of text.matchAll(/^CHIP_PIN\((\w+),\s*(\d+)\)/gm)) pins[m[1]] = Number(m[2]);
     return pins;
 }
+const hasPackageB = (chip) => /^#if WASM_CHIP_PACKAGE_B$/m.test(readFileSync(path.join(root, 'chips', chip, 'pins.h'), 'utf8'));
 
 // { boards: { id: { chip, pins: { name: number } } }, chips: { chip: { name: number } } }: a custom board
 // names pins by its base board's names, or by the chip's (GPIO10, PA02), as microcontroller.pin does.
 export function pinTables() {
     const out = {}, chips = {};
-    for (const chip of readdirSync(path.join(root, 'chips')).sort()) if (existsSync(path.join(root, 'chips', chip, 'pins.h'))) chips[chip] = chipPins(chip);
+    for (const chip of readdirSync(path.join(root, 'chips')).sort()) {
+        if (!existsSync(path.join(root, 'chips', chip, 'pins.h'))) continue;
+        chips[chip] = chipPins(chip);
+        if (hasPackageB(chip)) chips[`${chip}b`] = chipPins(chip, true);
+    }
     for (const board of readdirSync(path.join(root, 'boards')).sort()) {
         const dir = path.join(root, 'boards', board);
         if (!existsSync(path.join(dir, 'pins.c'))) continue;
         const mk = existsSync(path.join(dir, 'mpconfigboard.mk')) ? readFileSync(path.join(dir, 'mpconfigboard.mk'), 'utf8') : '';
-        const chip = (mk.match(/^WASM_CHIP\s*[:?]?=\s*(\S+)/m) || [null, 'generic'])[1];
-        const numbers = chipPins(chip);
+        const family = (mk.match(/^WASM_CHIP\s*[:?]?=\s*(\S+)/m) || [null, 'generic'])[1];
+        const packageB = /^WASM_CHIP_PACKAGE\s*[:?]?=\s*B\s*$/m.test(mk);
+        const chip = packageB ? `${family}b` : family;
+        const numbers = chipPins(family, packageB);
         const names = {};
         for (const m of readFileSync(path.join(dir, 'pins.c'), 'utf8').matchAll(/(?:MP_ROM_QSTR|MP_OBJ_NEW_QSTR)\(MP_QSTR_(\w+)\),\s*MP_ROM_PTR\(&pin_(\w+)\)/g)) {
             if (numbers[m[2]] !== undefined) names[m[1]] = numbers[m[2]];

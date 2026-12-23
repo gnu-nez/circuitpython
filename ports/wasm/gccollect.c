@@ -60,6 +60,9 @@
 #endif
 
 #include "supervisor/port.h"         // port_malloc, the port heap (supervisor/shared/port.c)
+
+bool wasm_heap_in_pools(const void *p);
+size_t wasm_heap_pools_size(void);
 #include "supervisor/port_heap.h"    // port_heap_get_largest_free_size
 
 #if MICROPY_ENABLE_GC
@@ -156,7 +159,7 @@ void port_gc_safe_point(void) {
     if (gc_grown > 0) {
         gc_info_t info;
         gc_info(&info);
-        overflow_live = info.used > (size_t)((uint8_t *)port_heap_get_top() - (uint8_t *)port_heap_get_bottom());
+        overflow_live = info.used > wasm_heap_pools_size();
     } else {
         overflow_live = false;
     }
@@ -205,8 +208,17 @@ void port_gc_collect_explicit(void *self) {
 // point and the areas it empties go back (py/gc.c frees an empty area through MP_PLAT_FREE_HEAP).  Without this a
 // program a board runs would fail here with MemoryError on a small board.  (WASM_GC_COLLECT_ANYWHERE builds collect
 // at once, as a board: no overflow.)
-static bool in_pool(const void *p) {
+// (Both pools on a board with PSRAM: port/rp2_psram_heap.c.)
+MP_WEAK bool wasm_heap_in_pools(const void *p) {
     return (const uint32_t *)p >= port_heap_get_bottom() && (const uint32_t *)p < port_heap_get_top();
+}
+
+MP_WEAK size_t wasm_heap_pools_size(void) {
+    return (size_t)((uint8_t *)port_heap_get_top() - (uint8_t *)port_heap_get_bottom());
+}
+
+static bool in_pool(const void *p) {
+    return wasm_heap_in_pools(p);
 }
 
 // Only what a board's collection could make room for: no area bigger than that room (collectable_room: a board
@@ -261,7 +273,7 @@ void *port_gc_alloc_heap(size_t size) {
     return p + AREA_HEADER;
 }
 
-#if CIRCUITPY_INTERNAL_MEMORY
+#if CIRCUITPY_INTERNAL_MEMORY && !defined(WASM_RP2_PSRAM_SIZE)
 // microcontroller.internal_memory: py/gc.c's areas in internal RAM (MP_PLAT_ALLOC_HEAP_INTERNAL,
 // MP_PLAT_PTR_IS_INTERNAL).  A board whose heap is in internal RAM already (WASM_INTERNAL_RAM_FREE 0: the Pico 2 W's
 // RP2350, without PSRAM) has nothing to do, as gc_internal_memory_enter() finds.  A board whose heap is in PSRAM
@@ -326,7 +338,7 @@ static bool free_internal_area(void *area) {
 
 // MP_PLAT_FREE_HEAP: back where it came from.
 void port_gc_free_heap(void *area) {
-    #if CIRCUITPY_INTERNAL_MEMORY
+    #if CIRCUITPY_INTERNAL_MEMORY && !defined(WASM_RP2_PSRAM_SIZE)
     if (free_internal_area(area)) {
         return;
     }

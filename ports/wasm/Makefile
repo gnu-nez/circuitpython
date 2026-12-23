@@ -55,6 +55,9 @@ include audio_c.mk                                    # (CircuitPython's own aud
 # The board's chip (chips/<chip>/: its pin list and slot count); boards set it
 # in mpconfigboard.mk.
 WASM_CHIP ?= generic
+# The chip's package where it has two: B is the RP2350B's (GPIO30-47 too: chips/rp2350/pins.h).
+WASM_CHIP_PACKAGE ?= A
+CFLAGS += -DWASM_CHIP_PACKAGE_B=$(if $(filter B,$(WASM_CHIP_PACKAGE)),1,0)
 # nvm's size (microcontroller.nvm), as CircuitPython's port for each chip family has it: a flag, so every
 # file sees it (shared-bindings/microcontroller offers nvm only when it's above 0).
 # The maths library as each chip's real port has it (its mpconfigport.mk): MicroPython's lib/libm where the port sets
@@ -209,7 +212,7 @@ CFLAGS += \
 	-DCIRCUITPY_RTC=1 \
 	-DCIRCUITPY_SETTINGS_TOML=$(CIRCUITPY_SETTINGS_TOML) \
 	-DCIRCUITPY_SAFEMODE_PY=$(CIRCUITPY_SAFEMODE_PY) \
-	-DCIRCUITPY_ALL_MEMORY_DMA_CAPABLE=1 \
+	-DCIRCUITPY_ALL_MEMORY_DMA_CAPABLE=$(if $(filter-out 0,$(WASM_RP2_PSRAM_SIZE)),0,1) \
 	-DCIRCUITPY_KEYPAD_KEYS=$(CIRCUITPY_KEYPAD) \
 	-DCIRCUITPY_KEYPAD_KEYMATRIX=$(CIRCUITPY_KEYPAD) \
 	-DCIRCUITPY_KEYPAD_SHIFTREGISTERKEYS=$(CIRCUITPY_KEYPAD) \
@@ -233,6 +236,13 @@ endif
 # (WASM_INTERNAL_RAM_FREE, bytes; 0 where the heap is in internal RAM: gccollect.c).
 CIRCUITPY_INTERNAL_MEMORY ?= 0
 WASM_INTERNAL_RAM_FREE ?= 0
+# An RP2350 board's PSRAM, bytes (0: none): the port heap's second pool (port/rp2_psram_heap.c), where the heap grows, and
+# then only internal RAM is DMA-capable (CIRCUITPY_ALL_MEMORY_DMA_CAPABLE 0), as ports/raspberrypi has it.
+WASM_RP2_PSRAM_SIZE ?= 0
+ifneq ($(WASM_RP2_PSRAM_SIZE),0)
+CFLAGS += -DWASM_RP2_PSRAM_SIZE=$(WASM_RP2_PSRAM_SIZE)
+SRC_C += port/rp2_psram_heap.c
+endif
 
 $(BUILD)/shared-module/msgpack/__init__.o: CFLAGS += -include supervisor/msgpack_fixup.h
 

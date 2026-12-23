@@ -1,7 +1,8 @@
 // This file is part of the CircuitPython project: https://circuitpython.org
 // SPDX-License-Identifier: MIT
 //
-// RP2350A (QFN-60, the Pico 2's package): GPIO0-GPIO29 (GPIO26-29 are also the ADC inputs).
+// RP2350A (QFN-60, the Pico 2's package): GPIO0-GPIO29 (GPIO26-29 are also the ADC inputs).  RP2350B (QFN-80,
+// WASM_CHIP_PACKAGE_B: the Fruit Jam's): GPIO0-GPIO47 (GPIO40-47 the ADC inputs).
 // On a Pico 2 W, the CYW43439 Wi-Fi chip has three GPIOs of its own, which CircuitPython
 // names CYW0 (the board's LED), CYW1 (SMPS mode) and CYW2 (VBUS sense); here they're pins 30-32
 // (numbers package A doesn't use: GPIO30-47 are package B's).
@@ -36,6 +37,26 @@ CHIP_PIN(GPIO26, 26)
 CHIP_PIN(GPIO27, 27)
 CHIP_PIN(GPIO28, 28)
 CHIP_PIN(GPIO29, 29)
+#if WASM_CHIP_PACKAGE_B
+CHIP_PIN(GPIO30, 30)
+CHIP_PIN(GPIO31, 31)
+CHIP_PIN(GPIO32, 32)
+CHIP_PIN(GPIO33, 33)
+CHIP_PIN(GPIO34, 34)
+CHIP_PIN(GPIO35, 35)
+CHIP_PIN(GPIO36, 36)
+CHIP_PIN(GPIO37, 37)
+CHIP_PIN(GPIO38, 38)
+CHIP_PIN(GPIO39, 39)
+CHIP_PIN(GPIO40, 40)
+CHIP_PIN(GPIO41, 41)
+CHIP_PIN(GPIO42, 42)
+CHIP_PIN(GPIO43, 43)
+CHIP_PIN(GPIO44, 44)
+CHIP_PIN(GPIO45, 45)
+CHIP_PIN(GPIO46, 46)
+CHIP_PIN(GPIO47, 47)
+#endif
 // (The Wi-Fi chip's pins, only where CIRCUITPY_CYW43 is on, as the RP2 port has them (a plain Pico 2 hasn't): CywPin
 // objects, common-hal/microcontroller/Pin.c defining CHIP_CYW_PIN; anywhere else they're plain pins.)
 #if CIRCUITPY_CYW43
