@@ -57,7 +57,7 @@ async function run(board, files, runs = 1) {
     for (const part of out.split(/\ndone/).slice(0, runs)) outs.push({ start: Number((part.match(/START (\d+)/) || [])[1]), largest: Number((part.match(/LARGEST (\d+)/) || [])[1]), pool: (part.match(/POOL (fits|MemoryError)/) || [])[1] });
     return outs;
 }
-for (const board of ['circuitplayground_express', 'adafruit_pyportal', 'adafruit_feather_rp2040_rfm', 'raspberry_pi_pico2_w', 'circuitplayground_bluefruit']) {
+for (const board of ['circuitplayground_express', 'adafruit_pyportal', 'adafruit_feather_rp2040_rfm', 'raspberry_pi_pico2_w', 'circuitplayground_bluefruit', 'pimoroni_galactic_unicorn']) {
     const pool = define(board, 'CIRCUITPY_WASM_POOL_SIZE'), pystack = define(board, 'CIRCUITPY_PYSTACK_SIZE') || 2048;
     const [r] = await run(board, { 'code.py': probe.replace('POOL', String(pool)) });
     const room = pool - pystack - 8192;

@@ -9,10 +9,11 @@ CircuitPython running in the browser and Node.js via WebAssembly.
 
 ## Quick start
 
-Eight simulated boards and a generic one run on one page, in Node.js tests,
+Eleven simulated boards and a generic one run on one page, in Node.js tests,
 and through an MCP server: the Adafruit MagTag, Circuit Playground Express
 and Bluefruit, PyPortal and PyPortal Titano, Feather RP2040 RFM95/RFM69,
-and the Raspberry Pi Pico 2 W.
+Pimoroni's Galactic, Cosmic and Stellar Unicorns, and the Raspberry Pi
+Pico 2 W.
 
 From the repository root, with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases)
 34 and [binaryen](https://github.com/WebAssembly/binaryen/releases) 133 (`wasm-opt`):
@@ -120,6 +121,7 @@ Each target builds into the folder `board.html` and the MCP server look for:
 
 Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 `circuitplayground_bluefruit`, `adafruit_pyportal`, `adafruit_pyportal_titano`,
+`pimoroni_galactic_unicorn`, `pimoroni_cosmic_unicorn`, `pimoroni_stellar_unicorn`,
 `adafruit_feather_rp2040_rfm` (also the RFM69 Feather on the page),
 `raspberry_pi_pico2_w` (an RP2350A: chips/rp2350, with the CYW43439's LED,
 SMPS_MODE and VBUS_SENSE as CYW0-CYW2).  Run
@@ -158,7 +160,7 @@ Through MCP: `analyzer` (start, stop, clear, status: which buses the program set
 ## Libraries
 
 Each simulated board has built in, frozen into its firmware, exactly the libraries its real firmware does (its
-port's `FROZEN_MPY_DIRS`: the MagTag and PyPortals seven, the CPX five, the Pico 2 W, Feather and Bluefruit
+port's `FROZEN_MPY_DIRS`: the MagTag and PyPortals seven, the CPX five, the Pico 2 W, Feather, Bluefruit and Unicorns
 none), so a program needs in `/lib` what it would need on the board.  The fidelity gate compares them
 (`tools/fidelity_gate.py`: frozen-extra, frozen-missing).  CircuitPython's own `asyncio` is a library like the others.
 
@@ -180,10 +182,10 @@ built in, so the installer offers only what's missing.  Without either, the page
 
 Every build makes two files in its build folder, from the same link:
 
-| File | What it is | Size (the Pico 2 W's) |
+| File | What it is | Size (the Galactic Unicorn's) |
 | --- | --- | --- |
-| `circuitpython.wasm` | **The release build**: optimized, the C debug information (DWARF) and the function names stripped. What the page, MCP and every test load. | ~890 KB |
-| `circuitpython.debuginfo.wasm` | **The same with the C debug information** (and function names) kept, for debugging the port's C code. | ~1,320 KB |
+| `circuitpython.wasm` | **The release build**: optimized, the C debug information (DWARF) and the function names stripped. What the page, MCP and every test load. | ~690 KB |
+| `circuitpython.debuginfo.wasm` | **The same with the C debug information** (and function names) kept, for debugging the port's C code. | ~1,160 KB |
 
 The linker's own output stays beside them as `circuitpython.linked.wasm`, the source of both. To debug the port's C code in a browser, open the page on the debug-info build, `board.html?board=<id>&wasm=<build folder>/circuitpython.debuginfo.wasm`; in Chrome or Edge, the "C/C++ DevTools Support (DWARF)" extension then shows the C sources, breakpoints and variables in the developer tools, and a crash's stack trace names the C functions. `?wasm=` takes only files on the page's own site: anything else is ignored, with a line on the console. Debugging Python (`?debug`, VS Code) doesn't need it: that works in the VM, on the release build of a `DEBUGGER=1` board. The Python debugger runs on MicroPython's own `sys.settrace` (a tracer written in C, `port/debugger.c`) and stops by suspending the whole WebAssembly stack, so it needs JSPI: Node.js 26 or later, or a current Chrome or Edge. Without it, the program runs as usual but can't be stopped, and the debugger says so (the DAP adapter declines to start). `WASM_OPT=none` skips optimizing: `circuitpython.wasm` is then the linker's output, debug information and all.
 
@@ -338,6 +340,8 @@ The host's side:
   and a VS Code debugger through the Debug Adapter Protocol.
 - **Board artwork** from Adafruit's Fritzing library (CC BY-SA 3.0), each
   credited in its board's `art/README.md`.
+- **Pimoroni's** PIO program, bitstream layout and gamma table for the
+  Unicorns (MIT), in `galactic_unicorn.py` and `unicornmatrix`.
 - **Code from other projects**, kept with its own headers and licences:
   - picolibc 1.8.8's maths library (`lib/picolibc-libm`), linked into the
     MagTag's build as its real firmware links it: Keith Packard and many

@@ -4,7 +4,7 @@
 The PIO hardware isn't emulated instruction by instruction.  A state machine
 hands its program, its pin set-up and what's written to it to the host
 (_simpio, js/devices/pio.mjs), where the board's model of whatever the pins
-drive reads it.  A looping background
+drive (the Galactic Unicorn's LED matrix) reads it.  A looping background
 write is read straight from the buffer, as DMA would, so changing the buffer
 changes what's shown.  The pins are claimed (and set to their initial
 states) as rp2pio does.  Same names and arguments as the C module.

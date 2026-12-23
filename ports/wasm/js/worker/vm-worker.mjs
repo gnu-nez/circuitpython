@@ -123,8 +123,8 @@ let snapFailed = null;               // the last snapshot's error, said once (nu
 
 /** The models' data, the parts', the pin levels and the board's state, for the page's twins. */
 function makeSnapshot() {
-    // Models that compute what they show from the VM's memory do it now, so the
-    // snapshot carries it.
+    // Models that compute what they show from the VM's memory (the Unicorn's
+    // matrix) do it now, so the snapshot carries it.
     for (const d of Object.values(devices)) { try { d?.beforeSnapshot?.(); } catch { /* a model mid-update */ } }
     const parts = {};
     for (const id of attached) parts[id] = snapshot(results.get(id));

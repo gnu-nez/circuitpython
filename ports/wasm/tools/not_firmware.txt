@@ -14,8 +14,9 @@ ports/wasm/js/**
 ports/wasm/board.html
 ports/wasm/magtag.html
 
-# The demos the page puts on a board's drive (not frozen into the firmware)
+# The demos and the libraries the page puts on a board's drive (not frozen into the firmware)
 ports/wasm/boards/*/demos/**
+ports/wasm/boards/*/lib/**
 
 # The tests: the port's, and CircuitPython's (the port's tests run some of them)
 ports/wasm/sim_tests/**
@@ -35,6 +36,8 @@ ports/wasm/tools/netrelay.mjs
 # The docs
 ports/wasm/*.md
 ports/wasm/design/**
+.github/README.md
+.github/readme/**
 
 # The website and the download (made from the builds, after them)
 ports/wasm/tools/make_site.sh

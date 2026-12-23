@@ -26,7 +26,7 @@ On the page, the Network card turns it on (off by default), chooses fetch or the
 - the MagTag (ESP32-S2): an Espressif-style MAC (made up) and the ESP port's default hostname,
   `cpy-` + the end of the board ID (trimmed to fit 32 characters, a leading `_` skipped) + `-` + the whole MAC in hex:
   `cpy-2.9_grayscale-7cdfa1005e01` (ports/espressif/common-hal/wifi/__init__.c);
-- the Pico 2 W (RP2350 with CYW43): a Raspberry Pi-style MAC (made up) and the CYW43
+- the Pico 2 W and the Unicorns (RP2350/RP2040 with CYW43): a Raspberry Pi-style MAC (made up) and the CYW43
   driver's default hostname, `PYBD` (lib/cyw43-driver/src/cyw43_lwip.c, CYW43_HOST_NAME; CircuitPython's RP2 port
   doesn't set one).  Setting `wifi.radio.hostname` is recorded: the RP2's mdns uses only a hostname a program set.
 

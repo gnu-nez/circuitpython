@@ -100,26 +100,41 @@ check(!pc.error && pc.json.state.phase !== 'code', 'power_cycle');
 const d2 = await call('display', { scale: 1 });
 check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes === before, `the e-paper keeps its image through a power cycle (${before} refreshes)`);
 // The original MagTag's IL0373 panel.
-// Another board's demo; a demo the board doesn't have says which ones it has.
+// Another board's demo, with its library put on the drive (the Galactic Unicorn's rainbow
+// needs lib/galactic_unicorn.py); a demo the board doesn't have says which ones it has.
 {
-    const pw = await call('launch', { name: 'pw', board: 'raspberry_pi_pico2_w', demo: 'blink' });
+    const gu = await call('launch', { name: 'gu', board: 'pimoroni_galactic_unicorn', demo: 'rainbow' });
     await new Promise((r) => setTimeout(r, 1500));
-    const pwState = await call('state', { target: 'pw' });
-    const noDemo = await call('launch', { name: 'pw2', board: 'raspberry_pi_pico2_w', demo: 'wake_on_flip' });
+    const guState = await call('state', { target: 'gu' });
+    const guShot = await client.callTool({ name: 'display', arguments: { target: 'gu', scale: 1 } });
+    const lit = (() => { const img = guShot.content?.find((c) => c.type === 'image'); return img ? img.data.length : 0; })();
+    const noDemo = await call('launch', { name: 'gu2', board: 'pimoroni_galactic_unicorn', demo: 'wake_on_flip' });
     const listed = await call('boards');
-    check(pw.json?.demo_files?.includes('code.py') && pwState.json?.running
-        && /no demo wake_on_flip for raspberry_pi_pico2_w \(its demos: .*blink/.test(noDemo.text)
-        && listed.json?.boards?.find((b) => b.board === 'raspberry_pi_pico2_w')?.demos?.includes('blink'),
-        `launch with another board's demo: the Pico 2 W's blink (${pw.json?.demo_files}), running; an unknown demo names the board's demos; boards lists them`);
-    await call('close', { name: 'pw' });
+    check(gu.json?.demo_files?.includes('code.py') && gu.json?.libraries_installed?.includes('lib/galactic_unicorn.py')
+        && guState.json?.running && lit > 0 && /no demo wake_on_flip for pimoroni_galactic_unicorn \(its demos: .*rainbow/.test(noDemo.text)
+        && listed.json?.boards?.find((b) => b.board === 'pimoroni_galactic_unicorn')?.demos?.includes('rainbow'),
+        `launch with another board's demo: the Galactic Unicorn's rainbow (${gu.json?.demo_files}), lib/galactic_unicorn.py installed, running; an unknown demo names the board's demos; boards lists them`);
+    await call('close', { name: 'gu' });
 }
-// The drive as on a board: boot.py's remount gives it to code (write_file and remove_file refused), and
+// pixels (the matrix as [r, g, b, l]), volume (a tone's level, the speaker volume), and the drive
+// as on a board: boot.py's remount gives it to code (write_file and remove_file refused), and
 // power_cycle's hold keeps a button down while boot.py looks at it.
 {
-    const code = 'import time\nwhile True:\n    time.sleep(0.1)\n';
-    const boot = 'import board, digitalio, storage\na = digitalio.DigitalInOut(board.BUTTON_A)\na.switch_to_input(pull=digitalio.Pull.UP)\nif a.value:\n    storage.remount("/", readonly=False)\n';
-    await call('launch', { name: 'px', board: 'adafruit_magtag_2.9_grayscale', code });
+    const code = 'import galactic_unicorn, time\ngu = galactic_unicorn.unicorn(brightness=1.0)\nfor x in range(53):\n    gu.set_pixel(x, 5, 255, 0, 0)\ngu.set_pixel(0, 0, 255, 255, 255)\ngu.play_tone(440)\nwhile True:\n    time.sleep(0.1)\n';
+    const boot = 'import board, digitalio, storage\na = digitalio.DigitalInOut(board.SW_A)\na.switch_to_input(pull=digitalio.Pull.UP)\nif a.value:\n    storage.remount("/", readonly=False)\n';
+    await call('launch', { name: 'px', board: 'pimoroni_galactic_unicorn', code });
     await new Promise((r) => setTimeout(r, 1500));
+    const px = await call('pixels', { target: 'px' });
+    const region = await call('pixels', { target: 'px', x: 10, y: 5, w: 3, h: 1 });
+    const bad = await call('pixels', { target: 'px', which: 'nope' });
+    const v1 = await call('volume', { target: 'px' });
+    const v2 = await call('volume', { target: 'px', set: 50 });
+    const rows = px.json?.rows;
+    const tone = v1.json?.playing?.[0];
+    check(rows?.length === 11 && rows[0].length === 53 && rows[0][0].every((v) => v >= 250) && rows[5][20][0] > 200 && rows[5][20][1] === 0
+        && rows[5][20][3] > 0 && rows[5][20][3] < 80 && region.json?.rows?.length === 1 && region.json.rows[0].length === 3 && /no screen named nope/.test(bad.text)
+        && tone?.frequency === 440 && Math.abs(tone.level_percent - 36.6) < 1 && v2.json?.speaker_volume === 50 && Math.abs(v2.json.playing[0].heard_percent - 18.3) < 1,
+        `pixels: 11 rows of 53 [r, g, b, l] (white ${rows?.[0]?.[0]}, red ${rows?.[5]?.[20]}), a region, an unknown screen; volume: a 440 Hz tone at ${tone?.level_percent}% of full scale, heard at ${v2.json?.playing?.[0]?.heard_percent}% with the speaker at 50`);
     await call('write_file', { target: 'px', path: 'boot.py', content: boot });
     const pc1 = await call('power_cycle', { target: 'px' });
     const refused = await call('write_file', { target: 'px', path: 'x.txt', content: 'x' });
@@ -131,6 +146,18 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         && pc2.json?.code_has_drive === false && !allowed.error && removed.json?.removed === 'x.txt',
         'the drive as on a board: boot.py remounts it for code, so write_file and remove_file are refused; power_cycle holding A (boot.py looks at it) leaves it to the computer');
     await call('close', { name: 'px' });
+}
+// settle_ms: a button tap returns after the program has reacted, so pixels straight after it
+// sees the new screen (a program that lights one more LED on row 0 for each press of A).
+{
+    const code = 'import galactic_unicorn, keypad, board, time\ngu = galactic_unicorn.unicorn(brightness=1.0)\nkeys = keypad.Keys((board.SW_A,), value_when_pressed=False, pull=True)\nn = 0\nwhile True:\n    e = keys.events.get()\n    if e and e.pressed:\n        n += 1\n        for x in range(n):\n            gu.set_pixel(x, 0, 255, 255, 255)\n    time.sleep(0.01)\n';
+    await call('launch', { name: 'st', board: 'pimoroni_galactic_unicorn', code });
+    await new Promise((r) => setTimeout(r, 1200));
+    const lit = async () => (await call('pixels', { target: 'st', y: 0, h: 1 })).json.rows[0].filter((p) => p[3] > 100).length;
+    const counts = [];
+    for (let i = 0; i < 3; i++) { await call('button', { target: 'st', name: 'A' }); counts.push(await lit()); }
+    check(counts.join() === '1,2,3', `button's settle_ms: pixels straight after each tap of A sees it (${counts.join(', ')} LEDs lit)`);
+    await call('close', { name: 'st' });
 }
 // shared_drive: code and the computer both may write CIRCUITPY (not like a board): code writes
 // without a boot.py, remount from code.py is accepted, write_file still works after it, and a

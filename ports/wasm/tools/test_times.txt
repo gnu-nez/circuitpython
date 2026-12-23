@@ -14,8 +14,10 @@ CPX: board speed	2
 Circuit Playground Bluefruit	2
 CircuitPython's own audio: what the host hears	4
 CircuitPython's own synthio tests, against its own Unix build	6
+Cosmic Unicorn	1
 ESP-IDF's FSM hardware tests on the ULP-FSM interpreter	1
 FeatherWings	4
+Galactic Unicorn	5
 JSPI: suspending where the VM can't pause	6
 LoRa and RFM69 between boards	6
 MCP server, end to end	145
@@ -33,6 +35,7 @@ PyPortal parts: SD card and MP3	1
 PyPortal parts: sensors	2
 REPL, input(), boot.py, boot_out.txt	15
 Raspberry Pi Pico 2 W	2
+Stellar Unicorn	1
 _bleio: HCI and native, an AirLift part	3
 _eve: display-list words against gd2-lib	1
 a chip reset: the memory at power-on, what the chip keeps	17

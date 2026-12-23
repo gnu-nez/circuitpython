@@ -14,6 +14,7 @@ import { PINS as MAGTAG } from '../boards/adafruit_magtag_2.9_grayscale.mjs';
 import { PINS as CPX } from '../boards/circuitplayground_express.mjs';
 import { PINS as CPB } from '../boards/circuitplayground_bluefruit.mjs';
 import { PINS as PYPORTAL } from '../boards/adafruit_pyportal.mjs';
+import { PINS as UNICORN } from '../boards/pimoroni_galactic_unicorn.mjs';
 import { PINS as FEATHER } from '../boards/adafruit_feather_rp2040_rfm.mjs';
 import { PINS as PICO2W, HEADER as PICO2W_HEADER } from '../boards/raspberry_pi_pico2_w.mjs';
 
@@ -93,6 +94,19 @@ const BOARDS = {
         ],
         analog: { [PYPORTAL.light]: volts(dev.light) },
     }),
+    pimoroni_galactic_unicorn: (dev, _, size = '53×11') => ({
+        chip: 'RP2040', note: 'on a Pico W', pinName: gpio,
+        groups: [
+            { side: 'left', part: `LED matrix (${size}), driven by PIO`, signals: [['COLUMN_CLOCK', 13, 'pio'], ['COLUMN_DATA', 14, 'pio'], ['COLUMN_LATCH', 15, 'pio'],
+                ['COLUMN_BLANK', 16, 'pio'], ['ROW_BIT_0–3', 17, 'pio']] },
+            { side: 'left', part: 'Buttons', signals: Object.entries(UNICORN.buttons).map(([k, pin]) => [`SW_${k}`, pin, 'in']) },
+            { side: 'right', part: 'Light sensor', signals: [['LIGHT_SENSOR · A2', UNICORN.light, 'an']] },
+            { side: 'right', part: 'Speaker (I2S amplifier)', signals: [['I2S_DATA', UNICORN.i2sData, 'out'], ['I2S_BCLK', UNICORN.i2sBclk, 'out'],
+                ['I2S_LRCLK', UNICORN.i2sLrclk, 'out'], ['AMP_ENABLE', UNICORN.ampEnable, 'out']] },
+            { side: 'right', part: 'STEMMA QT (I2C)', bus: 'i2c', signals: [['SDA', UNICORN.sda, 'bus'], ['SCL', UNICORN.scl, 'bus']] },
+        ],
+        analog: { [UNICORN.light]: volts(dev.light) },
+    }),
     raspberry_pi_pico2_w: (dev) => ({
         chip: 'RP2350A', note: 'Pico 2 W', pinName: (p) => (p >= 30 && p <= 32 ? `CYW${p - 30}` : gpio(p)),
         groups: [
@@ -123,6 +137,8 @@ const BOARDS = {
 export function wiringFor(id, devices = {}) {
     const d = devices || {};
     if (id === 'adafruit_pyportal_titano') return BOARDS.adafruit_pyportal(d, true);
+    if (id === 'pimoroni_cosmic_unicorn') return BOARDS.pimoroni_galactic_unicorn(d, false, '32×32');
+    if (id === 'pimoroni_stellar_unicorn') return BOARDS.pimoroni_galactic_unicorn(d, false, '16×16');
     if (id === 'adafruit_feather_rp2040_rfm69') return BOARDS.adafruit_feather_rp2040_rfm(d, true);
     if (id === 'adafruit_pyportal') return BOARDS.adafruit_pyportal(d, false);
     return BOARDS[id] ? BOARDS[id](d) : null;

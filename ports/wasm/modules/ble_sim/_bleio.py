@@ -16,7 +16,7 @@ import time
 import _simhost
 import os as _os
 
-# The SAMD51 and RP2 boards (the PyPortal, Titano, Feather RP2040 RFM, Pico 2 W) have CircuitPython's HCI
+# The SAMD51 and RP2 boards (the PyPortal, Titano, Feather RP2040 RFM, Pico 2 W, Unicorns) have CircuitPython's HCI
 # _bleio (py/circuitpy_mpconfig.mk: CIRCUITPY_BLEIO_HCI on full builds): Bluetooth through a co-processor (an
 # AirLift's ESP32) on a UART with RTS and CTS, no adapter until a program makes one and sets it.  The Bluefruit's
 # nRF52840 has the native one (its adapter built in), as has the simulator's own generic board (no real counterpart).

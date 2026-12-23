@@ -456,6 +456,38 @@ const titano = await page.evaluate(() => { const c = document.getElementById('tf
 await shot('15-pyportal-titano.png');
 check(titano.w === 480 && titano.h === 320 && titano.lit, `PyPortal Titano: a ${titano.w}x${titano.h} screen, the demo drawn on it`);
 
+// 11. The Galactic Unicorn: the rainbow demo (with the galactic_unicorn
+// library in lib/) lights every LED, in rainbow colours, and button D stops it.
+await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn&demo=rainbow&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await waitFor(() => sim.state().lit === 583, null, 20000);
+await page.dispatchEvent('.unicorn-button[data-key="D"]', 'pointerdown');
+await page.waitForTimeout(500);
+const stillA = await page.evaluate(() => sim.led(0, 5).join());
+await page.waitForTimeout(500);
+const stillB = await page.evaluate(() => sim.led(0, 5).join());
+await page.dispatchEvent('.unicorn-button[data-key="D"]', 'pointerup');
+const hues = await page.evaluate(() => [0, 9, 18, 27, 36, 45].map((x) => sim.led(x, 5).join()));
+await shot('14-galactic-unicorn.png');
+check(new Set(hues).size >= 5 && stillA === stillB, `Galactic Unicorn: all 583 LEDs lit in rainbow colours (${hues.slice(0, 3).join(' / ')} ...); holding D stops the scroll`);
+
+// 12. The Cosmic Unicorn: the same rainbow demo (unicorn() picks CosmicUnicorn)
+// lights all 1024 LEDs, folded rows and all.
+await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_cosmic_unicorn&demo=rainbow&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await waitFor(() => sim.state().lit === 1024, null, 30000);
+await shot('16-cosmic-unicorn.png');
+check(true, 'Cosmic Unicorn: the rainbow demo lights all 1024 LEDs of the 32x32 matrix');
+
+// 13. displayio on the Galactic Unicorn: the native unicornmatrix module under
+// framebufferio, through the library (display=True): a scrolling label lights LEDs.
+await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn&demo=displayio_text&autorun`);
+await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent));
+await waitFor(() => sim.state().lit > 20, null, 20000);
+const lit1 = await page.evaluate(() => sim.state().lit);
+await shot('17-unicorn-displayio.png');
+check(lit1 > 20, `Galactic Unicorn with displayio: the label and shape light ${lit1} LEDs`);
+
 // 14 and 14b need JSPI: the debugger stops by suspending the whole WebAssembly stack
 // (port/debugger.c).  Without it (Electron 33), a breakpoint doesn't stop the program, which runs to
 // the end, and the debugger card says why, in the page mode and the worker mode.
@@ -1065,6 +1097,93 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         `a sleep inside a generator on the page's own thread: right (${right}: sleeps of ${sleeps.map((s) => s.ms.toFixed(1)).join(', ')} ms, each to be 600 ms and up to ${lateBy} ms late); ${hasJspi ? `with JSPI the page's thread stayed free (its longest task ${r.task} ms` : `no JSPI in this browser: as before (its longest task ${r.task} ms`}; a 300 ms loop was seen as ${probe} ms (by ${r.by === 'longtask' ? 'the Long Tasks API' : 'a 10 ms timer'}); longest gap between frames ${r.gap} ms, ${r.rafs} frames)`);
 }
 
+// 34. The Drive card with a program of one's own (the interval timer for the Galactic Unicorn:
+// fixtures/drive): adding code.py selects "code.py on the drive" with it in the editor; Run runs
+// it (its boot.py: timer mode); Run again works while the code has the drive (the editor
+// unchanged); Reset restarts the board keeping the files, and holding A's key through it gives
+// boot.py's edit mode; Edit and Save change a file on the drive; Remove all empties it; Start
+// fresh reloads the page as new.  No stray /CIRCUITPY folder at the start.
+{
+    const fx = (f) => new URL(`./fixtures/drive/${f}`, import.meta.url).pathname;
+    const accept = (d) => d.accept();
+    page.on('dialog', accept);
+    await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const list = () => page.evaluate(async () => (await sim.board.listFiles()).map((f) => f.path).join(' '));
+    const conText = () => page.evaluate(() => document.getElementById('console').textContent);
+    const atStart = await list();
+    await page.setInputFiles('#driveAdd', [fx('boot.py'), fx('code.py'), fx('timer.toml')]);
+    await page.waitForTimeout(800);
+    const picked = await page.evaluate(() => ({ demo: document.getElementById('demo').value, code: document.getElementById('code').value.slice(0, 20) }));
+    await page.click('#run');
+    await waitFor(() => /interval timer/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const mode1 = (await conText()).match(/Timer mode|Edit mode/)?.[0];
+    await page.click('#run');
+    await page.waitForTimeout(1500);
+    const again = !/Can't write/.test(await conText());
+    await page.click('header h1');
+    await page.keyboard.down('a');
+    await page.click('#reset');
+    await waitFor(() => /interval timer/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    await page.waitForTimeout(300);
+    await page.keyboard.up('a');
+    const mode2 = (await conText()).match(/Edit mode \(A was held\)/)?.[0];
+    const kept = await list();
+    await page.evaluate(() => [...document.querySelectorAll('#driveList .drive-row')].find((r) => /timer\.toml/.test(r.textContent)).querySelector('[data-a="edit"]').click());
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { const c = document.getElementById('code'); c.value = c.value.replace(/amrap = \d+/, 'amrap = 300'); });
+    await page.click('#fileSave');
+    await page.waitForTimeout(300);
+    const saved = await page.evaluate(async () => /amrap = 300/.test(new TextDecoder().decode(await sim.board.readFile('/timer.toml'))));
+    await page.click('#driveClear');
+    await page.waitForTimeout(500);
+    const cleared = await list();
+    // (Start fresh clears the page's kept drive, then reloads: wait for the new page.)
+    await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.click('#startFresh')]);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    // A fresh drive, as CircuitPython makes one on a board's first start: its own code.py (Hello World),
+    // settings.toml and boot_out.txt, nothing of what was there.
+    const fresh = await page.evaluate(async () => { const f = (await sim.board.listFiles()).map((x) => x.path).filter((p) => !p.startsWith('/.')); return { fresh: f.includes('/code.py') && f.includes('/settings.toml') && !f.includes('/timer.toml') && !f.includes('/boot.py'), opt: [...document.getElementById('demo').options].some((o) => o.value === '__drive__') }; });
+    page.off('dialog', accept);
+    // At the start, the drive CircuitPython makes on a board's first start (its code.py and settings.toml;
+    // boot_out.txt once it has booted), nothing else.
+    // (CircuitPython's own fresh drive: code.py, settings.toml, and on a board with sdcardio, as the MagTag, /sd's placeholder.txt:
+    // supervisor/shared/filesystem.c; the simulator's has it since 405.)
+    const freshList = (t) => t.split(' ').filter((p) => p && !/boot_out/.test(p)).join(' ') === '/code.py /sd/placeholder.txt /settings.toml';
+    check(freshList(atStart) && picked.demo === '__drive__' && /^# Interval timer/.test(picked.code) && mode1 === 'Timer mode' && again && mode2
+        && /\/boot\.py .*\/code\.py .*\/timer\.toml/.test(kept) && saved && cleared === '' && fresh.fresh && !fresh.opt,
+        `the Drive card with one's own program: code.py added -> "code.py on the drive" in the editor; Run: ${mode1}; Run again: ${again ? 'ran' : 'refused'}; Reset holding A: ${mode2 || 'no edit mode'}, files kept; Edit + Save timer.toml (${saved}); Remove all; Start fresh`);
+}
+
+// 35. History: a change to the drive's code.py that didn't work can be undone.  The button
+// says Save + Run with the drive's code.py; a broken edit, saved and run, fails; picking the
+// version "added ..." in History puts the original back in the editor (the drive unchanged
+// until it's run again); Save + Run then runs it, and the drive has the original again.
+{
+    const fx = (f) => new URL(`./fixtures/drive/${f}`, import.meta.url).pathname;
+    await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    await page.setInputFiles('#driveAdd', [fx('code.py'), fx('timer.toml')]);
+    await page.waitForTimeout(800);
+    const label = await page.evaluate(() => document.getElementById('run').textContent);
+    const original = await page.evaluate(() => document.getElementById('code').value);
+    await page.evaluate(() => { const c = document.getElementById('code'); c.value = c.value.replace('import time', 'import time\nthis is not python'); });
+    await page.click('#run');
+    await waitFor(() => /Traceback/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+    const broke = await page.evaluate(() => /Traceback/.test(document.getElementById('console').textContent));
+    const opts = await page.evaluate(() => [...document.getElementById('history').options].map((o) => o.text));
+    await page.evaluate(() => { const h = document.getElementById('history'); h.value = [...h.options].find((o) => /^added/.test(o.text)).value; h.dispatchEvent(new Event('change')); });
+    const restored = await page.evaluate(() => document.getElementById('code').value);
+    const driveStill = await page.evaluate(async () => /this is not python/.test(new TextDecoder().decode(await sim.board.readFile('/code.py'))));
+    await page.click('#run');
+    await waitFor(() => /interval timer/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const ran = await page.evaluate(() => /interval timer/.test(document.getElementById('console').textContent));
+    const driveNow = await page.evaluate(async () => new TextDecoder().decode(await sim.board.readFile('/code.py')));
+    check(label === 'Save + Run' && broke && opts.length >= 3 && /^saved/.test(opts[1]) && /^added/.test(opts[opts.length - 1])
+        && restored === original && driveStill && ran && driveNow === original,
+        `History: "${label}"; a broken edit saved and run fails (${broke}); History lists ${opts.length - 1} versions (${opts.slice(1).join(', ')}); picking "added" puts the original in the editor (the drive unchanged until run: ${driveStill}); Save + Run runs it (${ran}), the drive has the original again`);
+}
+
 // 36. The build with the C debug information (circuitpython.debuginfo.wasm, beside each build's
 // release circuitpython.wasm) runs on the page through ?wasm=, for debugging the port's C code
 // in the developer tools; the release build (the default) has none of it.
@@ -1165,7 +1284,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const kw = () => page.evaluate(() => { const e = document.querySelector('.hl-layer .hl-kw'); return e ? getComputedStyle(e).color : null; });
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(`${base}/board.html?safemodewait=0&board=raspberry_pi_pico2_w`);
+    await page.goto(`${base}/board.html?safemodewait=0&board=pimoroni_galactic_unicorn`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
     const light = { bg: await bg(), kw: await kw() };
     await page.selectOption('#theme', 'dark');
@@ -1340,7 +1459,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 {
     const wiringBoards = [];
     for (const id of ['adafruit_magtag_2.9_grayscale', 'circuitplayground_express', 'circuitplayground_bluefruit', 'adafruit_pyportal',
-        'adafruit_pyportal_titano',
+        'adafruit_pyportal_titano', 'pimoroni_galactic_unicorn', 'pimoroni_cosmic_unicorn', 'pimoroni_stellar_unicorn',
         'adafruit_feather_rp2040_rfm', 'adafruit_feather_rp2040_rfm69']) {
         await page.goto(`${base}/board.html?safemodewait=0&board=${id}`);
         await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
@@ -1375,9 +1494,9 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await waitFor(() => window.sim && /Running/.test(document.getElementById('status').textContent), null, 60000);
     await page.waitForTimeout(4000);
     const corner = await page.evaluate(() => window.sim.devices.display.rgb(470, 310));
-    check(wiringBoards.length === 7 && genericNone && drive.rows >= 2 && drive.inside && feather.can && feather.boot && rfm69
+    check(wiringBoards.length === 10 && genericNone && drive.rows >= 2 && drive.inside && feather.can && feather.boot && rfm69
         && [16, 32, 64].every((v, i) => Math.abs(corner[i] - v) <= 4),      // 0x102040 through the display's RGB565
-        `every board's wiring view with a legend (${wiringBoards.length}/7; none on the generic board); the Drive card's ${drive.rows} rows inside a 260 px card; the Feather's board view (RFM95W, BOOT on it; RFM69HCW on the other); the Titano's demo reaches (470, 310): ${corner}`);
+        `every board's wiring view with a legend (${wiringBoards.length}/10; none on the generic board); the Drive card's ${drive.rows} rows inside a 260 px card; the Feather's board view (RFM95W, BOOT on it; RFM69HCW on the other); the Titano's demo reaches (470, 310): ${corner}`);
 }
 
 // 29. MCP attached to the page (attach_page): an MCP client drives the

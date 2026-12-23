@@ -23,7 +23,7 @@ async function run(board, { mac = null, wifi = false } = {}) {
     sim.close();
     return { uid: (out.match(/uid ([0-9a-f]*)/) || [])[1], mac: (out.match(/mac ([0-9a-f]*)/) || [])[1], out };
 }
-const lengths = { circuitplayground_express: 16, adafruit_pyportal: 16, raspberry_pi_pico2_w: 8,
+const lengths = { circuitplayground_express: 16, adafruit_pyportal: 16, raspberry_pi_pico2_w: 8, pimoroni_galactic_unicorn: 8,
     adafruit_feather_rp2040_rfm: 8, circuitplayground_bluefruit: 8, 'adafruit_magtag_2.9_grayscale': 6 };
 const seen = {};
 for (const [board, n] of Object.entries(lengths)) {

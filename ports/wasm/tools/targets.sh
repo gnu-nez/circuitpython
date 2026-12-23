@@ -6,7 +6,7 @@
 #   tools/targets.sh                  the targets' names
 #   tools/targets.sh args magtag      its make arguments:  make $(tools/targets.sh args magtag)
 #   tools/targets.sh dir magtag       its build folder
-ALL="standard browser magtag cpx pyportal titano feather cpb pico2w standard-debug pyportal-debug"
+ALL="standard browser magtag cpx pyportal titano galactic cosmic stellar feather cpb pico2w standard-debug pyportal-debug"
 
 args_of() {
   case $1 in
@@ -16,6 +16,9 @@ args_of() {
     cpx)            echo "VARIANT=standard BOARD=circuitplayground_express" ;;
     pyportal)       echo "VARIANT=browser BOARD=adafruit_pyportal" ;;
     titano)         echo "VARIANT=browser BOARD=adafruit_pyportal_titano" ;;
+    galactic)       echo "VARIANT=browser BOARD=pimoroni_galactic_unicorn" ;;
+    cosmic)         echo "VARIANT=browser BOARD=pimoroni_cosmic_unicorn" ;;
+    stellar)        echo "VARIANT=browser BOARD=pimoroni_stellar_unicorn" ;;
     pico2w)         echo "VARIANT=browser BOARD=raspberry_pi_pico2_w" ;;
     feather)        echo "VARIANT=browser BOARD=adafruit_feather_rp2040_rfm" ;;
     cpb)            echo "VARIANT=browser BOARD=circuitplayground_bluefruit" ;;

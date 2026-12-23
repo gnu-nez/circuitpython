@@ -30,6 +30,9 @@ BOARDS = {   # simulated board: (build folder, variant, the real board, its Circ
     'circuitplayground_express': ('build-circuitplayground_express-standard', 'standard', 'circuitplayground_express', 'atmel-samd'),
     'circuitplayground_bluefruit': ('build-circuitplayground_bluefruit-browser', 'browser', 'circuitplayground_bluefruit', 'nordic'),
     'adafruit_feather_rp2040_rfm': ('build-adafruit_feather_rp2040_rfm-browser', 'browser', 'adafruit_feather_rp2040_rfm', 'raspberrypi'),
+    'pimoroni_galactic_unicorn': ('build-pimoroni_galactic_unicorn-browser', 'browser', 'pimoroni_galactic_unicorn', 'raspberrypi'),
+    'pimoroni_cosmic_unicorn': ('build-pimoroni_cosmic_unicorn-browser', 'browser', 'pimoroni_cosmic_unicorn', 'raspberrypi'),
+    'pimoroni_stellar_unicorn': ('build-pimoroni_stellar_unicorn-browser', 'browser', 'pimoroni_stellar_unicorn', 'raspberrypi'),
     'raspberry_pi_pico2_w': ('build-raspberry_pi_pico2_w-browser', 'browser', 'raspberry_pi_pico2_w', 'raspberrypi'),
 }
 RENAMED = {'busdevice': 'adafruit_bus_device', 'pixelmap': '_pixelmap', 'pixelbuf': 'adafruit_pixelbuf', 'future': '__future__',

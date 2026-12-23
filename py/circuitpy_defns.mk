@@ -396,6 +396,9 @@ endif
 ifeq ($(CIRCUITPY_RGBMATRIX),1)
 SRC_PATTERNS += rgbmatrix/%
 endif
+ifeq ($(CIRCUITPY_UNICORNMATRIX),1)
+SRC_PATTERNS += unicornmatrix/%
+endif
 ifeq ($(CIRCUITPY_QSPIBUS),1)
 SRC_PATTERNS += qspibus/%
 endif
@@ -634,6 +637,7 @@ SRC_COMMON_HAL_ALL = \
 	rclcpy/Node.c \
 	rclcpy/Publisher.c \
 	rgbmatrix/RGBMatrix.c \
+	unicornmatrix/UnicornMatrix.c \
 	rgbmatrix/__init__.c \
 	rotaryio/IncrementalEncoder.c \
 	rotaryio/__init__.c \
@@ -888,6 +892,8 @@ SRC_SHARED_MODULE_ALL = \
 	rainbowio/__init__.c \
 	random/__init__.c \
 	rgbmatrix/RGBMatrix.c \
+	unicornmatrix/__init__.c \
+	unicornmatrix/UnicornMatrix.c \
 	rgbmatrix/__init__.c \
 	rotaryio/IncrementalEncoder.c \
 	sdcardio/SDCard.c \

@@ -153,7 +153,7 @@ jobs:
       # is shown unexpanded then.)
       matrix:
         # tools/targets.sh's targets (tools/run_tests.sh stops if one isn't built)
-        target: [standard, browser, magtag, cpx, pyportal, titano, feather, cpb, pico2w, standard-debug, pyportal-debug]
+        target: [standard, browser, magtag, cpx, pyportal, titano, galactic, cosmic, stellar, feather, cpb, pico2w, standard-debug, pyportal-debug]
     defaults:
       run:
         working-directory: ports/wasm

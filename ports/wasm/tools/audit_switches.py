@@ -7,7 +7,7 @@ env = dict(os.environ, PATH=(os.environ['VENV'] + '/bin:' if os.environ.get('VEN
 T = [('standard', 'build-standard-sdk34', 'VARIANT=standard BUILD=build-standard-sdk34'),
      ('browser', 'build-browser-sdk34', 'VARIANT=browser BUILD=build-browser-sdk34'),
      ('cpx', 'build-circuitplayground_express-standard', 'VARIANT=standard BOARD=circuitplayground_express')]
-T += [(b, f'build-{b}-browser', f'VARIANT=browser BOARD={b}') for b in ['adafruit_magtag_2.9_grayscale', 'adafruit_pyportal', 'adafruit_pyportal_titano', 'adafruit_feather_rp2040_rfm', 'circuitplayground_bluefruit']]
+T += [(b, f'build-{b}-browser', f'VARIANT=browser BOARD={b}') for b in ['adafruit_magtag_2.9_grayscale', 'adafruit_pyportal', 'adafruit_pyportal_titano', 'pimoroni_galactic_unicorn', 'pimoroni_cosmic_unicorn', 'pimoroni_stellar_unicorn', 'adafruit_feather_rp2040_rfm', 'circuitplayground_bluefruit']]
 T += [('standard-debug', 'build-standard-debug', 'VARIANT=standard DEBUGGER=1 BUILD=build-standard-debug'),
       ('pyportal-debug', 'build-adafruit_pyportal-debug', 'VARIANT=browser BOARD=adafruit_pyportal DEBUGGER=1 BUILD=build-adafruit_pyportal-debug')]
 total_bad = 0

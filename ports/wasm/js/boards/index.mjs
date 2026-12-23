@@ -124,6 +124,28 @@ export const BOARDS = [
         },
     },
     {
+        id: 'pimoroni_galactic_unicorn',
+        name: 'Pimoroni Galactic Unicorn',
+        maker: 'Pimoroni',
+        chip: 'RP2040 (Pico W)',
+        summary: '53x11 RGB LED matrix, 9 buttons, light sensor, I2S speaker, Qw/ST, Wi-Fi (Pico W); CircuitPython with the galactic_unicorn library',
+        features: ['led matrix', 'matrix', 'rgb', 'pio', 'rp2pio', 'buttons', 'light sensor', 'speaker', 'audio', 'i2s',
+            'wifi', 'i2c', 'rp2040', 'pico w', 'unicorn'],
+        wasm: ['build-pimoroni_galactic_unicorn-browser/circuitpython.wasm'],
+        module: 'js/boards/pimoroni_galactic_unicorn.mjs',
+        ui: 'js/ui/boards/pimoroni_galactic_unicorn.mjs',
+        art: null,
+        speakerEnablePin: 22,        // the amplifier enable: sound only while it's high
+        options: {},
+        demoBase: 'boards/pimoroni_galactic_unicorn/demos/',
+        // Files every demo gets: the galactic_unicorn library, in lib/ as on a board.
+        libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
+        demos: {
+            rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py', 'lib/adafruit_ticks.py', 'lib/adafruit_bitmap_font/__init__.py', 'lib/adafruit_bitmap_font/bdf.py', 'lib/adafruit_bitmap_font/bitmap_font.py', 'lib/adafruit_bitmap_font/glyph_cache.py', 'lib/adafruit_bitmap_font/lvfontbin.py', 'lib/adafruit_bitmap_font/pcf.py', 'lib/adafruit_bitmap_font/ttf.py', 'lib/adafruit_display_text/__init__.py', 'lib/adafruit_display_text/bitmap_label.py', 'lib/adafruit_display_text/label.py', 'lib/adafruit_display_text/outlined_label.py', 'lib/adafruit_display_text/scrolling_label.py', 'lib/adafruit_display_text/text_box.py'] },
+        },
+    },
+    {
         id: 'raspberry_pi_pico2_w',
         name: 'Raspberry Pi Pico 2 W',
         maker: 'Raspberry Pi',
@@ -139,6 +161,52 @@ export const BOARDS = [
         demos: {
             blink: { title: 'Blink the LED', files: ['code.py'] },
             pins_and_power: { title: 'Pins and power: VBUS, VSYS, A0', files: ['code.py'] },
+        },
+    },
+    {
+        id: 'pimoroni_cosmic_unicorn',
+        name: 'Pimoroni Cosmic Unicorn',
+        maker: 'Pimoroni',
+        chip: 'RP2040 (Pico W)',
+        summary: '32x32 RGB LED matrix (1024 LEDs), 9 buttons, light sensor, I2S speaker, Qw/ST, Wi-Fi (Pico W); the galactic_unicorn library\'s CosmicUnicorn',
+        features: ['cosmic', '32x32', 'led matrix', 'matrix', 'rgb', 'pio', 'rp2pio', 'buttons', 'light sensor', 'speaker', 'audio', 'i2s',
+            'wifi', 'i2c', 'rp2040', 'pico w', 'unicorn'],
+        wasm: ['build-pimoroni_cosmic_unicorn-browser/circuitpython.wasm'],
+        module: 'js/boards/pimoroni_galactic_unicorn.mjs',
+        ui: 'js/ui/boards/pimoroni_galactic_unicorn.mjs',
+        art: null,
+        speakerEnablePin: 22,        // the amplifier enable: sound only while it's high
+        options: {},
+        attach: { kind: 'cosmic' },
+        demoBase: 'boards/pimoroni_galactic_unicorn/demos/',
+        // Files every demo gets: the galactic_unicorn library, in lib/ as on a board.
+        libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
+        demos: {
+            rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py', 'lib/adafruit_ticks.py', 'lib/adafruit_bitmap_font/__init__.py', 'lib/adafruit_bitmap_font/bdf.py', 'lib/adafruit_bitmap_font/bitmap_font.py', 'lib/adafruit_bitmap_font/glyph_cache.py', 'lib/adafruit_bitmap_font/lvfontbin.py', 'lib/adafruit_bitmap_font/pcf.py', 'lib/adafruit_bitmap_font/ttf.py', 'lib/adafruit_display_text/__init__.py', 'lib/adafruit_display_text/bitmap_label.py', 'lib/adafruit_display_text/label.py', 'lib/adafruit_display_text/outlined_label.py', 'lib/adafruit_display_text/scrolling_label.py', 'lib/adafruit_display_text/text_box.py'] },
+        },
+    },
+    {
+        id: 'pimoroni_stellar_unicorn',
+        name: 'Pimoroni Stellar Unicorn',
+        maker: 'Pimoroni',
+        chip: 'RP2040 (Pico W)',
+        summary: '16x16 RGB LED matrix (256 LEDs), 9 buttons, light sensor, I2S speaker, Qw/ST, Wi-Fi (Pico W); the galactic_unicorn library\'s StellarUnicorn',
+        features: ['stellar', '16x16', 'led matrix', 'matrix', 'rgb', 'pio', 'rp2pio', 'buttons', 'light sensor', 'speaker', 'audio', 'i2s',
+            'wifi', 'i2c', 'rp2040', 'pico w', 'unicorn'],
+        wasm: ['build-pimoroni_stellar_unicorn-browser/circuitpython.wasm'],
+        module: 'js/boards/pimoroni_galactic_unicorn.mjs',
+        ui: 'js/ui/boards/pimoroni_galactic_unicorn.mjs',
+        art: null,
+        speakerEnablePin: 22,        // the amplifier enable: sound only while it's high
+        options: {},
+        attach: { kind: 'stellar' },
+        demoBase: 'boards/pimoroni_galactic_unicorn/demos/',
+        // Files every demo gets: the galactic_unicorn library, in lib/ as on a board.
+        libs: { 'lib/galactic_unicorn.py': 'boards/pimoroni_galactic_unicorn/lib/galactic_unicorn.py' },
+        demos: {
+            rainbow: { title: 'Scrolling rainbow (buttons change it)', files: ['code.py'] },
+            displayio_text: { title: 'displayio: scrolling label and a shape', files: ['code.py', 'lib/adafruit_ticks.py', 'lib/adafruit_bitmap_font/__init__.py', 'lib/adafruit_bitmap_font/bdf.py', 'lib/adafruit_bitmap_font/bitmap_font.py', 'lib/adafruit_bitmap_font/glyph_cache.py', 'lib/adafruit_bitmap_font/lvfontbin.py', 'lib/adafruit_bitmap_font/pcf.py', 'lib/adafruit_bitmap_font/ttf.py', 'lib/adafruit_display_text/__init__.py', 'lib/adafruit_display_text/bitmap_label.py', 'lib/adafruit_display_text/label.py', 'lib/adafruit_display_text/outlined_label.py', 'lib/adafruit_display_text/scrolling_label.py', 'lib/adafruit_display_text/text_box.py'] },
         },
     },
     {

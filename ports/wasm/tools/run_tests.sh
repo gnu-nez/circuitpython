@@ -344,6 +344,9 @@ if has pyportal; then
   node_test "fidelity gate: every board against its real firmware" sim_tests/fidelity/test_fidelity.mjs
 fi
 has titano   && suite "PyPortal Titano" sim_tests/run_all.sh build-adafruit_pyportal_titano-browser sim_tests/boards/adafruit_pyportal_titano
+has galactic && suite "Galactic Unicorn" sim_tests/run_all.sh build-pimoroni_galactic_unicorn-browser sim_tests/boards/pimoroni_galactic_unicorn
+has cosmic   && suite "Cosmic Unicorn" sim_tests/run_all.sh build-pimoroni_cosmic_unicorn-browser sim_tests/boards/pimoroni_cosmic_unicorn
+has stellar  && suite "Stellar Unicorn" sim_tests/run_all.sh build-pimoroni_stellar_unicorn-browser sim_tests/boards/pimoroni_stellar_unicorn
 has pico2w   && suite "Raspberry Pi Pico 2 W" sim_tests/run_all.sh build-raspberry_pi_pico2_w-browser sim_tests/boards/raspberry_pi_pico2_w
 if has feather; then
   node_test "LoRa and RFM69 between boards" sim_tests/lora/test_lora.mjs

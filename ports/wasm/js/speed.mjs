@@ -39,6 +39,7 @@ export const BOARD_CHIP = {
     circuitplayground_express: 'samd21',
     adafruit_pyportal: 'samd51', adafruit_pyportal_titano: 'samd51',
     'adafruit_magtag_2.9_grayscale': 'esp32s2',
+    pimoroni_galactic_unicorn: 'rp2040', pimoroni_cosmic_unicorn: 'rp2040', pimoroni_stellar_unicorn: 'rp2040',
     adafruit_feather_rp2040_rfm: 'rp2040', adafruit_feather_rp2040_rfm69: 'rp2040',
     circuitplayground_bluefruit: 'nrf52840',
 };

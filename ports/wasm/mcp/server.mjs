@@ -207,7 +207,7 @@ server.registerTool('launch', {
         + '(default "board"; launching a name again replaces that board), the last launched is selected, and every other tool takes target=<name>. '
         + 'Boards running here share the air: Bluetooth LE (_bleio) and LoRa/RFM69 radios hear each other; link_ir shares IR. '
         + 'Give `code` to write code.py, or `demo` (one of the board\'s demos: see boards) to copy a demo onto the drive. '
-        + 'The libraries a board\'s programs need, where its entry names any, are put in lib/ unless the drive has them (libs=false: never). '
+        + 'The libraries the board\'s programs need (the Unicorns\' galactic_unicorn) are put in lib/ unless the drive has them (libs=false: never). '
         + 'Without `drive`, a new temporary folder is used, removed when the board stops or the server exits (name a `drive` to keep its files).',
     inputSchema: z.object({
             name: z.string().regex(/^[\w-]{1,32}$/).default('board').describe('a name for this running board (target=<name> in the other tools)'),
@@ -215,7 +215,7 @@ server.registerTool('launch', {
             drive: z.string().optional().describe('folder on this computer to use as CIRCUITPY'),
             code: z.string().optional().describe('source for code.py'),
             demo: z.string().optional().describe("one of the board's demos (boards lists them)"),
-            libs: z.boolean().default(true).describe("put the board's libraries, where it has any, on the drive where it has none"),
+            libs: z.boolean().default(true).describe("put the board's libraries (e.g. lib/galactic_unicorn.py) on the drive where it has none"),
             shared_drive: z.boolean().default(false).describe('false (default): CIRCUITPY as on a board, read-only to code unless boot.py remounts it, and then read-only to this server; true: code and this server both may write it at any time, NOT like a board (a program that saves files may then fail on a real one)'),
             run: z.boolean().default(true).describe('run code.py after power-on'),
             wasm: z.string().optional().describe('path to a circuitpython.wasm build'),
@@ -630,7 +630,7 @@ server.registerTool('pose', {
 
 server.registerTool('sensor', {
     title: 'Set a sensor',
-    description: 'Set what a sensor senses: light (0..1 brightness; MagTag, CPX, PyPortal), battery (volts; MagTag), temperature (°C; CPX, PyPortal), sound (0..1 loudness at the microphone; CPX); and attached parts: moisture (the soil sensor, about 200 dry to 2000 wet), thermocouple (°C at the MCP9600 probe).',
+    description: 'Set what a sensor senses: light (0..1 brightness; MagTag, CPX, PyPortal, Unicorns; on a Unicorn a lit room reads as about 0.006, 420 of 65535), battery (volts; MagTag), temperature (°C; CPX, PyPortal), sound (0..1 loudness at the microphone; CPX); and attached parts: moisture (the soil sensor, about 200 dry to 2000 wet), thermocouple (°C at the MCP9600 probe).',
     inputSchema: z.object({ name: z.enum(['light', 'battery', 'temperature', 'sound', 'moisture', 'thermocouple']), value: z.number() }),
 }, async ({ name, value }) => guarded(async () => {
     const s = need(), d = s.devices;
@@ -771,7 +771,7 @@ server.registerTool('crickit', {
 server.registerTool('display', {
     title: 'See the display',
     description: 'The display as a PNG, as a viewer sees it with the board upright: the MagTag\'s e-paper glass (296x128), the PyPortal\'s TFT, '
-        + 'the generic board\'s displayio framebuffer, and any FeatherWing or Gizmo screen attached (which: wing, the first by default).',
+        + 'a Unicorn\'s LED matrix, the generic board\'s displayio framebuffer, and any FeatherWing or Gizmo screen attached (which: wing, the first by default).',
     inputSchema: z.object({ scale: z.number().int().min(1).max(6).default(2), palette: z.enum(['exact', 'paper']).default('exact'), which: z.string().optional() }),
 }, async ({ scale, palette, which }) => guarded(async () => {
     const s = need();
