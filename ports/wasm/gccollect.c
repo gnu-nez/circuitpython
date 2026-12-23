@@ -268,7 +268,10 @@ void *port_gc_alloc_heap(size_t size) {
 // (the MagTag's ESP32-S2) takes its internal areas from the host's memory, outside the board's pool, up to the
 // internal RAM its firmware leaves free (WASM_INTERNAL_RAM_FREE) less the 64 KB ports/espressif's
 // port_heap_grow_internal() leaves the IDF.  A collection that empties an area gives it back (port_gc_free_heap),
-// as gc_deinit's does for them all at a VM's end.
+// as gc_deinit's does for them all at a VM's end.  A board collects when an allocation fails, so a program that tries
+// again after a MemoryError has the failed attempt's garbage freed first.  Here the collection waits for the next
+// safe point, and the garbage takes up internal areas until then, so the next attempt can fail sooner than on a
+// board: on the MagTag, a search down from 256 KB in 1 KB steps finds 2 to 19 KB where the board finds 34 KB.
 #define INTERNAL_RAM_RESERVE (64 * 1024)
 #define INTERNAL_AREAS_MAX 32
 static struct { uint8_t *start; size_t size; } internal_areas[INTERNAL_AREAS_MAX];

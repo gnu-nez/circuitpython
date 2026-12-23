@@ -36,10 +36,12 @@ WASM_AUDIO_BUSIO = i2sout
 # The MagTag's ESP32-S2 module has 2 MB of PSRAM (CircuitPython's CIRCUITPY_ESP_PSRAM_SIZE = 2MB): espidf.get_total_psram().
 WASM_ESP_PSRAM_SIZE = 2097152
 # microcontroller.internal_memory: the heap is in PSRAM, so allocations in its block come from internal RAM, up to what
-# the firmware leaves free less the IDF's 64 KB.  128 KB free is an estimate until a real MagTag's is measured
-# (espidf.heap_caps_get_free_size() at its REPL).
+# the firmware leaves free less the IDF's 64 KB.  116 KB free, from a real MagTag running 11.0.1 (2026-12-23): the
+# largest bytearray it made inside `with microcontroller.internal_memory:` at the start of code.py, in 1 KB steps down
+# from 256 KB, was 34816 bytes, and 116 KB is in the range that gives the same in a build that collects as a board
+# does (SPILL_POINTERS=1).  The usual build finds less with that search (gccollect.c).
 CIRCUITPY_INTERNAL_MEMORY = 1
-WASM_INTERNAL_RAM_FREE = 131072
+WASM_INTERNAL_RAM_FREE = 118784
 
 # usb_midi not enabled by default, as the real MagTag: the ESP32-S2 has fewer than 8 USB endpoint pairs
 # (py/circuitpy_mpconfig.mk: CIRCUITPY_USB_MIDI_ENABLED_DEFAULT ?= USB_NUM_ENDPOINT_PAIRS_8_OR_GREATER); boot.py enables it.
