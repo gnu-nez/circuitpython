@@ -22,3 +22,4 @@ t21_display_keeps_group|Group 1 Group 1 TileGrid;kept;[panel] User ID read: no a
 t22_terminal_after_end|black;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 2;[panel] when the program printed "black": all black true, refreshes 1; some seconds after it ended: all black false
 t23_chip_pins|names 43 no 22-25: True;in use: ['GPIO19 in use', 'GPIO20 in use', 'GPIO26 in use', 'GPIO27 in use', 'GPIO32 in use'];free: ['free', 'free', 'free', 'free'];again: GPIO19 in use GPIO27 in use;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
 t24_internal_memory|InternalMemory;32 KB inside: ok;64 KB more inside: MemoryError;64 KB outside: ok;nested: ok;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0
+t25_pwm_audio|playing True;stopped False;[panel] User ID read: no answer (reads 0xff), so board.c chose the IL0373;[panel] refreshes 0

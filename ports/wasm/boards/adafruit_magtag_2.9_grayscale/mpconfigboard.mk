@@ -31,7 +31,7 @@ WASM_MODULES_ON = frequencyio ps2io espidf sharpdisplay rgbmatrix max3421e espca
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiofilewriter audioi2sin
-WASM_AUDIO_OUTS = audioio audiobusio
+WASM_AUDIO_OUTS = audioio audiobusio audiopwmio
 WASM_AUDIO_BUSIO = i2sout
 # The MagTag's ESP32-S2 module has 2 MB of PSRAM (CircuitPython's CIRCUITPY_ESP_PSRAM_SIZE = 2MB): espidf.get_total_psram().
 WASM_ESP_PSRAM_SIZE = 2097152
