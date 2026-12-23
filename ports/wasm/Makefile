@@ -214,7 +214,9 @@ CFLAGS += \
 	-DCIRCUITPY_KEYPAD_KEYMATRIX=$(CIRCUITPY_KEYPAD) \
 	-DCIRCUITPY_KEYPAD_SHIFTREGISTERKEYS=$(CIRCUITPY_KEYPAD) \
 	-DCIRCUITPY_ALARM_TOUCH=$(CIRCUITPY_ALARM_TOUCH) \
-	-DCIRCUITPY_ALARM_PRESERVE_DIOS=$(CIRCUITPY_ALARM_PRESERVE_DIOS)
+	-DCIRCUITPY_ALARM_PRESERVE_DIOS=$(CIRCUITPY_ALARM_PRESERVE_DIOS) \
+	-DCIRCUITPY_INTERNAL_MEMORY=$(CIRCUITPY_INTERNAL_MEMORY) \
+	-DWASM_INTERNAL_RAM_FREE=$(WASM_INTERNAL_RAM_FREE)
 
 CIRCUITPY_BUSIO = 1
 
@@ -226,6 +228,11 @@ CIRCUITPY_ALARM_PRESERVE_DIOS ?= 0
 ifeq ($(CIRCUITPY_ALARM_TOUCH),1)
 SRC_C += common-hal/alarm/touch/TouchAlarm.c shared-bindings/alarm/touch/TouchAlarm.c
 endif
+# microcontroller.internal_memory (CIRCUITPY_INTERNAL_MEMORY): on the boards whose real firmware has it (the
+# ESP32-S2's and the RP2350's), with the internal RAM that firmware leaves free where the heap is in PSRAM
+# (WASM_INTERNAL_RAM_FREE, bytes; 0 where the heap is in internal RAM: gccollect.c).
+CIRCUITPY_INTERNAL_MEMORY ?= 0
+WASM_INTERNAL_RAM_FREE ?= 0
 
 $(BUILD)/shared-module/msgpack/__init__.o: CFLAGS += -include supervisor/msgpack_fixup.h
 

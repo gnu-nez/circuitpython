@@ -4,7 +4,7 @@
 # CircuitPython's own audio, for a board with WASM_AUDIO_C = 1 (read by the Makefile after the board's settings,
 # for every variant): audiocore, and what the board's real firmware has besides, as its mpconfigboard.mk lists it:
 #   WASM_AUDIO_MODULES  audiomixer audiomp3 (its own MP3 decoder, lib/mp3), synthio and the effects (audiodelays,
-#                       audiofilters, audiofreeverb, audiospeed, audiofilewriter)
+#                       audiofilters, audiofreeverb, audiospeed, audiotap, audiofilewriter)
 #   WASM_AUDIO_OUTS     audiopwmio audioio audiobusio (the outputs' chip layers: common-hal; their samples pulled
 #                       by the port's audio "DMA", port/audio_stream.c, and played by the host)
 #   WASM_AUDIO_BUSIO    i2sout pdmin (audiobusio's halves; both unless the board says)
@@ -53,6 +53,10 @@ endif
 ifneq ($(filter audiospeed,$(WASM_AUDIO_MODULES)),)
 CFLAGS += -DCIRCUITPY_AUDIOSPEED=1
 SRC_C += $(patsubst ../../%,%,$(wildcard ../../shared-bindings/audiospeed/*.c ../../shared-module/audiospeed/*.c))
+endif
+ifneq ($(filter audiotap,$(WASM_AUDIO_MODULES)),)
+CFLAGS += -DCIRCUITPY_AUDIOTAP=1
+SRC_C += $(patsubst ../../%,%,$(wildcard ../../shared-bindings/audiotap/*.c ../../shared-module/audiotap/*.c))
 endif
 ifneq ($(filter audiofilewriter,$(WASM_AUDIO_MODULES)),)
 CFLAGS += -DCIRCUITPY_AUDIOFILEWRITER=1

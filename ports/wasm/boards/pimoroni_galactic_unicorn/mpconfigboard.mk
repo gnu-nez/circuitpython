@@ -20,8 +20,8 @@ SRC_BOARD += \
 
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
-WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiofilewriter audioi2sin
+WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiotap audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
 
 # The Pico W's CYW43439: cyw43 (CircuitPython's own binding; its pins are CywPins), as the real board.
-WASM_MODULES_ON = cyw43 imagecapture sharpdisplay usb_audio floppyio memorymap usb_video _eve usb_hid usb_midi usb_cdc
+WASM_MODULES_ON = cyw43 imagecapture sharpdisplay usb_audio floppyio memorymap usb_video _eve usb_hid usb_midi usb_cdc hmac

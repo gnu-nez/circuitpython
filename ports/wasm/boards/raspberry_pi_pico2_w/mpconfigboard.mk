@@ -17,9 +17,11 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 
 # alarm: the real Pico 2 W's firmware leaves it off (ports/raspberrypi, the CYW43 boards).
 CIRCUITPY_ALARM = 0
+# microcontroller.internal_memory, as on the RP2350: the Pico 2 W's heap is in internal RAM, so its block changes nothing.
+CIRCUITPY_INTERNAL_MEMORY = 1
 
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
-WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiofilewriter audioi2sin
+WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiotap audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
-WASM_MODULES_ON = cyw43 picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video _eve usb_hid usb_midi usb_cdc
+WASM_MODULES_ON = cyw43 picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video _eve usb_hid usb_midi usb_cdc hmac

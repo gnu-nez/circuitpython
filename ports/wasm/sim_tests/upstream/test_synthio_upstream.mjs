@@ -1,15 +1,15 @@
-// CircuitPython's own synthio and audiofilter tests (tests/circuitpython, their helpers from tests/testlib in
-// the drive's /lib) on the port's test board (the generic browser build: all of CircuitPython's audio, its test
-// functions and 14 synthio channels, as CircuitPython's Unix coverage build), each output against the same test
-// run on CircuitPython's own Unix coverage port in single precision (sim_tests/upstream/reference, made by
-// tools/make_upstream_reference.sh).  Numbers agree to one 16-bit audio step (1/32768 of full scale, or of the
-// value where it's bigger): single-precision sums rounded to 16-bit samples can land one step apart on two
-// compilers.  Everything else exactly.  Left out: synthio_biquad (one window of 64 follows sin/cos's last bit, which
-// maths libraries differ in; a board's newlib too), audiofilter_distortion_antialias (new in 11: aliasing in whole
-// decibels from an FFT and a log, one at a rounding edge, -49 here and -50 on the Unix build),
-// audiofilter_filter_biquads and audiofilter_filter_stereo_biquads (they run since 11, where 10.3.2's code wanted a
-// tuple, but their outputs are 102,400 lines each, 877 KB of references gzipped: more than the generic suite's drive
-// takes, which holds sim_tests as staged).
+// CircuitPython's own synthio, audiofilter, audiotap and hmac tests (tests/circuitpython, their helpers from
+// tests/testlib in the drive's /lib) on the port's test board (the generic browser build: all of CircuitPython's
+// audio, its test functions and 14 synthio channels, as CircuitPython's Unix coverage build), each output against the
+// same test run on CircuitPython's own Unix coverage port in single precision (sim_tests/upstream/reference, made by
+// tools/make_upstream_reference.sh; hmac's from its own .exp, the Unix build having no hmac).  Numbers agree to one
+// 16-bit audio step (1/32768 of full scale, or of the value where it's bigger): single-precision sums rounded to
+// 16-bit samples can land one step apart on two compilers.  Everything else exactly.  Left out: synthio_biquad (one
+// window of 64 follows sin/cos's last bit, which maths libraries differ in; a board's newlib too),
+// audiofilter_distortion_antialias (new in 11: aliasing in whole decibels from an FFT and a log, one at a rounding
+// edge, -49 here and -50 on the Unix build), audiofilter_filter_biquads and audiofilter_filter_stereo_biquads (they
+// run since 11, where 10.3.2's code wanted a tuple, but their outputs are 102,400 lines each, 877 KB of references
+// gzipped: more than the generic suite's drive takes, which holds sim_tests as staged).
 //   node sim_tests/upstream/test_synthio_upstream.mjs [build]     (from ports/wasm; default build-browser-sdk34)
 import { tempDir } from '../tmpdir.mjs';      // (its temporary folders removed when it exits)
 import os from 'node:os';

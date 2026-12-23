@@ -344,6 +344,12 @@ void mp_thread_end_atomic_section(void);
 #define MP_PLAT_FREE_HEAP(ptr)          port_gc_free_heap(ptr)
 void *port_gc_alloc_heap(size_t size);
 void port_gc_free_heap(void *area);
+// microcontroller.internal_memory: py/gc.c's areas in internal RAM (CIRCUITPY_INTERNAL_MEMORY, as
+// py/circuitpy_mpconfig.h has them; the board's setting, the Makefile's), through gccollect.c.
+#define MICROPY_GC_INTERNAL_AREAS        (CIRCUITPY_INTERNAL_MEMORY)
+#define MP_PLAT_ALLOC_HEAP_INTERNAL(size) port_heap_grow_internal(size)
+#define MP_PLAT_PTR_IS_INTERNAL(ptr)     port_heap_ptr_is_internal(ptr)
+#include "supervisor/port_heap.h"
 void port_gc_collect_explicit(void *self);
 #define MICROPY_PORT_GC_COLLECT_EXPLICIT(self) port_gc_collect_explicit((void *)(self))
 

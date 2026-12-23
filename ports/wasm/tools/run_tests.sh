@@ -340,7 +340,7 @@ if has pyportal; then
   node_test "the page's twins: every board's device module" sim_tests/custom/test_twin_classes.mjs
   node_test "picodvi: a DVI framebuffer through framebufferio" sim_tests/picodvi/test_picodvi.mjs
   node_test "samd: the PyPortal's clocks (CircuitPython's own clock code)" sim_tests/samd/test_samd.mjs
-  node_test "CircuitPython's own synthio tests, against its own Unix build" sim_tests/upstream/test_synthio_upstream.mjs
+  node_test "CircuitPython's own synthio, audiofilter, audiotap and hmac tests" sim_tests/upstream/test_synthio_upstream.mjs
   node_test "fidelity gate: every board against its real firmware" sim_tests/fidelity/test_fidelity.mjs
 fi
 has titano   && suite "PyPortal Titano" sim_tests/run_all.sh build-adafruit_pyportal_titano-browser sim_tests/boards/adafruit_pyportal_titano

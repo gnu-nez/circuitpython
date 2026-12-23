@@ -101,7 +101,16 @@ CFLAGS += -I$(MBEDTLS_HASHLIB_GEN) \
 	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/extras \
 	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/platform \
 	-isystem $(TOP)/lib/mbedtls/tf-psa-crypto/utilities \
-	-DTF_PSA_CRYPTO_CONFIG_FILE='"$(TOP)/lib/mbedtls_config/tf_psa_crypto_config_hashlib.h"'
+	-DTF_PSA_CRYPTO_CONFIG_FILE='"$(TOP)/ports/wasm/port/tf_psa_crypto_config_hashlib.h"'
+endif
+
+# hmac: CircuitPython's own (shared-bindings/hmac: new, update, digest, hexdigest, copy, compare_digest), built on
+# request (WASM_MODULES_ON) for the boards whose real firmware has it, over hashlib's PSA core with HMAC added
+# (port/tf_psa_crypto_config_hashlib.h) and mbedtls's own HMAC (psa_crypto_mac.c).
+ifneq ($(filter hmac,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_HMAC=1
+SRC_C += shared-bindings/hmac/__init__.c shared-bindings/hmac/HMAC.c shared-module/hmac/__init__.c shared-module/hmac/HMAC.c
+SRC_MOD += lib/mbedtls/tf-psa-crypto/drivers/builtin/src/psa_crypto_mac.c
 endif
 
 # watchdog (microcontroller.watchdog): every browser board's real firmware has it; each chip family's rules

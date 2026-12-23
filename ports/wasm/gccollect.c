@@ -261,8 +261,73 @@ void *port_gc_alloc_heap(size_t size) {
     return p + AREA_HEADER;
 }
 
+#if CIRCUITPY_INTERNAL_MEMORY
+// microcontroller.internal_memory: py/gc.c's areas in internal RAM (MP_PLAT_ALLOC_HEAP_INTERNAL,
+// MP_PLAT_PTR_IS_INTERNAL).  A board whose heap is in internal RAM already (WASM_INTERNAL_RAM_FREE 0: the Pico 2 W's
+// RP2350, without PSRAM) has nothing to do, as gc_internal_memory_enter() finds.  A board whose heap is in PSRAM
+// (the MagTag's ESP32-S2) takes its internal areas from the host's memory, outside the board's pool, up to the
+// internal RAM its firmware leaves free (WASM_INTERNAL_RAM_FREE) less the 64 KB ports/espressif's
+// port_heap_grow_internal() leaves the IDF.  A collection that empties an area gives it back (port_gc_free_heap),
+// as gc_deinit's does for them all at a VM's end.
+#define INTERNAL_RAM_RESERVE (64 * 1024)
+#define INTERNAL_AREAS_MAX 32
+static struct { uint8_t *start; size_t size; } internal_areas[INTERNAL_AREAS_MAX];
+static size_t internal_used;
+
+bool port_heap_ptr_is_internal(const void *ptr) {
+    #if WASM_INTERNAL_RAM_FREE == 0
+    (void)ptr;
+    return true;
+    #else
+    for (size_t i = 0; i < INTERNAL_AREAS_MAX; i++) {
+        if ((const uint8_t *)ptr >= internal_areas[i].start && (const uint8_t *)ptr < internal_areas[i].start + internal_areas[i].size) {
+            return true;
+        }
+    }
+    return false;
+    #endif
+}
+
+void *port_heap_grow_internal(size_t size) {
+    if (WASM_INTERNAL_RAM_FREE == 0 || internal_used + size + INTERNAL_RAM_RESERVE > WASM_INTERNAL_RAM_FREE) {
+        return NULL;
+    }
+    for (size_t i = 0; i < INTERNAL_AREAS_MAX; i++) {
+        if (internal_areas[i].start == NULL) {
+            uint8_t *area = aligned_alloc(16, (size + 15) & ~(size_t)15);
+            if (area != NULL) {
+                internal_areas[i].start = area;
+                internal_areas[i].size = size;
+                internal_used += size;
+            }
+            return area;
+        }
+    }
+    return NULL;
+}
+
+// An internal area going back: true if it was one.
+static bool free_internal_area(void *area) {
+    for (size_t i = 0; i < INTERNAL_AREAS_MAX; i++) {
+        if (internal_areas[i].start == area) {
+            internal_used -= internal_areas[i].size;
+            internal_areas[i].start = NULL;
+            internal_areas[i].size = 0;
+            free(area);
+            return true;
+        }
+    }
+    return false;
+}
+#endif
+
 // MP_PLAT_FREE_HEAP: back where it came from.
 void port_gc_free_heap(void *area) {
+    #if CIRCUITPY_INTERNAL_MEMORY
+    if (free_internal_area(area)) {
+        return;
+    }
+    #endif
     if (in_pool(area)) {
         port_free(area);
         return;

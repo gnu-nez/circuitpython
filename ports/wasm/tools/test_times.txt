@@ -13,7 +13,7 @@ CPX: IR hold	1
 CPX: board speed	2
 Circuit Playground Bluefruit	2
 CircuitPython's own audio: what the host hears	4
-CircuitPython's own synthio tests, against its own Unix build	6
+CircuitPython's own synthio, audiofilter, audiotap and hmac tests	6
 Cosmic Unicorn	1
 ESP-IDF's FSM hardware tests on the ULP-FSM interpreter	1
 FeatherWings	4
