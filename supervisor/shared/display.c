@@ -229,7 +229,9 @@ void supervisor_start_terminal(uint16_t width_px, uint16_t height_px) {
     #else
     status_bar->y = 0;
     #endif
-    status_bar->width_in_tiles = (width_px - min_left_padding) / status_bar->tile_width;
+    // The status bar uses the first row of tilegrid_tiles, which holds width_in_tiles tiles.
+    size_t status_bar_width_px = width_px > min_left_padding ? width_px - min_left_padding : 0;
+    status_bar->width_in_tiles = MAX(1, MIN(width_in_tiles, status_bar_width_px / status_bar->tile_width));
     status_bar->height_in_tiles = 1;
     status_bar->pixel_width = status_bar->width_in_tiles * status_bar->tile_width;
     status_bar->pixel_height = status_bar->tile_height;
