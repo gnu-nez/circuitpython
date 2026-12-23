@@ -100,9 +100,26 @@ export class AudioSink {
         return id;
     }
 
-    streamWrite(id, bytes) {
+    // Where a stream comes out (port/audio_stream.h): its output's pin, or 'dvi'.  A board whose sound goes through
+    // a part (the Fruit Jam's I2S, through its DAC) gives routeGain(route): how loud the page plays that route now
+    // (0 silent), or null to leave it to enabled().
+    streamRoute(id, route) {
         const e = this.playing.get(id);
         if (!e || !e.stream) return;
+        e.route = route === 255 ? 'dvi' : route - 1;
+        e.hist.route = e.route;
+    }
+
+    _routeGain(e) {
+        return e.route !== undefined && this.routeGain ? this.routeGain(e.route) : null;
+    }
+
+    /** gain: how loud to play this chunk (the worker's routeGain, as it was when the chunk was made), else the route's. */
+    streamWrite(id, bytes, gain = undefined) {
+        const e = this.playing.get(id);
+        if (!e || !e.stream) return;
+        const g = gain !== undefined ? gain : this._routeGain(e);
+        if (g !== null && g !== undefined) e.hist.gain = +g.toFixed(4);
         const mono = AudioSink.toMono(bytes, e.bits, e.channels, e.signed);
         e.frames += mono.length;
         if (e.windowFrames < e.rate * 2) {
@@ -110,9 +127,12 @@ export class AudioSink {
             Object.assign(e, this._streamAnalysis(e));
         }
         this._streamHistory(e);
-        if (this.context && e.audible && this.enabled() && mono.length) {
-            const ab = this.context.createBuffer(1, mono.length, Math.min(Math.max(e.rate, 3000), 768000));
-            ab.copyToChannel(mono, 0);
+        const heard = g === null || g === undefined ? e.audible && this.enabled() : g > 0 && this.enabled();
+        if (this.context && heard && mono.length) {
+            // (A copy at the route's gain: the window keeps the program's own samples, for the analysis.)
+            const out = g === null || g === undefined || g === 1 ? mono : mono.map((v) => v * g);
+            const ab = this.context.createBuffer(1, out.length, Math.min(Math.max(e.rate, 3000), 768000));
+            ab.copyToChannel(out, 0);
             const node = this.context.createBufferSource();
             node.buffer = ab;
             node.connect(this._out());
@@ -256,6 +276,7 @@ export class AudioSink {
             audio_stream_open: (rate, bits, channels, signed, loop) => this.streamOpen(rate, bits, channels, signed, loop),
             audio_stream_write: (id, ptr, len) => { this.streamWrite(id, bus._bytes(ptr, len).slice()); return 0; },
             audio_stream_close: (id) => { this.streamClose(id); return 0; },
+            audio_stream_route: (id, route) => { this.streamRoute(id, route); return 0; },
             audio_pause: (id, paused) => { this.pause(id, paused); return 0; },
         };
     }

@@ -20,6 +20,7 @@ void common_hal_audiopwmio_pwmaudioout_construct(audiopwmio_pwmaudioout_obj_t *s
         claim_pin(right_channel);
     }
     self->stream.sample = MP_OBJ_NULL;
+    wasm_audio_stream_set_pin(&self->stream, left_channel->number);
 }
 
 bool common_hal_audiopwmio_pwmaudioout_deinited(audiopwmio_pwmaudioout_obj_t *self) {

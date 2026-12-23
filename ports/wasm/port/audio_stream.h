@@ -19,7 +19,15 @@ typedef struct {
     uint64_t t0;                // raw ticks (1/1024 s) when the first frame plays (moved on by pauses)
     uint64_t paused_at;
     uint64_t frames;            // frames sent
+    uint8_t route;              // where it comes out: the output's pin + 1, WASM_AUDIO_ROUTE_DVI, 0 not said
 } wasm_audio_stream_t;
+// The DVI port's sound (picodvi.AudioOut), as a stream's route.
+#define WASM_AUDIO_ROUTE_DVI 255
+// An output says where its sound comes out (its pin; the host lets the board decide what's heard: the Fruit Jam's
+// I2S goes through its DAC), before it plays.
+static inline void wasm_audio_stream_set_pin(wasm_audio_stream_t *s, uint8_t pin) {
+    s->route = pin + 1;
+}
 
 void wasm_audio_stream_play(wasm_audio_stream_t *s, mp_obj_t owner, mp_obj_t sample, bool loop);
 void wasm_audio_stream_stop(wasm_audio_stream_t *s);

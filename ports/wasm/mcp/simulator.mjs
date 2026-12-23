@@ -47,6 +47,7 @@ for (const entry of REGISTRY) {
         pins: mod?.PINS || null,
         parts: mod?.PARTS || null,
         attachPart: mod?.attachPart || null,
+        audioGain: mod?.audioGain || null,
         options: entry.options || {},
         // The board's demos (name -> {title, files} under demoBase, or {source}) and the
         // libraries its programs need on the drive (drive path -> file in this port).
@@ -184,6 +185,7 @@ export class Simulator {
         this.audio = bus.attachAudio(new AudioSink());      // no speaker: recorded (with a pitch estimate) for MCP
         bus.onAnnounce = this.quiet ? null : (t) => this._lines.host(t + '\n');
         this.devices = this.board ? BOARDS[this.board].attach(bus, keep?.efuse ? { ...this.boardOptions, efuse: keep.efuse } : this.boardOptions) || {} : (this.attachDevices ? (await this.attachDevices(bus)) || {} : {});
+        if (this.board && BOARDS[this.board].audioGain) this.audio.routeGain = (route) => BOARDS[this.board].audioGain(this.devices, route);
         if (this.custom) {                                 // a custom board's parts, after the base board's own
             const a = attachCustomParts(bus, this.custom);
             this.devices.custom = a.devices;

@@ -67,7 +67,13 @@ class RelaySink extends AudioSink {
         post({ t: 'audio', op: 'streamOpen', id, on: this._speakerOn(), args: [rate, bits, channels, signed, loop] });
         return id;
     }
-    streamWrite(id, bytes) { super.streamWrite(id, bytes); post({ t: 'audio', op: 'streamWrite', id, args: [bytes.slice()] }); }
+    // (A routed stream's chunk goes with the gain the board gives its route now: the page plays it at that.)
+    streamWrite(id, bytes) {
+        super.streamWrite(id, bytes);
+        const e = this.playing.get(id), g = e ? this._routeGain(e) : null;
+        post({ t: 'audio', op: 'streamWrite', id, args: g === null ? [bytes.slice()] : [bytes.slice(), g] });
+    }
+    streamRoute(id, route) { super.streamRoute(id, route); post({ t: 'audio', op: 'streamRoute', id, args: [route] }); }
     streamClose(id) { super.streamClose(id); post({ t: 'audio', op: 'streamClose', id }); }
     stop(id) { super.stop(id); post({ t: 'audio', op: 'stop', id }); }
     tone(key, frequency, duty) { super.tone(key, frequency, duty); post({ t: 'audio', op: 'tone', on: this._speakerOn(), args: [key, frequency, duty] }); }
@@ -113,6 +119,7 @@ async function init(m) {
         },
     });
     devices = board.devices || {};
+    if (sink && boardModule?.audioGain) sink.routeGain = (route) => boardModule.audioGain(devices, route);
     if (m.debug) dbg = makeDebugger(board._exports);
     post({ t: 'ready', id: m.id, value: { width: board.displayWidth, height: board.displayHeight } });
 }

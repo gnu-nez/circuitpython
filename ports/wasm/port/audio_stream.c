@@ -115,6 +115,9 @@ void wasm_audio_stream_play(wasm_audio_stream_t *s, mp_obj_t owner, mp_obj_t sam
     s->frames = 0;
     audiosample_reset_buffer(sample, false, 0);
     s->host_id = hw_audio_stream_open(s->rate, s->bits, s->channels, s->sample_signed, loop);
+    if (s->route != 0) {
+        hw_audio_stream_route(s->host_id, s->route);
+    }
     s->sample = sample;
     s->t0 = now_ticks();
     for (int i = 0; i < WASM_AUDIO_OUTPUTS; i++) {

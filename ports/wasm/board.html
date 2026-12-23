@@ -970,6 +970,8 @@ async function start() {
         setupDevices: (bus) => { bus.onAnnounce = (t) => writeConsole(t + '\n'); if (bleUi) ble = bleUi.makePageRadio(bus); if (network) bus.attachNetwork(network); if (audio) { audioBus = bus; bus.attachAudio(audio); } return withCustomParts((b, o) => (boardModule ? boardModule.attachBoard(b, o) : {}), customBoard)(bus, { ...(entry.attach || {}), ...options }); },
     });
     dev = board.devices || {};
+    // (A board whose sound goes through a part of its own: how loud each route plays, js/audio/sink.mjs.)
+    if (audio && !board.remote && boardModule?.audioGain) audio.routeGain = (route) => boardModule.audioGain(dev, route);
     const uiModule = await import('./' + entry.ui);
     ui = uiModule.mount({ board, dev, pose, entry, canvas, params,
         boardArea: $('boardArea'), controls: $('controls'), lower: $('lower'), setStatus, status });

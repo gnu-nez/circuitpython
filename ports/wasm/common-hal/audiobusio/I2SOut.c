@@ -31,6 +31,9 @@ void common_hal_audiobusio_i2sout_construct(audiobusio_i2sout_obj_t *self, const
         claim_pin(main_clock);
     }
     self->stream.sample = MP_OBJ_NULL;
+    if (data != NULL) {
+        wasm_audio_stream_set_pin(&self->stream, data->number);
+    }
 }
 
 bool common_hal_audiobusio_i2sout_deinited(audiobusio_i2sout_obj_t *self) {

@@ -60,6 +60,7 @@ void common_hal_picodvi_audioout_construct(picodvi_audioout_obj_t *self, picodvi
     }
     self->framebuffer = framebuffer;
     self->stream.sample = MP_OBJ_NULL;
+    self->stream.route = WASM_AUDIO_ROUTE_DVI;
     set_sample(self, MP_OBJ_NULL);
     // The framebuffer keeps this object alive.
     picodvi_framebuffer_set_audioout(framebuffer, MP_OBJ_FROM_PTR(self));
@@ -88,6 +89,7 @@ bool picodvi_audioout_construct_board(picodvi_framebuffer_obj_t *framebuffer) {
     self->base.type = &picodvi_audioout_type;
     self->framebuffer = framebuffer;
     self->stream.sample = MP_OBJ_NULL;
+    self->stream.route = WASM_AUDIO_ROUTE_DVI;
     set_sample(self, MP_OBJ_NULL);
     picodvi_framebuffer_set_audioout(framebuffer, MP_OBJ_FROM_PTR(self));
     return true;
