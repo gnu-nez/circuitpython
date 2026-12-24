@@ -335,6 +335,7 @@ if has pyportal; then
   node_test "synthio's pitch as a board computes it (powf, not exp2f)" sim_tests/libm/test_pow2_exact.mjs
   node_test "each board's memory as the real board's (the memory model)" sim_tests/memory/test_memory_model.mjs
   node_test "simulated safe mode: every way in, with its negative controls" sim_tests/safe_mode/test_safe_mode.mjs
+  node_test "supervisor.set_next_code_file and reload(), as main.c acts on them" sim_tests/supervisor/test_next_code.mjs
   node_test "the status LED, as CircuitPython's: each board's, its cycles, the window, the REPL" sim_tests/status_led/test_status_led.mjs
   node_test "microcontroller.cpu.uid as each chip's (length, value, the ESP32-S2's MAC)" sim_tests/microcontroller/test_cpu_uid.mjs
   node_test "a chip reset: the memory at power-on, what the chip keeps" sim_tests/chip_reset/test_chip_reset.mjs

@@ -106,6 +106,7 @@ void wasm_status_led_repl(void);
 #include "lib/oofatfs/ff.h"
 #include "supervisor/flash.h"                  // supervisor_flash_init_vfs (the saves partition)
 #include "port/circuitpy_fat.h"
+#include "shared-bindings/os/__init__.h"
 void wasm_fat_seed(void);             // port/fat_seed.c
 void wasm_fat_program_starts(void);   // port/fat_drive.c
 void wasm_fat_watch_remount(void);
@@ -137,6 +138,24 @@ void wasm_sleep_end(void);           // port/vm_abort.c: sleep checks (any time.
 static char _code_path[256];
 static bool _waking;
 static bool _rerun;               // supervisor.reload(): run _code_path again
+#if CIRCUITPY_SUPERVISOR
+// supervisor.set_next_code_file, as main.c's run_code_py acts on it: _base_path is the board's own program (the host's
+// code.py, or the file a test runs in its place), run when no next file is set; _run_options the next-code options
+// that applied to the run; _situation what ended it (main.c's next_code_stickiness_situation), applied at once when
+// the board starts again by itself, else kept (_situation_pending) for the host's next start or the REPL.
+#include "shared-bindings/supervisor/__init__.h"
+#include "shared-bindings/os/__init__.h"
+#include "supervisor/shared/reload.h"
+static char _base_path[256];
+static uint8_t _run_options;
+static uint8_t _situation;
+static bool _situation_pending;
+static uint8_t _pending_situation;
+enum { RESTART_NONE, RESTART_RELOAD, RESTART_AT_ONCE };
+static uint8_t _restart;          // the run ended so that the board starts again by itself (after its cleanup)
+static bool _board_run;           // the run was the board's program (not one of the hosts' helper programs)
+#include "supervisor/port_heap.h"
+#endif
 static bool _has_run;             // a program or the REPL has used a VM (so the next program gets a fresh one)
 static bool _vm_ran_program;      // a program has run on this VM (so the REPL after it gets a fresh one)
 extern uint32_t wasm_frames_wanted_until_ms;    // port/main.c
@@ -509,12 +528,18 @@ static void core_init(void) {
     // port/ram_flash.c), made and mounted at power-on (power_on_mount, before the VM is sized, as
     // main.c's filesystem_init before start_mp); here each VM start re-mounts it (mp_init cleared the
     // mount table), keeping who has the drive (what boot.py decided) and its files.
-    {
+    // CIRCUITPY stays mounted from one VM to the next, as on a board, whose filesystem_init runs once (main.c) and
+    // whose stop_mp unmounts only the mounts on the heap (here vm_restart, before the heap goes); start_mp then goes
+    // back to the root directory (common_hal_os_chdir("/"), which FatFs's own current directory follows).  So a file
+    // the supervisor keeps open on it stays good: the terminal's own font (/fonts/terminal.lvfontbin), which a fresh
+    // mount at each VM start (FatFs's f_mount again) made unreadable, leaving the terminal blank.  With nothing
+    // mounted (power-on's mount failed) it's mounted here.
+    if (MP_STATE_VM(vfs_mount_table) != NULL && filesystem_present()) {
+        filesystem_flush();             // what the last VM wrote (boot.py's boot_out.txt)
+        common_hal_os_chdir("/");
+    } else {
         fs_user_mount_t *had = circuitpy_fat();
         uint16_t owner = had ? (had->blockdev.flags & (MP_BLOCKDEV_FLAG_USB_WRITABLE | MP_BLOCKDEV_FLAG_CONCURRENT_WRITE_PROTECTED)) : 0;
-        if (had) {
-            filesystem_flush();             // what the last VM wrote (boot.py's boot_out.txt) before re-mounting
-        }
         filesystem_init(true, false);
         fs_user_mount_t *v = circuitpy_fat();
         if (v) {
@@ -589,12 +614,29 @@ static void cleanup_between_runs(void) {
     // displays'.)
 }
 
+// The mounts on the heap unmounted (which flushes them), as CircuitPython's stop_mp does before the heap goes; the
+// static ones (CIRCUITPY, /saves, the automounted card) stay in the table.
+static void unmount_heap_mounts(void) {
+    mp_vfs_mount_t *vfs = MP_STATE_VM(vfs_mount_table);
+    while (vfs != NULL) {
+        if (gc_ptr_on_heap(vfs)) {
+            mp_vfs_umount(vfs->obj);        // splices it out: start over
+            vfs = MP_STATE_VM(vfs_mount_table);
+            continue;
+        }
+        vfs = vfs->next;
+    }
+}
+
 // A fresh GC heap and VM: for each program, as on a board, whose VM ends with the program.  The board's
 // devices stay, as on a board; with reinit_board (CircuitPython only pretending to deep-sleep, over USB, with no
 // display a program chose as supervisor.runtime.display) they're released and board_init() runs again, as main.c's
 // fake sleep does.
 static void vm_restart(bool reinit_board) {
     close_files_first();
+    if (gc_alloc_possible()) {
+        unmount_heap_mounts();          // (as stop_mp: the mounts that go with the heap, before it goes)
+    }
     #if CIRCUITPY_DISPLAYIO
     displays_vm_stop();
     if (reinit_board) {
@@ -1032,6 +1074,109 @@ static void status_led_program_ended(void) {
     }
 }
 
+#if CIRCUITPY_SUPERVISOR
+// The next code file's configuration kept or dropped after a run, as main.c does once the board stops waiting: kept
+// if it was set during the run, or if it's sticky for how the run ended (situation).
+static void apply_situation(uint8_t situation) {
+    if (next_code_configuration != NULL && (next_code_configuration->options & situation) == 0) {
+        port_free(next_code_configuration);
+        next_code_configuration = NULL;
+    }
+}
+
+static bool is_helper_program(const char *path) {
+    return strncmp(path, "/.", 2) == 0 || strncmp(path, "/__", 3) == 0;
+}
+
+static bool is_board_program(const char *path) {
+    static const char *const names[] = { "/code.txt", "/code.py", "/main.py", "/main.txt" };
+    for (size_t i = 0; i < MP_ARRAY_SIZE(names); i++) {
+        if (strcmp(path, names[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The file a run of the board's program runs, as main.c's run_code_py chooses it: the next code file, if one is set
+// (in its working directory; "<file> not found." and the board's own if it isn't there), else the board's own.  The
+// board's program: code.py (the host's), or after a reload whatever the host ran in its place (a test's file).  A
+// host's start of it after a run that ended is a reload (the page's Run saves code.py, as a computer's write does;
+// Ctrl-D): the last run's end and the reload decide whether the next code file is still set.  The hosts' own helper
+// programs, and other files they run, leave it alone.
+static void choose_program(void) {
+    if (_waking) {
+        return;                         // (a deep sleep's wake runs the same file again)
+    }
+    _run_options = 0;
+    strcpy(_code_path, _base_path);
+    _board_run = !is_helper_program(_base_path) && (_rerun || is_board_program(_base_path));
+    if (!_board_run) {
+        return;
+    }
+    if (_situation_pending) {
+        apply_situation(_pending_situation | SUPERVISOR_NEXT_CODE_OPT_STICKY_ON_RELOAD);
+        _situation_pending = false;
+    }
+    if (next_code_configuration == NULL) {
+        return;
+    }
+    next_code_configuration->options &= ~SUPERVISOR_NEXT_CODE_OPT_NEWLY_SET;
+    _run_options = next_code_configuration->options;
+    const char *file = next_code_configuration->filename;
+    if (file[0] == '\0') {
+        return;
+    }
+    if (next_code_configuration->working_directory != NULL) {
+        common_hal_os_chdir(next_code_configuration->working_directory);
+    }
+    if (mp_import_stat(file) != MP_IMPORT_STAT_FILE) {
+        mp_printf(&mp_plat_print, "%s", file);
+        serial_write_compressed(MP_ERROR_TEXT(" not found.\n"));
+        return;
+    }
+    strncpy(_code_path, file, sizeof(_code_path) - 1);
+    _code_path[sizeof(_code_path) - 1] = '\0';
+}
+#endif
+
+// The end of a run, its cleanup done: the board starts again by itself (supervisor.reload(), or the next code file's
+// reload_on_success or reload_on_error: main.c's loop, without its wait), with what main.c prints, or waits (idle)
+// for its host, which prints the end of the program.
+static uint32_t end_of_run(void) {
+    #if CIRCUITPY_SUPERVISOR
+    if (_restart != RESTART_NONE) {
+        if (_restart == RESTART_AT_ONCE) {
+            serial_write_compressed(MP_ERROR_TEXT("\nCode done running.\n"));
+            mp_printf(&mp_plat_print, "soft reboot\n");
+        } else {
+            mp_printf(&mp_plat_print, "\nsoft reboot\n");
+        }
+        _restart = RESTART_NONE;
+        if (_board_run) {
+            apply_situation(_situation);
+        }
+        _situation_pending = false;
+        // (What the run left is let go before its heap goes, as at any program's start: its atexit functions' list
+        // is on that heap.  The reload used to restart the VM first, and freeing that list from the new heap hung
+        // the board: Fruit Jam OS's launcher, which registers one, starting an app.)
+        cleanup_between_runs();
+        vm_restart(false);
+        _waking = false;
+        _rerun = true;
+        port_mem.state.sub_phase = SUB_START_MP;
+        return RC_YIELD;
+    }
+    if (_board_run) {
+        _situation_pending = true;      // (applied at the host's next start of the board's program, or the REPL)
+        _pending_situation = _situation;
+    }
+    #endif
+    status_led_program_ended();
+    port_step_go_idle();
+    return RC_DONE;
+}
+
 static uint32_t step_code(void) {
     switch (port_mem.state.sub_phase) {
     case SUB_SAFE_MODE_WINDOW:
@@ -1082,6 +1227,9 @@ static uint32_t step_code(void) {
             // A new run: remember the file, so a deep-sleep wake can run it again.
             strncpy(_code_path, port_input_buf(), sizeof(_code_path) - 1);
             _code_path[sizeof(_code_path) - 1] = '\0';
+            #if CIRCUITPY_SUPERVISOR
+            strcpy(_base_path, _code_path);
+            #endif
         _status_exception = false;
         if (strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0) {
             wasm_status_led_stop();             // (main.c: off and released while the program runs)
@@ -1152,6 +1300,9 @@ static uint32_t step_code(void) {
             print_safe_mode_message(get_safe_mode());
             _code_state = NULL;
         } else {
+            #if CIRCUITPY_SUPERVISOR
+            choose_program();
+            #endif
             _code_state = (_code_path[0] != '\0')
                 ? cp_compile_file(_code_path)
                 : NULL;
@@ -1219,15 +1370,26 @@ static uint32_t step_code(void) {
                 mp_obj_t exc = _code_state->state[0];
                 #if CIRCUITPY_SUPERVISOR
                 if (mp_obj_get_type(exc) == &mp_type_ReloadException) {
-                    // supervisor.reload(): a fresh VM runs the same file again.
-                    mp_printf(&mp_plat_print, "\nsoft reboot\n");
+                    // supervisor.reload(): the program's end and its cleanup, as main.c's (atexit, the displays,
+                    // the pins: end_of_run), then a fresh VM runs the program again, or the next code file.
+                    _situation = SUPERVISOR_NEXT_CODE_OPT_NEWLY_SET | SUPERVISOR_NEXT_CODE_OPT_STICKY_ON_RELOAD;
+                    _restart = RESTART_RELOAD;
                     _code_state = NULL;
                     wasm_vm_set_top(NULL);
-                    vm_restart(false);
-                    _waking = false;
-                    _rerun = true;
-                    port_mem.state.sub_phase = SUB_START_MP;
+                    port_mem.state.sub_phase = SUB_CLEANUP;
                     return RC_YIELD;
+                }
+                // Any other exception is an error for the next code file's rules (pyexec.c: Ctrl-C's
+                // KeyboardInterrupt an unhandled exception; SystemExit a forced exit, which goes to the REPL
+                // whatever reload_on_error says; a deep sleep can't be skipped).
+                _situation = SUPERVISOR_NEXT_CODE_OPT_NEWLY_SET | SUPERVISOR_NEXT_CODE_OPT_STICKY_ON_ERROR;
+                if ((_run_options & SUPERVISOR_NEXT_CODE_OPT_RELOAD_ON_ERROR)
+                    && !mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)), MP_OBJ_FROM_PTR(&mp_type_SystemExit))
+                    #if CIRCUITPY_ALARM
+                    && mp_obj_get_type(exc) != &mp_type_DeepSleepRequest
+                    #endif
+                    ) {
+                    _restart = RESTART_AT_ONCE;
                 }
                 #endif
                 #if CIRCUITPY_ALARM
@@ -1266,6 +1428,15 @@ static uint32_t step_code(void) {
                     _status_exception = true;   // (pyexec.c: unhandled, Ctrl-C's included; SystemExit isn't)
                 }
             }
+            #if CIRCUITPY_SUPERVISOR
+            else {
+                // It ran to its end: a success for the next code file's rules.
+                _situation = SUPERVISOR_NEXT_CODE_OPT_NEWLY_SET | SUPERVISOR_NEXT_CODE_OPT_STICKY_ON_SUCCESS;
+                if (_run_options & SUPERVISOR_NEXT_CODE_OPT_RELOAD_ON_SUCCESS) {
+                    _restart = RESTART_AT_ONCE;
+                }
+            }
+            #endif
             _code_state = NULL;
             wasm_vm_set_top(NULL);
         }
@@ -1396,17 +1567,7 @@ static uint32_t step_code(void) {
         gc_collect();
         // As CircuitPython's stop_mp: the mounts on the heap (an SD card at /sd) are unmounted, which
         // flushes them; then what the program wrote on the simulated card goes back to the host.
-        {
-            mp_vfs_mount_t *vfs = MP_STATE_VM(vfs_mount_table);
-            while (vfs != NULL) {
-                if (gc_ptr_on_heap(vfs)) {
-                    mp_vfs_umount(vfs->obj);        // splices it out: start over
-                    vfs = MP_STATE_VM(vfs_mount_table);
-                    continue;
-                }
-                vfs = vfs->next;
-            }
-        }
+        unmount_heap_mounts();
         filesystem_flush();
         wasm_card_export();
         // As a board's serial, whose print waits for USB to take the bytes: all of the program's output is out
@@ -1417,18 +1578,14 @@ static uint32_t step_code(void) {
             port_mem.state.sub_phase = SUB_FLUSH_OUTPUT;
             return RC_YIELD;
         }
-        status_led_program_ended();
-        port_step_go_idle();
-        return RC_DONE;
+        return end_of_run();
 
     case SUB_FLUSH_OUTPUT:
         serial_tx_flush_pending();
         if (serial_tx_spill_pending()) {
             return RC_YIELD;
         }
-        status_led_program_ended();
-        port_step_go_idle();
-        return RC_DONE;
+        return end_of_run();
 
     default:
         port_step_go_idle();
@@ -1442,6 +1599,13 @@ static uint32_t step_code(void) {
 
 static uint32_t step_repl(void) {
     if (!_repl_initialized) {
+        #if CIRCUITPY_SUPERVISOR && MICROPY_ENABLE_VM_ABORT
+        // The board stopped waiting for a key: the next code file kept or dropped by how the last run ended.
+        if (_situation_pending) {
+            apply_situation(_pending_situation);
+            _situation_pending = false;
+        }
+        #endif
         #if CIRCUITPY_EPAPERDISPLAY
         _epaper_refresh_due = false;    // as on a board, whose wait after the program is over
         #endif
