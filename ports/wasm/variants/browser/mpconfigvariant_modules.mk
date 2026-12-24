@@ -140,12 +140,22 @@ endif
 # picogame: CircuitPython's game engine (shared-bindings/picogame, shared-module/picogame), built on request
 # (WASM_MODULES_ON) for the boards whose real firmware has it (the RP2350 ones), with its strip-rendering Display
 # (CIRCUITPY_PICOGAME_FAST_DISPLAY: a real RP2 board builds it because its busio sends asynchronously; here busio's
-# sends are the host's, synchronous, which the Display also takes).  No RGB444 (no panel on the board declares it)
-# and no RAM framebuffer (the DVI boards'), as on the Pico 2 W.
+# sends are the host's, synchronous, which the Display also takes).  No RGB444 (no panel on the board declares it).
+# A board sets the rest as its real mpconfigboard.mk does: WASM_PICOGAME_FRAMEBUFFER (the RAM framebuffer target,
+# the DVI boards'), WASM_PICOGAME3D (picogame3d: mode7, road, raycast, project), and with it WASM_PICOGAME3D_FLOAT,
+# the chip's choice (shared-module/picogame3d/__init__.h: float on a chip with an FPU, such as the RP2350, else 16.16
+# fixed point; here the compiler's own test would say fixed).
+WASM_PICOGAME_FRAMEBUFFER ?= 0
+WASM_PICOGAME3D ?= 0
+WASM_PICOGAME3D_FLOAT ?= 0
 ifneq ($(filter picogame,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_PICOGAME=1 -DCIRCUITPY_PICOGAME_FAST_DISPLAY=1 -DCIRCUITPY_PICOGAME_RGB444=0 \
-	-DCIRCUITPY_PICOGAME_FRAMEBUFFER=0 -DCIRCUITPY_PICOGAME3D=0
+	-DCIRCUITPY_PICOGAME_FRAMEBUFFER=$(WASM_PICOGAME_FRAMEBUFFER) -DCIRCUITPY_PICOGAME3D=$(WASM_PICOGAME3D)
 SRC_C += $(patsubst ../../%,%,$(wildcard ../../shared-bindings/picogame/*.c ../../shared-module/picogame/*.c))
+ifeq ($(WASM_PICOGAME3D),1)
+CFLAGS += -DCIRCUITPY_PICOGAME3D_FLOAT=$(WASM_PICOGAME3D_FLOAT)
+SRC_C += $(patsubst ../../%,%,$(wildcard ../../shared-bindings/picogame3d/*.c ../../shared-module/picogame3d/*.c))
+endif
 endif
 
 # _airlift and socketpool: an AirLift's ESP32 (nina-fw) shared by the core and libraries such as ESP32SPI, and the

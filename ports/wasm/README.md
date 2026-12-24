@@ -127,7 +127,7 @@ Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 SMPS_MODE and VBUS_SENSE as CYW0-CYW2), `adafruit_fruit_jam` (an RP2350B: chips/rp2350's
 package B, GPIO0-47; its 8 MB PSRAM a second pool, port/rp2_psram_heap.c; its ESP32-C6
 running nina-fw 3.4.0, js/devices/esp32spi.mjs, reached by adafruit_esp32spi or by
-CircuitPython's own _airlift).  Run
+CircuitPython's own _airlift; picogame with its DVI framebuffer target and picogame3d).  Run
 `tools/fetch_submodules.sh <target>` before a target's first build.
 Changing a module setting rebuilds what depends on it by itself.
 
@@ -374,6 +374,9 @@ The host's side:
     MIT: Scott Shawcroft, Tim Cocks, Kevin Matocha, Jeff Epler, Tony DiCola,
     Carter Nelson, Roy Hooper, Liz Clark, Sam Blenny, ladyada, Justin Myers
     and others.
+  - picogame-libs (https://github.com/MakerClassCZ/picogame-libs:
+    `picogame_game`, `picogame_ray`, in the Fruit Jam's picogame_maze demo
+    with their licence), MIT: Vladimir Smitka.
   - Examples from the Adafruit Learning System, MIT: the MagTag's
     wake-on-flip and wake-on-button demos and their images (Carter Nelson for
     Adafruit), the Circuit Playground Bluefruit Morse Code Paddle (Tim Cocks

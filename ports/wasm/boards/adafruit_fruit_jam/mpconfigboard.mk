@@ -19,3 +19,9 @@ WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiotap audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
 WASM_MODULES_ON = picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video usb_hid usb_midi usb_cdc async_spi picogame sdioio airlift
+
+# picogame as the real board builds it (CIRCUITPY_PICOGAME_FRAMEBUFFER, CIRCUITPY_PICOGAME3D): the RAM framebuffer
+# target over picodvi's scanout buffer, and picogame3d in float (the RP2350's Cortex-M33 has an FPU).
+WASM_PICOGAME_FRAMEBUFFER = 1
+WASM_PICOGAME3D = 1
+WASM_PICOGAME3D_FLOAT = 1
