@@ -51,6 +51,13 @@
 
 #define CIRCUITPY_PSRAM_CHIP_SELECT (&pin_GPIO47)
 
+// The ESP32-C6 running nina-fw, on board.SPI() (the simulated one: js/devices/esp32spi.mjs).  nina-fw raises ESP_IRQ
+// when a socket has data.
+#define CIRCUITPY_AIRLIFT_CS (&pin_GPIO46)
+#define CIRCUITPY_AIRLIFT_BUSY (&pin_GPIO3)
+#define CIRCUITPY_AIRLIFT_RESET (&pin_GPIO22)
+#define CIRCUITPY_AIRLIFT_GPIO0 (&pin_GPIO23)
+
 // The saves partition (a 2 MB FAT, CPSAVES, at /saves: programs write it, a computer over USB only reads it), as
 // the real board's; CIRCUITPY's 2 MB drive and it in the port's flash image (port/ram_flash.c).
 #define CIRCUITPY_SAVES_PARTITION_SIZE (2 * 1024 * 1024)

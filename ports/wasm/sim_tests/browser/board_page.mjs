@@ -1491,6 +1491,24 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         `the Fruit Jam's microSD card: put on while out ("${before.list}"); in the slot: ${inSlot} (the board view's card ${shown.card}, the picker ${shown.picker ? 'off' : 'on'}); taken out: ${outOfSlot}`);
 }
 
+// 45c. The Fruit Jam's ESP32-C6: the wifi_quote demo with the Network card on through its offline stand-ins:
+// adafruit_esp32spi joins, adafruit_requests fetches Adafruit's quote (the stand-in's), the Wi-Fi line shows it joined.
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam&demo=wifi_quote`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
+    await page.check('#netOn');
+    await page.selectOption('#netBackend', 'standins');
+    await page.click('#run');
+    await waitFor(() => /\n {2}- /.test(document.getElementById('console').textContent), null, 30000).catch(() => {});
+    await waitFor(() => /joined "/.test(document.getElementById('fjWifi').textContent), null, 5000).catch(() => {});
+    const wifi = await page.evaluate(() => ({ con: document.getElementById('console').textContent, line: document.getElementById('fjWifi').textContent,
+        log: document.getElementById('netLog').textContent }));
+    check(/ESP32-C6 firmware 3\.4\.0/.test(wifi.con) && /Joined, IP address 192\.168\.4\.3/.test(wifi.con) && /\n {2}- \S/.test(wifi.con)
+        && /joined "my-network"/.test(wifi.line) && /connect www\.adafruit\.com:443 \(TLS\) -> open/.test(wifi.log),
+        `the Fruit Jam's Wi-Fi: the wifi_quote demo through the ESP32-C6 and the stand-ins ("${(wifi.con.match(/\n {2}- .*/) || ['-'])[0].trim()}"); "${wifi.line}"`);
+    await page.evaluate(() => localStorage.clear());
+}
+
 // 41. The logic analyzer's directives and filter: a program's comments set CH1 to SDA (without
 // starting), a filter (reads from 0x19) and a span, start before an I2C read, mark after it, write
 // to 0x42 (no device) and stop; a misplaced directive warns in the console.  > goes to the match

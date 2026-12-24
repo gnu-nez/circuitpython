@@ -25,7 +25,11 @@ const LEN16_COMMANDS = new Set([0x40, 0x41, 0x44, 0x45, 0x46]);   // parameters 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 export class Esp32Spi {
-    constructor({ cs, busy, reset, gpio0 = null, clock = null, uartTx = null, uartRx = null, firmware = '1.7.7' } = {}) {
+    // maxSockets: the firmware's sockets (nina-fw 1.7 on an ESP32: 10; 3.x on an ESP32-C6: 6, CONFIG_LWIP_MAX_SOCKETS).
+    // irq: the firmware drives gpio0 (the board's ESP_IRQ) after each command and as data arrives, high while a socket
+    // has data to read (nina-fw 3.x's updateGpio0Pin).
+    constructor({ cs, busy, reset, gpio0 = null, clock = null, uartTx = null, uartRx = null, firmware = '1.7.7', maxSockets = 10, mac = null,
+        irq = false } = {}) {
         // uartTx / uartRx: the board's pins to the ESP32's UART (ESP_TX, ESP_RX), for its BLE mode.
         this.uartTxPin = uartTx;
         this.uartRxPin = uartRx;
@@ -37,7 +41,9 @@ export class Esp32Spi {
         this.resetPin = reset;
         this.gpio0Pin = gpio0;
         this.firmware = firmware;
-        this.mac = [0x24, 0x0A, 0xC4, 0x12, 0x34, 0x56];
+        this.maxSockets = maxSockets;
+        this.irq = irq;
+        this.mac = mac || [0x24, 0x0A, 0xC4, 0x12, 0x34, 0x56];
         this.powerOn();
     }
 
@@ -51,6 +57,7 @@ export class Esp32Spi {
         this.dns = null;                // {id} of a lookup in progress, or {ip}
         this.pending = null;            // a reply waiting on the network
         this.log = [];
+        this.irqLevel = 0;
         this._drive();
     }
 
@@ -58,7 +65,17 @@ export class Esp32Spi {
 
     get _net() { return this._bus?.network || null; }
 
-    _drive() { if (this._bus) this._bus.drivePin(this.busyPin, this.busy); }
+    _drive() {
+        if (!this._bus) return;
+        this._bus.drivePin(this.busyPin, this.busy);
+        if (this.irq && this.gpio0Pin !== null) this._bus.drivePin(this.gpio0Pin, this.irqLevel);
+    }
+
+    // After a command: high while one of the sockets has bytes to read.
+    _updateIrq() {
+        const net = this._net;
+        this.irqLevel = net && [...this.sockets.values()].some((s) => s.id !== null && net.available(s.id) > 0) ? 1 : 0;
+    }
 
     onUartWrite(tx, bytes) { if (tx === this.uartTxPin) this.uartLog = (this.uartLog || 0) + bytes.length; }   // HCI from the board: not needed
 
@@ -85,6 +102,7 @@ export class Esp32Spi {
                 const cmd = this.rx;
                 this.rx = [];
                 this._handle(cmd);
+                if (this.irq) this._updateIrq();
             } else {
                 this.tx = [];
             }
@@ -95,6 +113,7 @@ export class Esp32Spi {
 
     tick() {
         if (this.pending && this.pending()) { this.pending = null; this.busy = 0; }
+        if (this.irq) this._updateIrq();          // (nina-fw also updates it when the network delivers data)
         this._drive();
     }
 
@@ -198,7 +217,7 @@ export class Esp32Spi {
             return undefined;
         }
         case 0x3F: {                                                                // the first socket not in use (not reserved: it's taken when opened)
-            for (let s = 0; s < 10; s++) if (!this.sockets.has(s)) return this._reply(cmd, [[s]]);
+            for (let s = 0; s < this.maxSockets; s++) if (!this.sockets.has(s)) return this._reply(cmd, [[s]]);
             return this._reply(cmd, [[255]]);
         }
         case 0x2D: {                                                                // open a client socket

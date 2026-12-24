@@ -353,6 +353,7 @@ has pico2w   && suite "Raspberry Pi Pico 2 W" sim_tests/run_all.sh build-raspber
 has fruitjam && node_test "Fruit Jam: pins, the DVI display at boot, PSRAM, its parts" sim_tests/boards/adafruit_fruit_jam/test_fruit_jam.mjs
 has fruitjam && node_test "Fruit Jam: its TLV320 DAC and what the page hears" sim_tests/boards/adafruit_fruit_jam/test_audio.mjs
 has fruitjam && node_test "Fruit Jam: the saves partition, the microSD card (automount at /sd, sdioio)" sim_tests/boards/adafruit_fruit_jam/test_storage.mjs
+has fruitjam && node_test "Fruit Jam: its ESP32-C6 (adafruit_esp32spi, _airlift)" sim_tests/boards/adafruit_fruit_jam/test_esp32c6.mjs
 if has feather; then
   node_test "LoRa and RFM69 between boards" sim_tests/lora/test_lora.mjs
   node_test "FeatherWings" sim_tests/featherwings/test_featherwings.mjs

@@ -125,7 +125,9 @@ Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 `adafruit_feather_rp2040_rfm` (also the RFM69 Feather on the page),
 `raspberry_pi_pico2_w` (an RP2350A: chips/rp2350, with the CYW43439's LED,
 SMPS_MODE and VBUS_SENSE as CYW0-CYW2), `adafruit_fruit_jam` (an RP2350B: chips/rp2350's
-package B, GPIO0-47; its 8 MB PSRAM a second pool, port/rp2_psram_heap.c).  Run
+package B, GPIO0-47; its 8 MB PSRAM a second pool, port/rp2_psram_heap.c; its ESP32-C6
+running nina-fw 3.4.0, js/devices/esp32spi.mjs, reached by adafruit_esp32spi or by
+CircuitPython's own _airlift).  Run
 `tools/fetch_submodules.sh <target>` before a target's first build.
 Changing a module setting rebuilds what depends on it by itself.
 
@@ -362,9 +364,11 @@ The host's side:
   - Adafruit's CircuitPython libraries copied into some demos and tests
     (`adafruit_bitmap_font`, `adafruit_display_text`, `adafruit_ticks`,
     `adafruit_touchscreen`, `adafruit_rfm9x`, `adafruit_rfm69`,
-    `adafruit_irremote`, `adafruit_tlv320`, `adafruit_bus_device`), MIT: Scott
-    Shawcroft, Tim Cocks, Kevin Matocha, Jeff Epler, Tony DiCola, Carter
-    Nelson, Roy Hooper, Liz Clark, Sam Blenny and others.
+    `adafruit_irremote`, `adafruit_tlv320`, `adafruit_bus_device`,
+    `adafruit_esp32spi`, `adafruit_requests`, `adafruit_connection_manager`),
+    MIT: Scott Shawcroft, Tim Cocks, Kevin Matocha, Jeff Epler, Tony DiCola,
+    Carter Nelson, Roy Hooper, Liz Clark, Sam Blenny, ladyada, Justin Myers
+    and others.
   - Examples from the Adafruit Learning System, MIT: the MagTag's
     wake-on-flip and wake-on-button demos and their images (Carter Nelson for
     Adafruit), the Circuit Playground Bluefruit Morse Code Paddle (Tim Cocks

@@ -18,4 +18,4 @@ CIRCUITPY_INTERNAL_MEMORY = 1
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiotap audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
-WASM_MODULES_ON = picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video usb_hid usb_midi usb_cdc async_spi picogame sdioio
+WASM_MODULES_ON = picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video usb_hid usb_midi usb_cdc async_spi picogame sdioio airlift

@@ -56,7 +56,9 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
         ${buttons}
       </svg>
       <div class="muted" style="font-size:12px">click and hold a button · the NeoPixels and the red LED are live · the monitor shows the DVI port's picture</div></div>`));
-    controls.append(html(`<span class="muted">Audio</span>
+    controls.append(html(`<span class="muted">Wi-Fi</span>
+      <div class="row"><span id="fjWifi" style="font-size:13px"></span></div>
+      <span class="muted">Audio</span>
       <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span id="fjAudio" style="font-size:13px"></span>
         <label><input type="checkbox" id="fjHeadset"> headphones in the jack</label></div>`));
@@ -148,7 +150,7 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
     return {
         state: () => ({ led: dev.led.on, sdcard: slotIn(), onCard }),
         api: { card: (inSlot) => setCard(inSlot), cardFile: (name, bytes) => putOnCard(name, bytes) },
-        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live. Audio: the TLV320DAC3100 plays I2S sound (audiobusio.I2SOut on I2S_BCLK, I2S_WS, I2S_DIN) once a program sets it up (adafruit_tlv320, or the Fruit Jam library\'s Peripherals); the Audio line shows each output\'s level, and the page plays what it lets through. The DVI port\'s own sound (supervisor.runtime.audio, at 640x480) plays as it is. The microSD card (below): CircuitPython mounts it at /sd when it\'s in the slot; sdioio.SDCard reads it over SDIO with settings.toml\'s CIRCUITPY_SDCARD_USB = false.',
+        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live. Audio: the TLV320DAC3100 plays I2S sound (audiobusio.I2SOut on I2S_BCLK, I2S_WS, I2S_DIN) once a program sets it up (adafruit_tlv320, or the Fruit Jam library\'s Peripherals); the Audio line shows each output\'s level, and the page plays what it lets through. The DVI port\'s own sound (supervisor.runtime.audio, at 640x480) plays as it is. The microSD card (below): CircuitPython mounts it at /sd when it\'s in the slot; sdioio.SDCard reads it over SDIO with settings.toml\'s CIRCUITPY_SDCARD_USB = false. Wi-Fi: the ESP32-C6 runs nina-fw (adafruit_esp32spi with board.ESP_CS, ESP_BUSY, ESP_RESET, or through CircuitPython\'s _airlift); it reaches the network through the Network card (the wifi_quote demo).',
         update() {
             if (dev.dvi && dev.dvi.frames !== shown) {
                 shown = dev.dvi.frames;
@@ -156,6 +158,10 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
             }
             $('fjLed').setAttribute('opacity', dev.led.on ? '0.8' : '0');
             $('fjCard').setAttribute('opacity', slotIn() ? '1' : '0');
+            if (dev.esp32) {
+                const e = dev.esp32;
+                $('fjWifi').textContent = `ESP32-C6, nina-fw ${e.firmware}: ${e.status === 3 ? `joined "${e.ssid}"` : 'not joined'}${e.irqLevel ? ' · data waiting (ESP_IRQ high)' : ''}`;
+            }
             if (dev.dac) {
                 const l = dev.dac.levels();
                 $('fjAudio').textContent = dev.dac.inReset ? 'the DAC is held in reset (PERIPH_RESET low)'

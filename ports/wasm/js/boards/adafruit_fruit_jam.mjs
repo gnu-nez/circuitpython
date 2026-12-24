@@ -17,7 +17,10 @@
 //              pull-up: SD_CARD_DETECT high, CircuitPython's DEFAULT_SD_CARD_INSERTED); the card's own pins, SPI
 //              (SD_SCK GPIO34, SD_MOSI GPIO35, SD_MISO GPIO36, SD_CS GPIO39) or SDIO (CLK, CMD, DAT0-3 on GPIO34-39),
 //              go to the simulated card (port/sim_card.c), whose files are the drive's /.sdcard folder
-// Still to come: the ESP32-C6 co-processor.
+//   ESP32-C6   the Wi-Fi co-processor running Adafruit's nina-fw (3.4.0, its fruitjam_c6 build), on board.SPI() (SCK
+//              GPIO30, MOSI GPIO31, MISO GPIO28) with ESP_CS GPIO46, ESP_BUSY GPIO3, ESP_RESET (PERIPH_RESET, with the
+//              DAC's) GPIO22 and ESP_IRQ GPIO23 (its data-ready line; I2S_IRQ too), its UART on ESP_TX GPIO8 and ESP_RX
+//              GPIO9: adafruit_esp32spi with the pins, or through the core (_airlift); its network the bus's bridge
 
 import { LED } from '../devices/led.mjs';
 import { Button } from '../devices/button.mjs';
@@ -25,9 +28,11 @@ import { NeoPixelStrip } from '../devices/neopixel.mjs';
 import { DVIMonitor, DviEdid } from '../devices/dvi_monitor.mjs';
 import { TLV320DAC3100 } from '../devices/tlv320dac3100.mjs';
 import { SlideSwitch } from '../devices/switch.mjs';
+import { Esp32Spi } from '../devices/esp32spi.mjs';
 
 export const PINS = { led: 29, neopixel: 32, buttons: { BUTTON1: 0, BUTTON2: 4, BUTTON3: 5 }, sda: 20, scl: 21, usbPower: 11, periphReset: 22,
-    i2sData: 24, i2sMclk: 25, i2sBclk: 26, i2sWs: 27, sdDetect: 33, sdSck: 34, sdMosi: 35, sdMiso: 36, sdCs: 39 };
+    i2sData: 24, i2sMclk: 25, i2sBclk: 26, i2sWs: 27, sdDetect: 33, sdSck: 34, sdMosi: 35, sdMiso: 36, sdCs: 39,
+    sck: 30, mosi: 31, miso: 28, espCs: 46, espBusy: 3, espIrq: 23, espTx: 8, espRx: 9 };
 
 /**
  * @param {object} [o]
@@ -46,7 +51,11 @@ export function attachBoard(bus, { monitor = 'hd', headphones = false, sdcard = 
     const dac = bus.addI2C(0x18, new TLV320DAC3100({ resetPin: PINS.periphReset, headset: headphones }));
     // The slot's switch: closed (to ground) with no card, open with one ('in').
     const sdSlot = bus.addPinDevice(new SlideSwitch(PINS.sdDetect, { closedPosition: 'out', position: sdcard ? 'in' : 'out' }));
-    return { led, pixels, buttons, dvi, edid, dac, sdSlot };
+    // The ESP32-C6: nina-fw 3.4.0's six sockets and its data-ready line; its network the bus's bridge (off by default).
+    const esp32 = bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: PINS.espCs, busy: PINS.espBusy, reset: PINS.periphReset, gpio0: PINS.espIrq,
+        clock: PINS.sck, uartTx: PINS.espTx, uartRx: PINS.espRx, firmware: '3.4.0', maxSockets: 6, irq: true,
+        mac: [0x40, 0x4C, 0xCA, 0x12, 0x34, 0x56] })));
+    return { led, pixels, buttons, dvi, edid, dac, sdSlot, esp32 };
 }
 
 /** How loud the page plays a sound by where it comes out (js/audio/sink.mjs): the I2S data pin's through the DAC, as
