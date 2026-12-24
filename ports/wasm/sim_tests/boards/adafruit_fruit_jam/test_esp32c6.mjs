@@ -178,15 +178,18 @@ const LOOKUP = (core) => [
     ...(core ? ['_airlift.release()'] : []),
 ];
 const NAMES = { allow: ['127.0.0.1', 'localhost'] };
-for (const [label, core, jspi] of [['through the core, with JSPI', true, true], ['through the core, without JSPI', true, false], ['with the pins, without JSPI', false, false]]) {
+for (const [core, jspi] of [[true, true], [true, false], [false, false]]) {
     sim = await board(NAMES, { jspi });
+    // (JSPI asked for, on an engine without it, Node 22: the board runs as without.)
+    const suspends = sim.jspiActive;
+    const label = `${core ? 'through the core' : 'with the pins'}, ${suspends ? 'with JSPI' : jspi ? 'without JSPI (this engine has none)' : 'without JSPI'}`;
     const t0 = Date.now();
     out = await run(sim, LOOKUP(core));
     const took = Date.now() - t0;
     sim.close();
     const http = /http: hello GET \/byname/.test(out);
     // (no-such-host.invalid isn't on the allow list: the bridge refuses it at once, so it's refused in every case.)
-    if (core && !jspi) {
+    if (core && !suspends) {
         check(/lookup 10\.73\.0\.0 True/.test(out) && /answered with a stand-in address/.test(out) && http && /again 127\.0\.0\.1/.test(out)
             && /unknown: Failed to request hostname/.test(out) && took < 8000,
             `${label}: "localhost" answered with a stand-in address in a moment (the board waits in C), the GET by name works; asked again, the real answer, which came meanwhile (${took} ms in all)`, out);

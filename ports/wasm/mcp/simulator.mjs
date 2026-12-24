@@ -489,6 +489,9 @@ export class Simulator {
         await rm(this.drivePath(EXEC_FILE), { force: true });
     }
 
+    /** Whether the board suspends where the VM can't pause (JSPI asked for, and the JavaScript engine has it). */
+    get jspiActive() { return Boolean(this._jspi?.active); }
+
     /** Ctrl-C: interrupt the program (also cancels a deep sleep). */
     interrupt() { this._ex.cp_ctrl_c(); }
 
