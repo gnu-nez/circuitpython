@@ -5,6 +5,9 @@
 
 import { readFile } from 'node:fs/promises';
 import { WASI } from 'node:wasi';
+import v8 from 'node:v8';
+
+v8.setFlagsFromString('--no-turbo-fast-api-calls');   // (as js/node-host.mjs: node:wasi's calls the regular way)
 
 const wasmBytes = await readFile(new URL('../build-standard/circuitpython.wasm', import.meta.url));
 const wasm = await WebAssembly.compile(wasmBytes);

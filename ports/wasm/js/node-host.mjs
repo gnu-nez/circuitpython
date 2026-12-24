@@ -13,7 +13,14 @@
 //   startFile()   a program file into the input buffer and cp_exec
 
 import { WASI } from 'node:wasi';
+import v8 from 'node:v8';
 import { suspender } from './jspi.mjs';
+
+// node:wasi's functions are V8 fast API functions.  Called the fast way (from optimized code, such as a wasm-to-JS
+// wrapper once it has tiered up), one that allocates (uvwasi's poll_oneoff, path_open, ...) can start a garbage
+// collection inside the call, and Node 22 then crashes walking the stack (SIGSEGV in IterateTurbofanOptimizedFrame).
+// Without fast API calls, every call takes the regular path.
+v8.setFlagsFromString('--no-turbo-fast-api-calls');
 
 export const CP_EXEC_FILE = 1;
 const TX_DATA = 4096 - 8;
