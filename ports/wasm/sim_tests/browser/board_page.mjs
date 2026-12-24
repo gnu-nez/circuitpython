@@ -11,7 +11,7 @@
 import { adoptNew } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import http from 'node:http';
 import { watchWorkerLines } from './worker_lines.mjs';
-import { launchBrowser } from './browser.mjs';
+import { launchBrowser, ENGINE } from './browser.mjs';
 import { decodePng } from './png.mjs';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -1572,7 +1572,9 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         'print("recorded", n, max(samples))'].join('\n'); });
     await page.click('#run');
     await waitFor(() => /recording/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
-    await page.waitForTimeout(600);
+    // (The line while it records: looked at until it says so, or the recording has ended.)
+    await waitFor(() => /microphone: streaming/.test(document.getElementById('fjUsb').textContent)
+        || /recorded \d+/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
     const streaming = await page.evaluate(() => document.getElementById('fjUsb').textContent);
     await shot('45e-fruit-jam-usb.png');
     await waitFor(() => /recorded \d+/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
@@ -1583,8 +1585,11 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 }
 
 // 45g. The Fruit Jam's USB mouse (the default: a keyboard and a mouse): the mouse_paint demo; a click on the monitor
-// captures the pointer (the USB host line says so), the left button held while the pointer moves right paints a line
-// on the monitor; the pointer freed, the line says so again.
+// captures the pointer (or, a browser that won't capture it, such as WebKit here, makes the mouse the pointer's over
+// the focused monitor; the USB host line says which), the left button held while the pointer moves right paints a
+// line on the monitor; the pointer freed (and the monitor's focus gone), the line says so again.  In Firefox the moves
+// are the page's own events, with their movement: under Playwright, Firefox measures a captured pointer's moves from
+// the window's centre and keeps its position fixed, so moves Playwright makes don't reach a page as a mouse's do.
 {
     await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam&demo=mouse_paint&autorun`);
     await waitFor(() => window.sim && /mouse_paint:/.test(document.getElementById('console').textContent), null, 60000).catch(() => {});
@@ -1593,27 +1598,38 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
     await page.mouse.move(cx, cy);
     await page.mouse.click(cx, cy);
-    await page.waitForTimeout(300);
+    await waitFor(() => /mouse: the pointer/.test(document.getElementById('fjUsb').textContent), null, 3000).catch(() => {});
     const lock = await page.evaluate(() => ({ locked: document.pointerLockElement?.id || null, line: document.getElementById('fjUsb').textContent }));
-    await page.mouse.down();
-    for (let i = 1; i <= 10; i++) { await page.mouse.move(cx + i * 12, cy); await page.waitForTimeout(40); }
-    await page.mouse.up();
+    if (ENGINE === 'firefox') {
+        const send = (type, o = {}) => page.evaluate(([t, x]) => document.getElementById('fjScreen').dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, isPrimary: true, ...x })), [type, o]);
+        await send('pointerdown', { button: 0, buttons: 1 });
+        for (let i = 1; i <= 10; i++) { await send('pointermove', { movementX: 12, movementY: 0, buttons: 1 }); await page.waitForTimeout(40); }
+        await send('pointerup', { button: 0, buttons: 0 });
+    } else {
+        await page.mouse.down();
+        for (let i = 1; i <= 10; i++) { await page.mouse.move(cx + i * 12, cy); await page.waitForTimeout(40); }
+        await page.mouse.up();
+    }
     await page.waitForTimeout(800);
-    // The monitor's picture: the line's colour (the demo's red) right of the middle, where the pointer moved.
+    // The monitor's picture: the line's colour (the demo's red) below the colour strip at its top, in the longest row
+    // of it (where the pointer went depends on how the browser reports a captured pointer's moves).
     const seen = await page.evaluate(() => {
         const c = document.getElementById('fjScreen'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-        const at = (x, y) => { const o = (Math.round(y) * c.width + Math.round(x)) * 4; return [d[o], d[o + 1], d[o + 2]]; };
         let red = 0;
-        for (let x = c.width / 2 + 10; x < c.width / 2 + 80; x++) { const [r, g, b] = at(x, c.height / 2); if (r > 200 && g < 90 && b < 90) red++; }
+        for (let y = Math.round(c.height / 16); y < c.height; y++) {
+            let row = 0;
+            for (let x = 0; x < c.width; x++) { const o = (y * c.width + x) * 4; if (d[o] > 200 && d[o + 1] < 90 && d[o + 2] < 90) row++; }
+            red = Math.max(red, row);
+        }
         return { red, reports: window.sim.devices.mouse?.reports };
     });
     await shot('45g-fruit-jam-mouse.png');
-    await page.evaluate(() => document.exitPointerLock?.());
+    await page.evaluate(() => { document.exitPointerLock?.(); document.getElementById('fjScreen').blur(); });
     await page.waitForTimeout(200);
     const freed = await page.evaluate(() => ({ locked: document.pointerLockElement?.id || null, line: document.getElementById('fjUsb').textContent }));
     await page.click('#stop').catch(() => {});
     check(plugs === 'keyboard, mouse' && /mouse: the pointer/.test(lock.line) && seen.red > 20 && /mouse \(click the monitor\)/.test(freed.line) && !freed.locked,
-        `the Fruit Jam's USB mouse: in the ports "${plugs}"; the monitor clicked: ${lock.locked ? 'the pointer captured' : 'not captured'} ("${lock.line}"); held and moved right: ${seen.red} red pixels of the painted line on the monitor; freed: "${freed.line}"`);
+        `the Fruit Jam's USB mouse: in the ports "${plugs}"; the monitor clicked: ${lock.locked ? 'the pointer captured' : 'not captured'} ("${lock.line}"); held and moved right: ${seen.red} red pixels in a row of the painted line on the monitor; freed: "${freed.line}"`);
 }
 
 // 45h. The Fruit Jam's IR remote card: Adafruit's Mini Remote's buttons; Play/Pause held reaches a program reading the

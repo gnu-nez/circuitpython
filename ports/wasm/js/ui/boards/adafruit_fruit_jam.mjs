@@ -171,41 +171,59 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
         screen.addEventListener('blur', () => { screen.classList.remove('typing'); kb.releaseAll(); });
         screen.addEventListener('pointerdown', () => screen.focus());
     }
-    // The USB mouse: the pointer, captured by a click on the monitor (that click isn't the mouse's).
+    // The USB mouse: the pointer, captured by a click on the monitor (that click isn't the mouse's).  Where the
+    // browser won't capture it (no pointer lock, or refused), the mouse is the pointer's while it's over the focused
+    // monitor instead, until the monitor loses the focus (a click outside it); the next click on it tries again.
     const captured = () => document.pointerLockElement === screen;
+    let noLock = false;
+    const overMonitor = () => noLock && document.activeElement === screen;
+    const using = () => captured() || overMonitor();
     if (dev.mouse) {
         const ms = dev.mouse, BUTTON = ['left', 'middle', 'right'];
-        // A move on the page, in CSS pixels, as counts that move the board's cursor as far across its display.
+        // A move on the page, in CSS pixels, as counts that move the board's cursor as far across its display: the
+        // event's movement, or (a browser that gives none) how far the pointer moved since its last event.
         const scale = () => (dev.dvi?.mode ? dev.dvi.mode.width : screen.width) / Math.max(1, screen.clientWidth);
-        let rest = [0, 0];
+        let rest = [0, 0], last = null;
         screen.addEventListener('pointermove', (e) => {
+            const from = last;
+            last = [e.clientX, e.clientY];
             if (!captured() && document.activeElement !== screen) return;
-            const s = scale(), dx = e.movementX * s + rest[0], dy = e.movementY * s + rest[1];
+            const gx = e.movementX || (from ? e.clientX - from[0] : 0), gy = e.movementY || (from ? e.clientY - from[1] : 0);
+            const s = scale(), dx = gx * s + rest[0], dy = gy * s + rest[1];
             const mx = Math.trunc(dx), my = Math.trunc(dy);
             rest = [dx - mx, dy - my];
             if (mx || my) ms.move(mx, my);
         });
+        const refused = () => { if (!captured()) noLock = true; };
         screen.addEventListener('pointerdown', (e) => {
-            if (!captured()) {
-                try { const p = screen.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not here: moves over the focused monitor */ }
+            last = [e.clientX, e.clientY];
+            if (!using()) {
+                try {
+                    const p = screen.requestPointerLock?.();
+                    if (!screen.requestPointerLock) refused();
+                    p?.catch?.(refused);
+                    setTimeout(refused, 300);        // (no answer: a browser that neither captures nor says so)
+                } catch { refused(); }
                 return;
             }
             e.preventDefault();
             if (BUTTON[e.button]) ms.press(BUTTON[e.button]);
         });
-        screen.addEventListener('pointerup', (e) => { if (captured() && BUTTON[e.button]) ms.release(BUTTON[e.button]); });
-        screen.addEventListener('contextmenu', (e) => { if (captured()) e.preventDefault(); });
+        screen.addEventListener('pointerup', (e) => { if (using() && BUTTON[e.button]) ms.release(BUTTON[e.button]); });
+        screen.addEventListener('contextmenu', (e) => { if (using()) e.preventDefault(); });
         screen.addEventListener('wheel', (e) => {
-            if (!captured()) return;
+            if (!using()) return;
             e.preventDefault();
             if (e.deltaY) ms.wheel(e.deltaY < 0 ? 1 : -1);
         }, { passive: false });
-        document.addEventListener('pointerlockchange', () => { if (!captured()) ms.releaseAll(); });
+        document.addEventListener('pointerlockchange', () => { if (captured()) noLock = false; else ms.releaseAll(); });
+        document.addEventListener('pointerlockerror', refused);
+        screen.addEventListener('blur', () => { noLock = false; ms.releaseAll(); });
     }
     const usbLine = () => {
         const parts = [];
         if (dev.keyboard) parts.push(document.activeElement === screen ? 'keyboard: typing' : 'keyboard (click the monitor to type)');
-        if (dev.mouse) parts.push(captured() ? 'mouse: the pointer (Esc frees it)' : 'mouse (click the monitor)');
+        if (dev.mouse) parts.push(captured() ? 'mouse: the pointer (Esc frees it)' : overMonitor() ? 'mouse: the pointer over the monitor (click outside it to free it)' : 'mouse (click the monitor)');
         if (dev.usbMicrophone) {
             const m = dev.usbMicrophone;
             parts.push(m.streaming ? `microphone: streaming ${m.rate / 1000} kHz` : 'microphone: idle');
