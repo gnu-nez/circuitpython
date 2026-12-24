@@ -197,8 +197,8 @@ export class Esp32Spi {
             this.pending = () => { const a = answer(); if (!a) return false; this._reply(cmd, [a]); return true; };
             return undefined;
         }
-        case 0x3F: {                                                                // a free socket
-            for (let s = 0; s < 10; s++) if (!this.sockets.has(s)) { this.sockets.set(s, { id: null, mode: 0 }); return this._reply(cmd, [[s]]); }
+        case 0x3F: {                                                                // the first socket not in use (not reserved: it's taken when opened)
+            for (let s = 0; s < 10; s++) if (!this.sockets.has(s)) return this._reply(cmd, [[s]]);
             return this._reply(cmd, [[255]]);
         }
         case 0x2D: {                                                                // open a client socket

@@ -202,9 +202,10 @@ static bool vm_ended(void) {
 // The pins are reset (the end of a run, a soft reboot, a fresh VM), and with them what else
 // CircuitPython resets then (main.c's cleanup_after_vm, a port's reset_port): a lock left on the
 // board's bus singletons (reset_board_buses; since CircuitPython 11 board.I2C() and board.SPI() stay
-// made, from VM to VM, their pins with them) and the UARTs a program left open.  A PWM output stops
-// as its pin's role is released (port/hal.c).  A kept display's pins (its bus, its backlight), a
-// board bus's and held ones keep theirs.
+// made, from VM to VM, their pins with them), the UARTs a program left open, and on a board with an
+// AirLift the sockets a program left open on its ESP32 (closed, or the ESP32 reset if a program
+// started a server on it).  A PWM output stops as its pin's role is released (port/hal.c).  A kept
+// display's pins (its bus, its backlight), a board bus's and held ones keep theirs.
 #if CIRCUITPY_BOARD_I2C || CIRCUITPY_BOARD_SPI || CIRCUITPY_BOARD_UART
 #include "shared-module/board/__init__.h"
 #if CIRCUITPY_HARDWAREKEY
@@ -212,7 +213,13 @@ static bool vm_ended(void) {
 #endif
 #endif
 void wasm_uart_reset(void);             // common-hal/busio/UART.c
+#if CIRCUITPY_AIRLIFT
+#include "shared-module/_airlift/transport.h"
+#endif
 static void reset_run_pins(void) {
+    #if CIRCUITPY_AIRLIFT
+    airlift_user_reset();               // (main.c's cleanup_after_vm: the sockets code left open on the ESP32 closed)
+    #endif
     #if CIRCUITPY_BOARD_I2C || CIRCUITPY_BOARD_SPI || CIRCUITPY_BOARD_UART
     reset_board_buses();
     #endif
