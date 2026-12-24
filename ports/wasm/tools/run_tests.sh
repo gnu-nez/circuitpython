@@ -150,10 +150,15 @@ suite() {
 node_test() {
   mine "$1" || return 0; t0=$SECONDS
   printf '   %-48s ' "$1"; if passed_before "$1"; then echo "$(earlier "$1")  (earlier run)"; return; fi
-  local label=$1 st=0 out why p f; shift
+  local label=$1 st=0 out why p f rc; shift
   out=$( { limited node "$@" 2>&1; echo "__exit $?"; } | grep -v "ExperimentalWarning\|trace-warnings")
-  if [ "$(echo "$out" | sed -n 's/^__exit //p')" = 124 ]; then out="$out"$'\n'"FAIL timed out after $TEST_TIMEOUT s (it didn't end)"; fi
+  rc=$(echo "$out" | sed -n 's/^__exit //p')
   out=$(echo "$out" | grep -v '^__exit ')
+  if [ "$rc" = 124 ]; then out="$out"$'\n'"FAIL timed out after $TEST_TIMEOUT s (it didn't end)"
+  # A test that ends otherwise than by its own exit, without a FAIL to say why (a crash, a signal): its last lines.
+  elif [ "$rc" != 0 ] && ! echo "$out" | grep -q '^FAIL'; then
+    out="$out"$'\n'"FAIL ended with status $rc before its checks were done; its last lines: $(echo "$out" | tail -3 | tr '\n' '|' | cut -c1-300)"
+  fi
   echo "$out" > "$(logname "$label")"
   if echo "$out" | grep -q '^== skipped'; then
     why=$(echo "$out" | grep '^== skipped' | head -1 | sed 's/^== //'); echo "$why"; record "$label" 0 "$why"; return
