@@ -356,6 +356,7 @@ has fruitjam && node_test "Fruit Jam: the saves partition, the microSD card (aut
 has fruitjam && node_test "Fruit Jam: its ESP32-C6 (adafruit_esp32spi, _airlift)" sim_tests/boards/adafruit_fruit_jam/test_esp32c6.mjs
 has fruitjam && node_test "Fruit Jam: picogame on the DVI framebuffer, picogame3d" sim_tests/boards/adafruit_fruit_jam/test_picogame.mjs
 has fruitjam && node_test "Fruit Jam: USB host (keyboard, usb_host_audio, usb_host_bulk)" sim_tests/boards/adafruit_fruit_jam/test_usb_host.mjs
+has fruitjam && node_test "Fruit Jam: Adafruit's adafruit_fruitjam library" sim_tests/boards/adafruit_fruit_jam/test_library.mjs
 if has feather; then
   node_test "LoRa and RFM69 between boards" sim_tests/lora/test_lora.mjs
   node_test "FeatherWings" sim_tests/featherwings/test_featherwings.mjs

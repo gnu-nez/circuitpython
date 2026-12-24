@@ -23,7 +23,8 @@ Fruit Jam: its TLV320 DAC and what the page hears	2
 Fruit Jam: the saves partition, the microSD card (automount at /sd, sdioio)	2
 Fruit Jam: its ESP32-C6 (adafruit_esp32spi, _airlift)	8
 Fruit Jam: picogame on the DVI framebuffer, picogame3d	6
-Fruit Jam: USB host (keyboard, usb_host_audio, usb_host_bulk)	10
+Fruit Jam: USB host (keyboard, usb_host_audio, usb_host_bulk)	12
+Fruit Jam: Adafruit's adafruit_fruitjam library	6
 JSPI: suspending where the VM can't pause	6
 LoRa and RFM69 between boards	6
 MCP server, end to end	145
