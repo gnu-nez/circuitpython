@@ -1560,7 +1560,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await waitFor(() => /typed '/.test(document.getElementById('console').textContent), null, 10000).catch(() => {});
     const typed = await page.evaluate(() => (document.getElementById('console').textContent.match(/typed .*/) || ['-'])[0]);
     await page.evaluate(() => { document.getElementById('code').value = [
-        'import array, usb.core, usb_host_audio',
+        'import array, time, usb.core, usb_host_audio',
         'm = usb.core.find(idVendor=0x239a, idProduct=0x8101)',
         'm.set_configuration()',
         'm.ctrl_transfer(0x01, 11, 1, 1, None)',
@@ -1568,11 +1568,13 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         'samples = array.array("h", [0] * 32000)',
         'with usb_host_audio.USBIn(m, 0x81, sample_rate=16000, max_packet_size=96) as u:',
         '    print("recording")',
+        '    time.sleep(1)',
         '    n = u.record(samples, len(samples))',
         'print("recorded", n, max(samples))'].join('\n'); });
     await page.click('#run');
     await waitFor(() => /recording/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
-    // (The line while it records: looked at until it says so, or the recording has ended.)
+    // (The line while it streams: looked at until it says so, or the recording has ended.  The program waits a second,
+    // streaming, before it records: without JSPI, as in Electron 33, record() runs to its end within one frame.)
     await waitFor(() => /microphone: streaming/.test(document.getElementById('fjUsb').textContent)
         || /recorded \d+/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
     const streaming = await page.evaluate(() => document.getElementById('fjUsb').textContent);
