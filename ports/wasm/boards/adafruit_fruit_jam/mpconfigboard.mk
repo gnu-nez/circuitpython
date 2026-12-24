@@ -18,10 +18,15 @@ CIRCUITPY_INTERNAL_MEMORY = 1
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiotap audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
-WASM_MODULES_ON = picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video usb_hid usb_midi usb_cdc async_spi picogame sdioio airlift
+WASM_MODULES_ON = picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video usb_hid usb_midi usb_cdc async_spi picogame sdioio airlift usb_host_audio usb_host_bulk
 
 # picogame as the real board builds it (CIRCUITPY_PICOGAME_FRAMEBUFFER, CIRCUITPY_PICOGAME3D): the RAM framebuffer
 # target over picodvi's scanout buffer, and picogame3d in float (the RP2350's Cortex-M33 has an FPU).
 WASM_PICOGAME_FRAMEBUFFER = 1
 WASM_PICOGAME3D = 1
 WASM_PICOGAME3D_FLOAT = 1
+
+# USB host as the real board has it: isochronous IN (PIO_USB_HOST_ISOCHRONOUS: the ring under usb_host_audio's
+# microphones), usb_host_bulk (CIRCUITPY_USB_HOST_BULK) and usb_host_audio (CIRCUITPY_USB_HOST_AUDIO), in
+# WASM_MODULES_ON above.
+CFLAGS += -DPIO_USB_HOST_ISOCHRONOUS=1

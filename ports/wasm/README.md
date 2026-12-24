@@ -127,7 +127,10 @@ Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 SMPS_MODE and VBUS_SENSE as CYW0-CYW2), `adafruit_fruit_jam` (an RP2350B: chips/rp2350's
 package B, GPIO0-47; its 8 MB PSRAM a second pool, port/rp2_psram_heap.c; its ESP32-C6
 running nina-fw 3.4.0, js/devices/esp32spi.mjs, reached by adafruit_esp32spi or by
-CircuitPython's own _airlift; picogame with its DVI framebuffer target and picogame3d).  Run
+CircuitPython's own _airlift; picogame with its DVI framebuffer target and picogame3d; its USB
+host with isochronous records, usb_host_audio and usb_host_bulk, and the page's usb option: a
+keyboard, typed on from the focused monitor, with a microphone or a bulk-streaming device,
+js/devices/usb_devices.mjs).  Run
 `tools/fetch_submodules.sh <target>` before a target's first build.
 Changing a module setting rebuilds what depends on it by itself.
 

@@ -57,6 +57,4 @@ raspberry_pi_pico2_w|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw soc
 pimoroni_galactic_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not simulated, a known gap (modules/network_sim/README.md: Raw sockets)
 pimoroni_cosmic_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not simulated, a known gap (modules/network_sim/README.md: Raw sockets)
 pimoroni_stellar_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: not simulated, a known gap (modules/network_sim/README.md: Raw sockets)
-adafruit_fruit_jam|missing|usb_host_audio|USB microphones on the USB host port: not in the simulator yet (to come)
-adafruit_fruit_jam|missing|usb_host_bulk|USB bulk input on the USB host port: not in the simulator yet (to come)
 adafruit_fruit_jam|setting|MICROPY_PY_LWIP_SOCK_RAW|the RP2 port's LWIP setting, read by nothing compiled: the Fruit Jam's firmware has no LWIP (its sockets go through the ESP32-C6, airlift)

@@ -9,7 +9,9 @@
 //   BUTTON1-3  GPIO0 (also BOOT), GPIO4, GPIO5: to ground, pulled up
 //   DVI        the HSTX's DVI port (GPIO12-19) and its monitor, whose EDID answers on the board's I2C bus (GPIO20 SDA,
 //              GPIO21 SCL) at 0x50: CircuitPython starts board.DISPLAY at boot when it does
-//   USB host   GPIO1 (D+), GPIO2 (D-), through the board's hub; its 5 V switch on GPIO11
+//   USB host   GPIO1 (D+), GPIO2 (D-), through the board's hub; its 5 V switch on GPIO11.  What's plugged in (the usb
+//              option): a keyboard (the page's, while the monitor has the focus), and a USB microphone (usb_host_audio)
+//              or a device streaming on a bulk endpoint (usb_host_bulk); js/devices/usb_devices.mjs
 //   audio      a TLV320DAC3100 (I2C 0x18, its RESET on PERIPH_RESET, GPIO22, with the ESP32-C6's), fed I2S (I2S_BCLK
 //              GPIO26, I2S_WS GPIO27, I2S_DIN GPIO24; I2S_MCLK GPIO25), to the headphone jack and the speaker: what
 //              the page hears of the I2S sound is what the DAC's registers let through (audioGain)
@@ -29,6 +31,7 @@ import { DVIMonitor, DviEdid } from '../devices/dvi_monitor.mjs';
 import { TLV320DAC3100 } from '../devices/tlv320dac3100.mjs';
 import { SlideSwitch } from '../devices/switch.mjs';
 import { Esp32Spi } from '../devices/esp32spi.mjs';
+import { UsbKeyboard, UsbMicrophone, UsbBulkSource } from '../devices/usb_devices.mjs';
 
 export const PINS = { led: 29, neopixel: 32, buttons: { BUTTON1: 0, BUTTON2: 4, BUTTON3: 5 }, sda: 20, scl: 21, usbPower: 11, periphReset: 22,
     i2sData: 24, i2sMclk: 25, i2sBclk: 26, i2sWs: 27, sdDetect: 33, sdSck: 34, sdMosi: 35, sdMiso: 36, sdCs: 39,
@@ -40,8 +43,10 @@ export const PINS = { led: 29, neopixel: 32, buttons: { BUTTON1: 0, BUTTON2: 4, 
  *   sdcard    a card in the microSD slot (its files: the drive's /.sdcard folder, which the page makes)
  *   monitor   the DVI monitor: 'hd' (1080p: the board starts at 720x400), 'vga' (4:3: 640x480), 'none' (no display
  *             at boot unless settings.toml's CIRCUITPY_PICODVI_ENABLE = "always")
+ *   usb       what's plugged into the USB host ports: 'keyboard', 'keyboard_mic' (and a microphone), 'keyboard_bulk'
+ *             (and a bulk-streaming device), 'none'
  */
-export function attachBoard(bus, { monitor = 'hd', headphones = false, sdcard = false } = {}) {
+export function attachBoard(bus, { monitor = 'hd', headphones = false, sdcard = false, usb = 'keyboard' } = {}) {
     const led = bus.addPinDevice(new LED(PINS.led, { activeLow: true }));
     const pixels = bus.addPinDevice(new NeoPixelStrip(PINS.neopixel, 5));
     const buttons = {};
@@ -55,7 +60,12 @@ export function attachBoard(bus, { monitor = 'hd', headphones = false, sdcard = 
     const esp32 = bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: PINS.espCs, busy: PINS.espBusy, reset: PINS.periphReset, gpio0: PINS.espIrq,
         clock: PINS.sck, uartTx: PINS.espTx, uartRx: PINS.espRx, firmware: '3.4.0', maxSockets: 6, irq: true,
         mac: [0x40, 0x4C, 0xCA, 0x12, 0x34, 0x56] })));
-    return { led, pixels, buttons, dvi, edid, dac, sdSlot, esp32 };
+    // The USB host ports' devices (addresses 1, 2, ... in this order).
+    const keyboard = usb === 'none' ? null : new UsbKeyboard();
+    const microphone = usb === 'keyboard_mic' ? new UsbMicrophone() : null;
+    const bulk = usb === 'keyboard_bulk' ? new UsbBulkSource() : null;
+    for (const d of [keyboard, microphone, bulk]) if (d) (bus.usbDevices ||= []).push(d);
+    return { led, pixels, buttons, dvi, edid, dac, sdSlot, esp32, keyboard, microphone, bulk };
 }
 
 /** How loud the page plays a sound by where it comes out (js/audio/sink.mjs): the I2S data pin's through the DAC, as

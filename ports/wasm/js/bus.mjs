@@ -873,11 +873,13 @@ export class HardwareBus {
                 if (setup[0] & 0x80) { const n = Math.min(len, r.length); this._bytes(ptr, n).set(r.slice(0, n)); return n; }
                 return len;
             },
+            // An IN poll: the packet's length, -1 (NAK), -2 (no such device), -3 (STALL).
             usbh_in: (daddr, ep, ptr, len) => {
                 const dev = (this.usbDevices || [])[daddr - 1];
                 if (!dev) return -2;
-                const r = dev.in(ep);
+                const r = dev.in(ep, len, this.now());
                 if (r === -1) return -1;
+                if (r === null) return -3;
                 const n = Math.min(len, r.length); this._bytes(ptr, n).set(r.slice(0, n)); return n;
             },
             usbh_out: (daddr, ep, ptr, len) => { const dev = (this.usbDevices || [])[daddr - 1]; return dev ? (dev.out(ep, Array.from(this._bytes(ptr, len))), len) : -2; },

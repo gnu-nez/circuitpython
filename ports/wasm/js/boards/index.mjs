@@ -168,11 +168,11 @@ export const BOARDS = [
         name: 'Adafruit Fruit Jam',
         maker: 'Adafruit',
         chip: 'RP2350B',
-        summary: 'Mini computer: DVI video out (board.DISPLAY at boot), 8 MB PSRAM, USB host, TLV320 audio (headphones, speaker), microSD card (mounted at /sd), 2 MB saves partition, ESP32-C6 Wi-Fi co-processor, five NeoPixels, three buttons, red LED',
+        summary: 'Mini computer: DVI video out (board.DISPLAY at boot), 8 MB PSRAM, USB host (a keyboard, a microphone, bulk streams), TLV320 audio (headphones, speaker), microSD card (mounted at /sd), 2 MB saves partition, ESP32-C6 Wi-Fi co-processor, five NeoPixels, three buttons, red LED',
         features: ['fruit jam', 'rp2350', 'rp2350b', 'dvi', 'hdmi', 'video', 'display', 'picodvi', 'psram', 'usb host',
             'neopixels', 'buttons', 'led', 'i2c', 'stemma qt', 'rp2pio', 'pio', 'speaker', 'audio', 'headphones', 'i2s', 'tlv320',
             'sd card', 'microsd', 'sdioio', 'sdcardio', 'saves', 'wifi', 'esp32', 'esp32-c6', 'airlift', 'nina-fw', 'network',
-            'picogame', 'picogame3d', 'games', '3d'],
+            'picogame', 'picogame3d', 'games', '3d', 'usb keyboard', 'usb microphone', 'usb_host_audio', 'usb_host_bulk'],
         wasm: ['build-adafruit_fruit_jam-browser/circuitpython.wasm'],
         module: 'js/boards/adafruit_fruit_jam.mjs',
         ui: 'js/ui/boards/adafruit_fruit_jam.mjs',
@@ -180,6 +180,9 @@ export const BOARDS = [
         options: {
             monitor: { label: 'Monitor', default: 'hd',
                 choices: { hd: '1080p monitor (the board starts at 720x400)', vga: '4:3 monitor (640x480)', none: 'No monitor' } },
+            usb: { label: 'USB host', default: 'keyboard',
+                choices: { keyboard: 'A keyboard', keyboard_mic: 'A keyboard and a USB microphone', keyboard_bulk: 'A keyboard and a bulk-streaming device',
+                    none: 'Nothing plugged in' } },
         },
         demoBase: 'boards/adafruit_fruit_jam/demos/',
         demos: {

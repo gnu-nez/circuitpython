@@ -383,9 +383,26 @@ WASM_USB_DEVICE_SIM = 1
 endif
 
 # usb_host (usb_host.Port: PIO USB on the RP2 boards), over the stack above and the port's Port (the RP2's rules).
+# Isochronous IN transfers come in records (CIRCUITPY_USB_HOST_ISO_RECORDS, ports/raspberrypi/mpconfigport.h), into a
+# ring only a board built with PIO_USB_HOST_ISOCHRONOUS has (the Fruit Jam's mpconfigboard.mk).
 ifneq ($(filter usb_host,$(WASM_MODULES_ON)),)
-CFLAGS += -DCIRCUITPY_USB_HOST=1
+CFLAGS += -DCIRCUITPY_USB_HOST=1 -DCIRCUITPY_USB_HOST_ISO_RECORDS=1
 SRC_C += shared-bindings/usb_host/__init__.c shared-bindings/usb_host/Port.c common-hal/usb_host/Port.c
+endif
+
+# usb_host_audio (USB microphones on the host port: CircuitPython's binding and shared module, over the simulated
+# host's isochronous ring) and usb_host_bulk (bulk IN streams: CircuitPython's binding over the port's InStream, as the
+# RP2's on Pico-PIO-USB's bulk stream), built on request for the boards whose real firmware has them (the Fruit Jam's
+# CIRCUITPY_USB_HOST_AUDIO and CIRCUITPY_USB_HOST_BULK).
+ifneq ($(filter usb_host_audio,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_USB_HOST_AUDIO=1
+SRC_C += shared-bindings/usb_host_audio/__init__.c shared-bindings/usb_host_audio/USBIn.c \
+	shared-module/usb_host_audio/__init__.c shared-module/usb_host_audio/USBIn.c
+endif
+ifneq ($(filter usb_host_bulk,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_USB_HOST_BULK=1
+SRC_C += shared-bindings/usb_host_bulk/__init__.c shared-bindings/usb_host_bulk/InStream.c \
+	common-hal/usb_host_bulk/__init__.c common-hal/usb_host_bulk/InStream.c
 endif
 
 # max3421e (a MAX3421E USB host chip on SPI: CircuitPython's binding and shared module), over the stack above; the

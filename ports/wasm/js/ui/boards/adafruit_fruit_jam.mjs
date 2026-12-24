@@ -5,10 +5,13 @@
 // js/ui/boards/adafruit_fruit_jam.mjs — the Adafruit Fruit Jam's page: the monitor on its DVI port (the board's picture
 // at the mode's own output size, 720x400 or 640x480, which the browser scales as a monitor would; "no signal" without
 // one), and the board from above: its five NeoPixels, the red LED, the three buttons (click and hold), its connectors;
-// the microSD card (in the slot or out; files put on it while it's out, as at a computer).
+// the microSD card (in the slot or out; files put on it while it's out, as at a computer).  The USB keyboard on the
+// host port is the page's while the monitor has the focus: each key's place (KeyboardEvent.code) as its HID usage,
+// held keys reported as a keyboard reports them; the focus gone, every key is let go.
 
 import { PINS } from '../../boards/adafruit_fruit_jam.mjs';
 import { DVI_SCREEN, MONITORS, dviPixelOf } from '../../devices/dvi_monitor.mjs';
+import { hidOf } from '../../devices/usb_devices.mjs';
 
 const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
 
@@ -26,7 +29,8 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
         <text x="${x0 + 345 + i * 46}" y="${y0 + bh - 9}" text-anchor="middle" class="fj-label">${i + 1}</text></g>`).join('');
     boardArea.append(html(`<div id="boardWrap" style="flex-direction:column;align-items:center;gap:8px">
       <div style="display:flex;flex-direction:column;align-items:center">
-        <canvas id="fjScreen" width="${SW}" height="${SH}" style="width:100%;max-width:720px;background:#000;border:10px solid #222;border-radius:6px" aria-label="The monitor on the Fruit Jam's DVI port"></canvas>
+        <style>#fjScreen:focus-visible, #fjScreen.typing { outline: 3px solid #4a90d9; outline-offset: 2px; }</style>
+        <canvas id="fjScreen" width="${SW}" height="${SH}" tabindex="0" style="width:100%;max-width:720px;background:#000;border:10px solid #222;border-radius:6px" aria-label="The monitor on the Fruit Jam's DVI port; with the focus, keys go to the USB keyboard"></canvas>
         <div class="muted" style="font-size:12px" id="fjMonitor"></div></div>
       <svg id="fjView" viewBox="0 0 ${W} ${H}" style="width:100%;max-width:640px" role="img" aria-label="Adafruit Fruit Jam, seen from above">
         <style>
@@ -58,6 +62,8 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
       <div class="muted" style="font-size:12px">click and hold a button · the NeoPixels and the red LED are live · the monitor shows the DVI port's picture</div></div>`));
     controls.append(html(`<span class="muted">Wi-Fi</span>
       <div class="row"><span id="fjWifi" style="font-size:13px"></span></div>
+      <span class="muted">USB host</span>
+      <div class="row"><span id="fjUsb" style="font-size:13px"></span></div>
       <span class="muted">Audio</span>
       <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span id="fjAudio" style="font-size:13px"></span>
@@ -110,7 +116,8 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
     };
     const level = (o) => (o.on ? `${o.db.toFixed(1)} dB` : 'off');
     const kind = dev.edid?.kind;
-    $('fjMonitor').textContent = kind ? `${MONITORS[kind].name}: the board chose its mode at boot` : 'no monitor (settings.toml\'s CIRCUITPY_PICODVI_ENABLE = "always" starts the display anyway)';
+    const typeHint = dev.keyboard ? ' · click the monitor to type on the USB keyboard' : '';
+    $('fjMonitor').textContent = (kind ? `${MONITORS[kind].name}: the board chose its mode at boot` : 'no monitor (settings.toml\'s CIRCUITPY_PICODVI_ENABLE = "always" starts the display anyway)') + typeHint;
     for (const el of document.querySelectorAll('#fjView .fj-button')) {
         const b = dev.buttons[el.dataset.name];
         const down = () => { b.press(); el.classList.add('down'); };
@@ -120,6 +127,36 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
         el.addEventListener('pointercancel', up);
     }
     const screen = $('fjScreen'), ctx = screen.getContext('2d');
+    // The USB keyboard: keys on the focused monitor, as their HID usages (a key the keyboard hasn't: the browser's).
+    if (dev.keyboard) {
+        const kb = dev.keyboard;
+        const key = (e, down) => {
+            const h = hidOf(e.code);
+            if (!h) return;
+            if (e.code !== 'Tab') e.preventDefault();       // (Tab still moves the focus on: no trap)
+            if (e.repeat) return;
+            if (down) kb.down(h.key || 0, h.modifier || 0);
+            else kb.up(h.key || 0, h.modifier || 0);
+        };
+        screen.addEventListener('keydown', (e) => key(e, true));
+        screen.addEventListener('keyup', (e) => key(e, false));
+        screen.addEventListener('focus', () => screen.classList.add('typing'));
+        screen.addEventListener('blur', () => { screen.classList.remove('typing'); kb.releaseAll(); });
+        screen.addEventListener('pointerdown', () => screen.focus());
+    }
+    const usbLine = () => {
+        const parts = [];
+        if (dev.keyboard) parts.push(document.activeElement === screen ? 'keyboard: typing' : 'keyboard (click the monitor to type)');
+        if (dev.microphone) {
+            const m = dev.microphone;
+            parts.push(m.streaming ? `microphone: streaming ${m.rate / 1000} kHz` : 'microphone: idle');
+        }
+        if (dev.bulk) {
+            const b = dev.bulk;
+            parts.push(b.halted ? 'bulk device: halted' : b.running ? `bulk device: streaming, ${Math.round(b.sent / 1024)} KB sent` : 'bulk device: idle');
+        }
+        return parts.join(' · ') || 'nothing plugged in';
+    };
     let image = null;
     let shown = -1;
     // The picture at the mode's output size: each output pixel from the framebuffer pixel under it (a 320x240
@@ -150,13 +187,17 @@ export function mount({ board, dev, boardArea, controls, lower, params }) {
     return {
         state: () => ({ led: dev.led.on, sdcard: slotIn(), onCard }),
         api: { card: (inSlot) => setCard(inSlot), cardFile: (name, bytes) => putOnCard(name, bytes) },
-        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live. Audio: the TLV320DAC3100 plays I2S sound (audiobusio.I2SOut on I2S_BCLK, I2S_WS, I2S_DIN) once a program sets it up (adafruit_tlv320, or the Fruit Jam library\'s Peripherals); the Audio line shows each output\'s level, and the page plays what it lets through. The DVI port\'s own sound (supervisor.runtime.audio, at 640x480) plays as it is. The microSD card (below): CircuitPython mounts it at /sd when it\'s in the slot; sdioio.SDCard reads it over SDIO with settings.toml\'s CIRCUITPY_SDCARD_USB = false. Wi-Fi: the ESP32-C6 runs nina-fw (adafruit_esp32spi with board.ESP_CS, ESP_BUSY, ESP_RESET, or through CircuitPython\'s _airlift); it reaches the network through the Network card (the wifi_quote demo). picogame draws straight into the DVI framebuffer (picogame.Framebuffer), with picogame3d for raycasting, Mode 7 and polygons (the picogame_maze demo).',
+        // The page's keys: none of the board's own (the USB keyboard's are the monitor's listeners above, which take
+        // a held key's repeats too, so a held arrow doesn't scroll the page).
+        key() { return false; },
+        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live. Audio: the TLV320DAC3100 plays I2S sound (audiobusio.I2SOut on I2S_BCLK, I2S_WS, I2S_DIN) once a program sets it up (adafruit_tlv320, or the Fruit Jam library\'s Peripherals); the Audio line shows each output\'s level, and the page plays what it lets through. The DVI port\'s own sound (supervisor.runtime.audio, at 640x480) plays as it is. The microSD card (below): CircuitPython mounts it at /sd when it\'s in the slot; sdioio.SDCard reads it over SDIO with settings.toml\'s CIRCUITPY_SDCARD_USB = false. Wi-Fi: the ESP32-C6 runs nina-fw (adafruit_esp32spi with board.ESP_CS, ESP_BUSY, ESP_RESET, or through CircuitPython\'s _airlift); it reaches the network through the Network card (the wifi_quote demo). picogame draws straight into the DVI framebuffer (picogame.Framebuffer), with picogame3d for raycasting, Mode 7 and polygons (the picogame_maze demo). USB host (the USB host option): a keyboard (click the monitor, then type: the REPL gets the keys, and programs can read it with usb.core), and a USB microphone (usb_host_audio.USBIn: a 440 Hz tone at 16 or 48 kHz) or a device streaming on a bulk endpoint (usb_host_bulk.InStream: a counting pattern at 256 kB/s once its vendor request starts it).',
         update() {
             if (dev.dvi && dev.dvi.frames !== shown) {
                 shown = dev.dvi.frames;
                 paint();
             }
             $('fjLed').setAttribute('opacity', dev.led.on ? '0.8' : '0');
+            $('fjUsb').textContent = usbLine();
             $('fjCard').setAttribute('opacity', slotIn() ? '1' : '0');
             if (dev.esp32) {
                 const e = dev.esp32;

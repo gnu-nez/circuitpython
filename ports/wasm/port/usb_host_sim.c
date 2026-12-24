@@ -6,15 +6,39 @@
 // Control and OUT transfers complete at once; an IN transfer the device has nothing for stays pending, as a NAKed
 // interrupt endpoint does, and completes from the background task when it has (wasm_usb_host_task); aborting
 // removes it (Device.c's timeouts, USBTimeoutError).  Devices are mounted when a Port starts (tuh_mount_cb).
+// An isochronous IN endpoint (a microphone's, usb_host_audio) is polled once a 1 ms frame into a ring of records, as
+// Pico-PIO-USB with PIO_USB_HOST_ISOCHRONOUS does on the RP2 boards (CIRCUITPY_USB_HOST_ISO_RECORDS); usb_host_bulk's
+// streams are polled from the same task (common-hal/usb_host_bulk/InStream.c).
 #include <string.h>
 #include "py/misc.h"
 #include "tusb_config.h"
 #include "lib/tinyusb/src/host/usbh.h"
 #include "lib/tinyusb/src/class/hid/hid_host.h"
 #include "port/hw_imports.h"
+#include "supervisor/shared/tick.h"
 
 static bool usbh_inited = false;
 static uint8_t usbh_count = 0;
+// The root port, as usb.core's Device.bus and usb_host_bulk see it: the RP2's PIO USB host is TinyUSB's port 1
+// (CIRCUITPY_USB_HOST_INSTANCE 1); the MAX3421E's, the one it starts (tuh_rhport_init).
+static uint8_t usbh_rhport = BOARD_TUH_RHPORT;
+
+// The endpoints opened (tuh_edpt_open): their type and packet size.
+typedef struct {
+    uint8_t daddr, ep_addr, attributes;
+    uint16_t mps;
+} edpt_t;
+static edpt_t edpts[16];
+static uint8_t edpt_count = 0;
+
+static const edpt_t *edpt_find(uint8_t daddr, uint8_t ep_addr) {
+    for (uint8_t i = 0; i < edpt_count; i++) {
+        if (edpts[i].daddr == daddr && edpts[i].ep_addr == ep_addr) {
+            return &edpts[i];
+        }
+    }
+    return NULL;
+}
 
 typedef struct {
     bool used;
@@ -119,7 +143,10 @@ uint8_t tuh_hid_parse_report_descriptor(tuh_hid_report_info_t *report_info_arr, 
     return 0;
 }
 
-void wasm_usb_host_start(void) {
+static void iso_stop(void);
+
+void wasm_usb_host_start(uint8_t rhport) {
+    usbh_rhport = rhport;
     #if CIRCUITPY_USB_KEYBOARD_WORKFLOW
     // (Its input buffer, as usb_init does at a board's start: supervisor/shared/usb/usb.c.)
     extern void usb_keyboard_init(void);
@@ -145,10 +172,236 @@ void wasm_usb_host_stop(void) {
     usbh_inited = false;
     usbh_count = 0;
     memset(pending, 0, sizeof(pending));
+    edpt_count = 0;
+    iso_stop();
 }
+
+#if CIRCUITPY_USB_HOST_ISO_RECORDS
+// The isochronous ring (Pico-PIO-USB's pio_usb_host.c, iso_ring_*): records of a little-endian uint16 length and a
+// packet's payload, 0xffff (no payload) where packets were lost; the oldest records dropped to make room.  The endpoint
+// whose transfer was queued last is polled once a frame, until it doesn't answer for 32 frames (its alternate setting
+// 0); a queued transfer gets as many whole records as fit and completes with them.  The ring is the Port's (its
+// settings.toml CIRCUITPY_USB_HOST_ISO_BUFFER_SIZE one, or a stream's claimed one, common-hal/usb_host/Port.c).
+static uint8_t *iso_ring;               // NULL: no ring
+static uint32_t iso_mask, iso_head, iso_count;
+static bool iso_lost, iso_polling, iso_has_xfer;
+static uint8_t iso_silent, iso_daddr, iso_ep;
+static uint16_t iso_mps;
+static uint64_t iso_frame;              // the last frame polled (supervisor ms)
+static tuh_xfer_t iso_xfer;
+
+static void iso_copy_in(const uint8_t *src, uint32_t len) {
+    for (uint32_t i = 0; i < len; i++) {
+        iso_ring[(iso_head + iso_count + i) & iso_mask] = src[i];
+    }
+    iso_count += len;
+}
+
+static void iso_copy_out(uint8_t *dst, uint32_t len) {
+    for (uint32_t i = 0; i < len; i++) {
+        if (dst) {
+            dst[i] = iso_ring[(iso_head + i) & iso_mask];
+        }
+    }
+    iso_head = (iso_head + len) & iso_mask;
+    iso_count -= len;
+}
+
+// The length of the record at the head, its header included.
+static uint32_t iso_head_len(void) {
+    uint16_t v = iso_ring[iso_head] | (iso_ring[(iso_head + 1) & iso_mask] << 8);
+    return v == 0xffff ? 2 : v + 2u;
+}
+
+// The oldest record dropped, and a lost marker in its place (unless one is there).
+static void iso_drop_oldest(void) {
+    if (iso_count < 2 || iso_head_len() > iso_count) {
+        iso_count = 0;
+        iso_lost = true;
+        return;
+    }
+    if (iso_head_len() == 2) {
+        iso_copy_out(NULL, 2);
+        if (iso_count < 2 || iso_head_len() > iso_count) {
+            iso_count = 0;
+            iso_lost = true;
+            return;
+        }
+    }
+    iso_copy_out(NULL, iso_head_len());
+    iso_head = (iso_head - 2) & iso_mask;
+    iso_count += 2;
+    iso_ring[iso_head] = 0xff;
+    iso_ring[(iso_head + 1) & iso_mask] = 0xff;
+}
+
+static void iso_receive(int32_t len, const uint8_t *data) {
+    static const uint8_t lost_marker[2] = { 0xff, 0xff };
+    if (len < 0) {
+        if (++iso_silent >= 32) {
+            iso_polling = false;            // the device stopped streaming: a transfer queued now fails
+        }
+        len = 0;
+    } else {
+        iso_silent = 0;
+    }
+    if (iso_lost) {
+        while (iso_count + 2 > iso_mask + 1) {
+            iso_drop_oldest();
+        }
+        iso_copy_in(lost_marker, 2);
+        iso_lost = false;
+    }
+    if (len > 0) {
+        while (iso_count + 2 + (uint32_t)len > iso_mask + 1) {
+            iso_drop_oldest();
+        }
+        uint8_t header[2] = { (uint8_t)len, (uint8_t)(len >> 8) };
+        iso_copy_in(header, 2);
+        iso_copy_in(data, (uint32_t)len);
+    }
+    if (!iso_has_xfer) {
+        return;
+    }
+    // As many whole records as fit in the transfer's buffer.
+    while (iso_count >= 2) {
+        uint32_t rec = iso_head_len();
+        if (rec > iso_count) {
+            break;
+        }
+        if (rec > iso_xfer.buflen) {
+            iso_copy_out(NULL, rec);        // it can never fit
+            iso_lost = true;
+            continue;
+        }
+        if (iso_xfer.actual_len + rec > iso_xfer.buflen) {
+            break;
+        }
+        iso_copy_out(iso_xfer.buffer + iso_xfer.actual_len, rec);
+        iso_xfer.actual_len += rec;
+    }
+    if (iso_xfer.actual_len > 0) {
+        tuh_xfer_t done = iso_xfer;
+        iso_has_xfer = false;
+        finish(&done, XFER_RESULT_SUCCESS, done.actual_len);
+    }
+}
+
+// The frames gone by since the last poll, each polled (a frame's packet: hw_usbh_in, -1 when the device doesn't
+// answer); a transfer queued for an endpoint no longer polled fails.
+static void iso_poll(void) {
+    uint64_t now = supervisor_ticks_ms64();
+    if (!iso_polling) {
+        if (iso_has_xfer) {
+            tuh_xfer_t done = iso_xfer;
+            iso_has_xfer = false;
+            finish(&done, XFER_RESULT_FAILED, 0);
+        }
+        return;
+    }
+    uint64_t frames = now - iso_frame;
+    iso_frame = now;
+    if (frames > 1024) {
+        frames = 1024;                      // (older packets would have been dropped from the ring anyway)
+        iso_lost = true;
+    }
+    uint8_t packet[1024];
+    for (uint64_t f = 0; f < frames && iso_polling; f++) {
+        int32_t n = hw_usbh_in(iso_daddr, iso_ep, packet, iso_mps < sizeof(packet) ? iso_mps : sizeof(packet));
+        if (n < -1) {
+            iso_polling = false;            // the device is gone
+            break;
+        }
+        iso_receive(n, packet);
+    }
+}
+
+static void iso_stop(void) {
+    iso_polling = false;
+    iso_has_xfer = false;
+}
+
+// Pico-PIO-USB's pio_usb_host_set_iso_ring: refused while an endpoint is polled into the ring; NULL and 0 for none; a
+// power of two of at least 2048 bytes.
+bool wasm_usb_host_set_iso_ring(uint8_t *buffer, uint32_t size) {
+    if (iso_polling) {
+        return false;
+    }
+    if (buffer == NULL) {
+        if (size != 0) {
+            return false;
+        }
+        iso_ring = NULL;
+        iso_mask = 0;
+        return true;
+    }
+    if (size < 2048 || (size & (size - 1))) {
+        return false;
+    }
+    iso_ring = buffer;
+    iso_mask = size - 1;
+    iso_head = 0;
+    iso_count = 0;
+    iso_lost = false;
+    return true;
+}
+
+// An isochronous IN transfer queued (with a ring): its endpoint polled from now on, into the ring emptied (a newer
+// endpoint takes the ring from an older one, whose transfer fails).
+static bool iso_queue(tuh_xfer_t *xfer, const edpt_t *e) {
+    if (iso_has_xfer && (iso_daddr != xfer->daddr || iso_ep != xfer->ep_addr)) {
+        tuh_xfer_t done = iso_xfer;
+        iso_has_xfer = false;
+        finish(&done, XFER_RESULT_FAILED, 0);
+    }
+    if (!iso_polling || iso_daddr != xfer->daddr || iso_ep != xfer->ep_addr) {
+        iso_daddr = xfer->daddr;
+        iso_ep = xfer->ep_addr;
+        iso_mps = e->mps;
+        iso_frame = supervisor_ticks_ms64();
+        iso_head = 0;
+        iso_count = 0;
+        iso_lost = false;
+        iso_silent = 0;
+        iso_polling = true;
+    }
+    iso_xfer = *xfer;
+    iso_xfer.actual_len = 0;
+    iso_has_xfer = true;
+    return true;
+}
+#else
+static void iso_stop(void) {
+}
+#endif
+
+// A request that may change or remove the device's endpoints (SET_CONFIGURATION, SET_INTERFACE): the host stops
+// polling its isochronous endpoint into the ring first (Pico-PIO-USB's pio_usb_host_send_setup).  (Its bulk streams:
+// usb.core stops them itself, shared-module/usb/core/Device.c.)
+static void reconfigures(uint8_t daddr, const uint8_t *setup) {
+    #if CIRCUITPY_USB_HOST_ISO_RECORDS
+    if ((setup[0] & 0x60) == 0 && (setup[1] == TUSB_REQ_SET_CONFIGURATION || setup[1] == TUSB_REQ_SET_INTERFACE) &&
+        iso_polling && iso_daddr == daddr) {
+        iso_polling = false;
+    }
+    #else
+    (void)daddr;
+    (void)setup;
+    #endif
+}
+
+#if CIRCUITPY_USB_HOST_BULK
+void wasm_usb_host_bulk_poll(void);         // common-hal/usb_host_bulk/InStream.c
+#endif
 
 // Pending IN transfers: completed when the device has data (a key pressed).
 void wasm_usb_host_task(void) {
+    #if CIRCUITPY_USB_HOST_ISO_RECORDS
+    iso_poll();
+    #endif
+    #if CIRCUITPY_USB_HOST_BULK
+    wasm_usb_host_bulk_poll();
+    #endif
     // The keyboard workflow's reports (an armed HID interface), as TinyUSB's HID host delivers them.
     for (uint8_t h = 0; h < hid_count; h++) {
         if (!hid_itfs[h].armed || hid_itfs[h].ep_in == 0) {
@@ -259,14 +512,27 @@ bool tuh_bus_info_get(uint8_t daddr, tuh_bus_info_t *bus_info) {
         return false;
     }
     memset(bus_info, 0, sizeof(*bus_info));
-    bus_info->rhport = BOARD_TUH_RHPORT;
+    bus_info->rhport = usbh_rhport;
     bus_info->speed = TUSB_SPEED_FULL;          // (PIO USB and the MAX3421E: full speed)
     return true;
 }
 
 bool tuh_edpt_open(uint8_t daddr, tusb_desc_endpoint_t const *desc_ep) {
-    (void)desc_ep;
-    return tuh_ready(daddr);
+    if (!tuh_ready(daddr)) {
+        return false;
+    }
+    edpt_t e = { .daddr = daddr, .ep_addr = desc_ep->bEndpointAddress, .attributes = desc_ep->bmAttributes.xfer,
+                 .mps = tu_edpt_packet_size(desc_ep) };
+    for (uint8_t i = 0; i < edpt_count; i++) {
+        if (edpts[i].daddr == daddr && edpts[i].ep_addr == e.ep_addr) {
+            edpts[i] = e;
+            return true;
+        }
+    }
+    if (edpt_count < MP_ARRAY_SIZE(edpts)) {
+        edpts[edpt_count++] = e;
+    }
+    return true;
 }
 
 bool tuh_edpt_close(uint8_t daddr, uint8_t ep_addr) {
@@ -276,6 +542,12 @@ bool tuh_edpt_close(uint8_t daddr, uint8_t ep_addr) {
 
 bool tuh_edpt_abort_xfer(uint8_t daddr, uint8_t ep_addr) {
     bool any = false;
+    #if CIRCUITPY_USB_HOST_ISO_RECORDS
+    if (iso_has_xfer && iso_daddr == daddr && iso_ep == ep_addr) {
+        iso_has_xfer = false;               // (the endpoint is still polled into the ring)
+        any = true;
+    }
+    #endif
     for (size_t i = 0; i < MP_ARRAY_SIZE(pending); i++) {
         if (pending[i].used && pending[i].xfer.daddr == daddr && pending[i].xfer.ep_addr == ep_addr) {
             pending[i].used = false;
@@ -294,6 +566,12 @@ bool tuh_edpt_xfer(tuh_xfer_t *xfer) {
         finish(xfer, n < 0 ? XFER_RESULT_STALLED : XFER_RESULT_SUCCESS, n < 0 ? 0 : (uint32_t)n);
         return true;
     }
+    #if CIRCUITPY_USB_HOST_ISO_RECORDS
+    const edpt_t *e = edpt_find(xfer->daddr, xfer->ep_addr);
+    if (e != NULL && e->attributes == TUSB_XFER_ISOCHRONOUS && iso_ring != NULL) {
+        return iso_queue(xfer, e);
+    }
+    #endif
     int32_t n = hw_usbh_in(xfer->daddr, xfer->ep_addr, xfer->buffer, xfer->buflen);
     if (n != -1) {
         finish(xfer, n < 0 ? XFER_RESULT_STALLED : XFER_RESULT_SUCCESS, n < 0 ? 0 : (uint32_t)n);
@@ -313,9 +591,8 @@ bool tuh_edpt_xfer(tuh_xfer_t *xfer) {
 // chip's driver, TinyUSB's hcd_max3421.c, is what the simulator's layer stands for): tuh_init (inline) starts the host,
 // tuh_task (inline) runs its task, the interrupt handler has no chip interrupt to serve.
 bool tuh_rhport_init(uint8_t rhport, const tusb_rhport_init_t *rh_init) {
-    (void)rhport;
     (void)rh_init;
-    wasm_usb_host_start();
+    wasm_usb_host_start(rhport);
     return true;
 }
 
@@ -349,6 +626,7 @@ bool tuh_configuration_set(uint8_t daddr, uint8_t config_num, tuh_xfer_cb_t comp
         return false;
     }
     uint8_t setup[8] = { 0x00, TUSB_REQ_SET_CONFIGURATION, config_num, 0, 0, 0, 0, 0 };
+    reconfigures(daddr, setup);
     int32_t n = hw_usbh_ctrl(daddr, setup, NULL, 0);
     tuh_xfer_t x = { .daddr = daddr, .ep_addr = 0, .complete_cb = complete_cb, .user_data = user_data };
     finish(&x, n < 0 ? XFER_RESULT_STALLED : XFER_RESULT_SUCCESS, 0);
@@ -358,6 +636,9 @@ bool tuh_configuration_set(uint8_t daddr, uint8_t config_num, tuh_xfer_cb_t comp
 bool tuh_control_xfer(tuh_xfer_t *xfer) {
     if (!tuh_ready(xfer->daddr)) {
         return false;
+    }
+    if (xfer->setup) {
+        reconfigures(xfer->daddr, (const uint8_t *)xfer->setup);
     }
     int32_t n = hw_usbh_ctrl(xfer->daddr, (const uint8_t *)xfer->setup, xfer->buffer,
         xfer->setup ? xfer->setup->wLength : 0);

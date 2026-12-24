@@ -1539,6 +1539,49 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     await page.evaluate(() => localStorage.clear());
 }
 
+// 45e. The Fruit Jam's USB host (?usb=keyboard_mic: a keyboard and a microphone): the monitor clicked, keys typed on
+// the page go to the USB keyboard (Shift held over H, then I, Enter: input() gets "Hi" through the keyboard workflow),
+// and the USB host line says so; a program recording from the microphone (usb_host_audio) shows it streaming there.
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam&usb=keyboard_mic`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
+    const before = await page.evaluate(() => document.getElementById('fjUsb').textContent);
+    await page.evaluate(() => { document.getElementById('code').value = 'print("ready")\ns = input()\nprint("typed", repr(s))\n'; });
+    await page.click('#run');
+    await waitFor(() => /ready/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    await page.click('#fjScreen');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('KeyH', { delay: 40 });
+    await page.keyboard.up('Shift');
+    await page.keyboard.press('KeyI', { delay: 40 });
+    await page.waitForTimeout(100);
+    const typing = await page.evaluate(() => document.getElementById('fjUsb').textContent);
+    await page.keyboard.press('Enter', { delay: 40 });
+    await waitFor(() => /typed '/.test(document.getElementById('console').textContent), null, 10000).catch(() => {});
+    const typed = await page.evaluate(() => (document.getElementById('console').textContent.match(/typed .*/) || ['-'])[0]);
+    await page.evaluate(() => { document.getElementById('code').value = [
+        'import array, usb.core, usb_host_audio',
+        'm = usb.core.find(idVendor=0x239a, idProduct=0x8101)',
+        'm.set_configuration()',
+        'm.ctrl_transfer(0x01, 11, 1, 1, None)',
+        'm.ctrl_transfer(0x22, 0x01, 0x0100, 0x81, (16000).to_bytes(3, "little"))',
+        'samples = array.array("h", [0] * 32000)',
+        'with usb_host_audio.USBIn(m, 0x81, sample_rate=16000, max_packet_size=96) as u:',
+        '    print("recording")',
+        '    n = u.record(samples, len(samples))',
+        'print("recorded", n, max(samples))'].join('\n'); });
+    await page.click('#run');
+    await waitFor(() => /recording/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    await page.waitForTimeout(600);
+    const streaming = await page.evaluate(() => document.getElementById('fjUsb').textContent);
+    await shot('45e-fruit-jam-usb.png');
+    await waitFor(() => /recorded \d+/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const recorded = await page.evaluate(() => (document.getElementById('console').textContent.match(/recorded .*/) || ['-'])[0]);
+    check(/keyboard \(click the monitor to type\) · microphone: idle/.test(before) && /keyboard: typing/.test(typing) && typed === "typed 'Hi'"
+        && /microphone: streaming 16 kHz/.test(streaming) && /recorded 32000 16384/.test(recorded),
+        `the Fruit Jam's USB host: "${before}"; the monitor clicked and keys typed: "${typing}", ${typed}; recording: "${streaming}", ${recorded}`);
+}
+
 // 41. The logic analyzer's directives and filter: a program's comments set CH1 to SDA (without
 // starting), a filter (reads from 0x19) and a span, start before an I2C read, mark after it, write
 // to 0x42 (no device) and stop; a misplaced directive warns in the console.  > goes to the match
