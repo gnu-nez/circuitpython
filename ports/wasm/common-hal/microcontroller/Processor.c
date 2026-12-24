@@ -26,7 +26,11 @@
 #include <stdio.h>
 #include <string.h>
 
-static uint32_t _cpu_frequency = 100000000;  // 100 MHz default
+// The chip's clock at power-on (chips/<chip>/chip.h); the generic board's, 100 MHz.
+#ifndef CHIP_CPU_FREQUENCY_HZ
+#define CHIP_CPU_FREQUENCY_HZ (100000000)
+#endif
+static uint32_t _cpu_frequency = CHIP_CPU_FREQUENCY_HZ;
 static bool _freq_note_shown = false;
 
 float common_hal_mcu_processor_get_temperature(void) {

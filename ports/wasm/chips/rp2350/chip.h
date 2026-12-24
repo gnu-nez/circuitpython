@@ -8,6 +8,9 @@
 // microcontroller.cpu.uid's length (and the USB serial number's): the unique board ID (ports/raspberrypi: PICO_UNIQUE_BOARD_ID_SIZE_BYTES, 8).
 #define CHIP_UID_LENGTH 8
 
+// microcontroller.cpu.frequency at power-on: ports/raspberrypi: clock_get_hz(clk_sys), the SDK's SYS_CLK_HZ (150 MHz).
+#define CHIP_CPU_FREQUENCY_HZ (150000000)
+
 // Through a chip reset (port/chip_reset.c): RP2350: sleep_memory in .uninitialized RAM (with its check), kept through every reset; the always-on timer starts again at 0, 2000-01-01.
 #define CHIP_SLEEP_MEMORY_KEPT(kind) (1)
 // alarm.sleep_memory's length, bytes: ports/raspberrypi's SLEEP_MEMORY_LENGTH.

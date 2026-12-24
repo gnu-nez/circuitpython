@@ -20,6 +20,9 @@
 
 // microcontroller.cpu.uid's length (and the USB serial number's): the chip's base MAC (ports/espressif: 6, esp_efuse_mac_get_default): the same bytes as the Wi-Fi station MAC.
 #define CHIP_UID_LENGTH 6
+
+// microcontroller.cpu.frequency at power-on: ports/espressif: CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240 (esp-idf-config/sdkconfig-esp32s2.defaults).
+#define CHIP_CPU_FREQUENCY_HZ (240000000)
 #define CHIP_UID_IS_BASE_MAC 1
 
 // Through a chip reset (port/chip_reset.c): An ESP32-S2's (ports/espressif/common-hal/alarm/SleepMemory.c): the RTC domain, so sleep_memory, RTC memory and the time, survives a software reset, the watchdog and a deep-sleep wake, not the RESET button (an EN reset).

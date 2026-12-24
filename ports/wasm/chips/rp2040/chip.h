@@ -9,6 +9,9 @@
 // microcontroller.cpu.uid's length (and the USB serial number's): the flash chip's unique ID (ports/raspberrypi: PICO_UNIQUE_BOARD_ID_SIZE_BYTES, 8).
 #define CHIP_UID_LENGTH 8
 
+// microcontroller.cpu.frequency at power-on: ports/raspberrypi: clock_get_hz(clk_sys), the SDK's SYS_CLK_HZ (125 MHz: PICO_USE_FASTEST_SUPPORTED_CLOCK is 0).
+#define CHIP_CPU_FREQUENCY_HZ (125000000)
+
 // Through a chip reset (port/chip_reset.c): RP2040: sleep_memory in .uninitialized RAM (with its check), kept through every reset; the always-on timer starts again at 0, 2000-01-01.
 #define CHIP_SLEEP_MEMORY_KEPT(kind) (1)
 // alarm.sleep_memory's length, bytes: ports/raspberrypi's SLEEP_MEMORY_LENGTH.

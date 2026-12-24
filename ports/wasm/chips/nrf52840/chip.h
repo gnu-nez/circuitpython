@@ -5,6 +5,9 @@
 // microcontroller.cpu.uid's length (and the USB serial number's): FICR DEVICEID, 64 bits (ports/nordic: 8).
 #define CHIP_UID_LENGTH 8
 
+// microcontroller.cpu.frequency at power-on: ports/nordic: 64000000.
+#define CHIP_CPU_FREQUENCY_HZ (64000000)
+
 // Through a chip reset (port/chip_reset.c): nRF52840: sleep_memory and the RTC's offset in .uninitialized RAM, kept through every reset; the ticks start again, the time counting on from the offset.
 #define CHIP_SLEEP_MEMORY_KEPT(kind) (1)
 // alarm.sleep_memory's length, bytes: ports/nordic's SLEEP_MEMORY_LENGTH.

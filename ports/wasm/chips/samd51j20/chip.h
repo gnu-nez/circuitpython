@@ -6,6 +6,9 @@
 // microcontroller.cpu.uid's length (and the USB serial number's): the SAMD51 serial number: 128 bits (ports/atmel-samd: 16).
 #define CHIP_UID_LENGTH 16
 
+// microcontroller.cpu.frequency at power-on: ports/atmel-samd: CONF_CPU_FREQUENCY (asf4_conf/samd51).
+#define CHIP_CPU_FREQUENCY_HZ (120000000)
+
 // Through a chip reset (port/chip_reset.c): SAMD51: sleep_memory is backup RAM, kept through every reset (alarm_sleep_memory_reset is empty); the RTC software-reset at every boot (supervisor/port.c rtc_init), the time back to 2000.
 #define CHIP_SLEEP_MEMORY_KEPT(kind) (1)
 // alarm.sleep_memory's length, bytes: ports/atmel-samd's BKUPRAM_SIZE: the SAMD51's 8 KB backup RAM.
