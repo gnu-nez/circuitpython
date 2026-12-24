@@ -307,7 +307,24 @@ jobs:
           npm install --no-audit --no-fund electron@${{ matrix.electron }} playwright-core@1.65.2 > /dev/null
           node -p "'Electron ' + require('electron/package.json').version"
       - name: The tests (tools/run_tests.sh), share ${{ matrix.share }} of 3
-        run: SHARD=${{ matrix.share }}/3 MCP_TEST=1 ELECTRON_DIR=$HOME/electron tools/run_tests.sh
+        run: |
+          # A test that crashes leaves its core dump here, for the backtrace step below.
+          mkdir -p "$RUNNER_TEMP/cores" && sudo sysctl -q -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p"
+          ulimit -c unlimited
+          SHARD=${{ matrix.share }}/3 MCP_TEST=1 ELECTRON_DIR=$HOME/electron tools/run_tests.sh
+      - name: Backtraces of what crashed (its core dump, in gdb), into the test results
+        if: failure()
+        run: |
+          shopt -s nullglob
+          cores=("$RUNNER_TEMP"/cores/core.*)
+          if [ ${#cores[@]} = 0 ]; then echo "No core dumps."; exit 0; fi
+          sudo apt-get install -y -qq gdb > /dev/null
+          mkdir -p test-results
+          for c in "${cores[@]}"; do
+            exe=$(command -v node); case $c in */core.electron*) exe=$(find "$HOME/electron/node_modules/electron/dist" -maxdepth 1 -name electron -type f);; esac
+            { echo "== $c ($exe)"; gdb -batch -ex "bt 40" -ex "info threads" "$exe" "$c" 2>&1 | grep -v "^\[New LWP\|^warning:" | head -120; } \
+              | tee -a test-results/crash-backtraces.txt
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
