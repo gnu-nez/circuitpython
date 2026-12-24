@@ -213,6 +213,8 @@
           <option value="full">full speed</option><option value="board">about the real board</option></select>
         <select id="memory" title="The board's memory: as the real board's (its RAM, what CircuitPython leaves it), or no memory limits, which no board has (for testing whether a program fails only for memory)">
           <option value="board">board's memory</option><option value="unlimited">no memory limits (not board-like)</option></select>
+        <select id="storage" title="The board's drive: CIRCUITPY as large as the real board's, or a 32 MB one, larger than any of these boards has (for testing what wouldn't fit). A change restarts the board; the drive you keep has its files copied onto the new one (what doesn't fit is listed)." aria-label="Drive size">
+          <option value="board">board's drive</option><option value="large">32 MB drive (not board-like)</option></select>
         <select id="power" title="How the board is powered: over USB CircuitPython only pretends to deep sleep (with its messages); on battery it really sleeps (silent; reset_reason DEEP_SLEEP_ALARM after)" aria-label="Power" hidden>
           <option value="usb">USB power</option><option value="battery">battery</option></select>
         <button id="stop" title="Ctrl-C">Stop</button>
@@ -245,7 +247,7 @@
 </dialog>
 <script type="module">
 import { loadImage, saveImage, removeImage, loadKept, saveKept, removeKept } from './js/fat-store.mjs';
-import { fitDriveImage } from './js/fat-host.mjs';
+import { placeDriveImage } from './js/fat-host.mjs';
 import { standIn, assetsMentioned } from './js/standins.mjs';
 import { importsOf, missingLibraries, installLibraries, importErrorModule } from './js/libinstall.mjs';
 import { CircuitPython } from './js/board.mjs';
@@ -937,6 +939,10 @@ async function start() {
     // (js/fat-store.mjs): loaded before the board starts (a normal build ignores it).
     const driveKey = customBoard ? `drive:custom:${customBoard.name}` : `drive:${entry.id}`;   // a custom board keeps its own drive
     const storedDrive = await loadImage(driveKey);
+    // The drive's size (the storage select: the board's, or the larger one for testing), kept in the browser; from the
+    // board's power-on, so a change restarts it (below).
+    let storageChoice = 'board';
+    try { if (localStorage.getItem('cpwasm-storage') === 'large') storageChoice = 'large'; } catch { /* no storage */ }
     const useWorker = params.get('worker') !== '0' && typeof Worker === 'function';
     // ?wasm=: another build of this board (its debug-info build, another build folder), from this
     // site only.  A build runs with the page's imports, so a link naming another site's file
@@ -952,7 +958,7 @@ async function start() {
     libWasmUrl = ownWasm ? null : wasmUrl;     // (the library installer: this build's modules.json)
     if (useWorker) {
         const { createRemoteBoard } = await import('./js/worker/remote-board.mjs');
-        board = await createRemoteBoard({ wasmUrl, entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive,
+        board = await createRemoteBoard({ wasmUrl, entry, options, canvas, custom: customBoard, jspi: params.get('jspi') !== '0', fatImage: storedDrive, storage: storageChoice,
             onStdout: writeConsole, audio, network: Boolean(network), debug: Boolean(debugUrl),
             safeModeWait: params.get('safemodewait') !== '0' });   // (?safemodewait=0: the page tests skip the start-up window; not a board's)
         audioBus = board.bus;
@@ -962,6 +968,7 @@ async function start() {
         safeModeWait: params.get('safemodewait') !== '0',   // (the page tests' ?safemodewait=0; a board waits)
         canvas,
         fatImage: storedDrive,
+        storage: storageChoice,
         persist: false,
         autoLifecycle: false,
         keyboard: false,                       // keys pressed on the page aren't typed into the board: the serial input line is (as in the worker mode)
@@ -1149,7 +1156,7 @@ async function start() {
             const f = $('driveImageLoad').files[0];
             if (!f) return;
             const img = new Uint8Array(await f.arrayBuffer()), size = (await board.fatImage()).length;
-            if (!fitDriveImage(img, size)) { note(`${f.name} is ${img.length} bytes; this board's drive is ${size} (an image of whole 512-byte blocks, at most that, loads).`); $('driveImageLoad').value = ''; return; }
+            if (!placeDriveImage(img, size)) { note(`${f.name} is ${img.length} bytes and holds no FAT drive; this board's drive is ${size} (a drive image of any size loads, its files copied over if its size isn't the board's; a raw image of whole 512-byte blocks, at most that).`); $('driveImageLoad').value = ''; return; }
             if (!confirm(`Load ${f.name}: it replaces the drive this page keeps for this board, and the board starts again from it.`)) { $('driveImageLoad').value = ''; return; }
             pageLeaving = true;
             await saveImage(driveKey, img);
@@ -1194,6 +1201,17 @@ async function start() {
         applyMemory();
         $('memory').onchange = () => { try { localStorage.setItem('cpwasm-memory', $('memory').value); } catch { /* no storage */ } applyMemory(); };
     }
+    // The drive's size: a change starts the board again (the page reloads), the drive you keep saved first; at the
+    // start its files are copied onto the drive of the new size (js/fat-host.mjs: placeDriveImage).
+    $('storage').value = storageChoice;
+    $('storage').disabled = !fatBuild;
+    $('storage').onchange = async () => {
+        try { localStorage.setItem('cpwasm-storage', $('storage').value); } catch { /* no storage */ }
+        pageLeaving = true;
+        if (savingDrive) await savingDrive.catch(() => {});
+        if (fatBuild && $('demo').value === DRIVE_CODE) { const img = await board.fatImage(); if (img) await saveImage(driveKey, img); }
+        location.reload();
+    };
     $('run').onclick = () => { startAudio(); runCaught(); };
     if (audio) $('soundWrap').hidden = false;
     $('stop').onclick = () => { debugCard?.beforeRun(); board.ctrlC(); setStatus('Stopped'); };

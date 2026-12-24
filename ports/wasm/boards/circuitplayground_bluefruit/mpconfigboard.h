@@ -39,3 +39,7 @@
 // The board's pool, its GC heap and port_malloc's together (the memory model): from CircuitPython 11.0.1's
 // real firmware for it, built with Arm GCC 15.2.1 (xpack; its CI pins 15.3.Rel1, which isn't reachable from here): nRF52840: _euninitialized 0x20017C2C to _estack 0x20040000 less 24 KB + 1 KB.
 #define CIRCUITPY_WASM_POOL_SIZE (139220)
+
+// CIRCUITPY as large as the real board's (2044 KB): its 2 MB QSPI flash less the last 4 KB sector, external_flash.c's scratch sector
+// (supervisor/shared/external_flash: supervisor_flash_get_block_count).
+#define WASM_FAT_DRIVE_KB 2044

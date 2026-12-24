@@ -37,7 +37,7 @@ static void seed_dir(FATFS *fs, const char *rel) {
         return;
     }
     struct dirent *e;
-    while ((e = readdir(d)) != NULL && !full) {
+    while ((e = readdir(d)) != NULL) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || !strcmp(e->d_name, ".git")
             || (!rel[0] && (!strcmp(e->d_name, ".sdcard") || !strcmp(e->d_name, ".sdcard.img")))) {   // the SD card's (its folder, or its image), not CIRCUITPY's (port/sim_card.c)
             continue;
@@ -54,9 +54,7 @@ static void seed_dir(FATFS *fs, const char *rel) {
             FRESULT r = f_mkdir(fs, fpath);
             if (r != FR_OK && r != FR_EXIST) {
                 n_skipped++;
-                if (r == FR_DENIED) {
-                    full = true;
-                }
+                full = full || r == FR_DENIED;
                 continue;
             }
             seed_dir(fs, sub);
@@ -70,22 +68,25 @@ static void seed_dir(FATFS *fs, const char *rel) {
                 n_skipped++;
                 continue;
             }
-            size_t got;
+            size_t got, done = 0;
+            bool fits = true;
             while ((got = fread(chunk, 1, sizeof(chunk), in)) > 0) {
                 UINT wrote = 0;
                 if (f_write(&out, chunk, got, &wrote) != FR_OK || wrote < got) {
-                    full = true;
+                    fits = false;
                     break;
                 }
-                n_bytes += wrote;
+                done += wrote;
             }
             f_close(&out);
             fclose(in);
-            if (full) {
-                f_unlink(fs, fpath);         // a part of a file is no file
-                n_skipped++;
-            } else {
+            if (fits) {
+                n_bytes += done;
                 n_files++;
+            } else {
+                f_unlink(fs, fpath);         // a part of a file is no file (and a smaller one after it may fit)
+                full = true;
+                n_skipped++;
             }
         }
     }
@@ -106,7 +107,7 @@ void wasm_fat_seed(void) {
     seed_ms = (uint32_t)(mp_hal_ticks_ms() - t0);
     if (full || n_skipped) {                // only when something didn't make it (the console is the program's)
         mp_printf(&mp_plat_print, "[fat] CIRCUITPY: %u files (%u bytes) copied%s\n", (unsigned)n_files, (unsigned)n_bytes,
-            full ? "; the drive is full: the rest wasn't copied" : "; some couldn't be copied");
+            full ? "; the drive is full: some didn't fit" : "; some couldn't be copied");
     }
 }
 
@@ -272,6 +273,20 @@ static int32_t locked_write(const char *path, const uint8_t *data, uint32_t len)
     r = f_write(&fp, data, len, &wrote);
     f_close(&fp);
     return r != FR_OK ? (int32_t)r : wrote < len ? (int32_t)FR_DENIED : 0;
+}
+
+// Make a directory (an empty one, as a computer's copy would): 0 (made, or there already), or a FatFs error.
+__attribute__((export_name("cp_fat_mkdir")))
+int32_t cp_fat_mkdir(const char *path) {
+    wasm_vm_ensure_started();
+    supervisor_vfs_t *vfs = filesystem_circuitpy();
+    if (!vfs || !filesystem_lock(vfs)) {
+        return -1;
+    }
+    FRESULT r = f_mkdir(&vfs->fat.fatfs, path);
+    filesystem_unlock(vfs);
+    supervisor_flash_flush();
+    return r == FR_EXIST ? 0 : (int32_t)r;
 }
 
 // Remove a file or an empty directory: 0, or a FatFs error.

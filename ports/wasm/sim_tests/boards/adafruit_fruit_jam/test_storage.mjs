@@ -78,12 +78,12 @@ check(size > 1900000 && size <= 2 * 1024 * 1024, 'its FAT fills its 2 MB (CIRCUI
     check(/old kept CPSAVES \[\]/.test(o) && bytes.length === 15 * 1024 * 1024 && readFileSync(old).length === bytes.length,
         `a drive image of CIRCUITPY alone, from before the saves: its files kept, the saves made (CPSAVES, empty) and written; saved back at the whole flash's ${bytes.length} bytes`, o);
 
-    // A drive from before CIRCUITPY was the real board's 13 MB: a 2 MB CIRCUITPY (the Pico 2 W's drive, a file on it)
-    // with the saves partition after it, 4 MB in all.  It loads with the saves moved to the end of the flash: both
-    // drives' files kept (js/fat-host.mjs's fitDriveImage, by CIRCUITPY's boot sector).
+    // A drive from before CIRCUITPY was the real board's 13 MB: a smaller CIRCUITPY (the Pico 2 W's 3 MB drive, a file
+    // on it) with the saves partition after it.  Its files are copied onto the board's 13 MB drive, a line saying so,
+    // and its saves partition kept as it was (js/fat-host.mjs's placeDriveImage, by CIRCUITPY's boot sector).
     const pico = new Simulator({ board: 'raspberry_pi_pico2_w', drive: await tempDir('fruit-jam-storage-pico-') });
     await pico.start();
-    await pico.writeDriveFile('from_small.txt', 'two megabytes');
+    await pico.writeDriveFile('from_small.txt', 'three megabytes');
     const small = path.join(images, 'small.img');
     await pico.saveDriveImage(small);
     pico.close();
@@ -91,13 +91,15 @@ check(size > 1900000 && size <= 2 * 1024 * 1024, 'its FAT fills its 2 MB (CIRCUI
     writeFileSync(four, Buffer.concat([smallBytes, bytes.subarray(bytes.length - 2 * 1024 * 1024)]));
     const sim3 = new Simulator({ board: 'adafruit_fruit_jam', drive: await tempDir('fruit-jam-storage-four-'), driveImage: four });
     await sim3.start();
+    const note3 = sim3.readConsole({ all: true });
     const o3 = await run(sim3, [
         'import os',
-        'print("four", open("/from_small.txt").read(), open("/saves/hiscore.txt").read(), os.statvfs("/")[0] * os.statvfs("/")[2] < 2200000)',
+        'print("four", open("/from_small.txt").read(), open("/saves/hiscore.txt").read(), os.statvfs("/")[0] * os.statvfs("/")[2] > 13000000)',
     ]);
     sim3.close();
-    check(smallBytes.length === 2 * 1024 * 1024 && /four two megabytes 12345 True/.test(o3),
-        'a 4 MB drive image from the Fruit Jam\'s earlier flash (CIRCUITPY 2 MB, then the saves): both kept, the saves moved to the flash\'s end (CIRCUITPY stays 2 MB until erased)', o3);
+    check(smallBytes.length === 3 * 1024 * 1024 && /four three megabytes 12345 True/.test(o3) && /was 3 MB; its drive is 13 MB now, so its files were copied/.test(note3)
+        && readFileSync(four).length === 15 * 1024 * 1024,
+        'a drive image from before (a 3 MB CIRCUITPY, then the saves): its files copied onto the board\'s 13 MB drive (a line says so), the saves kept; saved back at the whole flash', note3 + o3);
 }
 
 // ── The card at boot: mounted at /sd ──

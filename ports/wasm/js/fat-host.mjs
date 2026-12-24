@@ -6,19 +6,19 @@
 // has it over USB: list, read, write and remove files on the drive itself, through the build's
 // exports (port/fat_seed.c).  Call it between frames (the VM at a safe point).
 
+import { fatVolumeBytes, readFatImage } from './fat-image.mjs';
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 /** A drive image for a flash of `size` bytes, `saves` of them the saves partition's at its end (port/ram_flash.c's
- *  fat_saves_size), or null: one its size, or a shorter one of whole blocks (a drive from a board with a smaller
- *  flash, or from before the board had a saves partition: CIRCUITPY comes first in the image), the rest blank (the
- *  board formats a blank saves partition at power-on).  A shorter image that ends with a saves partition (its
- *  CIRCUITPY's FAT, by its boot sector, that much shorter than the image: the Fruit Jam's before its flash was its
- *  real size) keeps it: the saves moved to the end. */
+ *  fat_saves_size), or null: one its size, or a shorter one of whole blocks (a drive from before the board had a saves
+ *  partition: CIRCUITPY comes first in the image), the rest blank (the board formats a blank saves partition at
+ *  power-on).  A shorter image that ends with a saves partition (its CIRCUITPY's FAT, by its boot sector, that much
+ *  shorter than the image) keeps it: the saves moved to the end. */
 export function fitDriveImage(bytes, size, saves = 0) {
     if (bytes.length === size) return bytes;
     if (bytes.length === 0 || bytes.length > size || bytes.length % 512) return null;
     const fitted = new Uint8Array(size);
-    const fat = fatBytes(bytes);
+    const fat = fatVolumeBytes(bytes);
     if (saves && fat && fat + saves === bytes.length) {
         fitted.set(bytes.subarray(0, fat));
         fitted.set(bytes.subarray(fat), size - saves);
@@ -26,11 +26,37 @@ export function fitDriveImage(bytes, size, saves = 0) {
     return fitted;
 }
 
-/** The size of the FAT volume whose boot sector starts the bytes (CircuitPython's drives have no partition table), or 0. */
-function fatBytes(b) {
-    if (b.length < 512 || b[510] !== 0x55 || b[511] !== 0xaa) return 0;
-    const perSector = b[11] | (b[12] << 8), sectors16 = b[19] | (b[20] << 8), sectors32 = (b[32] | (b[33] << 8) | (b[34] << 16) | (b[35] << 24)) >>> 0;
-    return perSector * (sectors16 || sectors32);
+/** The larger drive for testing (the storage option 'large': the page's, the MCP server's): CIRCUITPY 32 MB, more than
+ *  any of the boards' (not board-like), with the board's saves partition after it.  Before the first frame. */
+export const LARGE_DRIVE_KB = 32 * 1024;
+export function useLargeDrive(ex) {
+    return Boolean(ex.cp_set_drive_kb?.(LARGE_DRIVE_KB + (ex.fat_saves_size?.() || 0) / 1024));
+}
+
+/** How a kept drive image goes onto a board's flash of `size` bytes (`saves` of them its saves partition's):
+ *  { image }: loaded as it is (its CIRCUITPY the board's size, or not formatted yet: fitDriveImage);
+ *  { files, dirs, saves, from }: its CIRCUITPY another size than the board's (a drive kept from before the board's
+ *  drive was its real size, or with the larger drive for testing turned on or off): its directories and files
+ *  (js/fat-image.mjs), for the host to copy onto the board's fresh drive, its saves partition's bytes (or null),
+ *  and its CIRCUITPY's size; or null: not an image this board can use. */
+export function placeDriveImage(bytes, size, saves = 0) {
+    const fat = fatVolumeBytes(bytes), circuitpy = size - saves;
+    if (!fat || fat === circuitpy) {
+        const image = fitDriveImage(bytes, size, saves);
+        return image ? { image } : null;
+    }
+    const drive = readFatImage(bytes);
+    if (!drive) return null;
+    const hasSaves = saves && fat + saves === bytes.length;
+    return { ...drive, saves: hasSaves ? bytes.subarray(fat) : null, from: fat };
+}
+
+/** The line a host prints when it copied a kept drive's files onto the board's drive (placeDriveImage), with what
+ *  didn't fit. */
+export function driveCopiedNote(from, to, skipped) {
+    const mb = (n) => n >= 1048576 ? `${(n / 1048576).toFixed(n % 1048576 ? 1 : 0)} MB` : `${Math.round(n / 1024)} KB`;
+    return `[sim] The drive kept for this board was ${mb(from)}; its drive is ${mb(to)} now, so its files were copied onto a fresh one`
+        + (skipped.length ? `; these didn't fit: ${skipped.join(', ')}` : '') + '.\n';
 }
 
 /** null if the build has no FAT drive. */
@@ -62,6 +88,8 @@ export function fatHost(ex, memory) {
             return withPath(path, (pp) => withBytes(bytes, (pd) => ex.cp_fat_write(pp, pd, bytes.length)));
         },
         remove(path) { return withPath(path, (p) => ex.cp_fat_remove(p)); },
+        /** Make a directory: 0 (made, or there already), or a FatFs error. */
+        mkdir(path) { return ex.cp_fat_mkdir ? withPath(path, (p) => ex.cp_fat_mkdir(p)) : -1; },
         /** Every file on the drive: [{ path, size }] (directories walked). */
         walk(dir = '/') {
             const out = [];

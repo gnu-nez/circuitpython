@@ -28,3 +28,7 @@
 // The status LED: CircuitPython has no board for it, so as this fork's own (ports/raspberrypi/boards/
 // pimoroni_stellar_unicorn), the Pico W's: its LED on the CYW43.
 #define MICROPY_HW_LED_STATUS (&pin_CYW0)
+
+// CIRCUITPY as large as the real board's (1024 KB): the Pico W's 2 MB flash less the firmware's 1020 KB and the 4 KB NVM before it
+// (ports/raspberrypi/mpconfigport.h, CIRCUITPY_CIRCUITPY_DRIVE_START_ADDR).
+#define WASM_FAT_DRIVE_KB 1024

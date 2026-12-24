@@ -92,6 +92,7 @@ async function init(m) {
         persist: false,
         autoLifecycle: false,
         fatImage: m.fatImage || null,         // a FAT build's stored drive (the page's)
+        storage: m.storage || 'board',        // the drive's size: the board's, or 'large' (the page's storage select)
         onStdout: (text) => lines.write(text),
         onStderr: (text) => { if (!text.startsWith('[sup]')) lines.write(text); },
         setupDevices: (bus) => {

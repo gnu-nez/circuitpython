@@ -89,3 +89,7 @@
 #define MICROPY_HW_LED_STATUS (&pin_PA17)
 #define MICROPY_HW_NEOPIXEL (&pin_PB23)
 #define MICROPY_HW_NEOPIXEL_COUNT (10)
+
+// CIRCUITPY as large as the real board's (2044 KB): its 2 MB SPI flash less the last 4 KB sector, external_flash.c's scratch sector
+// (supervisor/shared/external_flash: supervisor_flash_get_block_count).
+#define WASM_FAT_DRIVE_KB 2044

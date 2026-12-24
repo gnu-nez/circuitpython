@@ -237,8 +237,9 @@ server.registerTool('launch', {
             speed: z.union([z.enum(['full', 'board']), z.number().int().min(1000).max(10000000)]).default('full').describe("full (default: as fast as this computer runs it), board (about the real board's speed: for code whose timing depends on the chip being slow), or a number of simple loop iterations per second"),
             network: z.enum(['offline', 'online']).default('offline').describe('online: the board can reach the network, within the limits the user set when starting this server (--network=allow, --allow, --deny); offline (default): no network'),
             memory: z.enum(['board', 'unlimited']).default('board').describe("board (default): the board's memory, its real RAM as CircuitPython leaves it, so a program that needs more raises MemoryError as on the board; unlimited: no memory limits, which no board has (not board-like: for testing whether a program fails only for memory)"),
+            storage: z.enum(['board', 'large']).default('board').describe("board (default): CIRCUITPY as large as the real board's (960 KB on the MagTag, 13 MB on the Fruit Jam), so a file too large for it doesn't fit, as on the board; large: a 32 MB drive, larger than any of these boards has (not board-like: for testing what wouldn't fit). A drive_image of another size has its files copied onto the drive (what doesn't fit is listed)."),
         }),
-}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, memory, drive_image, standins, custom_board, install_libraries }, ctx, srv) => guarded(async () => {
+}, async ({ name, board, drive, code, demo, libs, shared_drive, run, wasm, panel, clock, power, speed, network, memory, storage, drive_image, standins, custom_board, install_libraries }, ctx, srv) => guarded(async () => {
     if (network === 'online' && !NETWORK_POLICY.allowed) {
         throw new Error('The network is off for this server. The user can allow it by starting the server with --network=allow (or --network=ask, to be asked each time), optionally with --allow=host,... / --deny=host,..., or CPWASM_NETWORK=allow.');
     }
@@ -276,7 +277,7 @@ server.registerTool('launch', {
     const boardOptions = board === 'adafruit_magtag_2.9_grayscale' ? { panel }
         : board === 'adafruit_fruit_jam' ? { sdcard: existsSync(path.join(dir, '.sdcard')) || existsSync(path.join(dir, '.sdcard.img')) } : {};
     sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, driveImage: drive_image || null, boardOptions,
-        network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null, custom, memory });
+        network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null, custom, memory, storage });
     const s0 = sim;
     s0.onLogic = (d) => logicDirective(s0, d);   // the program's # logic: directives
     // The demo's files and the libraries go in the drive folder before the board starts: a FAT

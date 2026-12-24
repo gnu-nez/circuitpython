@@ -14,6 +14,7 @@
  *  the first frame.  Null for a build without chip resets (an older one): it resets the old way. */
 export function powerOnSnapshot(exports) {
     if (!exports?.cp_static_base || !exports.cp_chip_power_on || !exports.cp_chip_reset_pending) return null;
+    exports.fat_image_addr?.();         // (the drive's image allocated, at its first use: port/ram_flash.c)
     const base = exports.cp_static_base();
     return { base, image: new Uint8Array(exports.memory.buffer).slice(base) };
 }

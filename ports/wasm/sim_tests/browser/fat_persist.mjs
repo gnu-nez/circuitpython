@@ -1,6 +1,7 @@
 // The page's kept drive on a FAT build (the MagTag's build): a file the
 // page wrote survives a reload (the drive from the browser's own storage, js/fat-store.mjs), and a demo's
-// files don't stay on it (back to the drive's code.py, the board starts again from the stored drive).
+// files don't stay on it (back to the drive's code.py, the board starts again from the stored drive); its image the
+// MagTag's CIRCUITPY, 960 KB.
 //   ELECTRON_DIR=... xvfb-run -a node sim_tests/browser/fat_persist.mjs   (it serves the page itself)
 import { adoptNew, tempDir } from '../tmpdir.mjs';      // (Playwright's temporary folder removed when it exits)
 import { launchBrowser } from './browser.mjs';
@@ -58,7 +59,7 @@ await page.click('#driveImageSave'); await page.waitForTimeout(600);
 await page.evaluate(async () => { await sim.board.writeFile('/later.txt', 'written after the file was chosen'); });
 await page.waitForTimeout(2500);
 const picked = await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle('picked.img')).getFile(); const b = new Uint8Array(await f.arrayBuffer()); return { size: b.length, hasLater: new TextDecoder('latin1').decode(b).includes('written after the file was chosen') }; });
-check(picked.size === 2097152 && picked.hasLater, `"Save to a file": the image written there (${picked.size} bytes) and kept up to date (a later file in it: ${picked.hasLater})`);
+check(picked.size === 983040 && picked.hasLater, `"Save to a file": the image written there (${picked.size} bytes) and kept up to date (a later file in it: ${picked.hasLater})`);
 }
 // (Electron doesn't hand a page's downloads to the test: what the button would download is read
 // from the link it clicks.)
@@ -76,7 +77,7 @@ const dl = await page.evaluate(async () => {
 });
 const { writeFileSync } = await import('node:fs');
 const img = Buffer.from(dl.b64, 'base64');
-check(img.length === 2097152 && dl.name === 'CIRCUITPY-adafruit_magtag_2.9_grayscale.img', `Download: ${dl.name} (${img.length} bytes)`);
+check(img.length === 983040 && dl.name === 'CIRCUITPY-adafruit_magtag_2.9_grayscale.img', `Download: ${dl.name} (${img.length} bytes)`);
 await page.evaluate(async () => { await sim.board.removeFile('/persist.txt'); }); await page.waitForTimeout(2500);
 const loadImg = path.join(tempDir('fat-load-'), 'fat-load.img');   // (removed when the test exits, as its folder is)
 writeFileSync(loadImg, img);

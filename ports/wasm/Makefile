@@ -270,10 +270,7 @@ LDFLAGS += --target=wasm32-wasip1 --sysroot=$(WASI_SYSROOT)
 LDFLAGS += -mexec-model=reactor
 LDFLAGS += -fwasm-exceptions       # (-mllvm -wasm-enable-sjlj is for compiling: CFLAGS)
 LDFLAGS += -lsetjmp -lwasi-emulated-process-clocks
-# (8 MB: the board's pool is static memory now, the memory model; a 2 MB pool and the rest need about 5.  A board whose
-# flash image is bigger sets more: the Fruit Jam's 15 MB.)
-WASM_INITIAL_MEMORY ?= 8388608
-LDFLAGS += -Wl,--initial-memory=$(WASM_INITIAL_MEMORY)
+LDFLAGS += -Wl,--initial-memory=8388608   # (8 MB: the board's pool is static memory now, the memory model; a 2 MB pool and the rest need about 5)
 LDFLAGS += -Wl,-z,stack-size=524288
 LDFLAGS += -Wl,--export=malloc -Wl,--export=free
 LDFLAGS += $(LDFLAGS_MOD) $(LDFLAGS_EXTRA)

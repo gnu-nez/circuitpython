@@ -64,3 +64,7 @@
 #define CIRCUITPY_STATUS_LED_POWER (&pin_GPIO21)
 #define CIRCUITPY_STATUS_LED_POWER_INVERTED (1)
 #define MICROPY_HW_NEOPIXEL_COUNT (4)
+
+// CIRCUITPY as large as the real board's (960 KB): its 4 MB flash's FAT partition, ffat (ports/espressif/esp-idf-config/partitions-4MB-no-ota.csv,
+// the table a 4 MB ESP32-S2 with the UF2 bootloader uses: tools/flash_layout.py).
+#define WASM_FAT_DRIVE_KB 960

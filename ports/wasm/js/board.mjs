@@ -28,7 +28,7 @@ import { HardwareState, I2CDevice } from './hardware.mjs';
 import { HardwareBus } from './bus.mjs';
 import { suspender } from './jspi.mjs';
 import { frameBudget, FRAME_MS, SharesSaved } from './speed.mjs';
-import { fatHost, fitDriveImage } from './fat-host.mjs';
+import { fatHost, placeDriveImage, driveCopiedNote, useLargeDrive } from './fat-host.mjs';
 import { HardwareTarget, WebUSBTarget, WebSerialTarget, TeeTarget } from './targets.mjs';
 
 // ── Frame result unpacking ──
@@ -937,14 +937,27 @@ export class CircuitPython {
         this._wasi.setInstance(instance);
         this._exports = instance.exports;
         this._serialQueue = [];          // a new board: nothing typed into the last one is waiting
+        // The drive: the board's size (as the real board's), or the larger one for testing (options.storage 'large').
+        if (options.storage === 'large' && instance.exports.fat_image_addr) useLargeDrive(instance.exports);
         // A FAT build given its stored drive (options.fatImage: the page's, from the browser's own
         // storage): it is the drive, loaded before the first frame mounts it; the page's files
-        // aren't copied in.
+        // aren't copied in.  One kept at another size (from before the board's drive was its real size, or with the
+        // larger drive turned on or off): its files are the WASI root's instead, which the board copies onto its fresh
+        // drive at power-on (port/fat_seed.c), and its saves partition goes in as it was.
+        this._driveCopy = null;
         if (this._fatImageOption && instance.exports.fat_image_addr) {
-            const size = instance.exports.fat_image_size(), image = fitDriveImage(this._fatImageOption, size, instance.exports.fat_saves_size?.() || 0);
-            if (image) {
-                new Uint8Array(instance.exports.memory.buffer, instance.exports.fat_image_addr(), size).set(image);
-                instance.exports.cp_fat_set_seed(0);
+            const ex = instance.exports, size = ex.fat_image_size(), saves = ex.fat_saves_size?.() || 0;
+            const placed = placeDriveImage(this._fatImageOption, size, saves);
+            if (placed?.image) {
+                new Uint8Array(ex.memory.buffer, ex.fat_image_addr(), size).set(placed.image);
+                ex.cp_fat_set_seed(0);
+            } else if (placed?.files) {
+                const files = this._wasi.files;
+                for (const p of [...files.keys()]) if (!/^\/\.sdcard(\.img$|\/)/.test(p)) files.delete(p);
+                for (const d of placed.dirs) this._wasi.dirs.add(d);
+                for (const f of placed.files) files.set(f.path, f.data);
+                if (placed.saves) new Uint8Array(ex.memory.buffer, ex.fat_image_addr() + size - saves, saves).set(placed.saves);
+                this._driveCopy = { from: placed.from, to: size - saves, paths: placed.files.map((f) => f.path) };
             }
         }
         this._frameAsync = this._jspi.active ? this._jspi.wrapFrame(instance.exports.chassis_frame) : null;
@@ -1344,6 +1357,15 @@ export class CircuitPython {
         if (vm === WASM_VM_STOPPED) {       // what it printed is out (above): no frames after this
             this._stopped('an error that nothing handles (above)');
             return;
+        }
+        // A kept drive's files copied onto the board's at its first mount (_init): what didn't fit, said.
+        if (this._driveCopy && this._exports.cp_fat_list) {
+            const fat = this._fatFor('/');
+            if (fat?.list('/')) {
+                const on = new Set(fat.walk().map((f) => f.path));
+                this._handleStdout(driveCopiedNote(this._driveCopy.from, this._driveCopy.to, this._driveCopy.paths.filter((p) => !on.has(p))));
+                this._driveCopy = null;
+            }
         }
         // A chip reset the firmware asked for: its output drained above, the memory back to its power-on image
         // with what the chip keeps; then this page's own settings again, and code.py's end announced if it's there.

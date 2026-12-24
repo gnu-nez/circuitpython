@@ -40,3 +40,7 @@
 // The status LED, as the real board's mpconfigboard.h names it (CircuitPython 11.0.1, as 10.3.2).
 #define MICROPY_HW_LED_STATUS (&pin_PA27)
 #define MICROPY_HW_NEOPIXEL (&pin_PB22)
+
+// CIRCUITPY as large as the real board's (8188 KB): its 8 MB QSPI flash less the last 4 KB sector, external_flash.c's scratch sector
+// (supervisor/shared/external_flash: supervisor_flash_get_block_count).
+#define WASM_FAT_DRIVE_KB 8188

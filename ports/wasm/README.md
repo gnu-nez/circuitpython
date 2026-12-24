@@ -311,7 +311,12 @@ WASM linear memory as flat slots the host reads and writes.
 CIRCUITPY is what it is on a board: a FAT filesystem that CircuitPython's own code formats,
 mounts and guards (`supervisor/shared/filesystem.c` and `flash.c`, `lib/oofatfs`,
 `extmod/vfs_fat*`, `shared-module/storage`), on the port's "internal flash", a RAM image
-(`port/ram_flash.c`, 2 MB). So a fresh drive has CircuitPython's own `code.py`, `settings.toml`
+(`port/ram_flash.c`) as large as the real board's CIRCUITPY (`WASM_FAT_DRIVE_KB` in each board's
+`mpconfigboard.h`, from its flash and CircuitPython's layout of it: 960 KB on the MagTag, 2044 KB on the
+Circuit Playgrounds, 8188 KB on the PyPortals, 1 MB on the Unicorns, 3 MB on the Pico 2 W, 7 MB on the
+Feather RP2040 RFM, 13 MB on the Fruit Jam), so a file too large for the board doesn't fit here either.
+For testing what wouldn't fit, a 32 MB drive, larger than any of these boards has (not board-like):
+the page's drive-size select, MCP `launch`'s `storage: "large"`.  So a fresh drive has CircuitPython's own `code.py`, `settings.toml`
 and `boot_out.txt` (and `/sd` on a board with an SD card slot), names ignore case, errors are
 CircuitPython's errno numbers, the drive is read-only to code until `boot.py` remounts it (`boot.py`
 itself may write it, as on a board), and `storage.getmount("/")` and `os.statvfs` give a board's
@@ -327,11 +332,15 @@ The host's side:
 - **The page** keeps each board's drive as an image in the browser's own storage (IndexedDB:
   `js/fat-store.mjs`), loaded before the board starts and saved after its writes settle; Start fresh
   removes it.  Demos run on a scratch drive (nothing is saved while one is chosen; Copy to drive puts
-  one on the kept drive).  The Drive card saves the drive to a file on the computer (Chrome and Edge:
+  one on the kept drive).  A kept drive of another size than the board's (kept before the board's
+  drive was its real size, or with the 32 MB drive turned on or off) has its files copied onto a fresh
+  drive of the board's size at the start (`js/fat-image.mjs` reads them), a console line naming any
+  that didn't fit; a board's saves partition goes across as it was.  The Drive card saves the drive to a file on the computer (Chrome and Edge:
   kept up to date), downloads it as `CIRCUITPY-<board>.img` (a FAT disk image a computer can open),
   and loads one.
 - **MCP**: `launch` takes `drive_image`, an image file that is the drive (saved when the board closes
-  or power-cycles); the `drive` tool saves it or exports the drive's files to a folder.
+  or power-cycles; one of another size has its files copied, as the page's), and `storage` (`board`, or
+  `large` for the 32 MB drive); the `drive` tool saves it or exports the drive's files to a folder.
 - **The SD card** (`port/sim_card.c`) is a FAT image too, filled from the drive folder's `/.sdcard`
   when a program opens it, mounted with CircuitPython's own `VfsFat`, and written back to that folder
   when the program ends.  On a board with a card-detect pin (the Fruit Jam's microSD slot) the card is

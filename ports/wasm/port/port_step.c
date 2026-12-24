@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include "py/builtin.h"
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "port/port_step.h"
@@ -50,6 +51,7 @@ bool wasm_drive_shared(void);
 #include "py/objfun.h"
 #include "py/mphal.h"
 #include "py/cstack.h"
+#include "extmod/vfs.h"
 #include "supervisor/compile.h"
 #include "supervisor/background_callback.h"
 #include "supervisor/shared/serial.h"
@@ -113,6 +115,7 @@ void wasm_fat_watch_remount(void);
 void wasm_card_export(void);          // port/sim_card.c
 bool wasm_fat_image_blank(void);      // port/ram_flash.c
 bool wasm_saves_blank(void);
+uint8_t *wasm_saves_bytes(void);
 #ifdef DEFAULT_SD_CARD_DETECT
 void wasm_card_detect_init(void);     // port/sim_card.c: CircuitPython 11's SD card automount
 void wasm_card_automount(void);
@@ -333,11 +336,30 @@ static void power_on_mount(void) {
             f_setlabel(&saves.fatfs, "CPSAVES");
         }
     }
+    // A fresh CIRCUITPY with saves in the partition (a kept drive of another size, its files copied onto a fresh one
+    // and its saves put back by the host): filesystem_init formats the saves with a fresh CIRCUITPY, so they go back
+    // after it, and are mounted again.
+    uint8_t *kept_saves = NULL;
+    if (fresh && !wasm_saves_blank()) {
+        kept_saves = malloc(CIRCUITPY_SAVES_PARTITION_SIZE);
+        if (kept_saves) {
+            memcpy(kept_saves, wasm_saves_bytes(), CIRCUITPY_SAVES_PARTITION_SIZE);
+        }
+    }
     #endif
     filesystem_init(true, false);
     fs_user_mount_t *v = circuitpy_fat();
     fat_mounted = true;
     #if CIRCUITPY_SAVES_PARTITION_SIZE > 0
+    if (kept_saves) {
+        memcpy(wasm_saves_bytes(), kept_saves, CIRCUITPY_SAVES_PARTITION_SIZE);
+        free(kept_saves);
+        for (mp_vfs_mount_t *m = MP_STATE_VM(vfs_mount_table); m != NULL; m = m->next) {
+            if (m->len == 6 && !memcmp(m->str, "/saves", 6)) {
+                f_mount(&((fs_user_mount_t *)MP_OBJ_TO_PTR(m->obj))->fatfs);    // (its cached sectors read again)
+            }
+        }
+    }
     if (make_saves && v) {
         // Its mount point on CIRCUITPY and the note in it, as filesystem_init makes them with a fresh drive.
         static const char note[] = "A separate filesystem mounted at /saves will hide this file from Python."

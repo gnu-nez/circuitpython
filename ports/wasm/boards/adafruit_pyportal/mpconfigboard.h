@@ -47,3 +47,7 @@
 #define CIRCUITPY_AIRLIFT_BUSY (&pin_PB16)
 #define CIRCUITPY_AIRLIFT_RESET (&pin_PB17)
 #define CIRCUITPY_AIRLIFT_GPIO0 (&pin_PB15)
+
+// CIRCUITPY as large as the real board's (8188 KB): its 8 MB QSPI flash less the last 4 KB sector, external_flash.c's scratch sector
+// (supervisor/shared/external_flash: supervisor_flash_get_block_count).
+#define WASM_FAT_DRIVE_KB 8188

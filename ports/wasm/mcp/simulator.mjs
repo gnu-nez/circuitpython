@@ -11,7 +11,7 @@
 import { powerOnSnapshot, chipResetIfPending } from '../js/chip-reset.mjs';
 import { readCustomBoard, attachCustomParts } from '../js/custom/board.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
-import { fatHost, fitDriveImage } from '../js/fat-host.mjs';
+import { fatHost, placeDriveImage, driveCopiedNote, useLargeDrive } from '../js/fat-host.mjs';
 import { makeDebugger } from '../js/debugger.mjs';
 import { BleAir, BleRadio } from '../js/devices/ble.mjs';
 import { readFile, mkdir, writeFile, access, rm, readdir } from 'node:fs/promises';
@@ -86,7 +86,7 @@ export class Simulator {
     // module wires them), seed false (the drive isn't filled from its folder at power-on: stageFolders puts
     // what's wanted there), quiet (no notes of the simulator's own in the console), onOutput(text).
     constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null, custom = null,
-        seed = true, quiet = false, attach = null, mac = null, memory = 'board', safeModeWait = process.env.CPWASM_SAFE_MODE_WAIT !== '0',
+        seed = true, quiet = false, attach = null, mac = null, memory = 'board', storage = 'board', safeModeWait = process.env.CPWASM_SAFE_MODE_WAIT !== '0',
         jspi = true }) {
         // jspi: false runs as a host without JSPI does (Node 22, Safari): where the VM can't pause, nothing suspends.
         // mac: this board's Wi-Fi radio MAC ("7c:df:a1:00:5e:02"), as each real board has its own; null: the per-port one
@@ -126,6 +126,10 @@ export class Simulator {
         // for testing whether a program fails only for memory.
         if (!['board', 'unlimited'].includes(memory)) throw new Error(`memory: 'board' or 'unlimited', not ${memory}`);
         this._memory = memory;
+        // 'board': the board's drive, as large as the real board's CIRCUITPY; 'large': a 32 MB one, more than any board
+        // has, for testing what wouldn't fit (js/fat-host.mjs: LARGE_DRIVE_KB).  From power-on.
+        if (!['board', 'large'].includes(storage)) throw new Error(`storage: 'board' or 'large', not ${storage}`);
+        this._storage = storage;
         // The start-up window (safe mode): a board waits 1 s at each start, so a reset in it enters safe mode;
         // false skips it, for the tests (CPWASM_SAFE_MODE_WAIT=0, set by the sweep and the verification): not a board's.
         this._safeModeWait = !!safeModeWait;
@@ -179,6 +183,7 @@ export class Simulator {
         ex.cp_set_safe_mode_wait?.(this._safeModeWait ? 1 : 0);   // (before the power-on image: a chip reset keeps it)
         this._serialQueue = [];            // a new board: nothing typed into the last one waits
         if (!this.seed) ex.cp_fat_set_seed?.(0);      // (before the first frame mounts the drive)
+        if (this._storage === 'large' && ex.fat_image_addr) useLargeDrive(ex);     // (the drive's size: before it's loaded)
         this._loadDriveImage();            // a FAT build given an image: it's the drive (before the first frame mounts it)
         this._jspi = jspi;
         if (this.driveShared) ex.cp_drive_set_shared?.(1);    // the choice outlives power cycles
@@ -207,6 +212,7 @@ export class Simulator {
         this._applyPose();
         this._powerOn = powerOnSnapshot(ex);       // the memory's power-on image, for a chip reset
         await this._frame();
+        this._copyKeptDrive();             // an image of another size: its files onto the fresh drive (the first frame mounted it)
         if (this._clockFromHost) this.setClockFromHost();   // a power cycle loses the time; set it again
     }
 
@@ -559,14 +565,35 @@ export class Simulator {
     // restarts.  A path that doesn't exist yet starts a fresh drive (filled from the folder once).
 
     _loadDriveImage() {
+        this._keptDrive = null;
         if (!this.driveImage || !this._ex?.fat_image_addr) return;
         let bytes = null;
         try { bytes = readFileSync(this.driveImage); } catch { /* none yet: a fresh drive */ }
         if (!bytes) return;
-        const size = this._ex.fat_image_size(), image = fitDriveImage(bytes, size, this._ex.fat_saves_size?.() || 0);
-        if (!image) throw new Error(`${this.driveImage} is ${bytes.length} bytes, but this build's drive is ${size} (an image of whole 512-byte blocks, at most that, loads)`);
-        new Uint8Array(this._ex.memory.buffer, this._ex.fat_image_addr(), size).set(image);
-        this._ex.cp_fat_set_seed(0);
+        const ex = this._ex, size = ex.fat_image_size(), saves = ex.fat_saves_size?.() || 0;
+        const placed = placeDriveImage(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length), size, saves);
+        if (!placed) throw new Error(`${this.driveImage} is ${bytes.length} bytes and no FAT drive, but this build's drive is ${size} (an image of whole 512-byte blocks, at most that, loads)`);
+        ex.cp_fat_set_seed(0);
+        if (placed.image) {
+            new Uint8Array(ex.memory.buffer, ex.fat_image_addr(), size).set(placed.image);
+        } else {
+            // Its CIRCUITPY another size than this board's: a fresh drive (the board formats it), its saves partition as
+            // it was, and its files copied on once the first frame has mounted it (_copyKeptDrive).
+            if (placed.saves) new Uint8Array(ex.memory.buffer, ex.fat_image_addr() + size - saves, saves).set(placed.saves);
+            this._keptDrive = { ...placed, to: size - saves };
+        }
+    }
+
+    // A kept drive image's files onto the board's fresh drive, as a computer would copy them (directories first): what
+    // didn't fit, said.
+    _copyKeptDrive() {
+        const k = this._keptDrive, fat = this.fat;
+        if (!k || !fat) return;
+        this._keptDrive = null;
+        for (const d of k.dirs) fat.mkdir(d);
+        const skipped = [];
+        for (const f of k.files) if (fat.write(f.path, f.data) !== 0) { fat.remove(f.path); skipped.push(f.path); }
+        this._lines.host(driveCopiedNote(k.from, k.to, skipped));
     }
 
     _saveDriveImageSync() {

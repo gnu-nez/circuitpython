@@ -37,3 +37,7 @@
 // The board's pool, its GC heap and port_malloc's together (the memory model): from CircuitPython 11.0.1's
 // real firmware for it, built with Arm GCC 15.2.1 (xpack; its CI pins 15.3.Rel1, which isn't reachable from here): RP2350: _ld_cp_dynamic_mem_start 0x20014D48 to _end 0x20081000 less 24 KB + 1 KB.
 #define CIRCUITPY_WASM_POOL_SIZE (417464)
+
+// CIRCUITPY as large as the real board's (3072 KB): its 4 MB flash less the firmware's 1020 KB and the 4 KB NVM before it
+// (ports/raspberrypi/mpconfigport.h, CIRCUITPY_CIRCUITPY_DRIVE_START_ADDR).
+#define WASM_FAT_DRIVE_KB 3072
