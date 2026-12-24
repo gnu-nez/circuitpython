@@ -1582,6 +1582,48 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         `the Fruit Jam's USB host: "${before}"; the monitor clicked and keys typed: "${typing}", ${typed}; recording: "${streaming}", ${recorded}`);
 }
 
+// 45f. The Fruit Jam's wiring view: no part's title runs into the chip (the long ones broken into lines), the DVI
+// pins driven by the HSTX (not PIO), and an I2C transfer shown on the SDA line ("activity", the bus's transfers
+// carried from the worker).
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
+    await page.locator('#wiring').scrollIntoViewIfNeeded();
+    await page.evaluate(() => { document.getElementById('code').value = [
+        'import board, time',
+        'i2c = board.I2C()',
+        'print("scanning")',
+        'while True:',
+        '    while not i2c.try_lock():',
+        '        pass',
+        '    i2c.scan()',
+        '    i2c.unlock()',
+        '    time.sleep(0.01)'].join('\n'); });
+    await page.click('#run');
+    await waitFor(() => /scanning/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    let sda = '';
+    for (let i = 0; i < 20 && sda !== 'activity'; i++) {
+        await page.waitForTimeout(100);
+        sda = await page.evaluate(() => {
+            const row = [...document.querySelectorAll('#wiring .wr-signal')].find((t) => t.textContent === 'SDA');
+            const y = Number(row.getAttribute('y')) - 7;
+            return [...document.querySelectorAll('#wiring .wr-state')].find((t) => Math.abs(Number(t.getAttribute('y')) - y) < 1 && t.textContent)?.textContent || '';
+        });
+    }
+    const layout = await page.evaluate(() => {
+        const chip = document.querySelector('#wiring .wr-chip').getBBox();
+        const parts = [...document.querySelectorAll('#wiring .wr-part')];
+        const over = parts.filter((t) => { const b = t.getBBox(); return b.x < chip.x + chip.width && b.x + b.width > chip.x; }).map((t) => t.textContent);
+        const states = [...document.querySelectorAll('#wiring .wr-state')].map((t) => t.textContent);
+        return { parts: parts.length, over, hstx: states.filter((t) => t === 'HSTX').length, pio: states.filter((t) => t === 'PIO').length,
+            legend: document.querySelector('#wiring .wr-legend').textContent };
+    });
+    await shot('45f-fruit-jam-wiring.png');
+    await page.click('#stop').catch(() => {});
+    check(layout.over.length === 0 && layout.parts > 10 && layout.hstx === 4 && layout.pio === 2 && /driven by the HSTX/.test(layout.legend) && sda === 'activity',
+        `the Fruit Jam's wiring: ${layout.parts} title lines, ${layout.over.length ? `over the chip: ${layout.over.join(' | ')}` : 'none over the chip'}; ${layout.hstx} HSTX pins, ${layout.pio} PIO (the USB host's); SDA while a program scans I2C: "${sda}"`);
+}
+
 // 41. The logic analyzer's directives and filter: a program's comments set CH1 to SDA (without
 // starting), a filter (reads from 0x19) and a span, start before an I2C read, mark after it, write
 // to 0x42 (no device) and stop; a misplaced directive warns in the console.  > goes to the match

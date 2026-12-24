@@ -13,7 +13,7 @@
 //   board     the board's own commands (execFile, writeFile, ctrlC, ...)
 //   attach    a module function given the bus (a FeatherWing, a sensor), its
 //             result kept under the call's id
-//   snap      the models' data, the pin levels and the board's state
+//   snap      the models' data, the pin levels, the bus's transfer counts (the wiring view's activity) and the board's state
 // Sound goes back to the page, which has WebAudio (a worker has none).
 
 import { withCustomParts } from '../custom/board.mjs';
@@ -135,7 +135,9 @@ function makeSnapshot() {
     for (const d of Object.values(devices)) { try { d?.beforeSnapshot?.(); } catch { /* a model mid-update */ } }
     const parts = {};
     for (const id of attached) parts[id] = snapshot(results.get(id));
-    const snap = { t: 'snap', devices: snapshot(devices), parts, pins: pins(), state: board.state, frames: board.frameCount };
+    const a = board.bus?.activity;
+    const snap = { t: 'snap', devices: snapshot(devices), parts, pins: pins(), state: board.state, frames: board.frameCount,
+        activity: a ? { i2c: a.i2c, spi: a.spi, pixels: a.pixels } : null };
     if (dbg) { const stopped = dbg.stopped(); snap.debug = { stopped, state: stopped ? dbg.state() : null }; }
     if (ble) {
         const names = {};

@@ -84,6 +84,7 @@ export async function createRemoteBoard({ wasmUrl, entry, options = {}, canvas =
                 } finally { ctx.reading = false; }
             }
             if (m.pins) pinLevels = m.pins;
+            if (m.activity) Object.assign(twinBus.activity, m.activity);     // (the wiring view's bus activity)
             if (m.debug) dbgState = m.debug;
             if (m.ble) {
                 bleState.radio = { ...m.ble.radio, connections: m.ble.radio.connections?.__map ? new Map(m.ble.radio.connections.__map) : new Map() };

@@ -35,7 +35,8 @@ const volts = (d) => (d && typeof d.volts === 'number' ? () => d.volts : null);
 
 // kind of a signal: 'out' (the MCU drives it) and 'in' show the level; 'an'
 // an analog voltage; 'bus' activity on the group's bus ('i2c', 'spi',
-// 'pixels'); 'pio' a state machine drives it (too fast to show).
+// 'pixels'); 'pio' a state machine drives it, 'hstx' the RP2350's HSTX
+// (both too fast to show).
 function circuitPlayground(P, dev, bluefruit) {
     const touch = Object.entries(P.touch).map(([k, pin]) => [k, pin, 'in']);
     return {
@@ -121,7 +122,7 @@ const BOARDS = {
     adafruit_fruit_jam: () => ({
         chip: 'RP2350B', note: 'Fruit Jam', pinName: gpio,
         groups: [
-            { side: 'left', part: 'DVI (HSTX) to the monitor', signals: [['CKN · CKP', 12, 'pio'], ['D0N · D0P', 14, 'pio'], ['D1N · D1P', 16, 'pio'], ['D2N · D2P', 18, 'pio']] },
+            { side: 'left', part: 'DVI (HSTX) to the monitor', signals: [['CKN · CKP', 12, 'hstx'], ['D0N · D0P', 14, 'hstx'], ['D1N · D1P', 16, 'hstx'], ['D2N · D2P', 18, 'hstx']] },
             { side: 'left', part: 'board.I2C (STEMMA QT; the monitor\'s DDC, EDID at 0x50)', bus: 'i2c', signals: [['SDA', FRUITJAM.sda, 'bus'], ['SCL', FRUITJAM.scl, 'bus']] },
             { side: 'left', part: 'USB host (two USB-A ports, through the hub)', signals: [['USB_HOST_DATA_PLUS', 1, 'pio'], ['USB_HOST_DATA_MINUS', 2, 'pio'], ['USB_HOST_5V_POWER', FRUITJAM.usbPower, 'out']] },
             { side: 'left', part: 'Reset of the audio DAC and the ESP32-C6', signals: [['PERIPH_RESET', FRUITJAM.periphReset, 'out']] },
@@ -172,14 +173,28 @@ export function wiringFor(id, devices = {}) {
  */
 export function createWiringView(container, { bus, chip, note = 'CircuitPython', pinName = gpio, groups, analog = {}, onProbe = null }) {
     container.innerHTML = '';
-    const ROW = 17, GAP = 8, TOP = 52, TITLE = 20;
-    const height = (side) => groups.filter((g) => g.side === side).reduce((h, g) => h + ROW * g.signals.length + TITLE + GAP, 0);
+    const ROW = 17, GAP = 8, TOP = 52, TITLE = 20, TITLE_LINE = 17;
+    const W = 800, BOX_W = 120, BOX_X = (W - BOX_W) / 2;
+    // A part's title in lines that end short of the chip (600 14px system-ui: ~7.9 px a character at most, as wide
+    // fonts set it), broken between words.
+    const titleChars = Math.floor((BOX_X - 20 - 12) / 7.9);
+    const titleLines = (text) => {
+        const lines = [];
+        for (const word of text.split(' ')) {
+            const last = lines.length ? lines[lines.length - 1] : null;
+            if (last !== null && (last + ' ' + word).length <= titleChars) lines[lines.length - 1] = last + ' ' + word;
+            else lines.push(word);
+        }
+        return lines;
+    };
+    const titleHeight = (g) => TITLE + TITLE_LINE * (titleLines(g.part).length - 1);
+    const height = (side) => groups.filter((g) => g.side === side).reduce((h, g) => h + ROW * g.signals.length + titleHeight(g) + GAP, 0);
     // Each side's wires start after its longest signal name (13px monospace: ~7.9 px a character).
     const longest = (side) => Math.max(0, ...groups.filter((g) => g.side === side).flatMap((g) => g.signals.map(([s]) => s.length)));
     const wireStart = (side) => Math.min(250, 20 + 12 + Math.ceil(longest(side) * 7.9) + 10);
-    const W = 800, H = Math.max(240, TOP + Math.max(height('left'), height('right')) + 10);
+    const H = Math.max(240, TOP + Math.max(height('left'), height('right')) + 10);
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'mt-wiring', role: 'img', 'aria-label': `${chip} wiring` }, container);
-    const box = { x: (W - 120) / 2, y: 36, w: 120, h: H - 60 };
+    const box = { x: BOX_X, y: 36, w: BOX_W, h: H - 60 };
     el('rect', { x: box.x, y: box.y, width: box.w, height: box.h, rx: 10, class: 'wr-chip' }, svg);
     el('text', { x: box.x + box.w / 2, y: box.y + box.h / 2 - 6, 'text-anchor': 'middle', class: 'wr-chipname' }, svg, chip);
     el('text', { x: box.x + box.w / 2, y: box.y + box.h / 2 + 16, 'text-anchor': 'middle', class: 'wr-dim' }, svg, note);
@@ -188,20 +203,20 @@ export function createWiringView(container, { bus, chip, note = 'CircuitPython',
     for (const g of groups) {
         const left = g.side === 'left', x0 = left ? 20 : W - 20;
         let y = sideY[g.side];
-        el('text', { x: x0, y, 'text-anchor': left ? 'start' : 'end', class: 'wr-part' }, svg, g.part);
-        y += TITLE;
+        titleLines(g.part).forEach((text, i) => el('text', { x: x0, y: y + i * TITLE_LINE, 'text-anchor': left ? 'start' : 'end', class: 'wr-part' }, svg, text));
+        y += titleHeight(g);
         for (const [signal, pin, kind] of g.signals) {
             const xa = left ? wireStart('left') : W - wireStart('right'), xb = left ? box.x : box.x + box.w;
             // The signal's line and label in a group: a click there clips a logic analyzer probe
             // on (the Logic analyzer card); its tooltip says so (outside the label's own text).
-            const g = el('g', { class: 'wr-signal-row' }, svg);
-            const line = el('line', { x1: xa, y1: y - 4, x2: xb, y2: y - 4, class: 'wr-line' }, g);
-            el('text', { x: x0 + (left ? 12 : -12), y, 'text-anchor': left ? 'start' : 'end', class: 'wr-signal' }, g, signal);
+            const row = el('g', { class: 'wr-signal-row' }, svg);
+            const line = el('line', { x1: xa, y1: y - 4, x2: xb, y2: y - 4, class: 'wr-line' }, row);
+            el('text', { x: x0 + (left ? 12 : -12), y, 'text-anchor': left ? 'start' : 'end', class: 'wr-signal' }, row, signal);
             const probe = el('circle', { cx: xa + (left ? -4 : 4), cy: y - 4, r: 4.5, class: 'wr-probe', visibility: 'hidden' }, svg);
             if (onProbe) {
-                g.style.cursor = 'pointer';
-                g.addEventListener('click', () => onProbe(pin, signal));
-                el('title', {}, g, `Click to put a logic analyzer probe on ${signal} (${pinName(pin)})`);
+                row.style.cursor = 'pointer';
+                row.addEventListener('click', () => onProbe(pin, signal));
+                el('title', {}, row, `Click to put a logic analyzer probe on ${signal} (${pinName(pin)})`);
             }
             el('text', { x: xb + (left ? -6 : 6), y: y - 7, 'text-anchor': left ? 'end' : 'start', class: 'wr-gpio' }, svg, pinName(pin));
             const state = el('text', { x: xa + (left ? 4 : -4), y: y - 7, 'text-anchor': left ? 'start' : 'end', class: 'wr-state' }, svg, '');
@@ -224,6 +239,7 @@ export function createWiringView(container, { bus, chip, note = 'CircuitPython',
     if (kinds.has('an')) item('wr-line wr-analog', 'analog: the voltage on the pin');
     if (kinds.has('bus')) { item('wr-line wr-active', 'bus activity (I2C, SPI, NeoPixel data) this frame'); item('wr-line', 'bus line, idle'); }
     if (kinds.has('pio')) item('wr-line wr-pio', 'driven by a PIO state machine (too fast to show)');
+    if (kinds.has('hstx')) item('wr-line wr-pio', 'driven by the HSTX, the DVI output (too fast to show)');
     container.append(legend);
 
     let last = { ...(bus.activity || {}) };
@@ -249,8 +265,8 @@ export function createWiringView(container, { bus, chip, note = 'CircuitPython',
                 } else if (r.kind === 'bus') {
                     text = active[r.bus] ? 'activity' : '';
                     cls += active[r.bus] ? ' wr-active' : '';
-                } else if (r.kind === 'pio') {
-                    text = 'PIO';
+                } else if (r.kind === 'pio' || r.kind === 'hstx') {
+                    text = r.kind === 'pio' ? 'PIO' : 'HSTX';
                     cls += ' wr-pio';
                 } else {
                     const level = bus.readPin(r.pin);
