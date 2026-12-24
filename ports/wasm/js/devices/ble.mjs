@@ -19,6 +19,15 @@ const addressOf = (n) => [0xC0 | ((n >> 16) & 0x3F), 0x51, 0x4D, (n >> 16) & 0xF
 export class BleAir {
     constructor() { this.radios = new Map(); this.remote = new Map(); this.links = []; }
     add(radio) { this.radios.set(radio.id, radio); radio.air = this; this._announce(radio); }
+    /** A radio off the air (its board closed): its connections dropped at the other end, as a board switched off. */
+    remove(radio) {
+        if (this.radios.get(radio.id) !== radio) return;
+        for (const [conn, c] of radio.connections) this.deliver({ kind: 'disconnect', to: c.peer, conn });
+        radio.connections.clear();
+        this.radios.delete(radio.id);
+        radio.air = null;
+        for (const l of this.links) l.post({ kind: 'gone', id: radio.id });
+    }
     /** Everyone heard on the air but this radio: local radios, and other tabs' (linkBleAir). */
     others(id) {
         const out = [];
@@ -164,6 +173,7 @@ export function linkBleAir(air, { channel = 'cpwasm-ble' } = {}) {
     bc.onmessage = (e) => {
         const m = e.data;
         if (m.kind === 'state') { air.remote.set(m.state.id, m.state); }
+        else if (m.kind === 'gone') { air.remote.delete(m.id); }
         else if (m.kind === 'msg') { const r = air.radios.get(m.msg.to); if (r) r.receive(m.msg); }
         else if (m.kind === 'hello') { for (const r of air.radios.values()) link.post({ kind: 'state', state: r.publicState() }); }
     };

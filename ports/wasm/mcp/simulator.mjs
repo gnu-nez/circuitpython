@@ -152,6 +152,7 @@ export class Simulator {
     }
 
     async _boot(keep = null) {
+        this._offTheAir();                 // (a power cycle's board: its old radios off the realm's airs)
         const bus = new HardwareBus();
         if (this.macOption) bus.radioMac = Uint8Array.from(this.macOption.split(/[:-]/).map((x) => parseInt(x, 16)));
         bus.onLogic = (d) => this.onLogic?.(d);   // the program's logic-analyzer directives (the MCP server's)
@@ -328,6 +329,15 @@ export class Simulator {
         this._closed = true;              // the loop stops (also after a frame in flight ends)
         clearTimeout(this._timer);
         this._timer = null;
+        this._offTheAir();
+    }
+
+    // The board's radios off the process's airs (BLE, ESP-NOW, CAN), as a board switched off: the airs no longer keep
+    // the board, nor deliver to it, and its connections end at the other end.
+    _offTheAir() {
+        if (this.ble) Simulator.bleAir.remove(this.ble);
+        this.bus?.espnow?.close();
+        this.bus?.canNode?.leave();
     }
 
     /** Stop (or restart) the frame loop: the caller runs frames itself with step(), as the test runner

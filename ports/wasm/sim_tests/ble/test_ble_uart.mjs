@@ -80,6 +80,15 @@ check(/found UART service True named Peri/.test(c), `the central's scan finds th
 check(/peripheral connected/.test(p) && /peripheral got b'hello ble\\n'/.test(p), `the peripheral: connected, and the central's write arrives: ${(p.match(/peripheral got .*/) || [p.slice(-300)])[0]}`);
 check(/central got b'HELLO BLE\\n'/.test(c), `the central reads the peripheral's notification: ${(c.match(/central got .*/) || [c.slice(-300)])[0]}`);
 check(/central done/.test(c) && /peripheral disconnected/.test(p), 'disconnecting ends both sides');
-peripheral.close(); central.close();
+// A board closed: its radio off the air (the air no longer keeps the board, nor its connections at the other end);
+// a power cycle's board: its new radio in place of its old one.
+const before = Simulator.bleAir.radios.size, oldRadio = central.ble;
+await central.powerCycle();
+const cycled = Simulator.bleAir.radios.size === before && !Simulator.bleAir.radios.has(oldRadio.id) && Simulator.bleAir.radios.has(central.ble.id);
+peripheral.close();
+const closed = Simulator.bleAir.radios.has(peripheral.ble.id);
+central.close();
+check(cycled && !closed && Simulator.bleAir.radios.size === before - 2,
+    `the air: a power cycle's new radio in place of the old one, a closed board's radio off it (${before} radios, then ${Simulator.bleAir.radios.size})`);
 console.log(`== ${failed ? 'FAILED' : 'all passed'} (${failed} failed)`);
 process.exit(failed ? 1 : 0);
