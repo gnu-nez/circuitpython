@@ -129,8 +129,9 @@ package B, GPIO0-47; its 8 MB PSRAM a second pool, port/rp2_psram_heap.c; its ES
 running nina-fw 3.4.0, js/devices/esp32spi.mjs, reached by adafruit_esp32spi or by
 CircuitPython's own _airlift; picogame with its DVI framebuffer target and picogame3d; its USB
 host with isochronous records, usb_host_audio and usb_host_bulk, and the page's usb option: a
-keyboard, typed on from the focused monitor, with a microphone or a bulk-streaming device,
-js/devices/usb_devices.mjs).  Run
+keyboard, typed on from the focused monitor, with a mouse (the pointer, captured by a click on
+the monitor), a microphone or a bulk-streaming device, js/devices/usb_devices.mjs; its IR
+receiver on the LED's pin, board.IR, with Adafruit's Mini Remote on the page).  Run
 `tools/fetch_submodules.sh <target>` before a target's first build.
 Changing a module setting rebuilds what depends on it by itself.
 

@@ -1,24 +1,30 @@
 // The Fruit Jam's USB host as its firmware builds it: the port started at boot on TinyUSB's root port 1 (bus 1), with
 // isochronous IN in records (PIO_USB_HOST_ISOCHRONOUS), usb_host_audio and usb_host_bulk; the devices of the board's
-// usb option (js/devices/usb_devices.mjs).  A keyboard (the default): held keys as a boot keyboard reports them, into
-// the REPL's input (the keyboard workflow, its key repeat) and to a program reading them with usb.core.  A microphone:
+// usb option (js/devices/usb_devices.mjs).  A keyboard and a mouse (the default): held keys as a boot keyboard reports
+// them, into the REPL's input (the keyboard workflow, its key repeat) and to a program reading them with usb.core; the
+// mouse through adafruit_usb_host_mouse, painting in the mouse_paint demo.  A microphone:
 // usb_host_audio.USBIn recording its tone at 16 and 48 kHz, overflow, one stream at a time, the stream stopped at the
 // program's end; settings.toml's CIRCUITPY_USB_HOST_ISO_BUFFER_SIZE (the isochronous ring a plain read then gets
 // records from).  A bulk-streaming device: usb_host_bulk.InStream's rate and order, lost packets with a full ring, a
 // STALL ending the stream (its bytes still read), the endpoint busy while it runs, one stream per endpoint.
 //   node sim_tests/boards/adafruit_fruit_jam/test_usb_host.mjs   (from ports/wasm, the Fruit Jam built)
 import path from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../tmpdir.mjs';
 import { Simulator } from '../../../mcp/simulator.mjs';
 import { hidOf } from '../../../js/devices/usb_devices.mjs';
+import { dviPixelOf } from '../../../js/devices/dvi_monitor.mjs';
 
 let failed = 0;
 const check = (ok, what, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok || !detail ? '' : `\n     ${detail}`}`); if (!ok) failed++; };
 
+const demo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'boards', 'adafruit_fruit_jam', 'demos', 'mouse_paint');
+
 async function boot(usb, settings = null) {
     const drive = await tempDir('fruit-jam-usb-');
     if (settings) writeFileSync(path.join(drive, 'settings.toml'), settings);
+    cpSync(path.join(demo, 'lib'), path.join(drive, 'lib'), { recursive: true });
     const sim = new Simulator({ board: 'adafruit_fruit_jam', drive, boardOptions: { usb } });
     await sim.start();
     sim.run = async (lines, { during = null, timeoutMs = 30000 } = {}) => {
@@ -33,15 +39,15 @@ async function boot(usb, settings = null) {
     return sim;
 }
 
-// ── The default: a keyboard ──
+// ── The default: a keyboard and a mouse ──
 let sim = await boot(undefined);
 let out = await sim.run([
     'import usb.core',
     'for d in usb.core.find(find_all=True):',
     '    print("device", hex(d.idVendor), hex(d.idProduct), d.bus, d.speed, d.product)',
 ]);
-check(/device 0x239a 0x8100 1 2 USB Keyboard/.test(out) && (out.match(/device /g) || []).length === 1,
-    'the default usb option: a keyboard on the host port the board starts at boot, bus 1 (TinyUSB\'s root port 1, as the RP2\'s), full speed', out);
+check(/device 0x239a 0x8100 1 2 USB Keyboard/.test(out) && /device 0x239a 0x8103 1 2 USB Mouse/.test(out) && (out.match(/device /g) || []).length === 2,
+    'the default usb option: a keyboard and a mouse on the host port the board starts at boot, bus 1 (TinyUSB\'s root port 1, as the RP2\'s), full speed', out);
 
 const kb = sim.devices.keyboard;
 const key = async (code, ms = 40) => {
@@ -95,6 +101,7 @@ out = await sim.run([
     '    except usb.core.USBTimeoutError:',
     '        time.sleep(0.01)',
     'print("reports", got)',
+    'k.attach_kernel_driver(0)',            // (the keyboard back to the console: it stays detached otherwise, as on the board)
 ], {
     during: async () => {
         await sim.waitFor({ timeoutMs: 5000, pattern: /ready/ });
@@ -119,11 +126,35 @@ out = await sim.run([
     '    print("refused:", e)',
 ]);
 check(/refused: Invalid endpoint/.test(out), 'usb_host_bulk.InStream refuses an endpoint that isn\'t bulk (the keyboard\'s interrupt endpoint), as Pico-PIO-USB\'s stream does', out);
+
+// The mouse_paint demo: adafruit_usb_host_mouse finds the boot mouse (and passes over the keyboard), its cursor on a
+// 320x240 display made the board's with supervisor.runtime.display; the left button held paints a line as the mouse
+// moves, a key on the keyboard picks the colour.
+const mouse = sim.devices.mouse;
+await sim.writeDriveFile('code_paint.py', readFileSync(path.join(demo, 'code.py'), 'utf8'));
+sim.readConsole();
+sim.runFile('/code_paint.py');
+await sim.waitFor({ timeoutMs: 20000, pattern: /mouse_paint:|Error/ });
+out = sim.readConsole();
+await key('Digit5');
+mouse.press('left');
+await sim.pause(100);
+for (let i = 0; i < 10; i++) { mouse.move(5, 0); await sim.pause(30); }
+mouse.release('left');
+await sim.pause(300);
+const dvi = sim.devices.dvi, mode = dvi.mode, view = new DataView(dvi.frame.buffer, dvi.frame.byteOffset, dvi.frame.byteLength);
+const px = (x, y) => dviPixelOf(view, mode.stride, mode.depth, x, y).join(',');
+out += sim.readConsole();
+check(/was not a boot mouse/.test(out) && /mouse interface: 0 endpoint_address: 0x81/.test(out) && mode.width === 320 && /colour 5/.test(out)
+    && px(170, 120) === px(195, 120) && px(195, 120) !== px(100, 60) && mouse.reports >= 10,
+    `the mouse_paint demo: adafruit_usb_host_mouse finds the boot mouse; held left and moved right 50 counts from the cursor's start (160, 120), a line in colour 5 (${px(195, 120)}; the background ${px(100, 60)}), ${mouse.reports} reports`, out);
+sim.interrupt();
+await sim.waitFor({ timeoutMs: 5000, until: () => sim.state().phase !== 'code' });
 sim.close();
 
 // ── A microphone: usb_host_audio ──
 sim = await boot('keyboard_mic');
-const mic = sim.devices.microphone;
+const mic = sim.devices.usbMicrophone;
 const micSetup = (rate) => [
     'import array, time, usb.core, usb_host_audio',
     'm = usb.core.find(idVendor=0x239a, idProduct=0x8101)',
@@ -187,7 +218,7 @@ sim.close();
 
 // ── A bulk-streaming device: usb_host_bulk ──
 sim = await boot('keyboard_bulk');
-const bulk = sim.devices.bulk;
+const bulk = sim.devices.usbBulk;
 const bulkSetup = [
     'import time, usb.core, usb_host_bulk',
     'b = usb.core.find(idVendor=0x239a, idProduct=0x8102)',

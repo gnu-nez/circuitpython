@@ -272,6 +272,21 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         check(/\['placeholder\.txt'\] False/.test(out1.json?.output) && put.json?.sd_card === 'in the slot' && /\['notes\.txt'\] False/.test(in1.json?.output)
             && back.text === 'put on at the computer' && /\['placeholder\.txt'\] False/.test(out2.json?.output),
             `the Fruit Jam's microSD card: out ${out1.json?.output?.trim()}; sd_card in: ${in1.json?.output?.trim()}; out again: ${out2.json?.output?.trim()}`);
+        // Its USB keyboard and mouse: text typed into input(); the mouse's reports read by a program.
+        await call('write_file', { target: 'fj', path: 'usb_t.py', content: 'import array, time, usb.core\nprint("typed", repr(input()))\n'
+            + 'm = usb.core.find(idVendor=0x239a, idProduct=0x8103)\nm.set_configuration()\nb = array.array("b", [0] * 4)\nprint("mouse ready")\n'
+            + 'got = []\nt = time.monotonic()\nwhile len(got) < 2 and time.monotonic() - t < 5:\n    try:\n        got.append(list(b[:m.read(0x81, b, timeout=10)]))\n'
+            + '    except usb.core.USBTimeoutError:\n        time.sleep(0.01)\nprint("mouse", got)\n' });
+        await call('run_file', { target: 'fj', path: '/usb_t.py', wait_ms: 500 });
+        const typed = await call('usb', { target: 'fj', type: 'jam 42\n' });
+        await new Promise((r) => setTimeout(r, 800));
+        await call('usb', { target: 'fj', move: [5, -3] });
+        await new Promise((r) => setTimeout(r, 100));
+        const clicked = await call('usb', { target: 'fj', click: 'left', ms: 50, settle_ms: 500 });
+        const usbOut = await call('console', { target: 'fj' });
+        const con = usbOut.json?.output ?? usbOut.text ?? '';
+        check(/typed 'jam 42'/.test(con) && /mouse \[\[0, 5, -3, 0\], \[1, 0, 0, 0\]\]/.test(con) && clicked.json?.clicked === 'left',
+            `the Fruit Jam's USB keyboard and mouse through usb: ${typed.json?.typed ? 'typed' : 'not typed'}; the console: ${(con.match(/typed .*|mouse \[.*/g) || []).join(' | ')}`);
         await call('close', { name: 'fj' });
     }
 }

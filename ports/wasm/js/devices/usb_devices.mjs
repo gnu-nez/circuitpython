@@ -2,8 +2,9 @@
 // usb.core sees them through the TinyUSB host functions: real descriptors (device, configuration with its
 // interfaces and endpoints, strings) and HID reports.  A keyboard: a boot-protocol HID keyboard (interface class 3,
 // subclass 1, protocol 1; interrupt IN endpoint 0x81, 8 bytes), its reports [modifiers, 0, key codes x 6] queued
-// as keys are pressed and released; an IN transfer with none queued is NAKed (-1), as the endpoint is.  A microphone
-// (UsbMicrophone, usb_host_audio's) and a bulk-streaming device (UsbBulkSource, usb_host_bulk's) below.
+// as keys are pressed and released; an IN transfer with none queued is NAKed (-1), as the endpoint is.  A mouse
+// (UsbMouse), a microphone (UsbMicrophone, usb_host_audio's) and a bulk-streaming device (UsbBulkSource,
+// usb_host_bulk's) below.
 //
 // in(ep, len, now): an IN poll of the endpoint at time now (ms, the bus's clock, the board's): its packet (an array
 // of bytes), -1 for a NAK (nothing to send), or null for a STALL.
@@ -220,4 +221,63 @@ export class UsbBulkSource {
     }
     out() { return 0; }
     halt() { this.halted = true; }
+}
+
+// A mouse: a boot-protocol HID mouse (interface class 3, subclass 1, protocol 2; interrupt IN endpoint 0x81, 4
+// bytes: buttons, X, Y, wheel, signed), as adafruit_usb_host_mouse finds and reads one.  The movement and wheel turns
+// made since the last report are sent in the next (at most 127 a report, the rest after), the buttons held with them;
+// with nothing new the endpoint NAKs (-1).
+const MOUSE_BUTTONS = { left: 1, right: 2, middle: 4 };
+export class UsbMouse {
+    constructor({ vid = 0x239a, pid = 0x8103, manufacturer = 'Simulated', product = 'USB Mouse', serial = '0004' } = {}) {
+        this.device = [18, 1, ...u16(0x0200), 0, 0, 0, 8, ...u16(vid), ...u16(pid), ...u16(0x0100), 1, 2, 3, 1];
+        // Its report descriptor: the HID specification's boot mouse (Appendix E.10), with a wheel.
+        this.reportDescriptor = [0x05, 0x01, 0x09, 0x02, 0xa1, 0x01, 0x09, 0x01, 0xa1, 0x00, 0x05, 0x09, 0x19, 0x01, 0x29, 0x03,
+            0x15, 0x00, 0x25, 0x01, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02, 0x95, 0x01, 0x75, 0x05, 0x81, 0x01, 0x05, 0x01, 0x09, 0x30,
+            0x09, 0x31, 0x09, 0x38, 0x15, 0x81, 0x25, 0x7f, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06, 0xc0, 0xc0];
+        const iface = [9, 4, 0, 0, 1, 3, 1, 2, 0], hid = [9, 0x21, ...u16(0x0111), 0, 1, 0x22, ...u16(this.reportDescriptor.length)],
+            ep = [7, 5, 0x81, 3, ...u16(4), 10];
+        const body = [...iface, ...hid, ...ep];
+        this.config = [9, 2, ...u16(9 + body.length), 1, 1, 0, 0xa0, 50, ...body];
+        this.strings = [[4, 3, 0x09, 0x04], str(manufacturer), str(product), str(serial)];
+        this.configured = 0;
+        this.protocol = 1;
+        this.buttons = 0;
+        this.dx = 0; this.dy = 0; this.dw = 0;
+        this.changed = false;
+        this.reports = 0;           // reports sent
+    }
+    descriptor(type, index) {
+        if (type === 1) return this.device;
+        if (type === 2) return this.config;
+        if (type === 3) return this.strings[index] || null;
+        return null;
+    }
+    control(setup) {
+        const [bmRequestType, bRequest] = setup, wValue = setup[2] | (setup[3] << 8);
+        if (bmRequestType === 0x80 && bRequest === 6) return this.descriptor(wValue >> 8, wValue & 255);
+        if (bmRequestType === 0x00 && bRequest === 9) { this.configured = wValue; return []; }     // SET_CONFIGURATION
+        if (bmRequestType === 0x21 && bRequest === 0x0b) { this.protocol = wValue; return []; }    // HID SET_PROTOCOL
+        if (bmRequestType === 0x21 && (bRequest === 0x0a || bRequest === 0x09)) return [];        // SET_IDLE, SET_REPORT
+        if (bmRequestType === 0x81 && bRequest === 6 && (wValue >> 8) === 0x22) return this.reportDescriptor;
+        return null;
+    }
+    /** Moved by (dx, dy) counts (right and down positive). */
+    move(dx, dy) { this.dx += Math.round(dx); this.dy += Math.round(dy); this.changed = true; }
+    /** The wheel turned (away from the user positive). */
+    wheel(n) { this.dw += Math.round(n); this.changed = true; }
+    /** A button ('left', 'right', 'middle') pressed or let go. */
+    press(button) { this.buttons |= MOUSE_BUTTONS[button] || 0; this.changed = true; }
+    release(button) { this.buttons &= ~(MOUSE_BUTTONS[button] || 0); this.changed = true; }
+    releaseAll() { if (this.buttons) { this.buttons = 0; this.changed = true; } }
+    in(ep) {
+        if (ep !== 0x81 || !this.changed) return -1;
+        const take = (v) => Math.max(-127, Math.min(127, v));
+        const x = take(this.dx), y = take(this.dy), w = take(this.dw);
+        this.dx -= x; this.dy -= y; this.dw -= w;
+        this.changed = this.dx !== 0 || this.dy !== 0 || this.dw !== 0;
+        this.reports++;
+        return [this.buttons, x & 255, y & 255, w & 255];
+    }
+    out() { return 0; }
 }

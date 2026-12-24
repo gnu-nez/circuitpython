@@ -3,10 +3,11 @@
 // 640x480 on a 4:3 one, none without one unless settings.toml says "always"), with the board's own DVI audio
 // (supervisor.runtime.audio) at 640 pixels wide; the PSRAM heap and internal RAM (the DVI framebuffer in internal RAM,
 // as DMA needs); the pins board.c keeps driven (PERIPH_RESET, the USB host's 5 V); the USB host port it starts; the
-// red LED (lit low), the five NeoPixels and the three buttons.
+// red LED (lit low), the five NeoPixels and the three buttons; the IR receiver on the LED's pin (board.IR).
 //   node sim_tests/boards/adafruit_fruit_jam/test_fruit_jam.mjs     (from ports/wasm, after building the Fruit Jam)
 import { tempDir } from '../../tmpdir.mjs';
 import { Simulator } from '../../../mcp/simulator.mjs';
+import { miniRemoteBytes } from '../../../js/devices/ir.mjs';
 
 let failed = 0;
 const check = (ok, what, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok || !detail ? '' : `\n     ${detail}`}`); if (!ok) failed++; };
@@ -158,6 +159,26 @@ await sim.writeDriveFile('settings.toml', 'CIRCUITPY_PICODVI_ENABLE = "always"\n
 await sim.powerCycle();
 out = await run(sim, DISPLAY_INFO);
 check(/display True 320 240 True/.test(out), 'no monitor, CIRCUITPY_PICODVI_ENABLE = "always" and CIRCUITPY_DISPLAY_WIDTH = 320: 320x240', out);
+await sim.stop?.();
+
+// The IR receiver on board.IR (GPIO29, the red LED's pin): a press of the Mini Remote's Play/Pause as pulseio.PulseIn
+// reads it, an NEC frame (a 9 ms mark, 4.5 ms space, 32 bits, a final mark).
+sim = await board('hd');
+out = await run(sim, [
+    'import board, pulseio, time',
+    'print("same pin", board.IR is board.LED)',
+    'p = pulseio.PulseIn(board.IR, maxlen=120, idle_state=True)',
+    'print("ready")',
+    't = time.monotonic()',
+    'while len(p) < 67 and time.monotonic() - t < 3:',
+    '    time.sleep(0.05)',
+    'pulses = [p[i] for i in range(len(p))]',
+    'print("pulses", len(pulses), pulses[:2])',
+    'bits = [1 if pulses[i] > 1100 else 0 for i in range(3, 66, 2)]',
+    'print("bytes", [int("".join(str(b) for b in bits[k * 8:k * 8 + 8]), 2) for k in range(4)])',
+], { during: async (s) => { await s.waitFor({ timeoutMs: 5000, pattern: /ready/ }); s.devices.irReceiver.sendNec(miniRemoteBytes('Play/Pause')); } });
+check(/same pin True/.test(out) && /pulses 67 \[9000, 4500\]/.test(out) && new RegExp(`bytes \\[${miniRemoteBytes('Play/Pause').join(', ')}\\]`).test(out),
+    `the IR receiver on board.IR (the LED's pin): the Mini Remote's Play/Pause read by pulseio.PulseIn as an NEC frame (${miniRemoteBytes('Play/Pause')})`, out);
 await sim.stop?.();
 
 // "never" with a monitor.

@@ -101,6 +101,14 @@ function devicesInfo() {
     if (d.irLed?.sent.length) out.ir_sent = d.irLed.sent.slice(-5);
     if (d.crickit) out.crickit = d.crickit.outputs();
     if (d.touch) out.touch = Object.fromEntries(Object.entries(d.touch).map(([k, p]) => [k, p.touched]));
+    // The USB host port's devices (the Fruit Jam's): what's plugged in and what each is doing.
+    if (d.keyboard || d.mouse || d.usbMicrophone || d.usbBulk) {
+        out.usb = {};
+        if (d.keyboard) out.usb.keyboard = { keys_held: d.keyboard.held.length, reports_waiting: d.keyboard.reports.length };
+        if (d.mouse) out.usb.mouse = { reports_sent: d.mouse.reports, buttons: d.mouse.buttons };
+        if (d.usbMicrophone) out.usb.microphone = { streaming: d.usbMicrophone.streaming, rate: d.usbMicrophone.rate, packets: d.usbMicrophone.packets };
+        if (d.usbBulk) out.usb.bulk_device = { running: d.usbBulk.running, halted: d.usbBulk.halted, bytes_sent: d.usbBulk.sent };
+    }
     return out;
 }
 
@@ -797,6 +805,48 @@ server.registerTool('ir', {
         for (let i = 0; i < repeats; i++) { await new Promise((r) => setTimeout(r, NEC_REPEAT_MS)); rx.sendRepeat(); }
     }
     return text({ sent_to_receiver: code, repeats });
+}));
+
+server.registerTool('usb', {
+    title: 'Use the USB keyboard and mouse',
+    description: 'The devices on a board\'s USB host port (the Fruit Jam\'s usb option: a keyboard and a mouse by default). '
+        + 'type: text typed on the keyboard, key by key (letters, digits, space, newline): it reaches the REPL and input() '
+        + 'through CircuitPython\'s keyboard workflow, unless a program has detached the keyboard and reads its reports. '
+        + 'keys: keys held together for ms and then released, by their place on the keyboard as KeyboardEvent.code names them '
+        + '(e.g. ["ArrowUp"], ["ShiftLeft", "KeyA"], ["Enter"]). move: the mouse moved by [dx, dy] counts (right and down '
+        + 'positive; adafruit_usb_host_mouse moves its cursor one pixel a count). click / press / release: a mouse button '
+        + '(left, right, middle); a click holds it for ms. wheel: wheel turns (away from you positive). In that order.',
+    inputSchema: z.object({ type: z.string().max(2000).optional(), keys: z.array(z.string()).max(6).optional(),
+        ms: z.number().int().min(1).max(10000).default(100), move: z.array(z.number().int().min(-10000).max(10000)).length(2).optional(),
+        click: z.enum(['left', 'right', 'middle']).optional(), press: z.enum(['left', 'right', 'middle']).optional(),
+        release: z.enum(['left', 'right', 'middle']).optional(), wheel: z.number().int().min(-100).max(100).optional(),
+        settle_ms: z.number().int().min(0).max(5000).default(100).describe('after the actions, wait this long for the program to react before returning') }),
+}, async ({ type, keys, ms, move, click, press, release, wheel, settle_ms }) => guarded(async () => {
+    const s = need(), kb = s.devices.keyboard, mouse = s.devices.mouse;
+    const done = {};
+    if ((type || keys) && !kb) throw new Error('no USB keyboard on this board (the Fruit Jam: launch with board_options usb "keyboard_mouse" or "keyboard")');
+    if ((move || click || press || release || wheel) && !mouse) throw new Error('no USB mouse on this board (the Fruit Jam: launch with board_options usb "keyboard_mouse")');
+    const wait = (t) => new Promise((r) => setTimeout(r, t));
+    if (type) {
+        kb.type(type);
+        await s.waitFor({ timeoutMs: 2000 + 50 * type.length, until: () => kb.reports.length === 0 });
+        done.typed = type;
+    }
+    if (keys) {
+        const { hidOf } = await import('../js/devices/usb_devices.mjs');
+        const codes = keys.map((k) => { const h = hidOf(k); if (!h) throw new Error(`not a key: ${k} (KeyboardEvent.code names, e.g. KeyA, Digit1, ArrowUp, Enter, ShiftLeft)`); return h; });
+        for (const h of codes) kb.down(h.key || 0, h.modifier || 0);
+        await wait(ms);
+        for (const h of codes) kb.up(h.key || 0, h.modifier || 0);
+        done.keys = keys;
+    }
+    if (move) { mouse.move(move[0], move[1]); done.moved = move; }
+    if (press) { mouse.press(press); done.pressed = press; }
+    if (click) { mouse.press(click); await wait(ms); mouse.release(click); done.clicked = click; }
+    if (release) { mouse.release(release); done.released = release; }
+    if (wheel) { mouse.wheel(wheel); done.wheel = wheel; }
+    await settle(settle_ms);
+    return text({ ...done, ...(mouse ? { mouse_reports_sent: mouse.reports } : {}) });
 }));
 
 server.registerTool('crickit', {

@@ -1582,6 +1582,68 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         `the Fruit Jam's USB host: "${before}"; the monitor clicked and keys typed: "${typing}", ${typed}; recording: "${streaming}", ${recorded}`);
 }
 
+// 45g. The Fruit Jam's USB mouse (the default: a keyboard and a mouse): the mouse_paint demo; a click on the monitor
+// captures the pointer (the USB host line says so), the left button held while the pointer moves right paints a line
+// on the monitor; the pointer freed, the line says so again.
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam&demo=mouse_paint&autorun`);
+    await waitFor(() => window.sim && /mouse_paint:/.test(document.getElementById('console').textContent), null, 60000).catch(() => {});
+    const plugs = await page.evaluate(() => [...document.querySelectorAll('#fjView .fj-plug text')].map((t) => t.textContent).join(', '));
+    const box = await page.locator('#fjScreen').boundingBox();
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.click(cx, cy);
+    await page.waitForTimeout(300);
+    const lock = await page.evaluate(() => ({ locked: document.pointerLockElement?.id || null, line: document.getElementById('fjUsb').textContent }));
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) { await page.mouse.move(cx + i * 12, cy); await page.waitForTimeout(40); }
+    await page.mouse.up();
+    await page.waitForTimeout(800);
+    // The monitor's picture: the line's colour (the demo's red) right of the middle, where the pointer moved.
+    const seen = await page.evaluate(() => {
+        const c = document.getElementById('fjScreen'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const at = (x, y) => { const o = (Math.round(y) * c.width + Math.round(x)) * 4; return [d[o], d[o + 1], d[o + 2]]; };
+        let red = 0;
+        for (let x = c.width / 2 + 10; x < c.width / 2 + 80; x++) { const [r, g, b] = at(x, c.height / 2); if (r > 200 && g < 90 && b < 90) red++; }
+        return { red, reports: window.sim.devices.mouse?.reports };
+    });
+    await shot('45g-fruit-jam-mouse.png');
+    await page.evaluate(() => document.exitPointerLock?.());
+    await page.waitForTimeout(200);
+    const freed = await page.evaluate(() => ({ locked: document.pointerLockElement?.id || null, line: document.getElementById('fjUsb').textContent }));
+    await page.click('#stop').catch(() => {});
+    check(plugs === 'keyboard, mouse' && /mouse: the pointer/.test(lock.line) && seen.red > 20 && /mouse \(click the monitor\)/.test(freed.line) && !freed.locked,
+        `the Fruit Jam's USB mouse: in the ports "${plugs}"; the monitor clicked: ${lock.locked ? 'the pointer captured' : 'not captured'} ("${lock.line}"); held and moved right: ${seen.red} red pixels of the painted line on the monitor; freed: "${freed.line}"`);
+}
+
+// 45h. The Fruit Jam's IR remote card: Adafruit's Mini Remote's buttons; Play/Pause held reaches a program reading the
+// IR receiver (pulseio.PulseIn on board.IR) as an NEC frame.
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
+    await page.evaluate(() => { document.getElementById('code').value = [
+        'import board, pulseio, time',
+        'p = pulseio.PulseIn(board.IR, maxlen=200, idle_state=True)',
+        'print("listening")',
+        't = time.monotonic()',
+        'while len(p) < 67 and time.monotonic() - t < 10:',
+        '    time.sleep(0.05)',
+        'print("ir pulses", len(p), p[0] if len(p) else 0)'].join('\n'); });
+    await page.click('#run');
+    await waitFor(() => /listening/.test(document.getElementById('console').textContent), null, 20000).catch(() => {});
+    const buttons = await page.locator('#fjRemote .remote-button').count();
+    const play = page.locator('#fjRemote .remote-button[data-ir="Play/Pause"]');
+    await play.scrollIntoViewIfNeeded();
+    const b = await play.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+    await waitFor(() => /ir pulses/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+    const got = await page.evaluate(() => (document.getElementById('console').textContent.match(/ir pulses.*/) || ['-'])[0]);
+    check(buttons === 21 && /ir pulses (6[7-9]|[7-9]\d|1\d\d) 9000/.test(got), `the Fruit Jam's IR remote: ${buttons} buttons; Play/Pause held: "${got}"`);
+}
+
 // 45f. The Fruit Jam's wiring view: no part's title runs into the chip (the long ones broken into lines), the DVI
 // pins driven by the HSTX (not PIO), and an I2C transfer shown on the SDA line ("activity", the bus's transfers
 // carried from the worker).
