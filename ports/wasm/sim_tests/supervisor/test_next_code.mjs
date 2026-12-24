@@ -90,14 +90,14 @@ out = await run('/code.py');
 check(/code ran/.test(out) && !/first ran/.test(out), 'not sticky: the next start of the board\'s program runs code.py again', out);
 
 out = await run('/launch.py');
-check(/launching[\s\S]*soft reboot[\s\S]*app ran in \/apps\/a with its helper/.test(out),
+check(/launching\n\nCode done running\.\nsoft reboot[\s\S]*app ran in \/apps\/a with its helper/.test(out),
     'set_next_code_file with a working directory, then reload(): the app runs in its folder and imports from it', out);
 out = await run('/code.py');
 check(/code ran/.test(out) && !/app ran/.test(out), 'after the app\'s run, code.py again', out);
 
 out = await run('/start_loop.py');
 const loops = (out.match(/loop \d/g) || []).join(' ');
-check(loops === 'loop 1 loop 2 loop 3' && (out.match(/Code done running\.\nsoft reboot/g) || []).length === 3 && /start_loop again, after 3 loops/.test(out),
+check(loops === 'loop 1 loop 2 loop 3' && (out.match(/Code done running\.\nsoft reboot/g) || []).length === 4 && /start_loop again, after 3 loops/.test(out),
     `reload_on_success with sticky_on_success: the file runs again at once, three times, until it clears itself (${loops}); then the board's program`, out);
 
 out = await run('/start_bad.py');
@@ -108,7 +108,7 @@ out = await run('/start_missing.py');
 check(/\/gone\.py not found\./.test(out) && /the board's own program ran/.test(out), 'a next code file gone by the time it would run: "/gone.py not found.", and the board\'s own program', out);
 
 out = await run('/start_atexit.py');
-check(/atexit ran\s*\nsoft reboot[\s\S]*after the reload/.test(out), 'a reload goes through the program\'s end: its atexit function, then the next file', out);
+check(/atexit ran\n\nCode done running\.\nsoft reboot[\s\S]*after the reload/.test(out), 'a reload goes through the program\'s end: its atexit function, "Code done running." and "soft reboot" (as on a board), then the next file', out);
 
 out = await run('/chdir.py');
 const out2 = await run('/cwd.py');

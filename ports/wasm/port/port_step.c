@@ -1141,17 +1141,14 @@ static void choose_program(void) {
 #endif
 
 // The end of a run, its cleanup done: the board starts again by itself (supervisor.reload(), or the next code file's
-// reload_on_success or reload_on_error: main.c's loop, without its wait), with what main.c prints, or waits (idle)
-// for its host, which prints the end of the program.
+// reload_on_success or reload_on_error: main.c's loop, without its wait), with what main.c prints (run_code_py's
+// "Code done running.", then the loop's "soft reboot"), or waits (idle) for its host, which prints the end of the
+// program.
 static uint32_t end_of_run(void) {
     #if CIRCUITPY_SUPERVISOR
     if (_restart != RESTART_NONE) {
-        if (_restart == RESTART_AT_ONCE) {
-            serial_write_compressed(MP_ERROR_TEXT("\nCode done running.\n"));
-            mp_printf(&mp_plat_print, "soft reboot\n");
-        } else {
-            mp_printf(&mp_plat_print, "\nsoft reboot\n");
-        }
+        serial_write_compressed(MP_ERROR_TEXT("\nCode done running.\n"));
+        mp_printf(&mp_plat_print, "soft reboot\n");
         _restart = RESTART_NONE;
         if (_board_run) {
             apply_situation(_situation);
