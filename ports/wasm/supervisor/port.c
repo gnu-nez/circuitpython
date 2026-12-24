@@ -70,6 +70,10 @@ void port_background_task(void) {
     extern void wasm_analogbufio_background(void);  // common-hal/analogbufio: a looping BufferedIn's samples
     wasm_analogbufio_background();
     #endif
+    #ifdef DEFAULT_SD_CARD_DETECT
+    extern void wasm_card_watch(void);       // port/sim_card.c: an SD card put in or taken out (the automount)
+    wasm_card_watch();
+    #endif
     #if CIRCUITPY_WATCHDOG
     extern void wasm_watchdog_tick(void);   // common-hal/watchdog: a deadline passed on the simulated clock
     wasm_watchdog_tick();

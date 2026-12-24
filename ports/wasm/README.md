@@ -320,7 +320,15 @@ The host's side:
   or power-cycles); the `drive` tool saves it or exports the drive's files to a folder.
 - **The SD card** (`port/sim_card.c`) is a FAT image too, filled from the drive folder's `/.sdcard`
   when a program opens it, mounted with CircuitPython's own `VfsFat`, and written back to that folder
-  when the program ends.
+  when the program ends.  On a board with a card-detect pin (the Fruit Jam's microSD slot) the card is
+  in the slot or out of it (the page's microSD card, MCP's `sdcard` board option), and CircuitPython
+  11 mounts it at `/sd` by itself, as `shared-module/sdcardio`'s automount does (not with
+  `settings.toml`'s `CIRCUITPY_SDCARD_USB = false`, which leaves its pins to `sdioio.SDCard`, the
+  RP2's SDIO rules over the same card).  Taken out, it's unmounted, what programs wrote goes back to
+  the folder, and the folder stays, as the card in the hand.
+- **The saves partition** (`CIRCUITPY_SAVES_PARTITION_SIZE`: the Fruit Jam's 2 MB) is CircuitPython's
+  own: a FAT volume labelled CPSAVES after CIRCUITPY on the same flash image, mounted at `/saves`,
+  writable by programs.
 
 ## Credits
 

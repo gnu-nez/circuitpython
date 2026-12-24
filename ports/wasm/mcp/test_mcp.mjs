@@ -253,6 +253,28 @@ check(!d2.error && before >= 2 && JSON.parse(d2.r.content[1].text).refreshes ===
         await call('close', { name: 'fb' });
     }
 }
+// The Fruit Jam's microSD card through MCP: a file put on it while it's out (write_file at /.sdcard/..., kept off
+// CIRCUITPY), sd_card puts it in (CircuitPython mounts it at /sd), takes it out.
+{
+    const { existsSync } = await import('node:fs');
+    const fjWasm = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'build-adafruit_fruit_jam-browser', 'circuitpython.wasm');
+    if (!existsSync(fjWasm)) console.log('SKIP the Fruit Jam\'s microSD card (no build-adafruit_fruit_jam-browser)');
+    else {
+        await call('launch', { name: 'fj', board: 'adafruit_fruit_jam', run: false });
+        await call('write_file', { target: 'fj', path: '.sdcard/notes.txt', content: 'put on at the computer' });
+        const listSd = 'import os\nprint(sorted(os.listdir("/sd")), ".sdcard" in os.listdir("/"))';
+        const out1 = await call('exec', { target: 'fj', code: listSd });
+        const put = await call('sd_card', { target: 'fj', in_slot: true });
+        const in1 = await call('exec', { target: 'fj', code: listSd });
+        const back = await call('read_file', { target: 'fj', path: '.sdcard/notes.txt' });
+        await call('sd_card', { target: 'fj', in_slot: false });
+        const out2 = await call('exec', { target: 'fj', code: listSd });
+        check(/\['placeholder\.txt'\] False/.test(out1.json?.output) && put.json?.sd_card === 'in the slot' && /\['notes\.txt'\] False/.test(in1.json?.output)
+            && back.text === 'put on at the computer' && /\['placeholder\.txt'\] False/.test(out2.json?.output),
+            `the Fruit Jam's microSD card: out ${out1.json?.output?.trim()}; sd_card in: ${in1.json?.output?.trim()}; out again: ${out2.json?.output?.trim()}`);
+        await call('close', { name: 'fj' });
+    }
+}
 // standins: a program that opens a bitmap the drive hasn't gets a placeholder the display's size,
 // and the launch lists it.
 {

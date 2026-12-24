@@ -4,14 +4,15 @@
 //
 // js/ui/boards/adafruit_fruit_jam.mjs — the Adafruit Fruit Jam's page: the monitor on its DVI port (the board's picture
 // at the mode's own output size, 720x400 or 640x480, which the browser scales as a monitor would; "no signal" without
-// one), and the board from above: its five NeoPixels, the red LED, the three buttons (click and hold), its connectors.
+// one), and the board from above: its five NeoPixels, the red LED, the three buttons (click and hold), its connectors;
+// the microSD card (in the slot or out; files put on it while it's out, as at a computer).
 
 import { PINS } from '../../boards/adafruit_fruit_jam.mjs';
 import { DVI_SCREEN, MONITORS, dviPixelOf } from '../../devices/dvi_monitor.mjs';
 
 const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content; };
 
-export function mount({ board, dev, boardArea, controls }) {
+export function mount({ board, dev, boardArea, controls, lower, params }) {
     const [SW, SH] = DVI_SCREEN;
     const W = 560, H = 250, x0 = 30, y0 = 40, bw = 500, bh = 170;
     // A connector on the board's edge, its label inside the board (lx, ly: where).
@@ -40,6 +41,7 @@ export function mount({ board, dev, boardArea, controls }) {
         ${connector(x0 - 12, y0 + 126, 40, 28, 'USB host', x0 + 34, y0 + 144)}
         ${connector(x0 + 130, y0 - 10, 74, 24, 'DVI (HDMI)', x0 + 167, y0 + 28, 'middle')}
         ${connector(x0 + bw - 80, y0 - 8, 52, 20, 'microSD', x0 + bw - 54, y0 + 26, 'middle', '#9aa0a6')}
+        <rect id="fjCard" x="${x0 + bw - 74}" y="${y0 - 22}" width="40" height="20" rx="2" fill="#2f5fa8" stroke="#1d3c6b" opacity="0"><title>the microSD card</title></rect>
         ${connector(x0 + bw - 22, y0 + 56, 30, 26, 'headphones', x0 + bw - 28, y0 + 73, 'end', '#3a3a3a')}
         <rect x="${x0 + 220}" y="${y0 + 52}" width="60" height="60" rx="3" fill="#202124" stroke="#555"/>
         <text x="${x0 + 250}" y="${y0 + 86}" text-anchor="middle" class="fj-label" style="font-weight:700">RP2350B</text>
@@ -58,7 +60,46 @@ export function mount({ board, dev, boardArea, controls }) {
       <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span id="fjAudio" style="font-size:13px"></span>
         <label><input type="checkbox" id="fjHeadset"> headphones in the jack</label></div>`));
+    lower?.append(html(`<div class="card"><h2>microSD card</h2>
+        <label><input type="checkbox" id="fjSdIn"> a card in the slot</label>
+        <div class="row" style="margin-top:6px"><input type="file" id="fjSdFiles" multiple aria-label="Put files on the card"></div>
+        <div class="muted" id="fjSdList" style="margin-top:6px;font-size:12px"></div>
+        <p class="muted" style="margin:6px 0 0">CircuitPython mounts a card at /sd by itself (its card-detect pin; not with settings.toml's CIRCUITPY_SDCARD_USB = false, which leaves the pins to sdioio or sdcardio). Programs write it; as over USB, a computer only reads it, so files go on it while it's out of the slot. Its files are the drive's /.sdcard folder.</p>
+      </div>`));
     const $ = (id) => document.getElementById(id);
+    // The card: its files the drive's /.sdcard folder, kept while it's out (the card in the hand); in or out of the
+    // slot, its card-detect switch (port/sim_card.c mounts and unmounts it).
+    let onCard = [];
+    const slotIn = () => dev.sdSlot?.position === 'in';
+    const showCard = () => {
+        if (!$('fjSdIn')) return;
+        $('fjSdIn').checked = slotIn();
+        $('fjSdFiles').disabled = slotIn();
+        $('fjSdList').textContent = `${slotIn() ? 'in the slot' : 'out of the slot'} · on the card: ${onCard.join(', ') || 'nothing yet'}`;
+    };
+    const refreshCard = async () => {
+        onCard = (await board.listFiles()).filter((f) => f.path.startsWith('/.sdcard/')).map((f) => f.path.slice(9));
+        showCard();
+    };
+    const setCard = async (inSlot) => {
+        if (inSlot && !(await board.hasDir('/.sdcard'))) await board.makeDir('/.sdcard');
+        dev.sdSlot.set(inSlot ? 'in' : 'out');
+        if (board.remote) board.setAt(['sdSlot'], 'position', inSlot ? 'in' : 'out');
+        setTimeout(refreshCard, 200);
+    };
+    const putOnCard = async (name, bytes) => {
+        if (!(await board.hasDir('/.sdcard'))) await board.makeDir('/.sdcard');
+        board.writeFile(`/.sdcard/${name}`, bytes);
+        setTimeout(refreshCard, 50);
+    };
+    if ($('fjSdIn')) {
+        $('fjSdIn').onchange = () => setCard($('fjSdIn').checked);
+        $('fjSdFiles').onchange = async () => {
+            for (const f of $('fjSdFiles').files) await putOnCard(f.name, new Uint8Array(await f.arrayBuffer()));
+            $('fjSdFiles').value = '';
+        };
+        (async () => { if (params?.has('sdcard')) await setCard(true); refreshCard(); })();
+    }
     $('fjHeadset').checked = Boolean(dev.dac?.headset);
     $('fjHeadset').onchange = () => {
         const on = $('fjHeadset').checked;
@@ -105,13 +146,16 @@ export function mount({ board, dev, boardArea, controls }) {
     };
     const pixelEls = [...document.querySelectorAll('#fjView .fj-pixel')];
     return {
-        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live. Audio: the TLV320DAC3100 plays I2S sound (audiobusio.I2SOut on I2S_BCLK, I2S_WS, I2S_DIN) once a program sets it up (adafruit_tlv320, or the Fruit Jam library\'s Peripherals); the Audio line shows each output\'s level, and the page plays what it lets through. The DVI port\'s own sound (supervisor.runtime.audio, at 640x480) plays as it is.',
+        state: () => ({ led: dev.led.on, sdcard: slotIn(), onCard }),
+        api: { card: (inSlot) => setCard(inSlot), cardFile: (name, bytes) => putOnCard(name, bytes) },
+        help: 'The Fruit Jam: its DVI port\'s monitor above the board. CircuitPython starts board.DISPLAY at boot when the monitor answers (720x400 on a 1080p monitor, 640x480 on a 4:3 one: the Monitor option). Click and hold BUTTON1-3; the five NeoPixels and the red LED (lit while its pin is low) are live. Audio: the TLV320DAC3100 plays I2S sound (audiobusio.I2SOut on I2S_BCLK, I2S_WS, I2S_DIN) once a program sets it up (adafruit_tlv320, or the Fruit Jam library\'s Peripherals); the Audio line shows each output\'s level, and the page plays what it lets through. The DVI port\'s own sound (supervisor.runtime.audio, at 640x480) plays as it is. The microSD card (below): CircuitPython mounts it at /sd when it\'s in the slot; sdioio.SDCard reads it over SDIO with settings.toml\'s CIRCUITPY_SDCARD_USB = false.',
         update() {
             if (dev.dvi && dev.dvi.frames !== shown) {
                 shown = dev.dvi.frames;
                 paint();
             }
             $('fjLed').setAttribute('opacity', dev.led.on ? '0.8' : '0');
+            $('fjCard').setAttribute('opacity', slotIn() ? '1' : '0');
             if (dev.dac) {
                 const l = dev.dac.levels();
                 $('fjAudio').textContent = dev.dac.inReset ? 'the DAC is held in reset (PERIPH_RESET low)'

@@ -319,6 +319,14 @@ endif
 # floppyio (floppy drives: CircuitPython's binding and shared module, mfm_readinto from lib/adafruit_floppy), over the
 # port's flux_readinto (common-hal/floppyio) and the drive model (js/devices/floppy_drive.mjs); the sample rate the chip's
 # port uses; on SAMD the shared loop's behaviour (WASM_FLOPPYIO_SHARED_LOOP).
+# sdioio (CircuitPython's own binding, shared-bindings/sdioio), built on request (WASM_MODULES_ON) for the RP2350
+# boards whose real firmware has it (the Fruit Jam), over the port's own common-hal/sdioio: the RP2's PIO SDIO
+# driver's rules, on the simulated SD card (port/sim_card.c).
+ifneq ($(filter sdioio,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_SDIOIO=1
+SRC_C += shared-bindings/sdioio/__init__.c shared-bindings/sdioio/SDCard.c common-hal/sdioio/__init__.c common-hal/sdioio/SDCard.c
+endif
+
 ifneq ($(filter floppyio,$(WASM_MODULES_ON)),)
 GIT_SUBMODULES += lib/adafruit_floppy
 CFLAGS += -DCIRCUITPY_FLOPPYIO=1

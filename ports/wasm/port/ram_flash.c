@@ -6,6 +6,10 @@
 // flash.c and filesystem.c) puts CIRCUITPY on (a FAT drive,
 // as on a board).  The flash is a RAM image in linear
 // memory (WASM_FAT_DRIVE_KB, 2 MB unless set); the host can read and write it (fat_image_addr/size).
+// A board with a saves partition (CIRCUITPY_SAVES_PARTITION_SIZE: the Fruit Jam's 2 MB, mounted at /saves):
+// CircuitPython's filesystem code puts it at the flash's start and CIRCUITPY after it; the image keeps CIRCUITPY
+// first and the saves after it (the flash's blocks mapped so), so the image the host saves or a computer opens is
+// CIRCUITPY's, with the saves kept beyond it.
 
 
 #include <string.h>
@@ -31,11 +35,24 @@ uint32_t supervisor_flash_get_block_count(void) {
     return sizeof(image) / BLOCK;
 }
 
+#define SAVES_BLOCKS (CIRCUITPY_SAVES_PARTITION_SIZE / BLOCK)
+#define CIRCUITPY_BLOCKS (sizeof(image) / BLOCK - SAVES_BLOCKS)
+
+// A flash block's place in the image (the saves' blocks after CIRCUITPY's).
+static uint8_t *block_at(uint32_t block_num) {
+    if (block_num < SAVES_BLOCKS) {
+        return image + (CIRCUITPY_BLOCKS + block_num) * BLOCK;
+    }
+    return image + (block_num - SAVES_BLOCKS) * BLOCK;
+}
+
 mp_uint_t supervisor_flash_read_blocks(uint8_t *dest, uint32_t block_num, uint32_t num_blocks) {
     if ((block_num + num_blocks) * BLOCK > sizeof(image)) {
         return 1;
     }
-    memcpy(dest, image + block_num * BLOCK, num_blocks * BLOCK);
+    for (uint32_t i = 0; i < num_blocks; i++) {
+        memcpy(dest + i * BLOCK, block_at(block_num + i), BLOCK);
+    }
     return 0;
 }
 
@@ -43,7 +60,9 @@ mp_uint_t supervisor_flash_write_blocks(const uint8_t *src, uint32_t block_num, 
     if ((block_num + num_blocks) * BLOCK > sizeof(image)) {
         return 1;
     }
-    memcpy(image + block_num * BLOCK, src, num_blocks * BLOCK);
+    for (uint32_t i = 0; i < num_blocks; i++) {
+        memcpy(block_at(block_num + i), src + i * BLOCK, BLOCK);
+    }
     image_writes++;
     return 0;
 }
@@ -67,6 +86,21 @@ bool wasm_fat_image_blank(void) {
         }
     }
     return true;
+}
+
+// Is the saves partition blank (a drive made without it: port_step.c formats it)?
+bool wasm_saves_blank(void) {
+    #if CIRCUITPY_SAVES_PARTITION_SIZE > 0
+    const uint8_t *s = block_at(0);
+    for (size_t i = 0; i < BLOCK; i++) {
+        if (s[i]) {
+            return false;
+        }
+    }
+    return true;
+    #else
+    return false;
+    #endif
 }
 
 __attribute__((export_name("fat_image_writes")))

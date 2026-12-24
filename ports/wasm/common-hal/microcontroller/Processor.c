@@ -58,6 +58,11 @@ uint32_t common_hal_mcu_processor_get_frequency(void) {
     return _cpu_frequency;
 }
 
+// The clock for the port's own sums (sdioio's SD clock), without the note.
+uint32_t wasm_cpu_frequency(void) {
+    return _cpu_frequency;
+}
+
 void common_hal_mcu_processor_set_frequency(mcu_processor_obj_t *self,
     uint32_t frequency) {
     _cpu_frequency = frequency;

@@ -8,6 +8,17 @@
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
+/** A drive image for a flash of `size` bytes, or null: one its size, or a shorter one of whole blocks (a drive from a
+ *  board with a smaller flash, or from before the board had a saves partition: CIRCUITPY comes first in the image,
+ *  port/ram_flash.c), the rest blank (the board formats a blank saves partition at power-on). */
+export function fitDriveImage(bytes, size) {
+    if (bytes.length === size) return bytes;
+    if (bytes.length === 0 || bytes.length > size || bytes.length % 512) return null;
+    const fitted = new Uint8Array(size);
+    fitted.set(bytes);
+    return fitted;
+}
+
 /** null if the build has no FAT drive. */
 export function fatHost(ex, memory) {
     if (!ex.cp_fat_list) return null;

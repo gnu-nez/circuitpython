@@ -28,7 +28,7 @@ import { HardwareState, I2CDevice } from './hardware.mjs';
 import { HardwareBus } from './bus.mjs';
 import { suspender } from './jspi.mjs';
 import { frameBudget, FRAME_MS, SharesSaved } from './speed.mjs';
-import { fatHost } from './fat-host.mjs';
+import { fatHost, fitDriveImage } from './fat-host.mjs';
 import { HardwareTarget, WebUSBTarget, WebSerialTarget, TeeTarget } from './targets.mjs';
 
 // ── Frame result unpacking ──
@@ -941,9 +941,9 @@ export class CircuitPython {
         // storage): it is the drive, loaded before the first frame mounts it; the page's files
         // aren't copied in.
         if (this._fatImageOption && instance.exports.fat_image_addr) {
-            const size = instance.exports.fat_image_size();
-            if (this._fatImageOption.length === size) {
-                new Uint8Array(instance.exports.memory.buffer, instance.exports.fat_image_addr(), size).set(this._fatImageOption);
+            const size = instance.exports.fat_image_size(), image = fitDriveImage(this._fatImageOption, size);
+            if (image) {
+                new Uint8Array(instance.exports.memory.buffer, instance.exports.fat_image_addr(), size).set(image);
                 instance.exports.cp_fat_set_seed(0);
             }
         }

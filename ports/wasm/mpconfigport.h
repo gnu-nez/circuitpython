@@ -199,7 +199,9 @@ typedef long mp_off_t;
 #endif
 #define FILESYSTEM_BLOCK_SIZE          (512)
 #define CIRCUITPY_FILESYSTEM_FLUSH_INTERVAL_MS 1000
+#ifndef CIRCUITPY_SAVES_PARTITION_SIZE
 #define CIRCUITPY_SAVES_PARTITION_SIZE 0
+#endif
 
 // As CircuitPython's (py/circuitpy_mpconfig.h; tools/audit_mpconfig.py found them differing, from MicroPython's
 // defaults and its Unix port): the longest path is 96 (the board's paths are short: /lib/...); a string's hash

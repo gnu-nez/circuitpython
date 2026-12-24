@@ -1461,6 +1461,36 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         `the Fruit Jam: the monitor shows the shapes demo at 720x400 (${screen.colors} colours sampled; "${screen.label}"); the five NeoPixels lit (${lights.fills.join(' ')}); BUTTON1 clicked: "${(lights.con.match(/speed \d+/) || ['-'])[0]}"; the tune demo's DAC: "${audioLine}"`);
 }
 
+// 45b. The Fruit Jam's microSD card: a file put on it while it's out of the slot (as at a computer); "a card in the
+// slot" ticked, CircuitPython mounts it at /sd by itself (a program lists the card's file), the board view shows it in
+// the slot and the file picker is off (a computer only reads it); taken out, /sd is CIRCUITPY's folder again.
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
+    await page.evaluate(() => sim.cardFile('hello.txt', new TextEncoder().encode('hello from the card\n')));
+    await page.waitForTimeout(300);
+    const before = await page.evaluate(() => ({ list: document.getElementById('fjSdList').textContent, picker: document.getElementById('fjSdFiles').disabled }));
+    await page.check('#fjSdIn');
+    await page.waitForTimeout(500);
+    const listSd = async (tag) => {
+        await page.evaluate((t) => { document.getElementById('code').value = `import os\nprint("${t}", sorted(os.listdir("/sd")))\n`; }, tag);
+        await page.click('#run');
+        await waitFor((t) => new RegExp(`${t} \\[`).test(document.getElementById('console').textContent), tag, 20000).catch(() => {});
+        return page.evaluate((t) => (document.getElementById('console').textContent.match(new RegExp(`${t} \\[[^\\]]*\\]`)) || ['-'])[0], tag);
+    };
+    const inSlot = await listSd('card_in');
+    const shown = await page.evaluate(() => ({ card: document.getElementById('fjCard').getAttribute('opacity'), picker: document.getElementById('fjSdFiles').disabled,
+        list: document.getElementById('fjSdList').textContent }));
+    await page.locator('#fjSdIn').scrollIntoViewIfNeeded();
+    await shot('45b-fruit-jam-sd.png');
+    await page.uncheck('#fjSdIn');
+    await page.waitForTimeout(500);
+    const outOfSlot = await listSd('card_out');
+    check(!before.picker && /out of the slot · on the card: hello\.txt/.test(before.list) && /card_in \['hello\.txt'\]/.test(inSlot) && shown.card === '1' && shown.picker
+        && /in the slot/.test(shown.list) && /card_out \['placeholder\.txt'\]/.test(outOfSlot),
+        `the Fruit Jam's microSD card: put on while out ("${before.list}"); in the slot: ${inSlot} (the board view's card ${shown.card}, the picker ${shown.picker ? 'off' : 'on'}); taken out: ${outOfSlot}`);
+}
+
 // 41. The logic analyzer's directives and filter: a program's comments set CH1 to SDA (without
 // starting), a filter (reads from 0x19) and a span, start before an I2C read, mark after it, write
 // to 0x42 (no device) and stop; a misplaced directive warns in the console.  > goes to the match

@@ -11,7 +11,7 @@
 import { powerOnSnapshot, chipResetIfPending } from '../js/chip-reset.mjs';
 import { readCustomBoard, attachCustomParts } from '../js/custom/board.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
-import { fatHost } from '../js/fat-host.mjs';
+import { fatHost, fitDriveImage } from '../js/fat-host.mjs';
 import { makeDebugger } from '../js/debugger.mjs';
 import { BleAir, BleRadio } from '../js/devices/ble.mjs';
 import { readFile, mkdir, writeFile, access, rm, readdir } from 'node:fs/promises';
@@ -557,9 +557,9 @@ export class Simulator {
         let bytes = null;
         try { bytes = readFileSync(this.driveImage); } catch { /* none yet: a fresh drive */ }
         if (!bytes) return;
-        const size = this._ex.fat_image_size();
-        if (bytes.length !== size) throw new Error(`${this.driveImage} is ${bytes.length} bytes, but this build's drive is ${size}`);
-        new Uint8Array(this._ex.memory.buffer, this._ex.fat_image_addr(), size).set(bytes);
+        const size = this._ex.fat_image_size(), image = fitDriveImage(bytes, size);
+        if (!image) throw new Error(`${this.driveImage} is ${bytes.length} bytes, but this build's drive is ${size} (an image of whole 512-byte blocks, at most that, loads)`);
+        new Uint8Array(this._ex.memory.buffer, this._ex.fat_image_addr(), size).set(image);
         this._ex.cp_fat_set_seed(0);
     }
 

@@ -51,6 +51,11 @@
 
 #define CIRCUITPY_PSRAM_CHIP_SELECT (&pin_GPIO47)
 
+// The saves partition (a 2 MB FAT, CPSAVES, at /saves: programs write it, a computer over USB only reads it), as
+// the real board's; CIRCUITPY's 2 MB drive and it in the port's flash image (port/ram_flash.c).
+#define CIRCUITPY_SAVES_PARTITION_SIZE (2 * 1024 * 1024)
+#define WASM_FAT_DRIVE_KB 4096
+
 #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)
 
 // The board's internal RAM pool (port_malloc's DMA-capable pool, the memory model): from CircuitPython 11.0.1's real

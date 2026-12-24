@@ -245,6 +245,7 @@
 </dialog>
 <script type="module">
 import { loadImage, saveImage, removeImage, loadKept, saveKept, removeKept } from './js/fat-store.mjs';
+import { fitDriveImage } from './js/fat-host.mjs';
 import { standIn, assetsMentioned } from './js/standins.mjs';
 import { importsOf, missingLibraries, installLibraries, importErrorModule } from './js/libinstall.mjs';
 import { CircuitPython } from './js/board.mjs';
@@ -1148,7 +1149,7 @@ async function start() {
             const f = $('driveImageLoad').files[0];
             if (!f) return;
             const img = new Uint8Array(await f.arrayBuffer()), size = (await board.fatImage()).length;
-            if (img.length !== size) { note(`${f.name} is ${img.length} bytes; this board's drive is ${size}.`); $('driveImageLoad').value = ''; return; }
+            if (!fitDriveImage(img, size)) { note(`${f.name} is ${img.length} bytes; this board's drive is ${size} (an image of whole 512-byte blocks, at most that, loads).`); $('driveImageLoad').value = ''; return; }
             if (!confirm(`Load ${f.name}: it replaces the drive this page keeps for this board, and the board starts again from it.`)) { $('driveImageLoad').value = ''; return; }
             pageLeaving = true;
             await saveImage(driveKey, img);

@@ -20,7 +20,7 @@ import { importsOf, missingLibraries, installLibraries } from '../js/libinstall.
 import { McpServer, inputRequired, acceptedContent, CLIENT_CAPABILITIES_META_KEY } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { readdir, readFile, writeFile, stat, cp, mkdtemp, mkdir, rm } from 'node:fs/promises';
-import { rmSync } from 'node:fs';
+import { rmSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Simulator, BOARDS, PORT_DIR, findBuild } from './simulator.mjs';
@@ -264,7 +264,10 @@ server.registerTool('launch', {
     }
     const dir = drive || await mkdtemp(path.join(os.tmpdir(), 'cpwasm-drive-'));
     if (!drive) tempDrives.set(name, dir);
-    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, driveImage: drive_image || null, boardOptions: board === 'adafruit_magtag_2.9_grayscale' ? { panel } : {},
+    // (The Fruit Jam's microSD slot: a card in it when the drive folder has one, its /.sdcard folder or image.)
+    const boardOptions = board === 'adafruit_magtag_2.9_grayscale' ? { panel }
+        : board === 'adafruit_fruit_jam' ? { sdcard: existsSync(path.join(dir, '.sdcard')) || existsSync(path.join(dir, '.sdcard.img')) } : {};
+    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, driveImage: drive_image || null, boardOptions,
         network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null, custom, memory });
     const s0 = sim;
     s0.onLogic = (d) => logicDirective(s0, d);   // the program's # logic: directives
@@ -698,6 +701,22 @@ server.registerTool('switch', {
     sw.set(position);
     await settle(settle_ms);
     return text({ switch: sw.position });
+}));
+
+server.registerTool('sd_card', {
+    title: 'Put the SD card in or take it out',
+    description: 'A board with a card-detect switch (the Fruit Jam\'s microSD slot): put the card in (CircuitPython mounts it at /sd by itself, '
+        + 'unless settings.toml has CIRCUITPY_SDCARD_USB = false) or take it out (unmounted; what programs wrote is in the drive folder\'s '
+        + '/.sdcard, which is the card\'s files and stays). Put files on it with write_file at /.sdcard/<name> while it\'s out.',
+    inputSchema: z.object({ in_slot: z.boolean().describe('true: in the slot; false: out'),
+        settle_ms: z.number().int().min(0).max(5000).default(200).describe('after the action, wait this long for CircuitPython to mount or unmount it before returning') }),
+}, async ({ in_slot, settle_ms }) => guarded(async () => {
+    const s = need(), slot = s.devices.sdSlot;
+    if (!slot) throw new Error('no card-detect switch on this board (on a board without one, the card is the drive folder\'s /.sdcard: a program mounts it)');
+    if (in_slot && !existsSync(path.join(s.drive, '.sdcard')) && !existsSync(path.join(s.drive, '.sdcard.img'))) await mkdir(path.join(s.drive, '.sdcard'));
+    slot.set(in_slot ? 'in' : 'out');
+    await settle(settle_ms);
+    return text({ sd_card: in_slot ? 'in the slot' : 'out of the slot' });
 }));
 
 server.registerTool('network', {

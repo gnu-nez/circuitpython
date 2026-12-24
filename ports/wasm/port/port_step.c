@@ -104,12 +104,20 @@ void wasm_status_led_repl(void);
 
 #include "supervisor/filesystem.h"
 #include "lib/oofatfs/ff.h"
+#include "supervisor/flash.h"                  // supervisor_flash_init_vfs (the saves partition)
 #include "port/circuitpy_fat.h"
 void wasm_fat_seed(void);             // port/fat_seed.c
 void wasm_fat_program_starts(void);   // port/fat_drive.c
 void wasm_fat_watch_remount(void);
 void wasm_card_export(void);          // port/sim_card.c
 bool wasm_fat_image_blank(void);      // port/ram_flash.c
+bool wasm_saves_blank(void);
+#ifdef DEFAULT_SD_CARD_DETECT
+void wasm_card_detect_init(void);     // port/sim_card.c: CircuitPython 11's SD card automount
+void wasm_card_automount(void);
+void wasm_card_check(void);
+void wasm_card_relink(void);
+#endif
 
 // ── State ──
 
@@ -278,9 +286,39 @@ uint32_t port_step_phase(void) {
 static bool fat_mounted;
 static void power_on_mount(void) {
     bool fresh = wasm_fat_image_blank();
+    #if CIRCUITPY_SAVES_PARTITION_SIZE > 0
+    // A drive made without the saves partition (an image saved before the board had it): the saves formatted as
+    // filesystem_init formats them with a fresh drive (FAT, labelled CPSAVES), so they're mounted at /saves.
+    bool make_saves = !fresh && wasm_saves_blank();
+    if (make_saves) {
+        static fs_user_mount_t saves;
+        memset(&saves, 0, sizeof(saves));
+        supervisor_flash_init_vfs(&saves);
+        saves.blockdev.offset = 0;
+        saves.blockdev.size = CIRCUITPY_SAVES_PARTITION_SIZE;
+        uint8_t working_buf[FF_MAX_SS];
+        if (f_mkfs(&saves.fatfs, FM_FAT, 0, working_buf, sizeof(working_buf)) == FR_OK) {
+            f_setlabel(&saves.fatfs, "CPSAVES");
+        }
+    }
+    #endif
     filesystem_init(true, false);
     fs_user_mount_t *v = circuitpy_fat();
     fat_mounted = true;
+    #if CIRCUITPY_SAVES_PARTITION_SIZE > 0
+    if (make_saves && v) {
+        // Its mount point on CIRCUITPY and the note in it, as filesystem_init makes them with a fresh drive.
+        static const char note[] = "A separate filesystem mounted at /saves will hide this file from Python."
+            " Saves are visible via USB CPSAVES.\n";
+        FIL fp;
+        UINT w;
+        f_mkdir(&v->fatfs, "/saves");
+        if (f_open(&v->fatfs, &fp, "/saves/placeholder.txt", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+            f_write(&fp, note, sizeof(note) - 1, &w);
+            f_close(&fp);
+        }
+    }
+    #endif
     // A fresh drive gets the markers CircuitPython's filesystem_init writes on a board with USB (all ten have
     // it): empty files that tell a computer mounting the drive not to keep a change journal (macOS's
     // .fseventsd/no_log), index it (.metadata_never_index) or put a trash on it (.Trashes, .Trash-1000), so it
@@ -315,6 +353,10 @@ static void power_on_mount(void) {
     #endif
     wasm_fat_seed();                // the host's folder, once (the host writes the drive itself later)
     filesystem_set_internal_writable_by_usb(!wasm_drive_shared());
+    #ifdef DEFAULT_SD_CARD_DETECT
+    wasm_card_detect_init();        // (as filesystem_init's sdcardio_init and automount_sd_card)
+    wasm_card_automount();
+    #endif
 }
 
 // The VM's memory as CircuitPython's main.c has it (the memory model): the port heap (supervisor/shared/port.c,
@@ -466,6 +508,9 @@ static void core_init(void) {
             v->blockdev.flags = (v->blockdev.flags & ~(MP_BLOCKDEV_FLAG_USB_WRITABLE | MP_BLOCKDEV_FLAG_CONCURRENT_WRITE_PROTECTED)) | owner;
         }
     }
+    #ifdef DEFAULT_SD_CARD_DETECT
+    wasm_card_relink();
+    #endif
 
     // sys.path as CircuitPython's main.c sets it: '', '/', '.frozen', '/lib',
     // so libraries in CIRCUITPY/lib import as they do on a board.
@@ -1005,6 +1050,9 @@ static uint32_t step_code(void) {
         }
         #if CIRCUITPY_EPAPERDISPLAY
         _epaper_refresh_due = false;    // a run begins: the last one's terminal isn't shown now
+        #endif
+        #ifdef DEFAULT_SD_CARD_DETECT
+        wasm_card_check();              // a card put in or taken out since (port/sim_card.c's wasm_card_watch)
         #endif
         wasm_fat_program_starts();      // who has the drive (port/fat_drive.c)
         // Targeted cleanup + compile OUTSIDE the abort boundary.
