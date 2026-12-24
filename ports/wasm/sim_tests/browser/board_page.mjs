@@ -26,7 +26,7 @@ const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/ja
     '.svg': 'image/svg+xml', '.png': 'image/png' };
 let apiHits = 0;                  // requests that reached the page's /api/ (the network test)
 const server = http.createServer((req, res) => {
-    if (req.url.startsWith('/api/')) { apiHits++; res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(`hello from the page's server ${req.url}`); return; }
+    if (req.url.startsWith('/api/')) { apiHits++; res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); res.end(`hello from the page's server ${req.url}`); return; }
     const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
@@ -1506,6 +1506,36 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
     check(/ESP32-C6 firmware 3\.4\.0/.test(wifi.con) && /Joined, IP address 192\.168\.4\.3/.test(wifi.con) && /\n {2}- \S/.test(wifi.con)
         && /joined "my-network"/.test(wifi.line) && /connect www\.adafruit\.com:443 \(TLS\) -> open/.test(wifi.log),
         `the Fruit Jam's Wi-Fi: the wifi_quote demo through the ESP32-C6 and the stand-ins ("${(wifi.con.match(/\n {2}- .*/) || ['-'])[0].trim()}"); "${wifi.line}"`);
+    await page.evaluate(() => localStorage.clear());
+}
+
+// 45d. The same ESP32-C6 through CircuitPython's own _airlift on a page without JSPI (?jspi=0, as in Safari): a name
+// looked up while the transport waits in C, which can't pause there.  The fetch backend answers lookups at once, so
+// the GET (by name, to this page's server) is done in moments, where it waited out the transport's 10 s timeout.
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam&demo=wifi_quote&jspi=0`);    // (the demo's libraries)
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
+    await page.check('#netOn');
+    await page.fill('#netAllow', 'localhost');
+    await page.dispatchEvent('#netAllow', 'change');
+    const port = new URL(base).port;
+    await page.evaluate((port) => { document.getElementById('code').value = [
+        'import time, _airlift, adafruit_connection_manager, adafruit_requests',
+        'from adafruit_esp32spi import adafruit_esp32spi',
+        '_airlift.init()',
+        'esp = adafruit_esp32spi.ESP_SPIcontrol()',
+        'esp.connect_AP("my-network", "secret")',
+        't0 = time.monotonic()',
+        'pool = adafruit_connection_manager.get_radio_socketpool(esp)',
+        'requests = adafruit_requests.Session(pool, adafruit_connection_manager.get_radio_ssl_context(esp))',
+        `print("core got:", requests.get("http://localhost:${port}/api/fruitjam").text, "in %.1f s" % (time.monotonic() - t0))`,
+        '_airlift.release()'].join('\n'); }, port);
+    await page.click('#run');
+    await waitFor(() => /core got:|Error/.test(document.getElementById('console').textContent), null, 30000).catch(() => {});
+    const con = await page.evaluate(() => document.getElementById('console').textContent);
+    const secs = Number((con.match(/core got: .* in ([\d.]+) s/) || [])[1]);
+    check(/core got: hello from the page's server \/api\/fruitjam/.test(con) && secs < 5,
+        `without JSPI, _airlift's lookup and GET through the fetch backend: "${(con.match(/core got:.*|\w+Error.*/) || ['-'])[0]}"`);
     await page.evaluate(() => localStorage.clear());
 }
 

@@ -21,7 +21,7 @@ Galactic Unicorn	5
 Fruit Jam: pins, the DVI display at boot, PSRAM, its parts	2
 Fruit Jam: its TLV320 DAC and what the page hears	2
 Fruit Jam: the saves partition, the microSD card (automount at /sd, sdioio)	2
-Fruit Jam: its ESP32-C6 (adafruit_esp32spi, _airlift)	5
+Fruit Jam: its ESP32-C6 (adafruit_esp32spi, _airlift)	8
 JSPI: suspending where the VM can't pause	6
 LoRa and RFM69 between boards	6
 MCP server, end to end	145

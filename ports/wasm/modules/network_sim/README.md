@@ -14,10 +14,31 @@ Every lookup and connection is logged by the bridge (`[net] ...` in the console)
 The bridge's backends (`js/net/`):
 - **Node** (`bridge.mjs`, `nodeBackend`): real DNS, TCP, TLS and UDP. MCP and the tests use it.
 - **The local relay** (`relay-client.mjs` with `tools/netrelay.mjs`): the same, for a browser page, over a WebSocket to 127.0.0.1 with a token.
-- **fetch()** (`fetch-http.mjs`): a browser page without the relay. HTTP(S) only, where the site's CORS rules allow it.
+- **fetch()** (`fetch-http.mjs`): a browser page without the relay. HTTP(S) only, where the site's CORS rules allow it. It answers lookups at once with `0.0.0.0` (fetch looks the name up itself when it connects).
+- **Stand-ins** (`standins.mjs`): the Learning Guides' web services answered offline, at once.
 - **Offline.**
 
-On the page, the Network card turns it on (off by default), chooses fetch or the relay, and holds the allow and deny lists.
+On the page, the Network card turns it on (off by default), chooses fetch, the stand-ins or the relay, and holds the allow and deny lists.
+
+## An ESP32 co-processor (AirLift; the Fruit Jam's ESP32-C6)
+
+Boards whose Wi-Fi is an ESP32 running Adafruit's nina-fw (the PyPortal's ESP32, the Fruit Jam's ESP32-C6) don't use
+these modules: their ESP32 is a device on the board's SPI bus (`js/devices/esp32spi.mjs`), spoken to with nina-fw's
+commands by `adafruit_esp32spi` (given its pins, in Python), or by CircuitPython's own `_airlift` transport (in C:
+`_airlift.init()`, then `ESP_SPIcontrol()` with no pins).  The ESP32 reaches the network through the same bridge.
+
+A lookup (`REQ_HOST_BY_NAME`) is done before the ESP32 answers, as nina-fw does: BUSY stays high meanwhile, and the
+answer says whether it worked (`ConnectionError: Failed to request hostname` when it didn't).  Answers are kept for
+a minute for the same name, as the ESP32's DNS table keeps them.
+
+**On a host without JSPI** (Safari, Node 22; see the main README) the board can't let the bridge work while C code
+waits, and `_airlift`'s transport waits for BUSY in C.  So when the bridge's answer needs the host (Node's lookups,
+the relay's), the ESP32 answers after 0.3 s with a stand-in address (`10.73.x.y`, logged in the console), whose
+connections go by name: the bridge looks the name up when it connects, so an `adafruit_requests` GET works, and a
+name that doesn't exist fails at its connection rather than at its lookup.  The real answer, once it has come, is
+used for the same name next time.  Without this, the transport waited out its 10 s timeout (`TimeoutError`).
+`adafruit_esp32spi` given its pins waits in Python, which can pause, and gets the real answer everywhere; the fetch
+and stand-in backends answer at once, so they never need a stand-in address.
 
 ## Raw sockets (not simulated)
 

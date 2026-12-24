@@ -16,6 +16,7 @@ export function fetchBackend({ fetchImpl = globalThis.fetch } = {}) {
     return {
         name: 'fetch',
         resolve: async (host) => ['0.0.0.0'],      // fetch resolves names itself; the program only needs an answer
+        resolveSync: () => ['0.0.0.0'],            // (at once, so a board waiting in C that can't pause gets it too)
         open: async ({ kind, host, port, tls, serverName }, ev) => {
             if (kind !== 'tcp') { setTimeout(() => ev.failed('EHOSTUNREACH'), 0); return null; }
             setTimeout(() => ev.opened(null), 0);

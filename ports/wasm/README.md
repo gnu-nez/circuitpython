@@ -249,7 +249,12 @@ can't pause, so a `time.sleep()` there used to hold the whole board until it end
 JavaScript engine has JSPI (Chrome and Edge 137+, Node 25+), the port now suspends the whole
 WebAssembly stack there instead (`hw.suspend`, `js/jspi.mjs`), a frame at a time, while the
 device models, the console and the page go on. Elsewhere (Safari, Node 22) it busy-waits as
-before. `?jspi=0` on the page turns it off.
+before. `?jspi=0` on the page turns it off (`jspi: false` for MCP's simulator in a test).
+
+Where C code waits on a device for something only the host can supply, a host without JSPI can't supply it in time.
+One such case, worked around, is an ESP32 co-processor's name lookups through CircuitPython's `_airlift` (the Fruit Jam's
+ESP32-C6, the PyPortal's ESP32) when the network bridge has to ask Node or the relay: there the ESP32 answers with a
+stand-in address whose connections go by name (`modules/network_sim/README.md`, "An ESP32 co-processor").
 
 ## Key files
 

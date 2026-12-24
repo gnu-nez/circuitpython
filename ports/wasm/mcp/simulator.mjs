@@ -86,7 +86,9 @@ export class Simulator {
     // module wires them), seed false (the drive isn't filled from its folder at power-on: stageFolders puts
     // what's wanted there), quiet (no notes of the simulator's own in the console), onOutput(text).
     constructor({ board = 'adafruit_magtag_2.9_grayscale', drive, wasmPath = null, boardOptions = {}, network = null, driveImage = null, custom = null,
-        seed = true, quiet = false, attach = null, mac = null, memory = 'board', safeModeWait = process.env.CPWASM_SAFE_MODE_WAIT !== '0' }) {
+        seed = true, quiet = false, attach = null, mac = null, memory = 'board', safeModeWait = process.env.CPWASM_SAFE_MODE_WAIT !== '0',
+        jspi = true }) {
+        // jspi: false runs as a host without JSPI does (Node 22, Safari): where the VM can't pause, nothing suspends.
         // mac: this board's Wi-Fi radio MAC ("7c:df:a1:00:5e:02"), as each real board has its own; null: the per-port one
         // (modules/network_sim/wifi.py).  Two boards of one kind on the same air (ESP-NOW) need two.
         this.macOption = mac;
@@ -127,6 +129,7 @@ export class Simulator {
         // The start-up window (safe mode): a board waits 1 s at each start, so a reset in it enters safe mode;
         // false skips it, for the tests (CPWASM_SAFE_MODE_WAIT=0, set by the sweep and the verification): not a board's.
         this._safeModeWait = !!safeModeWait;
+        this._jspiOn = jspi !== false;
         this.devices = {};
         this.started = 0;
         this.pose.onChange(() => this._applyPose());
@@ -168,7 +171,7 @@ export class Simulator {
         const devNull = openSync(process.platform === 'win32' ? 'NUL' : '/dev/null', 'r');
         this._jspi?.cancel();             // a frame of the old instance suspended in a sleep mustn't resume
         this._inFrame = null;
-        const { ex, regions, jspi } = await bootBuild(this._module, { root: this.drive, bus, onSuspendTick: () => this._drain(),
+        const { ex, regions, jspi } = await bootBuild(this._module, { root: this.drive, bus, jspi: this._jspiOn, onSuspendTick: () => this._drain(),
             wasiOptions: { returnOnExit: true, stdin: devNull, stdout: 2, stderr: 2 },
             onMissing: (p) => { if (!this.missingFiles.includes(p)) this.missingFiles.push(p); } });
         this._ex = ex;

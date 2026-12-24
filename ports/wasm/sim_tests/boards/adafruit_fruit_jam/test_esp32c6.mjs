@@ -4,7 +4,8 @@
 // CircuitPython's own shared-module/_airlift over the simulated SPI bus); an HTTP GET through adafruit_requests and the
 // network bridge; ESP_IRQ high while a socket has unread data; nina-fw's six sockets; the sockets a program leaves open
 // closed when it ends (main.c's airlift_user_reset); a reset through ESP_RESET resetting the DAC too; socketpool's
-// SocketPool refusing Python's networks.
+// SocketPool refusing Python's networks; name lookups as nina-fw does them (REQ_HOST_BY_NAME answers 1 or 0), and on
+// a host without JSPI, through the core, a stand-in address whose connections go by name (modules/network_sim/README.md).
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/boards/adafruit_fruit_jam/test_esp32c6.mjs   (from ports/wasm, the Fruit Jam built)
 import path from 'node:path';
 import http from 'node:http';
@@ -22,12 +23,12 @@ const web = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type
 await new Promise((r) => web.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${web.address().port}`;
 
-async function board(network) {
+async function board(network, { jspi = true } = {}) {
     const drive = await tempDir('fruit-jam-esp32c6-');
     for (const l of ['adafruit_esp32spi', 'adafruit_requests.py', 'adafruit_connection_manager.py', 'adafruit_bus_device', 'adafruit_tlv320.py']) {
         cpSync(path.join(lib, l), path.join(drive, 'lib', l), { recursive: true });
     }
-    const sim = new Simulator({ board: 'adafruit_fruit_jam', drive, network });
+    const sim = new Simulator({ board: 'adafruit_fruit_jam', drive, network, jspi });
     await sim.start();
     return sim;
 }
@@ -151,6 +152,49 @@ out = await run(sim, [
 check(/still active True/.test(out) && /volume -30/.test(out) && /after reset 0\.0/.test(out) && /active False/.test(out) && sim.devices.dac.resets >= 1,
     '_airlift.reset() pulls ESP_RESET (PERIPH_RESET) low: the DAC is reset with the ESP32 (its volume back to 0 dB); release() gives the pins back', out);
 sim.close();
+
+// ── Name lookups: nina-fw's REQ_HOST_BY_NAME looks the name up before it answers (1 or 0), BUSY high meanwhile ──
+// Through the core, CircuitPython's _airlift transport waits for BUSY in C.  With JSPI the host runs the lookup
+// meanwhile; without (Node 22, Safari) it can't, so after a moment the ESP32 answers with a stand-in address whose
+// connections go by name: the GET still works, in under a second rather than at the transport's 10 s timeout.
+const LOOKUP = (core) => [
+    'import time, board, adafruit_connection_manager, adafruit_requests',
+    'from adafruit_esp32spi import adafruit_esp32spi',
+    ...(core ? ['import _airlift', '_airlift.init()', 'esp = adafruit_esp32spi.ESP_SPIcontrol()']
+        : ['from digitalio import DigitalInOut',
+            'esp = adafruit_esp32spi.ESP_SPIcontrol(board.SPI(), DigitalInOut(board.ESP_CS), DigitalInOut(board.ESP_BUSY), DigitalInOut(board.ESP_RESET))']),
+    'esp.connect_AP("test-ap", "secret")',
+    't0 = time.monotonic()',
+    'ip = esp.get_host_by_name("localhost")',
+    'print("lookup", esp.pretty_ip(ip), time.monotonic() - t0 < 2)',
+    'pool = adafruit_connection_manager.get_radio_socketpool(esp)',
+    'requests = adafruit_requests.Session(pool, adafruit_connection_manager.get_radio_ssl_context(esp))',
+    `print("http:", requests.get("http://localhost:${web.address().port}/byname").text)`,
+    'print("again", esp.pretty_ip(esp.get_host_by_name("localhost")))',
+    'try:',
+    '    print("unknown answered", esp.pretty_ip(esp.get_host_by_name("no-such-host.invalid")))',
+    'except ConnectionError as e:',
+    '    print("unknown:", e)',
+    ...(core ? ['_airlift.release()'] : []),
+];
+const NAMES = { allow: ['127.0.0.1', 'localhost'] };
+for (const [label, core, jspi] of [['through the core, with JSPI', true, true], ['through the core, without JSPI', true, false], ['with the pins, without JSPI', false, false]]) {
+    sim = await board(NAMES, { jspi });
+    const t0 = Date.now();
+    out = await run(sim, LOOKUP(core));
+    const took = Date.now() - t0;
+    sim.close();
+    const http = /http: hello GET \/byname/.test(out);
+    // (no-such-host.invalid isn't on the allow list: the bridge refuses it at once, so it's refused in every case.)
+    if (core && !jspi) {
+        check(/lookup 10\.73\.0\.0 True/.test(out) && /answered with a stand-in address/.test(out) && http && /again 127\.0\.0\.1/.test(out)
+            && /unknown: Failed to request hostname/.test(out) && took < 8000,
+            `${label}: "localhost" answered with a stand-in address in a moment (the board waits in C), the GET by name works; asked again, the real answer, which came meanwhile (${took} ms in all)`, out);
+    } else {
+        check(/lookup 127\.0\.0\.1 True/.test(out) && http && /again 127\.0\.0\.1/.test(out) && /unknown: Failed to request hostname/.test(out),
+            `${label}: "localhost" looked up (127.0.0.1), the GET by name; a refused name refused at REQ_HOST_BY_NAME, as nina-fw answers 0`, out);
+    }
+}
 web.close();
 
 console.log(failed ? `== ${failed} failed` : '== all passed');

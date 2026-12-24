@@ -23,6 +23,11 @@ const WL = { IDLE: 0, NO_SSID: 1, SCAN_COMPLETED: 2, CONNECTED: 3, CONNECT_FAILE
 const SOCKET = { CLOSED: 0, SYN_SENT: 2, ESTABLISHED: 4 };
 const LEN16_COMMANDS = new Set([0x40, 0x41, 0x44, 0x45, 0x46]);   // parameters with 16-bit lengths
 const enc = new TextEncoder(), dec = new TextDecoder();
+// A lookup still unanswered after this long with the host given no turn since it began: the board is waiting for it
+// in C that can't pause (CircuitPython's _airlift transport, on a host without JSPI), so the answer can't arrive.
+const STUCK_MS = 300;
+// How long an answer is kept for the same name (lwIP's DNS table on the ESP32 keeps its answers for their TTL).
+const DNS_KEEP_MS = 60000;
 
 export class Esp32Spi {
     // maxSockets: the firmware's sockets (nina-fw 1.7 on an ESP32: 10; 3.x on an ESP32-C6: 6, CONFIG_LWIP_MAX_SOCKETS).
@@ -54,7 +59,9 @@ export class Esp32Spi {
         this.tx = [];
         this.busy = 0;
         this.sockets = new Map();       // socket number -> {id (bridge handle), mode, udpOut}
-        this.dns = null;                // {id} of a lookup in progress, or {ip}
+        this.dns = null;                // a lookup in progress: {id, name, at, turn}
+        this.resolved = [0, 0, 0, 0];   // the last lookup's address (GET_HOST_BY_NAME)
+        this.lookups = new Map();       // name -> {id, at}: the lookups made, whose answers serve the same name again
         this.pending = null;            // a reply waiting on the network
         this.log = [];
         this.irqLevel = 0;
@@ -190,32 +197,52 @@ export class Esp32Spi {
             return this._reply(cmd, [[t & 255, (t >> 8) & 255, (t >> 16) & 255, (t >>> 24) & 255]]);
         }
         case 0x3E: return this._reply(cmd, [[20, 0]]);                             // ping: 20 ms
-        case 0x34: {                                                                // start a lookup
+        case 0x34: {                                                                // look a name up
+            // As nina-fw's reqHostByName: the lookup is done before the reply (BUSY stays high meanwhile), which says
+            // whether it worked (1) or not (0); GET_HOST_BY_NAME then gives the address.
             const name = dec.decode(p[0]);
-            if (!net || this.status !== WL.CONNECTED) { this.dns = { ip: [0, 0, 0, 0] }; return this._reply(cmd, [[0]]); }
-            if (/^\d+\.\d+\.\d+\.\d+$/.test(name)) this.dns = { ip: name.split('.').map(Number) };
-            else this.dns = { id: net.resolve(name), name };
-            return ok();
-        }
-        case 0x35: {                                                                // the lookup's answer
-            const d = this.dns;
+            if (!net || this.status !== WL.CONNECTED) { this.resolved = [0, 0, 0, 0]; return this._reply(cmd, [[0]]); }
+            if (/^\d+\.\d+\.\d+\.\d+$/.test(name)) { this.resolved = name.split('.').map(Number); return ok(); }
+            // An answer to the same name kept from before (one that came after a stand-in address was given too).
+            const kept = this.lookups.get(name);
+            const keptResult = kept && Date.now() - kept.at < DNS_KEEP_MS ? net.result(kept.id) : null;
+            const d = keptResult && !keptResult.error ? { id: kept.id, name, at: Date.now(), turn: false }
+                : { id: net.resolve(name), name, at: Date.now(), turn: false };
+            if (d.id !== kept?.id) this.lookups.set(name, { id: d.id, at: d.at });
+            setTimeout(() => { d.turn = true; }, 0);     // (runs once the host gets a turn: a frame's end, a suspension)
             const answer = () => {
-                if (!d || d.ip) return d?.ip || [0, 0, 0, 0];
                 const r = net.result(d.id);
                 if (!r) return null;
-                if (r.error) return [0, 0, 0, 0];
-                // The real address, remembered with its name: a socket opened to
-                // it is opened by name, so the bridge's lists and TLS see the name.
-                // (The fetch backend answers 0.0.0.0: then a stand-in address.)
+                if (r.error) return 0;
+                // The real address, remembered with its name: a socket opened to it is opened by name, so the
+                // bridge's lists and TLS see the name.  (The fetch backend answers 0.0.0.0: then a stand-in address.)
                 const ip = r.addrs[0] && r.addrs[0] !== '0.0.0.0' ? r.addrs[0].split('.').map(Number) : this._mapName(d.name);
                 (this._ipNames ||= new Map()).set(ip.join('.'), d.name);
-                return ip;
+                this.resolved = ip;
+                return 1;
             };
             const now = answer();
-            if (now) return this._reply(cmd, [now]);
-            this.pending = () => { const a = answer(); if (!a) return false; this._reply(cmd, [a]); return true; };
+            if (now !== null) return this._reply(cmd, [[now]]);
+            this.dns = d;
+            this.pending = () => {
+                let a = answer();
+                if (a === null && !d.turn && Date.now() - d.at > STUCK_MS) {
+                    // The board waits in C that can't pause, on a host without JSPI: the answer can't come while it
+                    // waits.  A stand-in address instead, whose connections go by name (the bridge looks it up then).
+                    const ip = this._mapName(d.name);
+                    (this._ipNames ||= new Map()).set(ip.join('.'), d.name);
+                    this.resolved = ip;
+                    net.log(`lookup ${d.name}: answered with a stand-in address, ${ip.join('.')} (the board waits for it in C, and this host, without JSPI, can't let the lookup finish meanwhile); connections to it go by name`);
+                    a = 1;
+                }
+                if (a === null) return false;
+                this._reply(cmd, [[a]]);
+                this.dns = null;
+                return true;
+            };
             return undefined;
         }
+        case 0x35: return this._reply(cmd, [this.resolved]);                       // the last lookup's address
         case 0x3F: {                                                                // the first socket not in use (not reserved: it's taken when opened)
             for (let s = 0; s < this.maxSockets; s++) if (!this.sockets.has(s)) return this._reply(cmd, [[s]]);
             return this._reply(cmd, [[255]]);
