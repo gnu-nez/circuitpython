@@ -78,12 +78,12 @@ check(size > 1900000 && size <= 2 * 1024 * 1024, 'its FAT fills its 2 MB (CIRCUI
     check(/old kept CPSAVES \[\]/.test(o) && bytes.length === 15 * 1024 * 1024 && readFileSync(old).length === bytes.length,
         `a drive image of CIRCUITPY alone, from before the saves: its files kept, the saves made (CPSAVES, empty) and written; saved back at the whole flash's ${bytes.length} bytes`, o);
 
-    // A drive from before CIRCUITPY was the real board's 13 MB: a smaller CIRCUITPY (the Pico 2 W's 3 MB drive, a file
+    // A drive from before CIRCUITPY was the real board's 13 MB: a smaller CIRCUITPY (the Pico 2 W's 2556 KB drive, a file
     // on it) with the saves partition after it.  Its files are copied onto the board's 13 MB drive, a line saying so,
     // and its saves partition kept as it was (js/fat-host.mjs's placeDriveImage, by CIRCUITPY's boot sector).
     const pico = new Simulator({ board: 'raspberry_pi_pico2_w', drive: await tempDir('fruit-jam-storage-pico-') });
     await pico.start();
-    await pico.writeDriveFile('from_small.txt', 'three megabytes');
+    await pico.writeDriveFile('from_small.txt', 'a smaller drive');
     const small = path.join(images, 'small.img');
     await pico.saveDriveImage(small);
     pico.close();
@@ -97,9 +97,9 @@ check(size > 1900000 && size <= 2 * 1024 * 1024, 'its FAT fills its 2 MB (CIRCUI
         'print("four", open("/from_small.txt").read(), open("/saves/hiscore.txt").read(), os.statvfs("/")[0] * os.statvfs("/")[2] > 13000000)',
     ]);
     sim3.close();
-    check(smallBytes.length === 3 * 1024 * 1024 && /four three megabytes 12345 True/.test(o3) && /was 3 MB; its drive is 13 MB now, so its files were copied/.test(note3)
+    check(smallBytes.length === 2556 * 1024 && /four a smaller drive 12345 True/.test(o3) && /was 2\.5 MB; its drive is 13 MB now, so its files were copied/.test(note3)
         && readFileSync(four).length === 15 * 1024 * 1024,
-        'a drive image from before (a 3 MB CIRCUITPY, then the saves): its files copied onto the board\'s 13 MB drive (a line says so), the saves kept; saved back at the whole flash', note3 + o3);
+        'a drive image from before (a 2.5 MB CIRCUITPY, then the saves): its files copied onto the board\'s 13 MB drive (a line says so), the saves kept; saved back at the whole flash', note3 + o3);
 }
 
 // ── The card at boot: mounted at /sd ──

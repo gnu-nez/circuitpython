@@ -313,7 +313,7 @@ mounts and guards (`supervisor/shared/filesystem.c` and `flash.c`, `lib/oofatfs`
 `extmod/vfs_fat*`, `shared-module/storage`), on the port's "internal flash", a RAM image
 (`port/ram_flash.c`) as large as the real board's CIRCUITPY (`WASM_FAT_DRIVE_KB` in each board's
 `mpconfigboard.h`, from its flash and CircuitPython's layout of it: 960 KB on the MagTag, 2044 KB on the
-Circuit Playgrounds, 8188 KB on the PyPortals, 1 MB on the Unicorns, 3 MB on the Pico 2 W, 7 MB on the
+Circuit Playgrounds, 8188 KB on the PyPortals, 508 KB on the Unicorns, 2556 KB on the Pico 2 W, 7 MB on the
 Feather RP2040 RFM, 13 MB on the Fruit Jam), so a file too large for the board doesn't fit here either.
 For testing what wouldn't fit, a 32 MB drive, larger than any of these boards has (not board-like):
 the page's drive-size select, MCP `launch`'s `storage: "large"`.  So a fresh drive has CircuitPython's own `code.py`, `settings.toml`

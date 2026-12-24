@@ -13,17 +13,18 @@ let failed = 0;
 const check = (ok, what, got = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log('   got:', JSON.stringify(got).slice(0, 700)); } };
 
 // The real boards' CIRCUITPY, in KB: external flash less CircuitPython's 4 KB scratch sector; an RP2's flash less its
-// firmware (1020 KB) and NVM (4 KB); the MagTag's FAT partition (partitions-4MB-no-ota.csv).
+// firmware (1020 KB, or 1536 KB on the boards with a Pico W's Wi-Fi chip) and NVM (4 KB); the MagTag's FAT partition
+// (partitions-4MB-no-ota.csv).
 const REAL_KB = {
     'adafruit_magtag_2.9_grayscale': 960,
     circuitplayground_express: 2044,
     circuitplayground_bluefruit: 2044,
     adafruit_pyportal: 8188,
     adafruit_pyportal_titano: 8188,
-    pimoroni_galactic_unicorn: 1024,
-    pimoroni_cosmic_unicorn: 1024,
-    pimoroni_stellar_unicorn: 1024,
-    raspberry_pi_pico2_w: 3072,
+    pimoroni_galactic_unicorn: 508,
+    pimoroni_cosmic_unicorn: 508,
+    pimoroni_stellar_unicorn: 508,
+    raspberry_pi_pico2_w: 2556,
     adafruit_feather_rp2040_rfm: 7168,
     adafruit_fruit_jam: 13312,
 };
