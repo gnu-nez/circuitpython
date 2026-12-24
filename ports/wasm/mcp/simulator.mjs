@@ -605,10 +605,14 @@ export class Simulator {
     // A path on the drive, refusing anything outside it (drivePath's check), as CircuitPython names it.
     _fatPath(rel) { this.drivePath(rel); return '/' + String(rel).replace(/^\/+/, ''); }
 
+    /** The SD card's folder or image (/.sdcard, /.sdcard.img): the host's, not CIRCUITPY's (the card is filled from
+     *  it: port/sim_card.c), in a FAT build too. */
+    _onCard(rel) { return /^\/*\.sdcard(\.img$|\/|$)/.test(String(rel)); }
+
     /** A drive file's bytes (Buffer): the FAT drive's own in a FAT build (what the board sees,
      *  its code's writes too), else the drive folder's. */
     async readDrive(rel) {
-        if (this.fat) {
+        if (this.fat && !this._onCard(rel)) {
             const b = this.fat.read(this._fatPath(rel));
             if (b === null) throw new Error(`no such file on CIRCUITPY: ${rel}`);
             return Buffer.from(b);
@@ -618,7 +622,7 @@ export class Simulator {
 
     /** A drive directory's names (directories with a trailing /). */
     async listDrive(rel = '/') {
-        if (this.fat) {
+        if (this.fat && !this._onCard(rel)) {
             const e = this.fat.list(this._fatPath(rel));
             if (e === null) throw new Error(`no such directory on CIRCUITPY: ${rel}`);
             return e.map((x) => (x.dir ? `${x.name}/` : x.name)).sort();
@@ -629,21 +633,23 @@ export class Simulator {
 
     /** Remove a drive file (from the FAT drive too, in a FAT build). */
     async removeDrive(rel) {
-        if (this.fat) {
+        const card = this._onCard(rel);
+        if (this.fat && !card) {
             const r = this.fat.remove(this._fatPath(rel));
             if (r !== 0 && r !== 4) throw new Error(`couldn't remove ${rel} from CIRCUITPY (FatFs ${r})`);
         }
-        await rm(this.drivePath(rel), { force: Boolean(this.fat) });
+        await rm(this.drivePath(rel), { force: Boolean(this.fat) && !card, recursive: card });
     }
 
     async writeDriveFile(rel, data, { internal = false } = {}) {
-        if (!internal && this.codeHasDrive()) throw new Error("CIRCUITPY is read-only to the computer now: the board's boot.py gave the drive to its code (storage.remount(\"/\", readonly=False)), as on a real board. Restart the board so its boot.py leaves the drive to the computer (for example by holding the button its boot.py checks), then write.");
+        const card = this._onCard(rel);
+        if (!internal && !card && this.codeHasDrive()) throw new Error("CIRCUITPY is read-only to the computer now: the board's boot.py gave the drive to its code (storage.remount(\"/\", readonly=False)), as on a real board. Restart the board so its boot.py leaves the drive to the computer (for example by holding the button its boot.py checks), then write.");
         const p = this.drivePath(rel);
         await mkdir(path.dirname(p), { recursive: true });
         await writeFile(p, data);
         // A FAT build: onto the drive itself too, so the running board sees it (the folder stays
         // the computer's copy, from which the drive is filled at each boot).
-        if (this.fat) {
+        if (this.fat && !card) {
             const r = this.fat.write(this._fatPath(rel), typeof data === 'string' ? data : new Uint8Array(data));
             if (r !== 0) throw new Error(`couldn't write ${rel} on CIRCUITPY (FatFs ${r}${r === 7 ? ': the drive is full' : ''})`);
         }
