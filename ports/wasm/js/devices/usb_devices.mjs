@@ -9,6 +9,11 @@
 // in(ep, len, now): an IN poll of the endpoint at time now (ms, the bus's clock, the board's): its packet (an array
 // of bytes), -1 for a NAK (nothing to send), or null for a STALL.
 const u16 = (v) => [v & 255, v >> 8];
+// The other characters of a US keyboard: [usage, modifiers] (Shift 2).
+const US_KEYS = { ' ': [44, 0], '\n': [40, 0], '\t': [43, 0], '-': [45, 0], '=': [46, 0], '[': [47, 0], ']': [48, 0], '\\': [49, 0],
+    ';': [51, 0], "'": [52, 0], '`': [53, 0], ',': [54, 0], '.': [55, 0], '/': [56, 0], '!': [30, 2], '@': [31, 2], '#': [32, 2],
+    '$': [33, 2], '%': [34, 2], '^': [35, 2], '&': [36, 2], '*': [37, 2], '(': [38, 2], ')': [39, 2], '_': [45, 2], '+': [46, 2],
+    '{': [47, 2], '}': [48, 2], '|': [49, 2], ':': [51, 2], '"': [52, 2], '~': [53, 2], '<': [54, 2], '>': [55, 2], '?': [56, 2] };
 const str = (s) => { const b = [2 + s.length * 2, 3]; for (const ch of s) b.push(...u16(ch.charCodeAt(0))); return b; };
 
 export class UsbKeyboard {
@@ -68,14 +73,14 @@ export class UsbKeyboard {
         if (this.reports.length > 64) this.reports.splice(0, this.reports.length - 64);
         this.reports.push([this.modifiers, 0, ...keys]);
     }
+    /** Text typed as on a US keyboard: each character's key, with Shift where it needs it (others are left out). */
     type(text) {
         for (const ch of text) {
             const c = ch.toLowerCase(), shift = ch !== c ? 2 : 0;
             if (c >= 'a' && c <= 'z') this.tap(4 + c.charCodeAt(0) - 97, shift);
             else if (c >= '1' && c <= '9') this.tap(30 + c.charCodeAt(0) - 49);
             else if (c === '0') this.tap(39);
-            else if (c === ' ') this.tap(44);
-            else if (c === '\n') this.tap(40);
+            else if (US_KEYS[ch]) this.tap(US_KEYS[ch][0], US_KEYS[ch][1]);
         }
     }
 }

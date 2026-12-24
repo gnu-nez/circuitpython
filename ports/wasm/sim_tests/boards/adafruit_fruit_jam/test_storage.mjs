@@ -75,8 +75,29 @@ check(size > 1900000 && size <= 2 * 1024 * 1024, 'its FAT fills its 2 MB (CIRCUI
         'with open("/saves/s.txt", "w") as f: f.write("saved")',
     ]);
     sim2.close();
-    check(/old kept CPSAVES \[\]/.test(o) && bytes.length === 4 * 1024 * 1024 && readFileSync(old).length === bytes.length,
-        `a 2 MB drive image from before the saves: its files kept, the saves made (CPSAVES, empty) and written; saved back at the whole flash's ${bytes.length} bytes`, o);
+    check(/old kept CPSAVES \[\]/.test(o) && bytes.length === 15 * 1024 * 1024 && readFileSync(old).length === bytes.length,
+        `a drive image of CIRCUITPY alone, from before the saves: its files kept, the saves made (CPSAVES, empty) and written; saved back at the whole flash's ${bytes.length} bytes`, o);
+
+    // A drive from before CIRCUITPY was the real board's 13 MB: a 2 MB CIRCUITPY (the Pico 2 W's drive, a file on it)
+    // with the saves partition after it, 4 MB in all.  It loads with the saves moved to the end of the flash: both
+    // drives' files kept (js/fat-host.mjs's fitDriveImage, by CIRCUITPY's boot sector).
+    const pico = new Simulator({ board: 'raspberry_pi_pico2_w', drive: await tempDir('fruit-jam-storage-pico-') });
+    await pico.start();
+    await pico.writeDriveFile('from_small.txt', 'two megabytes');
+    const small = path.join(images, 'small.img');
+    await pico.saveDriveImage(small);
+    pico.close();
+    const smallBytes = readFileSync(small), four = path.join(images, 'four.img');
+    writeFileSync(four, Buffer.concat([smallBytes, bytes.subarray(bytes.length - 2 * 1024 * 1024)]));
+    const sim3 = new Simulator({ board: 'adafruit_fruit_jam', drive: await tempDir('fruit-jam-storage-four-'), driveImage: four });
+    await sim3.start();
+    const o3 = await run(sim3, [
+        'import os',
+        'print("four", open("/from_small.txt").read(), open("/saves/hiscore.txt").read(), os.statvfs("/")[0] * os.statvfs("/")[2] < 2200000)',
+    ]);
+    sim3.close();
+    check(smallBytes.length === 2 * 1024 * 1024 && /four two megabytes 12345 True/.test(o3),
+        'a 4 MB drive image from the Fruit Jam\'s earlier flash (CIRCUITPY 2 MB, then the saves): both kept, the saves moved to the flash\'s end (CIRCUITPY stays 2 MB until erased)', o3);
 }
 
 // ── The card at boot: mounted at /sd ──

@@ -8,15 +8,29 @@
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
-/** A drive image for a flash of `size` bytes, or null: one its size, or a shorter one of whole blocks (a drive from a
- *  board with a smaller flash, or from before the board had a saves partition: CIRCUITPY comes first in the image,
- *  port/ram_flash.c), the rest blank (the board formats a blank saves partition at power-on). */
-export function fitDriveImage(bytes, size) {
+/** A drive image for a flash of `size` bytes, `saves` of them the saves partition's at its end (port/ram_flash.c's
+ *  fat_saves_size), or null: one its size, or a shorter one of whole blocks (a drive from a board with a smaller
+ *  flash, or from before the board had a saves partition: CIRCUITPY comes first in the image), the rest blank (the
+ *  board formats a blank saves partition at power-on).  A shorter image that ends with a saves partition (its
+ *  CIRCUITPY's FAT, by its boot sector, that much shorter than the image: the Fruit Jam's before its flash was its
+ *  real size) keeps it: the saves moved to the end. */
+export function fitDriveImage(bytes, size, saves = 0) {
     if (bytes.length === size) return bytes;
     if (bytes.length === 0 || bytes.length > size || bytes.length % 512) return null;
     const fitted = new Uint8Array(size);
-    fitted.set(bytes);
+    const fat = fatBytes(bytes);
+    if (saves && fat && fat + saves === bytes.length) {
+        fitted.set(bytes.subarray(0, fat));
+        fitted.set(bytes.subarray(fat), size - saves);
+    } else fitted.set(bytes);
     return fitted;
+}
+
+/** The size of the FAT volume whose boot sector starts the bytes (CircuitPython's drives have no partition table), or 0. */
+function fatBytes(b) {
+    if (b.length < 512 || b[510] !== 0x55 || b[511] !== 0xaa) return 0;
+    const perSector = b[11] | (b[12] << 8), sectors16 = b[19] | (b[20] << 8), sectors32 = (b[32] | (b[33] << 8) | (b[34] << 16) | (b[35] << 24)) >>> 0;
+    return perSector * (sectors16 || sectors32);
 }
 
 /** null if the build has no FAT drive. */

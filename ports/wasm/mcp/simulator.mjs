@@ -563,7 +563,7 @@ export class Simulator {
         let bytes = null;
         try { bytes = readFileSync(this.driveImage); } catch { /* none yet: a fresh drive */ }
         if (!bytes) return;
-        const size = this._ex.fat_image_size(), image = fitDriveImage(bytes, size);
+        const size = this._ex.fat_image_size(), image = fitDriveImage(bytes, size, this._ex.fat_saves_size?.() || 0);
         if (!image) throw new Error(`${this.driveImage} is ${bytes.length} bytes, but this build's drive is ${size} (an image of whole 512-byte blocks, at most that, loads)`);
         new Uint8Array(this._ex.memory.buffer, this._ex.fat_image_addr(), size).set(image);
         this._ex.cp_fat_set_seed(0);

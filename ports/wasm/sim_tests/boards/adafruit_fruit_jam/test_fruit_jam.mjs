@@ -3,8 +3,13 @@
 // 640x480 on a 4:3 one, none without one unless settings.toml says "always"), with the board's own DVI audio
 // (supervisor.runtime.audio) at 640 pixels wide; the PSRAM heap and internal RAM (the DVI framebuffer in internal RAM,
 // as DMA needs); the pins board.c keeps driven (PERIPH_RESET, the USB host's 5 V); the USB host port it starts; the
-// red LED (lit low), the five NeoPixels and the three buttons; the IR receiver on the LED's pin (board.IR).
+// red LED (lit low), the five NeoPixels and the three buttons; the IR receiver on the LED's pin (board.IR); CIRCUITPY's
+// size as the real board's (13 MB); the terminal in the drive's own font (/fonts/terminal.lvfontbin, as Fruit Jam OS
+// ships one), program after program.
 //   node sim_tests/boards/adafruit_fruit_jam/test_fruit_jam.mjs     (from ports/wasm, after building the Fruit Jam)
+import path from 'node:path';
+import { mkdirSync, copyFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../tmpdir.mjs';
 import { Simulator } from '../../../mcp/simulator.mjs';
 import { miniRemoteBytes } from '../../../js/devices/ir.mjs';
@@ -180,6 +185,36 @@ out = await run(sim, [
 check(/same pin True/.test(out) && /pulses 67 \[9000, 4500\]/.test(out) && new RegExp(`bytes \\[${miniRemoteBytes('Play/Pause').join(', ')}\\]`).test(out),
     `the IR receiver on board.IR (the LED's pin): the Mini Remote's Play/Pause read by pulseio.PulseIn as an NEC frame (${miniRemoteBytes('Play/Pause')})`, out);
 await sim.stop?.();
+
+// CIRCUITPY as large as the real board's: its 16 MB flash less the firmware, the NVM and the 2 MB saves partition (13 MB).
+// And the terminal in the drive's own font: CircuitPython 10's /fonts/terminal.lvfontbin (here the unifont that
+// CircuitPython's own lvfontio test uses, ports/zephyr-cp/tests/lvfontio), its glyphs read from the open file as
+// text arrives, program after program (each VM start used to mount the drive afresh, which left the open file
+// unreadable: a blank terminal).
+{
+    const drive = await tempDir('fruit-jam-font-');
+    mkdirSync(path.join(drive, 'fonts'));
+    copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'zephyr-cp', 'tests', 'lvfontio', 'unifont-16.0.02-ja.bin'),
+        path.join(drive, 'fonts', 'terminal.lvfontbin'));
+    sim = new Simulator({ board: 'adafruit_fruit_jam', drive });
+    await sim.start();
+    const TERMINAL = [
+        'import board, os, displayio',
+        'print("some text for the terminal")',
+        's = os.statvfs("/")',
+        'print("drive", s[0] * s[2])',
+        'grid = [g for g in board.DISPLAY.root_group if isinstance(g, displayio.TileGrid)][-1]',
+        'b = grid.bitmap',
+        'print("tiles", grid.tile_width, grid.tile_height, "inked", sum(1 for x in range(b.width) for y in range(b.height) if b[x, y]) > 50)',
+    ];
+    out = await run(sim, TERMINAL);
+    const size = Number((/drive (\d+)/.exec(out) || [])[1]);
+    check(size > 12.5e6 && size <= 13 * 1024 * 1024, `CIRCUITPY as large as the real board's (${(size / 1048576).toFixed(2)} MB of 13)`, out);
+    const again = await run(sim, TERMINAL);
+    check(/tiles 8 16 inked True/.test(out) && /tiles 8 16 inked True/.test(again),
+        'the terminal in /fonts/terminal.lvfontbin (8x16 cells), its glyphs read as text arrives, in the next program too', out + again);
+    await sim.stop?.();
+}
 
 // "never" with a monitor.
 sim = await board('hd', 'CIRCUITPY_PICODVI_ENABLE = "never"\n');

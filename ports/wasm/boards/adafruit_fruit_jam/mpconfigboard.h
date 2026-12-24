@@ -59,9 +59,11 @@
 #define CIRCUITPY_AIRLIFT_GPIO0 (&pin_GPIO23)
 
 // The saves partition (a 2 MB FAT, CPSAVES, at /saves: programs write it, a computer over USB only reads it), as
-// the real board's; CIRCUITPY's 2 MB drive and it in the port's flash image (port/ram_flash.c).
+// the real board's, and CIRCUITPY, in the port's flash image (port/ram_flash.c), as large as the real board's: its
+// 16 MB flash (W25Q128JV) less the firmware's 1020 KB and the 4 KB NVM before the filesystems (ports/raspberrypi/
+// mpconfigport.h, CIRCUITPY_CIRCUITPY_DRIVE_START_ADDR): 15 MB, the saves' 2 MB and CIRCUITPY's 13 MB.
 #define CIRCUITPY_SAVES_PARTITION_SIZE (2 * 1024 * 1024)
-#define WASM_FAT_DRIVE_KB 4096
+#define WASM_FAT_DRIVE_KB 15360
 
 #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_FLOAT)
 

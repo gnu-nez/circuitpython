@@ -30,3 +30,6 @@ WASM_PICOGAME3D_FLOAT = 1
 # microphones), usb_host_bulk (CIRCUITPY_USB_HOST_BULK) and usb_host_audio (CIRCUITPY_USB_HOST_AUDIO), in
 # WASM_MODULES_ON above.
 CFLAGS += -DPIO_USB_HOST_ISOCHRONOUS=1
+
+# The flash image (15 MB: mpconfigboard.h's WASM_FAT_DRIVE_KB) is static memory: room for it and the rest.
+WASM_INITIAL_MEMORY = 25165824

@@ -113,3 +113,9 @@ uint32_t fat_image_size(void) {
     return sizeof(image);
 }
 
+// The saves partition's bytes at the image's end (0: none), for the host fitting an image made for a smaller flash.
+__attribute__((export_name("fat_saves_size")))
+uint32_t fat_saves_size(void) {
+    return CIRCUITPY_SAVES_PARTITION_SIZE;
+}
+

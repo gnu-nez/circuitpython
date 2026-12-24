@@ -941,7 +941,7 @@ export class CircuitPython {
         // storage): it is the drive, loaded before the first frame mounts it; the page's files
         // aren't copied in.
         if (this._fatImageOption && instance.exports.fat_image_addr) {
-            const size = instance.exports.fat_image_size(), image = fitDriveImage(this._fatImageOption, size);
+            const size = instance.exports.fat_image_size(), image = fitDriveImage(this._fatImageOption, size, instance.exports.fat_saves_size?.() || 0);
             if (image) {
                 new Uint8Array(instance.exports.memory.buffer, instance.exports.fat_image_addr(), size).set(image);
                 instance.exports.cp_fat_set_seed(0);

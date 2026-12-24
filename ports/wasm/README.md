@@ -131,7 +131,10 @@ CircuitPython's own _airlift; picogame with its DVI framebuffer target and picog
 host with isochronous records, usb_host_audio and usb_host_bulk, and the page's usb option: a
 keyboard, typed on from the focused monitor, with a mouse (the pointer, captured by a click on
 the monitor), a microphone or a bulk-streaming device, js/devices/usb_devices.mjs; its IR
-receiver on the LED's pin, board.IR, with Adafruit's Mini Remote on the page).  Run
+receiver on the LED's pin, board.IR, with Adafruit's Mini Remote on the page; its 13 MB
+CIRCUITPY, as the real board's, which holds Adafruit's Fruit Jam OS: its boot animation, launcher
+and apps run, through supervisor.set_next_code_file as CircuitPython's main.c acts on it, with
+the terminal in the drive's /fonts/terminal.lvfontbin).  Run
 `tools/fetch_submodules.sh <target>` before a target's first build.
 Changing a module setting rebuilds what depends on it by itself.
 

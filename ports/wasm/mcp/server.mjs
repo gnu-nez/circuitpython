@@ -810,7 +810,7 @@ server.registerTool('ir', {
 server.registerTool('usb', {
     title: 'Use the USB keyboard and mouse',
     description: 'The devices on a board\'s USB host port (the Fruit Jam\'s usb option: a keyboard and a mouse by default). '
-        + 'type: text typed on the keyboard, key by key (letters, digits, space, newline): it reaches the REPL and input() '
+        + 'type: text typed on the keyboard, key by key, as on a US keyboard (Shift where a character needs it): it reaches the REPL and input() '
         + 'through CircuitPython\'s keyboard workflow, unless a program has detached the keyboard and reads its reports. '
         + 'keys: keys held together for ms and then released, by their place on the keyboard as KeyboardEvent.code names them '
         + '(e.g. ["ArrowUp"], ["ShiftLeft", "KeyA"], ["Enter"]). move: the mouse moved by [dx, dy] counts (right and down '
