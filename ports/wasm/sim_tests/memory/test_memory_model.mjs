@@ -3,11 +3,12 @@
 // mpconfigboard.h), through CircuitPython's own supervisor/shared/port.c (TLSF), the VM started as main.c starts it
 // (the Python stack, then an 8 KB heap, from the pool; settings.toml's CIRCUITPY_PYSTACK_SIZE and
 // CIRCUITPY_HEAP_START_SIZE where the board has settings.toml) and growing as a board's.  Checked: per board, gc.mem_free()
-// at start small (the 8 KB heap, not the 507 KB every board had before); the largest bytearray between 80% of the pool
-// less the Python stack and the first area, and that remainder (the GC's own table and TLSF's size classes take the
-// rest; a board's arithmetic); a bytearray the size of the pool raising MemoryError (before, a 16 MB one fit on the
-// CPX); settings.toml's starting heap taking effect; a soft reload giving the memory back; the no-limits option, kept
-// through a chip reset.
+// at start what's free plus the room to grow, as a board's (py/modgc.c: free + max_new_split), so more than the
+// largest bytearray (the GC's table for it comes out of that room) and within the pool; the largest bytearray between
+// 80% of the pool less the Python stack and the first area, and that remainder (the GC's own table and TLSF's size
+// classes take the rest; a board's arithmetic); a bytearray the size of the pool raising MemoryError (before, a 16 MB
+// one fit on the CPX); settings.toml's starting heap taking effect (its larger first area, which stays, leaves less
+// for the largest bytearray); a soft reload giving the memory back; the no-limits option, kept through a chip reset.
 //   node sim_tests/memory/test_memory_model.mjs        (from ports/wasm; the boards built)
 import { Simulator } from '../../mcp/simulator.mjs';
 import { tempDir } from '../tmpdir.mjs';
@@ -57,18 +58,22 @@ async function run(board, files, runs = 1) {
     for (const part of out.split(/\ndone/).slice(0, runs)) outs.push({ start: Number((part.match(/START (\d+)/) || [])[1]), largest: Number((part.match(/LARGEST (\d+)/) || [])[1]), pool: (part.match(/POOL (fits|MemoryError)/) || [])[1] });
     return outs;
 }
+const largestOf = {};
 for (const board of ['circuitplayground_express', 'adafruit_pyportal', 'adafruit_feather_rp2040_rfm', 'raspberry_pi_pico2_w', 'circuitplayground_bluefruit', 'pimoroni_galactic_unicorn']) {
     const pool = define(board, 'CIRCUITPY_WASM_POOL_SIZE'), pystack = define(board, 'CIRCUITPY_PYSTACK_SIZE') || 2048;
     const [r] = await run(board, { 'code.py': probe.replace('POOL', String(pool)) });
     const room = pool - pystack - 8192;
-    check(r.start > 0 && r.start <= 8192, `${board}: gc.mem_free() at start within the 8 KB starting heap (${r.start})`, r);
+    largestOf[board] = r.largest;
+    check(r.start > r.largest && r.start <= pool, `${board}: gc.mem_free() at start (${r.start}) counts the room to grow: more than the largest bytearray (${r.largest}), within the pool (${pool})`, r);
     check(r.largest >= 0.8 * room && r.largest <= room, `${board}: the largest bytearray (${r.largest}) between 80% of the pool's remainder and the remainder (${room})`, r);
     check(r.pool === 'MemoryError', `${board}: a bytearray the size of the pool (${pool}) raises MemoryError`, r);
 }
 // settings.toml's CIRCUITPY_HEAP_START_SIZE (main.c's _allocate_memory), on a board with settings.toml.
 {
-    const [r] = await run('raspberry_pi_pico2_w', { 'settings.toml': 'CIRCUITPY_HEAP_START_SIZE = 65536\n', 'code.py': 'import gc\ngc.collect()\nprint("START", gc.mem_free())\nprint("done")\n' });
-    check(r.start > 60000 && r.start <= 65536, `raspberry_pi_pico2_w: settings.toml's CIRCUITPY_HEAP_START_SIZE = 65536 starts the heap there (mem_free ${r.start})`, r);
+    const pool = define('raspberry_pi_pico2_w', 'CIRCUITPY_WASM_POOL_SIZE');
+    const [r] = await run('raspberry_pi_pico2_w', { 'settings.toml': 'CIRCUITPY_HEAP_START_SIZE = 65536\n', 'code.py': probe.replace('POOL', String(pool)) });
+    const less = largestOf.raspberry_pi_pico2_w - r.largest;
+    check(less > 40000 && less < 65536, `raspberry_pi_pico2_w: settings.toml's CIRCUITPY_HEAP_START_SIZE = 65536 starts the heap there: its first area, which stays, leaves ${less} bytes less for the largest bytearray (${r.largest}; 8 KB start: ${largestOf.raspberry_pi_pico2_w})`, r);
 }
 // A soft reload gives the VM's memory back (stop_mp: gc_deinit, then the heap and the Python stack to the pool).
 {

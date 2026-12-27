@@ -75,9 +75,7 @@ MP_DEFINE_CONST_FUN_OBJ_0(gc_isenabled_obj, gc_isenabled);
 static mp_obj_t gc_mem_free(void) {
     gc_info_t info;
     gc_info(&info);
-    // CIRCUITPY-CHANGE: a port whose heap grows only to put off a collection
-    // (the WebAssembly port) reports what's free in the heap it has.
-    #if MICROPY_GC_SPLIT_HEAP_AUTO && !MICROPY_GC_MEM_FREE_WITHOUT_GROWTH
+    #if MICROPY_GC_SPLIT_HEAP_AUTO
     // Include max_new_split value here as a more useful heuristic
     return MP_OBJ_NEW_SMALL_INT(info.free + info.max_new_split);
     #else

@@ -341,7 +341,6 @@ void mp_thread_end_atomic_section(void);
 // no --spill-pointers pass.
 #define MICROPY_GC_SPLIT_HEAP           (1)
 #define MICROPY_GC_SPLIT_HEAP_AUTO      (1)
-#define MICROPY_GC_MEM_FREE_WITHOUT_GROWTH (1)   // gc.mem_free(): what's free in the heap there is, not what it may grow by
 #define MP_PLAT_ALLOC_HEAP(size)        port_gc_alloc_heap(size)
 #define MP_PLAT_FREE_HEAP(ptr)          port_gc_free_heap(ptr)
 void *port_gc_alloc_heap(size_t size);

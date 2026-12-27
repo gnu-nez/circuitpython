@@ -15,7 +15,6 @@
 *|setting|MICROPY_ENABLE_VM_ABORT|the port's own machinery, which a program doesn't see: the host's pause and abort of the VM
 *|setting|MICROPY_FATFS_WINDOW_ALIGNMENT|the port's own machinery, which a program doesn't see: the FAT window buffer's alignment, for a board's DMA
 *|setting|MICROPY_GCREGS_SETJMP|the port's own machinery, which a program doesn't see: how the collector finds roots in registers
-*|setting|MICROPY_GC_MEM_FREE_WITHOUT_GROWTH|the port's own machinery, which a program doesn't see: the auto-growing split heap: gc.mem_free() is what's free in it now
 *|setting|MICROPY_HELPER_LEXER_UNIX|the port's own machinery, which a program doesn't see: the lexer from a file
 *|setting|MICROPY_HW_ENABLE_USB|read by nothing compiled: no effect
 *|setting|MICROPY_HW_ENABLE_USB_RUNTIME_DEVICE|undefined here, 0 there, tested only by #if (where undefined is 0): identical
