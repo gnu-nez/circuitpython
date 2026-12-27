@@ -1545,6 +1545,8 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 {
     await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_fruit_jam&usb=keyboard_mic`);
     await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000).catch(() => {});
+    // (The page says Ready before its first frame, which fills the board's lines: the line is read once it has one.)
+    await waitFor(() => document.getElementById('fjUsb').textContent !== '', null, 10000).catch(() => {});
     const before = await page.evaluate(() => document.getElementById('fjUsb').textContent);
     await page.evaluate(() => { document.getElementById('code').value = 'print("ready")\ns = input()\nprint("typed", repr(s))\n'; });
     await page.click('#run');
