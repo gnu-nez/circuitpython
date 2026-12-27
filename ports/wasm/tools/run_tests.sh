@@ -232,6 +232,7 @@ if has standard; then
   rm build-standard
   suite "generic (standard)" sim_tests/run_all.sh build-standard-sdk34
   node_test "REPL, input(), boot.py, boot_out.txt" sim_tests/repl/test_repl_input.mjs build-standard-sdk34/circuitpython.wasm
+  node_test "sys.stdin.read() and readline() wait for input" sim_tests/repl/test_stdin_read.mjs build-standard-sdk34/circuitpython.wasm
   node_test "an error that nothing handles" sim_tests/repl/test_error_nothing_handles.mjs
   node_test "the C stack measured from its top" sim_tests/repl/test_stack_top.mjs
   node_test "JSPI: suspending where the VM can't pause" sim_tests/jspi/test_nested_pause.mjs build-standard-sdk34/circuitpython.wasm
