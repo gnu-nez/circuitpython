@@ -1,8 +1,8 @@
 // This file is part of the CircuitPython project: https://circuitpython.org
 // SPDX-License-Identifier: MIT
 //
-// The simulator's stand-in for the ESP-IDF's esp_heap_caps.h (espidf.heap_caps_*): the IDF's heap, outside
-// CircuitPython's VM heap, is here the simulator's own C heap (port/espidf.c): its figures, not a MagTag's.
+// The simulator's stand-in for the ESP-IDF's esp_heap_caps.h (espidf.heap_caps_*): the IDF's heap is here the
+// board's pool and internal RAM, with a real MagTag's figures (port/espidf.c).
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

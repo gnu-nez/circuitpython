@@ -321,6 +321,11 @@ void *port_heap_grow_internal(size_t size) {
     return NULL;
 }
 
+// The internal RAM left free: what the firmware leaves, less the areas taken (espidf's heap figures).
+size_t wasm_internal_ram_free(void) {
+    return WASM_INTERNAL_RAM_FREE > internal_used ? WASM_INTERNAL_RAM_FREE - internal_used : 0;
+}
+
 // An internal area going back: true if it was one.
 static bool free_internal_area(void *area) {
     for (size_t i = 0; i < INTERNAL_AREAS_MAX; i++) {

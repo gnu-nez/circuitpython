@@ -261,11 +261,11 @@ endif
 
 # espidf (CircuitPython's own binding, ports/espressif/bindings/espidf), built on request (WASM_MODULES_ON) for the
 # ESP32 boards, over shims/espidf (the IDF's headers it includes), the port's own common-hal/espidf (the board's PSRAM,
-# the ESP port's errors) and port/espidf.c (the heap figures: the simulator's own C heap, for now; NVS: none).
+# the ESP port's errors) and port/espidf.c (the heap figures: the board's pool and internal RAM, with the board's
+# measured figures in its mpconfigboard.h; NVS: none).
 ifneq ($(filter espidf,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_ESPIDF=1 -Ishims/espidf -DWASM_ESP_PSRAM_SIZE=$(or $(WASM_ESP_PSRAM_SIZE),0)
 SRC_C += ports/espressif/bindings/espidf/__init__.c common-hal/espidf/__init__.c port/espidf.c
-LDFLAGS += -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free    # (port/espidf.c counts the C heap's use)
 endif
 
 # imagecapture (CircuitPython's own binding and shared module, its continuous capture's weak defaults raising, as on

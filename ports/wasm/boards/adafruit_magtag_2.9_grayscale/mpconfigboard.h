@@ -55,9 +55,16 @@
 // sys.platform, as on the real chip (libraries check it).
 #define WASM_SYS_PLATFORM           "Espressif"
 
-// The board's pool (the memory model): PROVISIONAL, 2 MB (its PSRAM), until a measurement on a real
-// MagTag: its ESP-IDF heap and PSRAM can't be read from the firmware's symbols as the Arm boards' were.
+// The board's pool (the memory model): 2 MB, its PSRAM.  A real MagTag's figures agree (10.3.2, 2026-12-14): the
+// largest bytearray it made, 2001664 bytes, is this pool's to the byte; and on 11.0.1 (2026-12-23) its IDF heap's
+// largest free block at the start of code.py, 2064384 bytes, is this pool's largest free block there.
 #define CIRCUITPY_WASM_POOL_SIZE (2 * 1024 * 1024)
+
+// espidf.heap_caps_* (port/espidf.c): the IDF heap's total, and what to add to the pool's and the internal RAM's
+// free bytes for its free size, from a real MagTag.  TOTAL: 10.3.2 at the REPL (2026-12-14).  FREE_EXTRA: makes the
+// free size at the start of code.py 11.0.1's, 2201532 (2026-12-23); the pool and internal RAM alone give 2202824.
+#define WASM_ESPIDF_HEAP_TOTAL      (2245644)
+#define WASM_ESPIDF_HEAP_FREE_EXTRA (-1292L)
 
 // The status LED, as the real board's mpconfigboard.h names it (CircuitPython 11.0.1, as 10.3.2).
 #define MICROPY_HW_NEOPIXEL (&pin_GPIO1)
