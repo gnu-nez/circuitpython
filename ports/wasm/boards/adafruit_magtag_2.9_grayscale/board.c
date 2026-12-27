@@ -376,7 +376,6 @@ void board_init(void) {
 void board_deinit(void) {
     epaperdisplay_epaperdisplay_obj_t *display = &board_display;
     if (display != NULL && display->base.type == &epaperdisplay_epaperdisplay_type) {
-        size_t i = 0;
         while (common_hal_epaperdisplay_epaperdisplay_get_busy(display)) {
             RUN_BACKGROUND_TASKS;
         }

@@ -38,6 +38,7 @@
 
 #include "port/port_step.h"
 #include "port/port_memory.h"
+#include "port/usb_device_sim.h"
 mp_obj_t wasm_circuitpy_vfs(void);   // common-hal/storage
 void wasm_drive_reset_owner(void);
 bool wasm_drive_code_owns(void);
@@ -511,7 +512,6 @@ static void core_init(void) {
     #if WASM_USB_DEVICE
     // As the supervisor's usb_setup_with_vm (supervisor/shared/usb.c): usb_audio's singletons for this VM; and the
     // host enumerates the board on the first program after boot.py, over USB (port/usb_audio_sim.c).
-    extern void wasm_usb_device_vm_start(bool after_boot);
     wasm_usb_device_vm_start(!_boot_pending);
     #endif
 
@@ -759,7 +759,6 @@ static void chip_reset_teardown(void) {
     wasm_alarm_wake_reset();            // held pins go
     #endif
     #if WASM_USB_DEVICE
-    extern void wasm_usb_device_reset(void);
     wasm_usb_device_reset();            // the host sees the board go (port/usb_audio_sim.c)
     #endif
     port_step_go_idle();
@@ -1307,7 +1306,6 @@ static uint32_t step_code(void) {
         #if WASM_USB_DEVICE
         // The boot step done (boot.py or none): the host enumerates the board now if it hasn't (with no boot.py the
         // program runs in this VM, started before it: usb_hid's devices are on by default).
-        extern void wasm_usb_device_boot_done(void);
         wasm_usb_device_boot_done();
         #endif
         _has_run = true;

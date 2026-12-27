@@ -31,6 +31,7 @@ typedef struct {
 static edpt_t edpts[16];
 static uint8_t edpt_count = 0;
 
+#if CIRCUITPY_USB_HOST_ISO_RECORDS
 static const edpt_t *edpt_find(uint8_t daddr, uint8_t ep_addr) {
     for (uint8_t i = 0; i < edpt_count; i++) {
         if (edpts[i].daddr == daddr && edpts[i].ep_addr == ep_addr) {
@@ -39,6 +40,7 @@ static const edpt_t *edpt_find(uint8_t daddr, uint8_t ep_addr) {
     }
     return NULL;
 }
+#endif
 
 typedef struct {
     bool used;
