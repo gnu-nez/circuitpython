@@ -16,11 +16,14 @@
 // The network is the simulator's network bridge (js/net/bridge.mjs):
 // off by default, so the ESP32 finds no networks (connect: "No such ssid");
 // on, it joins a simulated access point and its sockets (TCP, TLS, UDP) are
-// the bridge's, with its allow and deny lists and its log.
+// the bridge's, with its allow and deny lists and its log.  A TCP server
+// (START_SERVER_TCP) is the bridge's listening socket: its visitors (the page,
+// MCP, a test) are the clients AVAIL_DATA_TCP on it accepts, each on the
+// lowest free socket, as nina-fw's availDataTcp gives them.
 
 const START = 0xE0, END = 0xEE, ERR = 0xEF, REPLY = 0x80;
 const WL = { IDLE: 0, NO_SSID: 1, SCAN_COMPLETED: 2, CONNECTED: 3, CONNECT_FAILED: 4, DISCONNECTED: 6 };
-const SOCKET = { CLOSED: 0, SYN_SENT: 2, ESTABLISHED: 4 };
+const SOCKET = { CLOSED: 0, LISTEN: 1, SYN_SENT: 2, ESTABLISHED: 4 };
 const LEN16_COMMANDS = new Set([0x40, 0x41, 0x44, 0x45, 0x46]);   // parameters with 16-bit lengths
 const enc = new TextEncoder(), dec = new TextDecoder();
 // A lookup still unanswered after this long with the host given no turn since it began: the board is waiting for it
@@ -53,6 +56,8 @@ export class Esp32Spi {
     }
 
     powerOn() {
+        // A reset drops the firmware's sockets and servers: the bridge's ends of them close.
+        for (const s of this.sockets?.values() || []) if (s.id !== null && s.id !== undefined) this._net?.close(s.id);
         this.status = WL.IDLE;
         this.ssid = '';
         this.rx = [];
@@ -78,10 +83,10 @@ export class Esp32Spi {
         if (this.irq && this.gpio0Pin !== null) this._bus.drivePin(this.gpio0Pin, this.irqLevel);
     }
 
-    // After a command: high while one of the sockets has bytes to read.
+    // After a command: high while one of the sockets has bytes to read, or a server a client waiting.
     _updateIrq() {
         const net = this._net;
-        this.irqLevel = net && [...this.sockets.values()].some((s) => s.id !== null && net.available(s.id) > 0) ? 1 : 0;
+        this.irqLevel = net && [...this.sockets.values()].some((s) => s.id !== null && (s.server ? net.waiting(s.id) > 0 : net.available(s.id) > 0)) ? 1 : 0;
     }
 
     onUartWrite(tx, bytes) { if (tx === this.uartTxPin) this.uartLog = (this.uartLog || 0) + bytes.length; }   // HCI from the board: not needed
@@ -263,11 +268,22 @@ export class Esp32Spi {
         case 0x2F: case 0x29: {                                                    // socket state
             const s = sock(p[0]);
             if (!s || s.id === null || !net) return this._reply(cmd, [[SOCKET.CLOSED]]);
+            if (s.server) return this._reply(cmd, [[cmd === 0x29 ? SOCKET.LISTEN : SOCKET.CLOSED]]);
             const st = net.state(s.id);
             return this._reply(cmd, [[st === 0 ? SOCKET.SYN_SENT : st === 1 ? SOCKET.ESTABLISHED : SOCKET.CLOSED]]);
         }
         case 0x2B: {                                                                // bytes available
             const s = sock(p[0]);
+            if (s?.server) {
+                // A server's: a client waiting is accepted onto the lowest free socket, whose number is the
+                // reply; 255 while none waits (or no socket is free, and the client waits on).
+                let free = -1;
+                for (let n = 0; n < this.maxSockets; n++) if (!this.sockets.has(n)) { free = n; break; }
+                const c = net && free >= 0 && net.waiting(s.id) > 0 ? net.accept(s.id) : -1;
+                if (c < 0) return this._reply(cmd, [[255, 0]]);
+                this.sockets.set(free, { id: c, mode: 0, udpOut: [], inbound: true });
+                return this._reply(cmd, [[free, 0]]);
+            }
             const n = s && s.id !== null && net ? Math.min(65535, net.available(s.id)) : 0;
             return this._reply(cmd, [[n & 255, n >> 8]]);
         }
@@ -302,7 +318,22 @@ export class Esp32Spi {
             this.sockets.delete(p[0]?.[0]);
             return ok();
         }
-        case 0x28: return this._reply(cmd, [[0]]);                                  // servers aren't simulated
+        case 0x28: {                                                                // start a server
+            // 3 parameters (port, socket, mode) or 4 (a multicast address first, for UDP): TCP only here.
+            const q = p.length === 4 ? p.slice(1) : p;
+            const port = (q[0][0] << 8) | q[0][1], sn = q[1][0], mode = q[2][0];
+            if (!net || this.status !== WL.CONNECTED || mode !== 0 || net.listening().includes(port)) return this._reply(cmd, [[0]]);
+            const id = net.listen(port);
+            if (id < 0) return this._reply(cmd, [[0]]);
+            this.sockets.set(sn, { id, mode, udpOut: [], server: true, port });
+            return ok();
+        }
+        case 0x3A: {                                                                // the remote end's address and port
+            const s = sock(p[0]);
+            const peer = s?.inbound && net ? net.peer(s.id) : null;
+            const ip = peer ? peer.host.split('.').map(Number) : [0, 0, 0, 0], port = peer ? peer.port : 0;
+            return this._reply(cmd, [ip, [port & 255, port >> 8]]);
+        }
         default:
             this.tx = [ERR];
             return undefined;

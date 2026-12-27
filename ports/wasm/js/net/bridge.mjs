@@ -225,6 +225,18 @@ export class NetworkBridge {
         return c === undefined ? -E.AGAIN : c;
     }
 
+    /** How many connections wait on a listening socket (the ESP32 coprocessor model's data-ready line). */
+    waiting(id) {
+        const h = this._handles.get(id);
+        return h && h.kind === 'listen' ? h.queue.length : 0;
+    }
+
+    /** Where an accepted connection comes from: { host, port } (a visitor's address and a port of its own). */
+    peer(id) {
+        const h = this._handles.get(id);
+        return h && h.inbound ? { host: h.host, port: 49152 + (id % 16384) } : null;
+    }
+
     /** The ports the program listens on. */
     listening() { return [...this._handles.values()].filter((h) => h.kind === 'listen').map((h) => h.port); }
 

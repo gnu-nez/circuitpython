@@ -11,6 +11,9 @@ Blocking calls wait by polling the bridge with `time.sleep()`, which pauses the 
 
 Every lookup and connection is logged by the bridge (`[net] ...` in the console).
 
+A program's server (`bind`, `listen`, `accept`) takes connections from the host's visitors (the bridge's
+`visit(port)`: the page, MCP, a test), as from browsers on the board's network.
+
 The bridge's backends (`js/net/`):
 - **Node** (`bridge.mjs`, `nodeBackend`): real DNS, TCP, TLS and UDP. MCP and the tests use it.
 - **The local relay** (`relay-client.mjs` with `tools/netrelay.mjs`): the same, for a browser page, over a WebSocket to 127.0.0.1 with a token.
@@ -26,6 +29,12 @@ Boards whose Wi-Fi is an ESP32 running Adafruit's nina-fw (the PyPortal's ESP32,
 these modules: their ESP32 is a device on the board's SPI bus (`js/devices/esp32spi.mjs`), spoken to with nina-fw's
 commands by `adafruit_esp32spi` (given its pins, in Python), or by CircuitPython's own `_airlift` transport (in C:
 `_airlift.init()`, then `ESP_SPIcontrol()` with no pins).  The ESP32 reaches the network through the same bridge.
+
+A server works as nina-fw's does: `START_SERVER_TCP` listens on the bridge (refused, as "Could not start server",
+offline or on a port already listened on), and on the server's socket `AVAIL_DATA_TCP` accepts a waiting visitor (the
+host's `visit(port)`) onto the lowest free socket, whose number is its answer (255 while none waits);
+`GET_REMOTE_DATA` gives the visitor's address.  So `adafruit_httpserver` over `adafruit_esp32spi`'s socketpool serves
+pages on the PyPortal and the Fruit Jam.  A reset of the ESP32 drops its servers and sockets.
 
 A lookup (`REQ_HOST_BY_NAME`) is done before the ESP32 answers, as nina-fw does: BUSY stays high meanwhile, and the
 answer says whether it worked (`ConnectionError: Failed to request hostname` when it didn't).  Answers are kept for
