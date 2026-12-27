@@ -8,7 +8,8 @@ WASM=$1/circuitpython.wasm
 DIR=${2:-sim_tests}
 pass=0; fail=0
 # A test past its time: SIGUSR2 first, for node's diagnostic report (its JS and native stacks, its live handles), then
-# SIGKILL 5 s later.  (A program that finished but whose process didn't exit, under Node 26 now and then: later work.)
+# SIGKILL 5 s later.  (A program that finished and a process that didn't exit was Node 26's process.exit() at times
+# never returning, as in review finding R54: run_py.mjs now lets the process end by itself.)
 REPORTS=${SIM_REPORTS:-${TMPDIR:-/tmp}}
 LIMIT=${SIM_TIMEOUT:-60}
 NODE_REPORT="--report-on-signal --report-signal=SIGUSR2 --report-directory=$REPORTS"
@@ -26,7 +27,8 @@ while IFS='|' read -r name expect; do
   rc=$?
   got=$(echo "$out" | grep -v '^\[runner\]' | sed '/^$/d' | paste -sd';' -)
   info=$(echo "$out" | grep '^\[runner\]')
-  if [ "$got" == "$expect" ] && [ $rc -eq 0 ]; then echo "PASS $name"; pass=$((pass+1));
+  if [ "$got" == "$expect" ] && [ $rc -eq 0 ]; then echo "PASS $name"; pass=$((pass+1))
+    case "$info" in *"didn't end by itself"*) echo "     (the process didn't end by itself: something the run left open; exited 5 s later)";; esac
   else echo "FAIL $name (rc=$rc) $info"; echo "     expected: $expect"; echo "     got:      $got"; fail=$((fail+1))
     if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
       r=$(ls -t "$REPORTS"/report.*.json 2>/dev/null | head -1)

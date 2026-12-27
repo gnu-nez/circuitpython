@@ -118,7 +118,7 @@ process.stdout.write(out);
 if (devices?.report) for (const line of await devices.report(sim.bus, { program: programFile })) console.log(line);
 console.log(`\n[runner] frames=${sim.frames - frames0} finished=${finished} ms=${Math.round(performance.now() - start)}`);
 sim.close();
-// Exit once what was written has gone: to a pipe, stdout's writes are asynchronous, and exiting at once cut a
-// long output off at the pipe's 128 KiB (CircuitPython's synthio tests print more); the empty write's callback
-// comes after every earlier write's.
-process.stdout.write('', () => process.exit(finished ? 0 : 2));
+// The process ends by itself, once what was written to stdout has gone (to a pipe the writes are asynchronous, and
+// a pending write keeps it running).  A device model's handle left open would keep it running: it exits 5 s later.
+process.exitCode = finished ? 0 : 2;
+setTimeout(() => process.stdout.write("[runner] the process didn't end by itself: exited 5 s after the program\n", () => process.exit()), 5000).unref();
