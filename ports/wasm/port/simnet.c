@@ -158,11 +158,14 @@ static mp_obj_t simnet_close(mp_obj_t id_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(simnet_close_obj, simnet_close);
 
-// listen(port) -> a listening id | -errno; accept(id) -> a connection's id | None (none waiting) | -errno.
-static mp_obj_t simnet_listen(mp_obj_t port_in) {
-    return mp_obj_new_int(hw_net_listen(mp_obj_get_int(port_in)));
+// listen(port[, own_ap]) -> a listening id | -errno; accept(id) -> a connection's id | None (none waiting) | -errno.
+// own_ap: on the board's own access point, which its stations reach with the network off (bit 16 for the host).
+static mp_obj_t simnet_listen(size_t n_args, const mp_obj_t *args) {
+    int32_t port = mp_obj_get_int(args[0]) & 0xFFFF;
+    bool own_ap = n_args > 1 && mp_obj_is_true(args[1]);
+    return mp_obj_new_int(hw_net_listen(port | (own_ap ? 0x10000 : 0)));
 }
-static MP_DEFINE_CONST_FUN_OBJ_1(simnet_listen_obj, simnet_listen);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_listen_obj, 1, 2, simnet_listen);
 
 static mp_obj_t simnet_accept(mp_obj_t id_in) {
     int32_t n = hw_net_accept(mp_obj_get_int(id_in));

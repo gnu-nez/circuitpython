@@ -208,12 +208,13 @@ export class NetworkBridge {
 
     // ── The program's server: socketpool's listen and accept, and the host's visitors ──
 
-    /** A listening socket on port (a program's server); its connections come from visit(). */
-    listen(port) {
-        if (!this.enabled) return -E.HOSTUNREACH;
+    /** A listening socket on port (a program's server); its connections come from visit().  ownAp: on the
+     *  board's own access point (wifi.radio.start_ap), whose stations reach it with the network off. */
+    listen(port, { ownAp = false } = {}) {
+        if (!this.enabled && !ownAp) return -E.HOSTUNREACH;
         const id = this._next++;
         this._handles.set(id, { kind: 'listen', port, state: STATE.OPEN, queue: [], inbox: [], rx: 0, tx: 0, conn: null });
-        this.log(`listen on port ${port}`);
+        this.log(`listen on port ${port}${ownAp ? ' (on the board\'s own access point)' : ''}`);
         return id;
     }
 
@@ -314,7 +315,7 @@ export class NetworkBridge {
             net_open: (udp, hostPtr, hostLen, port, tls, sniPtr, sniLen) =>
                 this.open(udp ? 'udp' : 'tcp', str(hostPtr, hostLen), port, Boolean(tls), sniLen ? str(sniPtr, sniLen) : null),
             net_state: (id) => this.state(id),
-            net_listen: (port) => this.listen(port),
+            net_listen: (port) => this.listen(port & 0xFFFF, { ownAp: (port & 0x10000) !== 0 }),
             net_accept: (id) => this.accept(id),
             net_send: (id, ptr, len, toPtr, toLen, toPort) =>
                 this.send(id, bus._bytes(ptr, len).slice(), toLen ? str(toPtr, toLen) : null, toPort),

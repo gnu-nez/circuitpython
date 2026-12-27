@@ -279,6 +279,7 @@ if has pyportal; then
   node_test "network stand-ins (the Learning Guides' services, offline)" sim_tests/net/test_standins.mjs
   node_test "the stand-ins' replies, for the fields each guide reads" sim_tests/net/test_standin_services.mjs
   node_test "a program as a server (socketpool, the host's visitors)" sim_tests/net/test_server.mjs
+  node_test "the board's own access point, raw sockets and ping" sim_tests/net/test_ap_raw.mjs
   node_test "real pins over USB: outputs mirrored through a raw REPL" sim_tests/realpins/test_mirror.mjs
   node_test "Pico 2 W: OneWire (a DS18B20)" sim_tests/boards/raspberry_pi_pico2_w/test_onewire.mjs
   node_test "Pico 2 W: an MCP9808, a PCF8523, an SD card, PWM audio" sim_tests/boards/raspberry_pi_pico2_w/test_parts.mjs

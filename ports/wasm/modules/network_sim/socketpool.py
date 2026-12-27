@@ -82,9 +82,11 @@ class Socket:
     def listen(self, backlog=0):
         if self._bound is None:
             raise OSError(getattr(errno, "EINVAL", 22))
-        if not _online(self._pool):
+        import wifi
+        own_ap = wifi.radio.ap_active          # the board's own access point: its stations reach it, network on or off
+        if not own_ap and not _online(self._pool):
             raise OSError(_EHOSTUNREACH)
-        n = _simnet.listen(self._bound[1])
+        n = _simnet.listen(self._bound[1], own_ap)
         if n < 0:
             raise OSError(-n)
         self._listening = n
@@ -221,6 +223,119 @@ class Socket:
         self.close()
 
 
+# What the bridge answers a ping with: a reply after this long, from every address it can reach.  (It can't send
+# ICMP itself: a browser can't at all, Node only as an administrator.)
+_ECHO_RTT = 0.02
+
+
+def _checksum(data):
+    if len(data) % 2:
+        data = data + b"\x00"
+    s = 0
+    for i in range(0, len(data), 2):
+        s += (data[i] << 8) | data[i + 1]
+    while s >> 16:
+        s = (s & 0xFFFF) + (s >> 16)
+    return ~s & 0xFFFF
+
+
+def _ipv4(host):
+    parts = host.split(".")
+    if len(parts) == 4 and all(p.isdigit() and int(p) < 256 for p in parts):
+        return bytes(int(p) for p in parts)
+    return None
+
+
+class _RawSocket:
+    """A raw socket (SOCK_RAW): ICMP echo requests are answered as the bridge answers a ping (README.md, Raw
+    sockets), each reply a whole IPv4 packet, its header first, as lwIP's raw sockets hand it back; anything else
+    goes nowhere and nothing comes back."""
+
+    def __init__(self, pool, family, type_, proto):
+        self._pool, self.family, self.type, self.proto = pool, family, type_, proto
+        self._timeout = None
+        self._peer = None              # connect()'s address
+        self._replies = []             # (when, packet, source)
+        self._closed = False
+
+    def settimeout(self, value):
+        self._timeout = value
+
+    def setblocking(self, flag):
+        self._timeout = None if flag else 0
+
+    def setsockopt(self, level, optname, value):
+        pass
+
+    def connect(self, address):
+        self._peer = address
+
+    def send(self, data):
+        if self._peer is None:
+            raise OSError(_ENOTCONN)
+        return self.sendto(data, self._peer)
+
+    def sendto(self, data, address):
+        if self._closed:
+            raise OSError(getattr(errno, "EBADF", 9))
+        if not _online(self._pool):
+            raise OSError(_EHOSTUNREACH)
+        data = bytes(data)
+        host = str(address[0])
+        ip = _ipv4(host)
+        if ip is None:
+            rid = _simnet.resolve(host)
+            try:
+                addrs = _wait(lambda: _simnet.result(rid), 10)
+            except OSError:
+                addrs = -1
+            if isinstance(addrs, int) or not addrs:
+                raise OSError(_EHOSTUNREACH)
+            ip = _ipv4(str(addrs[0])) or bytes((10, 73, 0, 1))
+        if self.proto == SocketPool.IPPROTO_ICMP and len(data) >= 8 and data[0] == 8 and data[1] == 0:
+            icmp = bytearray(data)
+            icmp[0] = 0                                    # an echo reply: the request's id, sequence and data
+            icmp[2] = icmp[3] = 0
+            c = _checksum(bytes(icmp))
+            icmp[2], icmp[3] = c >> 8, c & 0xFF
+            import wifi
+            me = _ipv4(str(wifi.radio.ipv4_address)) or bytes((192, 168, 4, 2))
+            total = 20 + len(icmp)
+            head = bytearray(bytes((0x45, 0, total >> 8, total & 0xFF, 0, 0, 0, 0, 64, 1, 0, 0)) + ip + me)
+            c = _checksum(bytes(head))
+            head[10], head[11] = c >> 8, c & 0xFF
+            self._replies.append((time.monotonic() + _ECHO_RTT, bytes(head) + bytes(icmp),
+                                  "{}.{}.{}.{}".format(*ip)))
+        return len(data)
+
+    def recvfrom_into(self, buffer, nbytes=0):
+        start = time.monotonic()
+        while True:
+            if self._replies and time.monotonic() >= self._replies[0][0]:
+                _, packet, source = self._replies.pop(0)
+                n = min(nbytes or len(buffer), len(buffer), len(packet))
+                buffer[:n] = packet[:n]
+                return n, (source, 0)
+            if self._timeout == 0:
+                raise OSError(_EAGAIN)
+            if self._timeout is not None and time.monotonic() - start >= self._timeout:
+                raise OSError(_ETIMEDOUT)
+            time.sleep(_POLL)
+
+    def recv_into(self, buffer, nbytes=0):
+        return self.recvfrom_into(buffer, nbytes)[0]
+
+    def close(self):
+        self._replies = []
+        self._closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+
 class SocketPool:
     """Sockets on the radio."""
 
@@ -249,7 +364,7 @@ class SocketPool:
 
     def socket(self, family=2, type=1, proto=0):
         if type == SocketPool.SOCK_RAW:
-            raise NotImplementedError("raw sockets aren't simulated")
+            return _RawSocket(self, family, type, proto)
         return Socket(self, family, type, proto)
 
     def getaddrinfo(self, host, port, family=0, type=0, proto=0, flags=0):

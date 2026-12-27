@@ -49,18 +49,27 @@ used for the same name next time.  Without this, the transport waited out its 10
 `adafruit_esp32spi` given its pins waits in Python, which can pause, and gets the real answer everywhere; the fetch
 and stand-in backends answer at once, so they never need a stand-in address.
 
-## Raw sockets (not simulated)
+## Raw sockets and ping
 
 Real boards have raw sockets (`SOCK_RAW`, for example ICMP to ping a host): the ESP32-S2's socketpool has had them
-all along, and CircuitPython 11 adds them on the RP2 boards with Wi-Fi (`MICROPY_PY_LWIP_SOCK_RAW`, which the
-fidelity gate lists as a known gap for them).  The simulator doesn't: `pool.socket(pool.AF_INET, pool.SOCK_RAW,
-pool.IPPROTO_ICMP)` raises `NotImplementedError`, rather than behaving as a TCP socket.
+all along, and CircuitPython 11 adds them on the RP2 boards with Wi-Fi (`MICROPY_PY_LWIP_SOCK_RAW`).  The bridge
+can't send raw packets (a browser can't at all, and Node only with administrator rights), so the simulator's
+socketpool answers ICMP echo requests itself: `pool.socket(pool.AF_INET, pool.SOCK_RAW, pool.IPPROTO_ICMP)`, an echo
+request sent to any address (or a name the bridge resolves) while connected comes back as an echo reply 20 ms later,
+the whole IPv4 packet with its header first, as lwIP's raw sockets hand it back (`recvfrom_into` gives the address it
+came from).  Other ICMP messages and other protocols go nowhere: nothing comes back, and a read waits out its
+timeout.  Offline, sending raises `EHOSTUNREACH`.  `wifi.radio.ping()` agrees: 20 ms while connected, `None` offline
+or with a timeout shorter than that.  So a ping shows the bridge's answer, not the real network's.
 
-Adding them would take about a day.  The bridge can't send raw packets itself (a browser can't at all, and Node only
-with administrator rights), so it would answer ICMP echo requests itself, with a made-up round-trip time, for hosts
-it can resolve, and refuse other protocols.  The socket here would send the ICMP message and hand back the reply
-with its IPv4 header in front, as lwIP's raw sockets do; and it would need tests in Node and on the page.  Even
-then a ping would show the bridge's answer, not the real network's.
+## The board's own access point
+
+`wifi.radio.start_ap(ssid, password)` starts the board's own access point, with the checks CircuitPython makes (the
+SSID 1 to 32 bytes; a password of 8 to 64 characters, 64 being hex; `AuthMode.OPEN` without one) and the port's own
+(on the MagTag, ESP-IDF's: the four authmode combinations it takes, at most 10 connections, channels 1 to 13; on the
+RP2 boards, CYW43's: the radio enabled, channels up to 13).  Its address is 192.168.4.1 (`ipv4_address_ap`,
+`ipv4_gateway_ap`; `ipv4_subnet_ap` 255.255.255.0), as both drivers give it.  A server listening while it's up is on
+it: its stations, the host's visitors (`visit(port)`), reach it whether the network is on or off, since they don't
+go through the bridge's internet.  `stations_ap` lists none (the visitors don't join as stations).
 
 ## The radio's identity, per port
 

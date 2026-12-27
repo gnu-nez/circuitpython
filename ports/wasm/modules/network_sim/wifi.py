@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 """wifi for the simulator.  Network off (the default): no network is in range.
-Network on: connect() joins a simulated access point.  See README.md."""
+Network on: connect() joins a simulated access point.  The board's own access
+point (start_ap) works either way: its stations are the host's visitors (the
+page, MCP, a test), and a server on it takes their connections.  See README.md."""
 
 import _simnet
 
@@ -63,6 +65,7 @@ class Radio:
         self.listen_interval = 0
         self.power_management = None
         self._ap = None                            # the Network joined, when connected
+        self._own_ap = None                        # the board's own access point, when started: (ssid, channel)
 
     @property
     def hostname(self):
@@ -82,6 +85,7 @@ class Radio:
         _simnet.radio_enabled(bool(value))
         if not value:
             self._ap = None
+            self._own_ap = None
 
     @property
     def mac_address(self):
@@ -105,12 +109,24 @@ class Radio:
     ipv4_gateway = property(lambda self: self._addr("192.168.4.1"))
     ipv4_subnet = property(lambda self: self._addr("255.255.255.0"))
     ipv4_dns = property(lambda self: self._addr("192.168.4.1"))
-    ipv4_address_ap = property(lambda self: None)
-    ipv4_gateway_ap = property(lambda self: None)
-    ipv4_subnet_ap = property(lambda self: None)
-    ap_active = property(lambda self: False)
+    def _ap_addr(self, text):
+        if self._own_ap is None:
+            return None
+        import ipaddress
+        return ipaddress.ip_address(text)
+
+    # The access point's addresses, as the ESP-IDF and CYW43 drivers give them by default.
+    ipv4_address_ap = property(lambda self: self._ap_addr("192.168.4.1"))
+    ipv4_gateway_ap = property(lambda self: self._ap_addr("192.168.4.1"))
+    ipv4_subnet_ap = property(lambda self: self._ap_addr("255.255.255.0"))
+    ap_active = property(lambda self: self._own_ap is not None)
     ap_info = property(lambda self: self._ap)
-    stations_ap = property(lambda self: None)
+    # (The host's visitors don't join as stations here: none are listed.)
+    stations_ap = property(lambda self: [] if self._own_ap is not None else None)
+
+    @property
+    def addresses_ap(self):
+        return ("192.168.4.1",) if self._own_ap is not None else ()
 
     @property
     def addresses(self):
@@ -135,11 +151,48 @@ class Radio:
     def stop_station(self):
         self._ap = None
 
-    def start_ap(self, ssid, password="", *, channel=1, authmode=(), max_connections=4):
-        raise NotImplementedError("Access point mode isn't simulated")
+    def start_ap(self, ssid, password=b"", *, channel=1, authmode=(), max_connections=4):
+        # The checks shared-bindings/wifi/Radio.c makes, then the port's (ESP-IDF's on the MagTag, CYW43's on the RP2).
+        modes = set()
+        for m in authmode:
+            if m not in (AuthMode.OPEN, AuthMode.WEP, AuthMode.WPA, AuthMode.WPA2, AuthMode.WPA3, AuthMode.PSK,
+                         AuthMode.ENTERPRISE):
+                raise TypeError("authmode must be of type AuthMode")
+            modes.add(m)
+        ssid_b = ssid.encode() if isinstance(ssid, str) else bytes(ssid)
+        if not 1 <= len(ssid_b) <= 32:
+            raise ValueError("ssid length must be 1-32")
+        password_b = password.encode() if isinstance(password, str) else bytes(password)
+        if not modes:
+            modes = {AuthMode.OPEN} if not password_b else {AuthMode.WPA, AuthMode.WPA2, AuthMode.PSK}
+        if not 1 <= channel <= 165:
+            raise ValueError("channel must be 1-165")
+        if modes == {AuthMode.OPEN} and password_b:
+            raise ValueError("AuthMode.OPEN is not used with password")
+        if modes != {AuthMode.OPEN}:
+            if not 8 <= len(password_b) <= 64:
+                raise ValueError("password length must be 8-64")
+            if len(password_b) == 64 and any(c not in b"0123456789abcdefABCDEF" for c in password_b):
+                raise ValueError("Invalid hex password")
+        if self._esp:
+            if modes not in ({AuthMode.OPEN}, {AuthMode.WPA, AuthMode.PSK}, {AuthMode.WPA2, AuthMode.PSK},
+                             {AuthMode.WPA, AuthMode.WPA2, AuthMode.PSK}):
+                raise ValueError("Invalid authmode")
+            if not 0 <= max_connections <= 10:
+                raise ValueError("max_connections must be 0-10")
+            if channel > 13:
+                raise ValueError("Invalid channel")      # (the IDF's ESP_ERR_INVALID_ARG: a 2.4 GHz radio)
+        else:
+            if not _simnet.radio_enabled():
+                raise RuntimeError("WiFi is not enabled")
+            if channel > 13:
+                raise ValueError("channel must be <= 13")
+        self._own_ap = (ssid_b.decode(), channel)
 
     def stop_ap(self):
-        pass
+        if not self._esp and not _simnet.radio_enabled():
+            raise RuntimeError("WiFi is not enabled")
+        self._own_ap = None
 
     def connect(self, ssid, password="", *, channel=0, bssid=None, timeout=None):
         if not _simnet.radio_enabled():
@@ -154,7 +207,14 @@ class Radio:
                            country="US", authmode=(AuthMode.WPA2, AuthMode.PSK) if password else (AuthMode.OPEN,))
 
     def ping(self, ip, *, timeout=0.5):
-        return 0.02 if self._ap else None
+        # As the bridge answers an ICMP echo (socketpool's raw sockets): 20 ms from every address, when connected; None
+        # (no reply) offline, or when the timeout is shorter than that.
+        import socketpool
+        if self._ap is None or timeout < socketpool._ECHO_RTT:
+            return None
+        import time
+        time.sleep(socketpool._ECHO_RTT)
+        return socketpool._ECHO_RTT
 
     def set_ipv4_address(self, *, ipv4, netmask, gateway, ipv4_dns=None):
         pass
