@@ -57,7 +57,7 @@ And any of them as the base of **a board of your own**, with parts wired to its 
   the Adafruit bundle, with what it needs, installed into `/lib` as circup does.
 - **A logic analyzer** on any pin, decoding I2C, SPI, UART and NeoPixel data.
 - **A Python debugger** in the page (breakpoints, stepping, arguments and globals, evaluating expressions) and in
-  VS Code, in browsers with JSPI (current Chrome and Edge).
+  VS Code, in browsers with JSPI (current Chrome, Edge, Firefox and Safari).
 - **Real pins over USB:** a simulated board's outputs mirrored on a real board's pins, through Web Serial.
 - **An MCP server**, so an AI assistant can run a simulated board: its files, code, buttons, sensors, display
   and pins.

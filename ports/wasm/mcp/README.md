@@ -131,7 +131,7 @@ When a feature is added to the page or the simulated hardware, update this table
 | The `code.py` editor | `read_file`, `write_file` (with `restart`) |
 | Stop, Reset | `stop`, `power_cycle` |
 | Serial console | `console`, `wait` (console pattern) |
-| The REPL (the page has none yet) | `repl` |
+| The serial input line (a program's `input()`, the REPL) | `send_line`, `repl` |
 | Buttons A–D (click, hold, keys) | `button` (`tap`, `hold`, `press`, `release`) |
 | Flip, turn, lay flat | `pose` (`orientation`) |
 | 3D control: Rotate (pitch, yaw, roll) | `pose` (`rotate`) |
@@ -154,7 +154,6 @@ Not yet: a display image for boards without a panel model (the generic browser b
 ## Notes
 
 - **`exec` runs its snippet as a file on the drive** (`.mcp-exec.py`, removed afterwards). The port's `cp_exec()` doesn't run source strings yet.
-- **One board at a time.** `launch` replaces the board that's running.
 - **Real time.** The board runs in real time: about one frame per millisecond.
 
 ## Credit

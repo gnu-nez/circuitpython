@@ -97,14 +97,3 @@ void nlr_jump_fail(void *val) {
     fprintf(stderr, "FATAL: uncaught NLR %p\n", val);
     abort();
 }
-
-// ── VfsFat stub ──
-// WHO: storage module (shared-bindings/storage)
-// WHAT: storage.VfsFat, the filesystem a program mounts on an SD card:
-//   sd = sdcardio.SDCard(spi, cs); storage.mount(storage.VfsFat(sd), "/sd")
-// HOW: The port has no FatFs, so a simulated card's files are a folder on
-//   the drive (the sdcardio stand-in's _sim_root, "/.sdcard"), and VfsFat is
-//   a VfsPosix over that folder: mounted at /sd, files there are the card's.
-//   A block device that isn't a simulated card raises OSError(ENODEV).
-// DEVIATION: no FAT on the card; formatting (mkfs) and labels aren't simulated.
-

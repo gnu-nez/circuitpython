@@ -31,7 +31,7 @@ A lookup (`REQ_HOST_BY_NAME`) is done before the ESP32 answers, as nina-fw does:
 answer says whether it worked (`ConnectionError: Failed to request hostname` when it didn't).  Answers are kept for
 a minute for the same name, as the ESP32's DNS table keeps them.
 
-**On a host without JSPI** (Safari, Node 22; see the main README) the board can't let the bridge work while C code
+**On a host without JSPI** (Node 22, older browsers; see the main README) the board can't let the bridge work while C code
 waits, and `_airlift`'s transport waits for BUSY in C.  So when the bridge's answer needs the host (Node's lookups,
 the relay's), the ESP32 answers after 0.3 s with a stand-in address (`10.73.x.y`, logged in the console), whose
 connections go by name: the bridge looks the name up when it connects, so an `adafruit_requests` GET works, and a

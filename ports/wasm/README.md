@@ -117,7 +117,7 @@ Each target builds into the folder `board.html` and the MCP server look for:
 | Generic board (Node CLI) | `VARIANT=standard BUILD=build-standard-sdk34` | `build-standard-sdk34` |
 | Generic board (display) | `VARIANT=browser BUILD=build-browser-sdk34` | `build-browser-sdk34` |
 | A board | `VARIANT=browser BOARD=<board>` (the CPX: `VARIANT=standard`) | `build-<board>-<variant>` |
-| A debug build (breakpoints; needs JSPI: Node 26, a current Chrome or Edge) | add `DEBUGGER=1 BUILD=build-<board>-debug` | `build-<board>-debug` |
+| A debug build (breakpoints; needs JSPI: Node 25+, a current Chrome, Edge, Firefox or Safari) | add `DEBUGGER=1 BUILD=build-<board>-debug` | `build-<board>-debug` |
 
 Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 `circuitplayground_bluefruit`, `adafruit_pyportal`, `adafruit_pyportal_titano`,
@@ -253,10 +253,10 @@ See `design/wasm-layer.md` and `design/js-coprocessor.md` for details.
 The page and the hosts run the VM a frame at a time, pausing it between frames. Inside Python
 that C called (a generator a `for` loop drives, `__init__`, a property, `sorted(key=)`) the VM
 can't pause, so a `time.sleep()` there used to hold the whole board until it ended. Where the
-JavaScript engine has JSPI (Chrome and Edge 137+, Node 25+), the port now suspends the whole
-WebAssembly stack there instead (`hw.suspend`, `js/jspi.mjs`), a frame at a time, while the
-device models, the console and the page go on. Elsewhere (Safari, Node 22) it busy-waits as
-before. `?jspi=0` on the page turns it off (`jspi: false` for MCP's simulator in a test).
+JavaScript engine has JSPI (Chrome and Edge 137+, Firefox 153+, Safari 27+, Node 25+), the port
+now suspends the whole WebAssembly stack there instead (`hw.suspend`, `js/jspi.mjs`), a frame at a
+time, while the device models, the console and the page go on. Elsewhere (older browsers, Node 22)
+it busy-waits as before. `?jspi=0` on the page turns it off (`jspi: false` for MCP's simulator in a test).
 
 Where C code waits on a device for something only the host can supply, a host without JSPI can't supply it in time.
 One such case, worked around, is an ESP32 co-processor's name lookups through CircuitPython's `_airlift` (the Fruit Jam's
