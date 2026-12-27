@@ -348,7 +348,9 @@ The host's side:
   11 mounts it at `/sd` by itself, as `shared-module/sdcardio`'s automount does (not with
   `settings.toml`'s `CIRCUITPY_SDCARD_USB = false`, which leaves its pins to `sdioio.SDCard`, the
   RP2's SDIO rules over the same card).  Taken out, it's unmounted, what programs wrote goes back to
-  the folder, and the folder stays, as the card in the hand.
+  the folder, and the folder stays, as the card in the hand.  The slot also answers in SD's SPI mode
+  (`js/devices/sd_spi.mjs`, on the PyPortals' `SD_CS` and the Fruit Jam's SD pins), so
+  `adafruit_sdcard`, the pure-Python driver, reaches the same card over `busio.SPI`.
 - **The saves partition** (`CIRCUITPY_SAVES_PARTITION_SIZE`: the Fruit Jam's 2 MB) is CircuitPython's
   own: a FAT volume labelled CPSAVES after CIRCUITPY on the same flash image, mounted at `/saves`,
   writable by programs.
