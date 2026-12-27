@@ -61,9 +61,10 @@
 #define CIRCUITPY_WASM_POOL_SIZE (2 * 1024 * 1024)
 
 // espidf.heap_caps_* (port/espidf.c): the IDF heap's total, and what to add to the pool's and the internal RAM's
-// free bytes for its free size, from a real MagTag.  TOTAL: 10.3.2 at the REPL (2026-12-14).  FREE_EXTRA: makes the
-// free size at the start of code.py 11.0.1's, 2201532 (2026-12-23); the pool and internal RAM alone give 2202824.
-#define WASM_ESPIDF_HEAP_TOTAL      (2245644)
+// free bytes for its free size, from a real MagTag on 11.0.1 at the start of code.py: total 2245868 (2026-12-27),
+// free 2201532 (2026-12-23 and 2026-12-27), largest free block 2064384 (the pool's own there).  FREE_EXTRA makes the
+// free size the board's; the pool and internal RAM alone give 2202824.
+#define WASM_ESPIDF_HEAP_TOTAL      (2245868)
 #define WASM_ESPIDF_HEAP_FREE_EXTRA (-1292L)
 
 // The status LED, as the real board's mpconfigboard.h names it (CircuitPython 11.0.1, as 10.3.2).

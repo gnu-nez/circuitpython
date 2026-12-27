@@ -1,7 +1,7 @@
 // espidf (CircuitPython's own binding over shims/espidf, common-hal/espidf and port/espidf.c) on the MagTag:
 // get_total_psram() as the ESP port computes it (the MagTag's 2 MB: 2097152); erase_nvs() (no NVS here: None);
 // IDFError and MemoryError, the binding's own types; the heap figures a real MagTag's at the start of code.py
-// (11.0.1: free 2201532, largest free block 2064384; the total 10.3.2's, 2245644), and moving as the program's use
+// (11.0.1: total 2245868, free 2201532, largest free block 2064384), and moving as the program's use
 // does: a bytearray in the GC heap (the pool, PSRAM on the board) and one in internal RAM each take their bytes from
 // the free size, and the first from the largest block.
 //   node sim_tests/espidf/test_espidf.mjs        (from ports/wasm, the MagTag built)
@@ -45,7 +45,7 @@ await sim.waitFor({ timeoutMs: 15000, until: () => /\ndone|Error:/.test(sim.read
 const out = sim.readConsole({ all: true });
 sim.close();
 check(/psram 2097152/.test(out), 'get_total_psram(): the MagTag\'s 2 MB (2097152), as the ESP port computes it', out);
-check(/heap 2245644 2201532 2064384\b/.test(out), 'the heap figures at the start of code.py: a real MagTag\'s (total 2245644, free 2201532, largest free block 2064384)', out);
+check(/heap 2245868 2201532 2064384\b/.test(out), 'the heap figures at the start of code.py: a real MagTag\'s (total 2245868, free 2201532, largest free block 2064384)', out);
 check(/pool True True True True/.test(out), 'a 400000-byte bytearray (the GC heap grows into the pool): free and the largest block each down by its size', out);
 check(/internal True True True/.test(out), 'a 20000-byte bytearray inside microcontroller.internal_memory: free down by its area, the largest block (PSRAM\'s) unchanged', out);
 check(/total True/.test(out), 'the total unchanged by use', out);
