@@ -76,6 +76,7 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 - `--network=ask` instead asks you each time (your MCP client shows the question), if your client supports MCP elicitation. Otherwise online launches are refused, with a note to use `--network=allow`.
 - The assistant can't change the lists.
 - Private and loopback addresses are blocked unless you list them.
+- No ping reaches the real network: the server carries DNS, TCP, TLS and UDP, and the simulator itself answers a ping or an ICMP echo, 20 ms from any address (`modules/network_sim/README.md`, "Raw sockets and ping").
 - Everything is logged: `[net] ...` lines in the console, and the `network` tool.
 
 ## Tools

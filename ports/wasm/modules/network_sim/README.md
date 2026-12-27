@@ -51,15 +51,21 @@ and stand-in backends answer at once, so they never need a stand-in address.
 
 ## Raw sockets and ping
 
+**A limitation: no ping reaches the real network**, on any host: not from the page, not through the local relay, and
+not from the MCP server.  The relay and the server's Node side carry DNS, TCP, TLS and UDP only.  Node has no ICMP of
+its own, raw sockets take administrator rights, and a browser can't send ICMP at all.  So every ping and ICMP echo
+below is answered by the simulator, and its 20 ms says nothing about the host pinged: an address that's down or
+unreachable answers too.
+
 Real boards have raw sockets (`SOCK_RAW`, for example ICMP to ping a host): the ESP32-S2's socketpool has had them
-all along, and CircuitPython 11 adds them on the RP2 boards with Wi-Fi (`MICROPY_PY_LWIP_SOCK_RAW`).  The bridge
-can't send raw packets (a browser can't at all, and Node only with administrator rights), so the simulator's
+all along, and CircuitPython 11 adds them on the RP2 boards with Wi-Fi (`MICROPY_PY_LWIP_SOCK_RAW`).  The simulator's
 socketpool answers ICMP echo requests itself: `pool.socket(pool.AF_INET, pool.SOCK_RAW, pool.IPPROTO_ICMP)`, an echo
 request sent to any address (or a name the bridge resolves) while connected comes back as an echo reply 20 ms later,
 the whole IPv4 packet with its header first, as lwIP's raw sockets hand it back (`recvfrom_into` gives the address it
 came from).  Other ICMP messages and other protocols go nowhere: nothing comes back, and a read waits out its
 timeout.  Offline, sending raises `EHOSTUNREACH`.  `wifi.radio.ping()` agrees: 20 ms while connected, `None` offline
-or with a timeout shorter than that.  So a ping shows the bridge's answer, not the real network's.
+or with a timeout shorter than that.  An AirLift board's `esp.ping()` (adafruit_esp32spi, nina-fw's ping command)
+answers 20 ms as well.
 
 ## The board's own access point
 

@@ -89,7 +89,8 @@ variable `WASM_PAGES` is `on`; `sim_tests/browser/site_page.mjs` checks the site
 A static host sends no cross-origin isolation headers, so the logic analyzer times pins with the browser's coarser
 clock (about 0.1 ms; `tools/serve.py` gives about 5 us locally).  The simulated network works there through the
 browser (sites that allow it) or the Learning Guides' stand-ins; the local relay is for a page served from your own
-computer.
+computer.  No path, the relay and the MCP server included, sends a ping to the real network: the simulator answers
+pings itself (`modules/network_sim/README.md`, "Raw sockets and ping").
 
 ## As a download
 
