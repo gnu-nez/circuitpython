@@ -15,6 +15,7 @@ import os from 'node:os';
 import { mkdtemp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { decodePng } from '../sim_tests/browser/png.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // The protocol eras the server serves (MCP SDK v2's serveStdio and HTTP handler): 2026-07-28's, pinned (no fallback:
@@ -409,6 +410,22 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     check(l3.json?.power === 'battery' && /touch on GPIO10/.test(JSON.stringify(asleep.json)) && /DEEP_SLEEP_ALARM/.test(out) && /woke TouchAlarm/.test(out) && !/Pretending/.test(out),
         `power battery: a MagTag sleeps silently until D10 is touched, then reset_reason DEEP_SLEEP_ALARM (${(out.match(/boot .*/g) || []).slice(-1)[0]})`);
     await call('close', { name: 'batt' });
+}
+// The generic board as the page runs it (the browser build, when built): display shows its displayio framebuffer.
+{
+    const g = await call('launch', { name: 'fbd', board: 'generic', code: 'import board, displayio, time\ng = displayio.Group()\np = displayio.Palette(1)\np[0] = 0x00FF00\ng.append(displayio.TileGrid(displayio.Bitmap(40, 30, 1), pixel_shader=p, x=10, y=20))\nboard.DISPLAY.root_group = g\nboard.DISPLAY.refresh()\nprint("drawn")\nwhile True:\n    time.sleep(1)\n' });
+    if (!/build-browser/.test(g.json?.build || '')) console.log(`SKIP the generic board's display (its browser build isn't built: ${g.json?.build})`);
+    else {
+        await call('wait', { target: 'fbd', until: 'console', pattern: 'drawn|Error', timeout_ms: 15000 });
+        const shot = await call('display', { target: 'fbd', scale: 1 });
+        const info = JSON.parse(shot.r?.content?.[1]?.text || '{}');
+        const img = shot.image ? decodePng(Buffer.from(shot.image.data, 'base64')) : null;
+        const inBox = img?.rgb(15, 25).join(), outside = img?.rgb(5, 5).join();
+        check(!g.error && shot.image && info.screen === 'framebuffer' && info.width === 480 && info.height === 360 && info.updates > 0
+            && /^0,25[0-9],0$/.test(inBox) && outside !== inBox,
+            `display on the generic board: its ${info.width}x${info.height} framebuffer (${info.updates} frames), the green box at (15, 25) ${inBox}, outside it ${outside}`);
+    }
+    await call('close', { name: 'fbd' });
 }
 // input() in code.py, through send_line.
 {

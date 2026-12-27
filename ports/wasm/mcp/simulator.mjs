@@ -41,6 +41,7 @@ for (const entry of REGISTRY) {
     BOARDS[entry.id] = {
         title: `${entry.name} (${entry.chip}): ${entry.summary}`,
         wasm: entry.nodeWasm || entry.wasm,
+        pageWasm: entry.wasm,           // the page's build (the generic board: the browser variant, with its display)
         // entry.attach: fixed settings for this board's parts (the Titano's screen size);
         // options: the choices a user can make (the MagTag's panel).
         attach: mod ? (bus, options) => mod.attachBoard(bus, { ...(entry.attach || {}), ...options }) : () => ({}),
@@ -65,8 +66,10 @@ const MAX_LOG = 1 << 20;
 
 async function exists(p) { try { await access(p); return true; } catch { return false; } }
 
-export async function findBuild(board, buildDir = process.env.CPWASM_BUILD_DIR || PORT_DIR) {
-    for (const rel of BOARDS[board].wasm) {
+// page: the build the page runs (the generic board's browser variant, with its framebuffer display) rather than the one
+// the tests run in Node (its standard variant).
+export async function findBuild(board, buildDir = process.env.CPWASM_BUILD_DIR || PORT_DIR, { page = false } = {}) {
+    for (const rel of page ? BOARDS[board].pageWasm : BOARDS[board].wasm) {
         const p = path.resolve(buildDir, rel);
         if (await exists(p)) return p;
     }
@@ -308,14 +311,16 @@ export class Simulator {
         return this.speed;
     }
 
-    /** The generic board's displayio framebuffer (RGB565), as { width, height, rgb(x, y) }; null without one. */
+    /** The generic board's displayio framebuffer (RGB565), as { width, height, rgb(x, y), updates (frames drawn) };
+     *  null without one. */
     framebuffer() {
         const ex = this._ex;
         if (!ex?.wasm_display_fb_addr) return null;
         const addr = ex.wasm_display_fb_addr(), width = ex.wasm_display_fb_width(), height = ex.wasm_display_fb_height();
         if (!addr || !width || !height) return null;
         const px = () => new Uint16Array(ex.memory.buffer, addr, width * height);
-        return { width, height, rgb: (x, y) => { const v = px()[y * width + x]; return [((v >> 11) & 0x1F) << 3, ((v >> 5) & 0x3F) << 2, (v & 0x1F) << 3]; } };
+        return { width, height, updates: ex.wasm_display_frame_count?.() ?? null,
+            rgb: (x, y) => { const v = px()[y * width + x]; return [((v >> 11) & 0x1F) << 3, ((v >> 5) & 0x3F) << 2, (v & 0x1F) << 3]; } };
     }
 
     /** The debugger, in a DEBUGGER=1 build (port/debugger.c; js/debugger.mjs): null otherwise. */

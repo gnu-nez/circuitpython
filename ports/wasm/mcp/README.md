@@ -15,7 +15,7 @@ It serves MCP clients of both protocol eras, the 2026-07-28 revision and the 202
 
 ## Setup
 
-1. Build the MagTag (from `ports/wasm`): `make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=... WASM_OPT=...`. For the generic board, build `VARIANT=standard` as well.
+1. Build the MagTag (from `ports/wasm`): `make VARIANT=browser BOARD=adafruit_magtag_2.9_grayscale WASI_SDK=... WASM_OPT=...`. For the generic board, build `VARIANT=browser` as well (the page's build, with its 480x360 display; without it the generic board runs the `VARIANT=standard` build the tests use, which has no display).
 2. Install the server's dependencies, the MCP TypeScript SDK v2 (its server, client and Node.js HTTP packages) and zod 4 (Node.js 22 or later):
 
    ```
@@ -145,12 +145,11 @@ When a feature is added to the page or the simulated hardware, update this table
 | CPX Crickit panel (auto-attached, or "Attach a Crickit") | `attach` (`crickit`), `crickit`, `state` (`crickit`) |
 | CPX "use my microphone" | Not in MCP: it's the user's own microphone (`sensor sound` sets the level instead) |
 | The e-paper panel (exact / e-paper look) | `display` (`palette`) |
+| The generic board's screen (its 480x360 framebuffer) | `display` |
 | Board view with pins; wiring view | `pins` |
 | NeoPixels, LED, status line | `state` (devices, deep sleep) |
 | "Turn with the board", "show pins" | Not in MCP: how the page draws things |
 | The Network card (off by default; allow/deny lists; the log) | `launch` (`network`; the lists are the user's, set when starting the server), `network` (status and log) |
-
-Not yet: a display image for boards without a panel model (the generic browser board's framebuffer).
 
 ## Notes
 

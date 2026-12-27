@@ -287,7 +287,7 @@ export const BOARDS = [
         name: 'Generic WASM board',
         maker: 'CircuitPython WASM port',
         chip: 'WebAssembly',
-        summary: "The port's own board: a 400x220 framebuffer display, pins and buses for wiring parts in code",
+        summary: "The port's own board: a 480x360 framebuffer display, pins and buses for wiring parts in code",
         features: ['display', 'framebuffer', 'i2c', 'spi', 'gpio'],
         wasm: ['build-browser/circuitpython.wasm', 'build-browser-sdk34/circuitpython.wasm'],
         nodeWasm: ['build-standard/circuitpython.wasm', 'build-standard-sdk34/circuitpython.wasm'],

@@ -150,7 +150,7 @@ server.registerTool('boards', {
     inputSchema: z.object({}),
 }, async () => guarded(async () => {
     const out = [];
-    for (const [id, b] of Object.entries(BOARDS)) out.push({ board: id, title: b.title, build: await findBuild(id) });
+    for (const [id, b] of Object.entries(BOARDS)) out.push({ board: id, title: b.title, build: await findBuild(id, undefined, { page: true }) || await findBuild(id) });
     let demos = [];
     try { demos = await readdir(DEMOS_DIR); } catch { /* none */ }
     for (const o of out) o.demos = Object.keys(BOARDS[o.board].demos || {});
@@ -276,7 +276,9 @@ server.registerTool('launch', {
     // (The Fruit Jam's microSD slot: a card in it when the drive folder has one, its /.sdcard folder or image.)
     const boardOptions = board === 'adafruit_magtag_2.9_grayscale' ? { panel }
         : board === 'adafruit_fruit_jam' ? { sdcard: existsSync(path.join(dir, '.sdcard')) || existsSync(path.join(dir, '.sdcard.img')) } : {};
-    sim = new Simulator({ board, drive: dir, wasmPath: wasm || null, driveImage: drive_image || null, boardOptions,
+    // The page's build where it's there (the generic board: the browser variant, with its display), else the Node one.
+    const build = wasm || await findBuild(board, undefined, { page: true }) || null;
+    sim = new Simulator({ board, drive: dir, wasmPath: build, driveImage: drive_image || null, boardOptions,
         network: network === 'online' ? { allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny } : null, custom, memory, storage });
     const s0 = sim;
     s0.onLogic = (d) => logicDirective(s0, d);   // the program's # logic: directives
