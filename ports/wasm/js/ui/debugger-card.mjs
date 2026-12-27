@@ -39,7 +39,7 @@ export function mountDebuggerCard({ board, entry, params, lower, code, debugMode
         <button id="dbgPause">Pause</button><button id="dbgContinue" disabled>Continue</button>
         <button id="dbgOver" disabled>Step over</button><button id="dbgIn" disabled>Step in</button><button id="dbgOut" disabled>Step out</button>
       </div>
-      <div id="dbgWhere" style="margin-top:8px">${jspi ? 'Not stopped' : '<b>This browser can\'t stop the program:</b> the debugger needs JSPI (WebAssembly JavaScript Promise Integration), in a current Chrome or Edge. The program runs as usual.'}</div>
+      <div id="dbgWhere" style="margin-top:8px">${jspi ? 'Not stopped' : '<b>This browser can\'t stop the program:</b> the debugger needs JSPI (WebAssembly JavaScript Promise Integration), in a current Chrome, Edge, Firefox or Safari. The program runs as usual.'}</div>
       <div id="dbgStack" class="muted" style="font-size:12px;margin-top:4px"></div>
       <div id="dbgVars" style="font-size:12px;margin-top:6px"></div>
       <div class="row" style="display:flex;gap:6px;margin-top:6px">

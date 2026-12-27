@@ -1066,7 +1066,7 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
 
 // 33. Pausing where the VM can't (Python called from C), with JSPI: on the page's own
 // thread (?worker=0), a time.sleep() inside a generator a for loop drives used to freeze the
-// page for the whole sleep; with JSPI (Chrome/Edge 137+, or Chromium with its flag) the page's
+// page for the whole sleep; with JSPI (Chrome/Edge 137+, Firefox 153+, Safari 27+) the page's
 // thread stays free.  Without JSPI the program still runs right, as before.
 // What's judged is the page's own longest task (the Long Tasks API: how long its thread was
 // held at a stretch), not the longest gap between animation frames: the browser can leave

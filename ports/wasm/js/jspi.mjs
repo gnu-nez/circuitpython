@@ -8,7 +8,7 @@
 // drives, __init__, a property or sorted(key=), when it sleeps or runs long).
 //
 // The port calls the import hw.suspend(ms) there.  With JSPI (Chrome and Edge
-// 137+, Chromium 130 with its JSPI flag, Node 25+), that import is a
+// 137+, Firefox 153+, Safari 27+, Node 25+), that import is a
 // WebAssembly.Suspending: it waits up to ms (a frame at most, so Ctrl-C and
 // the budget are checked) while the host's own work goes on (onTick: the
 // device models, the console, the page's view), and returns 1.  The frame

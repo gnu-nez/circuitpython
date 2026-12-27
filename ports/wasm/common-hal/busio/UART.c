@@ -133,8 +133,8 @@ size_t common_hal_busio_uart_read(busio_uart_obj_t *self,
                 _no_wait_noted = true;
                 mp_printf(&mp_plat_print, "\n[sim] UART: a read found fewer bytes waiting than it asked for. A board waits for "
                     "the rest, up to the UART's timeout (%d ms); here the read returns at once with what there is, "
-                    "because this host can't pause a program at that point (it takes JSPI: Chrome or Edge 137 "
-                    "or newer, Node 25 or newer).\n", (int)self->timeout_ms);
+                    "because this host can't pause a program at that point (it takes JSPI: Chrome or Edge 137, "
+                    "Firefox 153, Safari 27 or Node 25, or newer).\n", (int)self->timeout_ms);
             }
             break;
         }
