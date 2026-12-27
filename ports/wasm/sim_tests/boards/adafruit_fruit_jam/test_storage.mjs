@@ -3,7 +3,8 @@
 // pins then in use: the Fruit Jam library's Peripherals finds it so), unmounts when it comes out and mounts again when
 // it goes back in, a program running; what a program writes back in the card's folder at the host; settings.toml's
 // CIRCUITPY_SDCARD_USB = false leaving the pins alone, for sdioio.SDCard (the RP2's rules: four consecutive data
-// pins, at most 50 MHz asked, the SD clock clk_sys / 4 at most, "SDIO Init Error 0x17" with no card).
+// pins, at most 50 MHz asked, the SD clock clk_sys / 4 at most, "SDIO Init Error 0x17" with no card) and for the
+// Fruit Jam library's Peripherals, which then mounts the card with adafruit_sdcard over SPI.
 //   CPWASM_BUNDLE_LIB=.../lib node sim_tests/boards/adafruit_fruit_jam/test_storage.mjs   (from ports/wasm, the Fruit Jam built)
 import path from 'node:path';
 import { cpSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
@@ -195,6 +196,21 @@ check(readFileSync(path.join(drive, '.sdcard', 'sdio.txt'), 'utf8') === 'over SD
 check(/fastest 37500000/.test(out), '50 MHz asked: 37.5 MHz, the PIO\'s fastest (clk_sys / 4)', out);
 check(/refused Number of data_pins must be 4, not 1/.test(out) && /refused Data pins must be consecutive/.test(out) && /refused frequency must be <= 50000000/.test(out),
     'the RP2 driver\'s refusals: one data pin, data pins out of order, over 50 MHz', out);
+
+// The Fruit Jam library's Peripherals, the pins left free: adafruit_sdcard over SD_SCK, SD_MOSI, SD_MISO and SD_CS
+// (the slot in SD's SPI mode, js/devices/sd_spi.mjs), the same card.
+out = await run(sim, [
+    'import os, storage, fj_peripherals',
+    'p = fj_peripherals.Peripherals()',
+    'print("sd_check", p.sd_check())',
+    'print("files", sorted(os.listdir("/sd")))',
+    'with open("/sd/spi.txt", "w") as f: f.write("over SPI")',
+    'storage.umount("/sd")',
+    'p.deinit()',
+]);
+check(/sd_check True/.test(out) && /files \['hello\.txt', 'music', 'sdio\.txt'\]/.test(out),
+    'CIRCUITPY_SDCARD_USB = false: Peripherals mounts the card itself with adafruit_sdcard over SPI (SD\'s SPI mode): the same card, what sdioio wrote on it', out);
+check(readFileSync(path.join(drive, '.sdcard', 'spi.txt'), 'utf8') === 'over SPI', 'written over SPI: in the card\'s folder at the host once the program ends');
 
 sim.devices.sdSlot.set('out');
 out = await run(sim, [

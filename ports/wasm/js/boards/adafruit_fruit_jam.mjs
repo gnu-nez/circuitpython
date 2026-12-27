@@ -33,6 +33,7 @@ import { DVIMonitor, DviEdid } from '../devices/dvi_monitor.mjs';
 import { TLV320DAC3100 } from '../devices/tlv320dac3100.mjs';
 import { SlideSwitch } from '../devices/switch.mjs';
 import { Esp32Spi } from '../devices/esp32spi.mjs';
+import { SdSpiCard } from '../devices/sd_spi.mjs';
 import { IRReceiver } from '../devices/ir.mjs';
 import { UsbKeyboard, UsbMouse, UsbMicrophone, UsbBulkSource } from '../devices/usb_devices.mjs';
 
@@ -60,6 +61,9 @@ export function attachBoard(bus, { monitor = 'hd', headphones = false, sdcard = 
     const dac = bus.addI2C(0x18, new TLV320DAC3100({ resetPin: PINS.periphReset, headset: headphones }));
     // The slot's switch: closed (to ground) with no card, open with one ('in').
     const sdSlot = bus.addPinDevice(new SlideSwitch(PINS.sdDetect, { closedPosition: 'out', position: sdcard ? 'in' : 'out' }));
+    // The slot in SD's SPI mode on its own pins, for adafruit_sdcard (with settings.toml's CIRCUITPY_SDCARD_USB = false,
+    // which leaves the pins free); the automount, sdcardio and sdioio reach the card directly.
+    const sdCard = bus.addSPI(new SdSpiCard({ cs: PINS.sdCs, clock: PINS.sdSck }));
     // The ESP32-C6: nina-fw 3.4.0's six sockets and its data-ready line; its network the bus's bridge (off by default).
     const esp32 = bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: PINS.espCs, busy: PINS.espBusy, reset: PINS.periphReset, gpio0: PINS.espIrq,
         clock: PINS.sck, uartTx: PINS.espTx, uartRx: PINS.espRx, firmware: '3.4.0', maxSockets: 6, irq: true,
@@ -70,7 +74,7 @@ export function attachBoard(bus, { monitor = 'hd', headphones = false, sdcard = 
     const usbMicrophone = usb === 'keyboard_mic' ? new UsbMicrophone() : null;
     const usbBulk = usb === 'keyboard_bulk' ? new UsbBulkSource() : null;
     for (const d of [keyboard, mouse, usbMicrophone, usbBulk]) if (d) (bus.usbDevices ||= []).push(d);
-    return { led, irReceiver, pixels, buttons, dvi, edid, dac, sdSlot, esp32, keyboard, mouse, usbMicrophone, usbBulk };
+    return { led, irReceiver, pixels, buttons, dvi, edid, dac, sdSlot, sdCard, esp32, keyboard, mouse, usbMicrophone, usbBulk };
 }
 
 /** How loud the page plays a sound by where it comes out (js/audio/sink.mjs): the I2S data pin's through the DAC, as

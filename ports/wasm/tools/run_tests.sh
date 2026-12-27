@@ -293,6 +293,7 @@ if has pyportal; then
   node_test "spitarget: the board as an SPI target" sim_tests/spitarget/test_spitarget.mjs
   node_test "ps2io: a PS/2 keyboard" sim_tests/ps2io/test_ps2io.mjs
   node_test "exFAT cards (an mkfs.exfat image, fsck.exfat after)" sim_tests/sdcard/test_exfat.mjs
+  node_test "the SD slot in SPI mode: adafruit_sdcard" sim_tests/sdcard/test_sd_spi.mjs
   node_test "cyw43: the Pico 2 W's Wi-Fi chip (CywPin, power management)" sim_tests/cyw43/test_cyw43.mjs
   node_test "espidf: the MagTag's ESP-IDF module" sim_tests/espidf/test_espidf.mjs
   node_test "the OV5640 camera and imagecapture (RGB565, YUV, JPEG)" sim_tests/camera/test_ov5640.mjs

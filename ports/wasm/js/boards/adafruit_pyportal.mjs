@@ -16,6 +16,7 @@
 //   touch    resistive touchscreen: XL PB01, XR PB08, YU PA06, YD PB00
 //   ESP32    "AirLift" coprocessor on SPI (SCK PA13, MOSI PA12, MISO PA14):
 //            CS PB14, BUSY PB16, RESET PB17, GPIO0 PB15
+//   SD card  the slot on the same SPI bus, CS PB30 (SD_CS): sdcardio, or SD's SPI mode for adafruit_sdcard
 
 import { ILI9341 } from '../devices/ili9341.mjs';
 import { NeoPixelStrip } from '../devices/neopixel.mjs';
@@ -24,6 +25,7 @@ import { LightSensor } from '../devices/analog.mjs';
 import { ADT7410 } from '../devices/adt7410.mjs';
 import { ResistiveTouchscreen } from '../devices/touchscreen.mjs';
 import { Esp32Spi } from '../devices/esp32spi.mjs';
+import { SdSpiCard } from '../devices/sd_spi.mjs';
 
 const PA = (n) => n, PB = (n) => 32 + n;
 
@@ -47,5 +49,7 @@ export function attachBoard(bus, { light = 0.5, celsius = 22, display: screen = 
     const touchscreen = bus.addReadListener(bus.addPinDevice(new ResistiveTouchscreen({ xl: PINS.touchXL, xr: PINS.touchXR, yd: PINS.touchYD, yu: PINS.touchYU })));
     // The ESP32 coprocessor; its network is the bus's network bridge (off by default).
     const esp32 = bus.addSPI(bus.addPinDevice(new Esp32Spi({ cs: PINS.espCs, busy: PINS.espBusy, reset: PINS.espReset, gpio0: PINS.espGpio0, clock: PINS.sck, uartTx: PINS.espTx, uartRx: PINS.espRx })));
-    return { display, backlight, pixels, led, light: lightSensor, temperature, touchscreen, esp32 };
+    // The SD slot in SD's SPI mode, for drivers that speak it (adafruit_sdcard); sdcardio reaches the card directly.
+    const sdCard = bus.addSPI(new SdSpiCard({ cs: PINS.sdCs, clock: PINS.sck }));
+    return { display, backlight, pixels, led, light: lightSensor, temperature, touchscreen, esp32, sdCard };
 }

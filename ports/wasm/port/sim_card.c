@@ -340,6 +340,27 @@ bool wasm_card_write(const uint8_t *src, uint32_t block, uint32_t n) {
     return card_write(MP_OBJ_NULL, src, block, n) == 0;
 }
 
+// ── The card in SD's SPI mode (js/devices/sd_spi.mjs: adafruit_sdcard over busio.SPI) ──
+
+// The card's blocks, the image opened; 0 with no card in the slot.
+__attribute__((export_name("wasm_card_spi_blocks")))
+uint32_t wasm_card_spi_blocks(void) {
+    return wasm_card_insert() ? card_blocks : 0;
+}
+
+// A block's 512 bytes in the image, for the device to read or write (writing: what it writes goes back to the
+// host with the rest); 0 past the card's end.
+__attribute__((export_name("wasm_card_spi_block")))
+uint32_t wasm_card_spi_block(uint32_t block, uint32_t writing) {
+    if (!card || block >= card_blocks) {
+        return 0;
+    }
+    if (writing) {
+        card_written = true;
+    }
+    return (uint32_t)(uintptr_t)(card + (size_t)block * CARD_BLOCK);
+}
+
 #ifdef DEFAULT_SD_CARD_DETECT
 // CircuitPython 11's automount (shared-module/sdcardio/__init__.c), on a board with a card-detect pin (the Fruit
 // Jam's): its detect pin read (an input, pulled up, in use from the start), and with a card in the slot the card
