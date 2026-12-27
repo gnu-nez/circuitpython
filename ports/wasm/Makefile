@@ -152,7 +152,6 @@ LD  = $(WASI_CC)
 # compiler settings
 CWARN = -Wall
 CWARN += -Wextra -Wno-unused-parameter -Wpointer-arith -Wdouble-promotion -Wfloat-conversion -Wno-missing-field-initializers
-CWARN += -Wno-incompatible-function-pointer-types
 # C11 with GNU extensions, as every CircuitPython port compiles (raspberrypi, nordic, atmel-samd, espressif, unix:
 # -std=gnu11): under gnu99, clang (__GNUC__ 4, __STDC_VERSION__ 199901) gets py/misc.h's expression form of
 # MP_STATIC_ASSERT, which CircuitPython's file-scope uses can't compile with (shared-module/usb_audio/USBSpeaker.c).
