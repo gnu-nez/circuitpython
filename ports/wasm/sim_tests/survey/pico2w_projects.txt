@@ -1,7 +1,6 @@
 # The Learning Guides' Pico programs (folders named for the Pico, and programs that mention it), for the
 # simulated Pico 2 W: survey.mjs --board raspberry_pi_pico2_w --list sim_tests/survey/pico2w_projects.txt.
-# (No plain Pico 2 is simulated: its guides run on the Pico 2 W, which has the same GPIOs; its LED is
-# board.LED through the Wi-Fi chip, not GP25.)
+# (The plain Pico 2's: pico2_projects.txt, this list less the guides that use the network.)
 CircuitPython_GetSuperpower_PicoW_OpenAI
 CircuitPython_Pico_PIO_Neopixel
 Getting_Started_With_Raspberry_Pi_Pico/built_in_led_on

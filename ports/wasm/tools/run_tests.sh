@@ -360,6 +360,7 @@ has galactic && suite "Galactic Unicorn" sim_tests/run_all.sh build-pimoroni_gal
 has cosmic   && suite "Cosmic Unicorn" sim_tests/run_all.sh build-pimoroni_cosmic_unicorn-browser sim_tests/boards/pimoroni_cosmic_unicorn
 has stellar  && suite "Stellar Unicorn" sim_tests/run_all.sh build-pimoroni_stellar_unicorn-browser sim_tests/boards/pimoroni_stellar_unicorn
 has pico2w   && suite "Raspberry Pi Pico 2 W" sim_tests/run_all.sh build-raspberry_pi_pico2_w-browser sim_tests/boards/raspberry_pi_pico2_w
+has pico2    && suite "Raspberry Pi Pico 2" sim_tests/run_all.sh build-raspberry_pi_pico2-browser sim_tests/boards/raspberry_pi_pico2
 has fruitjam && node_test "Fruit Jam: pins, the DVI display at boot, PSRAM, its parts" sim_tests/boards/adafruit_fruit_jam/test_fruit_jam.mjs
 has fruitjam && node_test "Fruit Jam: its TLV320 DAC and what the page hears" sim_tests/boards/adafruit_fruit_jam/test_audio.mjs
 has fruitjam && node_test "Fruit Jam: the saves partition, the microSD card (automount at /sd, sdioio)" sim_tests/boards/adafruit_fruit_jam/test_storage.mjs

@@ -35,6 +35,7 @@ BOARDS = {   # simulated board: (build folder, variant, the real board, its Circ
     'pimoroni_stellar_unicorn': ('build-pimoroni_stellar_unicorn-browser', 'browser', 'pimoroni_stellar_unicorn', 'raspberrypi'),
     'adafruit_fruit_jam': ('build-adafruit_fruit_jam-browser', 'browser', 'adafruit_fruit_jam', 'raspberrypi'),
     'raspberry_pi_pico2_w': ('build-raspberry_pi_pico2_w-browser', 'browser', 'raspberry_pi_pico2_w', 'raspberrypi'),
+    'raspberry_pi_pico2': ('build-raspberry_pi_pico2-browser', 'browser', 'raspberry_pi_pico2', 'raspberrypi'),
 }
 RENAMED = {'busdevice': 'adafruit_bus_device', 'pixelmap': '_pixelmap', 'pixelbuf': 'adafruit_pixelbuf', 'future': '__future__',
            'bleio': '_bleio', 'eve': '_eve', 'usb_host': 'usb_host', 'pyusb': 'usb'}

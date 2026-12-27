@@ -25,6 +25,7 @@ const REAL_KB = {
     pimoroni_cosmic_unicorn: 508,
     pimoroni_stellar_unicorn: 508,
     raspberry_pi_pico2_w: 2556,
+    raspberry_pi_pico2: 3072,
     adafruit_feather_rp2040_rfm: 7168,
     adafruit_fruit_jam: 13312,
 };

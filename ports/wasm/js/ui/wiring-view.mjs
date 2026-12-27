@@ -17,6 +17,7 @@ import { PINS as PYPORTAL } from '../boards/adafruit_pyportal.mjs';
 import { PINS as UNICORN } from '../boards/pimoroni_galactic_unicorn.mjs';
 import { PINS as FEATHER } from '../boards/adafruit_feather_rp2040_rfm.mjs';
 import { PINS as PICO2W, HEADER as PICO2W_HEADER } from '../boards/raspberry_pi_pico2_w.mjs';
+import { PINS as PICO2 } from '../boards/raspberry_pi_pico2.mjs';
 import { PINS as FRUITJAM } from '../boards/adafruit_fruit_jam.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -118,6 +119,16 @@ const BOARDS = {
             { side: 'right', part: 'Header (for parts of your own)', signals: PICO2W_HEADER.filter(([, p]) => p !== 4 && p !== 5).map(([n, p]) => [n, p, 'out']) },
         ],
         analog: { [PICO2W.vsys]: volts(dev.vsys) },
+    }),
+    raspberry_pi_pico2: (dev) => ({
+        chip: 'RP2350A', note: 'Pico 2', pinName: gpio,
+        groups: [
+            { side: 'left', part: 'The board\'s own', signals: [['LED · GP25', PICO2.led, 'out'], ['SMPS_MODE · GP23', PICO2.smpsMode, 'out'], ['VBUS_SENSE · GP24', PICO2.vbusSense, 'in']] },
+            { side: 'left', part: 'Power', signals: [['VOLTAGE_MONITOR · A3', PICO2.vsys, 'an']] },
+            { side: 'left', part: 'board.I2C (STEMMA_I2C)', bus: 'i2c', signals: [['SDA · GP4', PICO2.sda, 'bus'], ['SCL · GP5', PICO2.scl, 'bus']] },
+            { side: 'right', part: 'Header (for parts of your own)', signals: PICO2W_HEADER.filter(([, p]) => p !== 4 && p !== 5).map(([n, p]) => [n, p, 'out']) },
+        ],
+        analog: { [PICO2.vsys]: volts(dev.vsys) },
     }),
     adafruit_fruit_jam: () => ({
         chip: 'RP2350B', note: 'Fruit Jam', pinName: gpio,

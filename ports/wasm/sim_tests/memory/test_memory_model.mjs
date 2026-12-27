@@ -59,7 +59,7 @@ async function run(board, files, runs = 1) {
     return outs;
 }
 const largestOf = {};
-for (const board of ['circuitplayground_express', 'adafruit_pyportal', 'adafruit_feather_rp2040_rfm', 'raspberry_pi_pico2_w', 'circuitplayground_bluefruit', 'pimoroni_galactic_unicorn']) {
+for (const board of ['circuitplayground_express', 'adafruit_pyportal', 'adafruit_feather_rp2040_rfm', 'raspberry_pi_pico2_w', 'raspberry_pi_pico2', 'circuitplayground_bluefruit', 'pimoroni_galactic_unicorn']) {
     const pool = define(board, 'CIRCUITPY_WASM_POOL_SIZE'), pystack = define(board, 'CIRCUITPY_PYSTACK_SIZE') || 2048;
     const [r] = await run(board, { 'code.py': probe.replace('POOL', String(pool)) });
     const room = pool - pystack - 8192;

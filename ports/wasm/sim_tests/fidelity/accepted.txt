@@ -57,3 +57,4 @@ pimoroni_galactic_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's ra
 pimoroni_cosmic_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: the simulator's socketpool has its own, without LWIP (modules/network_sim/README.md: Raw sockets)
 pimoroni_stellar_unicorn|setting|MICROPY_PY_LWIP_SOCK_RAW|CircuitPython 11's raw sockets in socketpool on the RP2: the simulator's socketpool has its own, without LWIP (modules/network_sim/README.md: Raw sockets)
 adafruit_fruit_jam|setting|MICROPY_PY_LWIP_SOCK_RAW|the RP2 port's LWIP setting, read by nothing compiled: the Fruit Jam's firmware has no LWIP (its sockets go through the ESP32-C6, airlift)
+raspberry_pi_pico2|setting|MICROPY_PY_LWIP_SOCK_RAW|the RP2 port's LWIP setting, read by nothing compiled: the Pico 2's firmware has no network (no Wi-Fi chip, no socketpool, no LWIP)

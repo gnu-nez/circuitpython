@@ -1,0 +1,6 @@
+t01_board|raspberry_pi_pico2 | Raspberry Pi Pico 2 with rp2350a | RP2350;chip pins: 30 GPIOs, [];has: True;SPI, UART: True True;LED is GPIO25: True | SMPS_MODE GPIO23: True | VBUS_SENSE GPIO24: True | A3 is GPIO29: True;board.I2C: True STEMMA_I2C is I2C: True
+t02_led|blinked, now True;[led] off after 10 changes
+t03_power|USB: True 4.75 V;battery: False 3.7 V
+t04_no_network|wifi no;socketpool no;ssl no;ipaddress no;mdns no;cyw43 no;hmac no;hashlib ba7816bf8f01cfea
+t05_nvm|4096 255 255;b'abc';ValueError Slice and value different lengths.
+t06_alarm|sleep_memory 256;light sleep TimeAlarm 0.2;five pin alarms: Too many PinAlarm

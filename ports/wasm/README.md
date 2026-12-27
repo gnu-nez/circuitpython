@@ -9,11 +9,11 @@ CircuitPython running in the browser and Node.js via WebAssembly.
 
 ## Quick start
 
-Twelve simulated boards and a generic one run on one page, in Node.js tests,
+Thirteen simulated boards and a generic one run on one page, in Node.js tests,
 and through an MCP server: the Adafruit MagTag, Circuit Playground Express
 and Bluefruit, PyPortal and PyPortal Titano, Feather RP2040 RFM95/RFM69 and
 Fruit Jam, Pimoroni's Galactic, Cosmic and Stellar Unicorns, and the Raspberry
-Pi Pico 2 W.
+Pi Pico 2 and Pico 2 W.
 
 From the repository root, with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases)
 34 and [binaryen](https://github.com/WebAssembly/binaryen/releases) 133 (`wasm-opt`):
@@ -125,7 +125,9 @@ Boards: `adafruit_magtag_2.9_grayscale`, `circuitplayground_express`,
 `pimoroni_galactic_unicorn`, `pimoroni_cosmic_unicorn`, `pimoroni_stellar_unicorn`,
 `adafruit_feather_rp2040_rfm` (also the RFM69 Feather on the page),
 `raspberry_pi_pico2_w` (an RP2350A: chips/rp2350, with the CYW43439's LED,
-SMPS_MODE and VBUS_SENSE as CYW0-CYW2), `adafruit_fruit_jam` (an RP2350B: chips/rp2350's
+SMPS_MODE and VBUS_SENSE as CYW0-CYW2), `raspberry_pi_pico2` (the Pico 2 W without its Wi-Fi
+chip: the LED on GP25, SMPS_MODE and VBUS_SENSE on GP23 and GP24; no wifi, socketpool, ssl,
+ipaddress, mdns or hmac, as its real firmware), `adafruit_fruit_jam` (an RP2350B: chips/rp2350's
 package B, GPIO0-47; its 8 MB PSRAM a second pool, port/rp2_psram_heap.c; its ESP32-C6
 running nina-fw 3.4.0, js/devices/esp32spi.mjs, reached by adafruit_esp32spi or by
 CircuitPython's own _airlift; picogame with its DVI framebuffer target and picogame3d; its USB
@@ -171,7 +173,7 @@ Through MCP: `analyzer` (start, stop, clear, status: which buses the program set
 ## Libraries
 
 Each simulated board has built in, frozen into its firmware, exactly the libraries its real firmware does (its
-port's `FROZEN_MPY_DIRS`: the MagTag and PyPortals seven, the CPX five, the Pico 2 W, Feather, Bluefruit and Unicorns
+port's `FROZEN_MPY_DIRS`: the MagTag and PyPortals seven, the CPX five, the Pico 2 and 2 W, Feather, Bluefruit and Unicorns
 none), so a program needs in `/lib` what it would need on the board.  The fidelity gate compares them
 (`tools/fidelity_gate.py`: frozen-extra, frozen-missing).  CircuitPython's own `asyncio` is a library like the others.
 
@@ -314,7 +316,7 @@ mounts and guards (`supervisor/shared/filesystem.c` and `flash.c`, `lib/oofatfs`
 `extmod/vfs_fat*`, `shared-module/storage`), on the port's "internal flash", a RAM image
 (`port/ram_flash.c`) as large as the real board's CIRCUITPY (`WASM_FAT_DRIVE_KB` in each board's
 `mpconfigboard.h`, from its flash and CircuitPython's layout of it: 960 KB on the MagTag, 2044 KB on the
-Circuit Playgrounds, 8188 KB on the PyPortals, 508 KB on the Unicorns, 2556 KB on the Pico 2 W, 7 MB on the
+Circuit Playgrounds, 8188 KB on the PyPortals, 508 KB on the Unicorns, 3072 KB on the Pico 2, 2556 KB on the Pico 2 W, 7 MB on the
 Feather RP2040 RFM, 13 MB on the Fruit Jam), so a file too large for the board doesn't fit here either.
 For testing what wouldn't fit, a 32 MB drive, larger than any of these boards has (not board-like):
 the page's drive-size select, MCP `launch`'s `storage: "large"`.  So a fresh drive has CircuitPython's own `code.py`, `settings.toml`

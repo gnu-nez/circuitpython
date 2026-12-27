@@ -1424,6 +1424,33 @@ check(longGot === 'got 10000 abc xyz', `a 10,000-byte line pasted into the page'
         `the Pico 2 W: the LED on the CYW43439 lights in the board view as the program blinks it (${[...seen].join('/')}); on a 4.10 V battery the program reads "${(con.match(/battery[^\n]*/) || ['-'])[0]}"`);
 }
 
+// 40b. The Raspberry Pi Pico 2: the Pico 2 W's view without the Wi-Fi chip; the blink demo lights the LED (GP25),
+// its wiring view shows the board's own pins, and on a 3.90 V battery the pins-and-power demo reads it.
+{
+    await page.goto(`${base}/board.html?safemodewait=0&board=raspberry_pi_pico2&demo=blink`);
+    await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent), null, 60000);
+    const view = await page.evaluate(() => ({ label: document.getElementById('picoView')?.getAttribute('aria-label'),
+        wifi: [...document.querySelectorAll('#picoView text')].some((t) => /CYW43439|antenna/.test(t.textContent)),
+        wires: document.querySelectorAll('#wiring svg.mt-wiring .wr-line').length,
+        led: [...document.querySelectorAll('#wiring text')].some((t) => /LED · GP25/.test(t.textContent)) }));
+    await page.click('#run');
+    await waitFor(() => /LED on\nLED off\nLED on/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+    const seen = new Set();
+    for (let i = 0; i < 10; i++) { seen.add(await page.evaluate(() => document.getElementById('picoLedGlow').getAttribute('opacity'))); await page.waitForTimeout(150); }
+    await shot('40b-pico2.png');
+    await page.check('input[name="picoPower"][value="battery"]');
+    await page.fill('#picoBattery', '390');
+    await page.dispatchEvent('#picoBattery', 'input');
+    await page.selectOption('#demo', 'pins_and_power');
+    await page.waitForTimeout(300);
+    await page.click('#run');
+    await waitFor(() => /battery\s+VSYS 3\.90 V/.test(document.getElementById('console').textContent), null, 15000).catch(() => {});
+    const con = await page.evaluate(() => document.getElementById('console').textContent);
+    check(view.label === 'Raspberry Pi Pico 2, seen from above' && !view.wifi && view.wires >= 10 && view.led
+        && seen.has('0') && seen.has('0.75') && /battery\s+VSYS 3\.90 V/.test(con),
+        `the Pico 2: its view without the Wi-Fi chip (${view.label}; Wi-Fi drawn: ${view.wifi}), its wiring view (${view.wires} wires, LED · GP25: ${view.led}), the LED lights as the program blinks it (${[...seen].join('/')}); on a 3.90 V battery the program reads "${(con.match(/battery[^\n]*/) || ['-'])[0]}"`);
+}
+
 // 45. The Adafruit Fruit Jam: the monitor above the board view shows the DVI port's picture (the shapes demo draws on
 // board.DISPLAY, which CircuitPython started at boot at 720x400 on the default 1080p monitor); the lights demo colours
 // the board view's NeoPixels, and BUTTON1 clicked on the board view changes its speed; the tune demo sets up the DAC

@@ -37,10 +37,14 @@ class VbusSense {
  *   usb        powered by USB (VBUS_SENSE high, VSYS about 4.75 V), or not (a battery on VSYS)
  *   battery    the battery's voltage on VSYS when not on USB
  */
-export function attachBoard(bus, { usb = true, battery = 3.7 } = {}) {
-    const led = bus.addPinDevice(new LED(PINS.led));
-    const vbus = bus.addPinDevice(new VbusSense(PINS.vbusSense, usb));
-    const vsys = bus.addPinDevice(new AnalogSource(PINS.vsys, (usb ? USB_VSYS : battery) / 3));
+export function attachBoard(bus, o = {}) { return attachPico(bus, PINS, o); }
+
+/** A Pico's own parts (the LED, VBUS_SENSE, the VSYS monitor) on the pins given: the Pico 2 W's above, the
+ *  Pico 2's (js/boards/raspberry_pi_pico2.mjs) on its GPIOs. */
+export function attachPico(bus, pins, { usb = true, battery = 3.7 } = {}) {
+    const led = bus.addPinDevice(new LED(pins.led));
+    const vbus = bus.addPinDevice(new VbusSense(pins.vbusSense, usb));
+    const vsys = bus.addPinDevice(new AnalogSource(pins.vsys, (usb ? USB_VSYS : battery) / 3));
     const power = {
         usb, battery,
         /** USB power (true) or a battery of `volts` on VSYS. */

@@ -2,7 +2,8 @@
 # balanced by them, and a test not named here counts 5.  Made by tools/test_times.py from run 50554936317's test jobs
 # (update-500, Node 22 and Node 26; 2026-12-19), three by hand: the MagTag's three panels (174, which those logs gave
 # to the line after it, MagTag test_speaker: 2, timed here), and the synthio test at Node 22's 6 (its Node 26 time,
-# 250, came from the console backpressure under JSPI, fixed with this table).  Refresh from a run's journals:
+# 250, came from the console backpressure under JSPI, fixed with this table); the Raspberry Pi Pico 2's suite (added
+# 2026-12-27) as the Pico 2 W's.  Refresh from a run's journals:
 #   python3 tools/test_times.py test-results*/*.tsv > tools/test_times.txt
 Bluetooth between boards	1
 CI's list of files no build reads	2
@@ -43,6 +44,7 @@ PyPortal Titano	1
 PyPortal parts: SD card and MP3	1
 PyPortal parts: sensors	2
 REPL, input(), boot.py, boot_out.txt	15
+Raspberry Pi Pico 2	2
 Raspberry Pi Pico 2 W	2
 Stellar Unicorn	1
 _bleio: HCI and native, an AirLift part	3
