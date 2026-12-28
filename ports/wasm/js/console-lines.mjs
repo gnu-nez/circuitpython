@@ -8,7 +8,7 @@
 //   const lines = new ConsoleLines(write, drain);   lines.write(text): every write to the console, the program's
 //   and the host's; lines.host(text): a host line (ending in \n).
 
-const OSC = /\x1b\][^\x1b]*\x1b\\/g;        // (the status bar's title, which no line holds)
+import { OscFilter } from './osc.mjs';
 
 export class ConsoleLines {
     constructor(write, drain = null, waitMs = 300) {
@@ -18,12 +18,13 @@ export class ConsoleLines {
         this._mid = false;                  // the console's last line unfinished
         this._held = [];
         this._timer = null;
+        this._osc = new OscFilter();        // (the status bar's title, which no line holds)
     }
 
     write(text) {
         if (!text) return;
         this._sink(text);
-        const shown = text.replace(OSC, '').replace(/\r/g, '');
+        const shown = this._osc.feed(text).text.replace(/\r/g, '');
         if (shown) this._mid = !shown.endsWith('\n');
         if (!this._mid && this._held.length) this._flush(false);
     }

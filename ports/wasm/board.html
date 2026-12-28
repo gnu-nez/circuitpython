@@ -248,6 +248,7 @@
 <script type="module">
 import { loadImage, saveImage, removeImage, loadKept, saveKept, removeKept } from './js/fat-store.mjs';
 import { placeDriveImage } from './js/fat-host.mjs';
+import { OscFilter } from './js/osc.mjs';
 import { standIn, assetsMentioned } from './js/standins.mjs';
 import { importsOf, missingLibraries, installLibraries, importErrorModule } from './js/libinstall.mjs';
 import { CircuitPython } from './js/board.mjs';
@@ -303,18 +304,20 @@ const status = () => $('status').textContent;
 // prints goes here, not to the console.
 let capture = null;
 const consoleListeners = [];     // MCP's page link (js/ui/mcp-link.mjs) hears the console too
+const osc = new OscFilter();     // the escape sequences that aren't text, even in two pieces (js/osc.mjs)
 function writeConsole(text) {
     if (capture !== null) { capture.text += text; return; }
     for (const f of consoleListeners) f(text);
-    const clean = text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
+    const { text: shown, sequences } = osc.feed(text);
+    const clean = shown.replace(/\r/g, '');
     log.push(clean);
     if (clean.includes('ImportError') && $('libinstall')?.checked) offerLibraryForImportError(log.slice(-20).join(''));
     const c = $('console');
     c.textContent += clean;
     c.scrollTop = c.scrollHeight;
     // What a deep sleep waits for comes in a hidden escape sequence (port/port_step.c).
-    const m = text.match(/\x1b\]cpwasm;deep-sleep;([^\x1b]*)\x1b\\/);
-    if (m) setStatus(`Deep sleep — waiting for ${m[1]}`, 'sleep');
+    const sleep = sequences.find((q) => q.startsWith('cpwasm;deep-sleep;'));
+    if (sleep) setStatus(`Deep sleep — waiting for ${sleep.slice('cpwasm;deep-sleep;'.length)}`, 'sleep');
     if (/Traceback/.test(clean)) setStatus('Error (see console)', 'error');
 }
 

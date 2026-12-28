@@ -15,6 +15,7 @@
 
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
+import { OscFilter } from '../js/osc.mjs';
 
 export class PageBridge {
     constructor() {
@@ -85,6 +86,7 @@ export class PageBoard {
         this.board = board || 'page';
         this.isPage = true;
         this.log = '';
+        this._osc = new OscFilter();        // (the escape sequences that aren't text, even in two pieces)
         this._readPos = 0;
         this._state = { phase: 'unknown', running: false, deepSleep: false, repl: false, buttons: [] };
         this._stream = null;
@@ -103,7 +105,7 @@ export class PageBoard {
     _end() { this._stream?.end(); this._stream = null; this.connected = false; }
     _push(body) {
         if (body.detached) { this.connected = false; return; }
-        if (body.console) this.log += String(body.console).replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
+        if (body.console) this.log += this._osc.feed(String(body.console)).text.replace(/\r/g, '');
         if (body.state) { this._state = body.state; if (body.state.board) this.board = body.state.board; }
     }
     _reply({ id, ok, result, error }) {

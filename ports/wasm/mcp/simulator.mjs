@@ -10,6 +10,7 @@
 
 import { powerOnSnapshot, chipResetIfPending } from '../js/chip-reset.mjs';
 import { readCustomBoard, attachCustomParts } from '../js/custom/board.mjs';
+import { OscFilter } from '../js/osc.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { fatHost, placeDriveImage, driveCopiedNote, useLargeDrive } from '../js/fat-host.mjs';
 import { makeDebugger } from '../js/debugger.mjs';
@@ -119,6 +120,7 @@ export class Simulator {
         this.networkOptions = network;
         this.pose = new BoardPose();
         this.log = '';
+        this._osc = new OscFilter();        // (the escape sequences that aren't text, even in two pieces: js/osc.mjs)
         // The console's writes: the host's own lines ([net] ..., announcements) after what the program has printed,
         // never inside a line of it (js/console-lines.mjs).
         this._lines = new ConsoleLines((text) => this._append(text), () => this._serial && this._drain());
@@ -423,11 +425,13 @@ export class Simulator {
     _write(text) { this._lines.write(text); }
 
     _append(text) {
-        // What a deep sleep waits for comes in a hidden escape sequence (port/port_step.c).
-        const m = text.match(/\x1b\]cpwasm;deep-sleep;([^\x1b]*)\x1b\\/);
-        if (m) this._sleepingFor = m[1];
-        // Leave out the status-bar title escape and carriage returns.
-        const clean = text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\r/g, '');
+        // The status bar's title and what a deep sleep waits for (port/port_step.c) come in escape sequences the
+        // console doesn't show; carriage returns go too.
+        const { text: shown, sequences } = this._osc.feed(text);
+        for (const q of sequences) {
+            if (q.startsWith('cpwasm;deep-sleep;')) this._sleepingFor = q.slice('cpwasm;deep-sleep;'.length);
+        }
+        const clean = shown.replace(/\r/g, '');
         this.log += clean;
         this.onOutput?.(clean);
         if (this.log.length > MAX_LOG) {
