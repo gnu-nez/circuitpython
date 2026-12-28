@@ -9,7 +9,7 @@
 // WebSocket, and this opens them with Node (DNS, TCP, TLS with certificate
 // checks, UDP).
 //
-//   node tools/netrelay.mjs [--port 8765] [--token SECRET] [--allow=a.com,*.b.com] [--deny=...]
+//   node tools/netrelay.mjs [--port 8765] [--token SECRET] [--allow=a.com,*.b.com] [--deny=...] [--forward=8080[:80],...]
 //
 // It listens on 127.0.0.1 only, needs the token (printed at start; give it to
 // the page), and applies the same rules as the bridge (allow/deny lists;
@@ -17,20 +17,31 @@
 // page can't use it to reach your own network.  Every connection is logged.
 // No dependencies: the WebSocket server is the small one below.
 //
+// --forward=HOSTPORT[:BOARDPORT] (BOARDPORT 80 if left out; several, comma-separated): a port on this computer
+// (127.0.0.1 only) whose connections go to the page's board, to the port it listens on, as a browser on the board's
+// Wi-Fi network would reach it: the web workflow's pages, file API and serial websocket in a real browser
+// (http://127.0.0.1:HOSTPORT/), or a program's own server.  They go to the page that connected last.
+//
 // Protocol: text frames are JSON control messages, binary frames are data
 // ([4-byte handle][bytes]).  Page -> relay: {op:'resolve', id, host},
 // {op:'open', id, kind, host, port, tls, servername}, {op:'close', id}.
 // Relay -> page: {op:'resolved', id, addrs} | {op:'resolve_failed', id, code},
 // {op:'opened', id, remote}, {op:'failed', id, code}, {op:'closed', id}.
+// A forwarded connection: relay -> page {op:'incoming', id, port, from} (ids from 0x80000000 up), then data both
+// ways and a close from either side ({op:'close', id} from the page, {op:'closed', id} from the relay).  The relay
+// tells a page its forwards as it connects: {op:'hello', forwards: [{host, board}]}.
 
 import http from 'node:http';
+import net from 'node:net';
 import crypto from 'node:crypto';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { Policy, nodeBackend, isPrivateAddress } from '../js/net/bridge.mjs';
 
-export async function startRelay({ port = 8765, token = crypto.randomBytes(12).toString('hex'), allow = [], deny = [], log = console.log } = {}) {
+export async function startRelay({ port = 8765, token = crypto.randomBytes(12).toString('hex'), allow = [], deny = [], forward = [], log = console.log } = {}) {
     const policy = new Policy({ allow, deny });
     const backend = await nodeBackend();
+    let latest = null;                  // the page that connected last: forwarded connections go to it
+    const forwards = [];                // [{host, board}] (filled once the relay listens)
     const server = http.createServer((req, res) => { res.writeHead(426); res.end('WebSocket only\n'); });
     server.on('upgrade', (req, socket) => {
         const url = new URL(req.url, 'http://x');
@@ -38,15 +49,31 @@ export async function startRelay({ port = 8765, token = crypto.randomBytes(12).t
         const key = req.headers['sec-websocket-key'];
         const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
         socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-        session(socket, policy, backend, log);
+        const s = session(socket, policy, backend, log, forwards);
+        latest = s;
+        socket.on('close', () => { if (latest === s) latest = null; });
     });
     await new Promise((r) => server.listen(port, '127.0.0.1', r));
     const actualPort = server.address().port;
     log(`[relay] listening on ws://127.0.0.1:${actualPort}/?token=${token}`);
-    return { port: actualPort, token, url: `ws://127.0.0.1:${actualPort}/?token=${token}`, close: () => server.close() };
+    // The forwards: each connection to the page that connected last, refused while no page is connected.
+    const listeners = [];
+    for (const f of forward) {
+        const l = net.createServer((sock) => {
+            if (!latest) { log(`[relay] port ${f.host}: no page connected, refused`); sock.destroy(); return; }
+            latest.incoming(sock, f.board);
+        });
+        await new Promise((resolve, reject) => { l.once('error', reject); l.listen(f.host, '127.0.0.1', () => { l.off('error', reject); resolve(); }); });
+        const host = l.address().port;
+        forwards.push({ host, board: f.board });
+        listeners.push(l);
+        log(`[relay] http://127.0.0.1:${host}/ goes to the page's board, port ${f.board}`);
+    }
+    return { port: actualPort, token, url: `ws://127.0.0.1:${actualPort}/?token=${token}`, forwards,
+        close: () => { server.close(); for (const l of listeners) l.close(); } };
 }
 
-function session(socket, policy, backend, log) {
+function session(socket, policy, backend, log, forwards = []) {
     const conns = new Map();
     let buf = Buffer.alloc(0);
     const sendFrame = (opcode, payload) => {
@@ -107,11 +134,29 @@ function session(socket, policy, backend, log) {
     });
     socket.on('close', () => { for (const c of conns.values()) c?.close(); });
     socket.on('error', () => {});
+    json({ op: 'hello', forwards });
+
+    // A connection to a forwarded port: to the page's board (its bridge's visit()), data both ways.
+    let nextIn = 0x80000000;
+    return {
+        incoming(sock, boardPort) {
+            const id = nextIn++;
+            sock.setNoDelay(true);
+            conns.set(id, { write: (b) => { if (!sock.destroyed) sock.write(b); }, close: () => { if (!sock.destroyed) sock.end(); } });
+            json({ op: 'incoming', id, port: boardPort, from: '192.168.4.20' });
+            sock.on('data', (d) => data(id, d));
+            const gone = () => { if (conns.delete(id)) json({ op: 'closed', id }); };
+            sock.on('end', gone);
+            sock.on('close', gone);
+            sock.on('error', () => {});
+        },
+    };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
     const arg = (n) => { const a = process.argv.find((x) => x.startsWith(`--${n}=`)); if (a) return a.split('=').slice(1).join('=');
         const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : undefined; };
     const listOf = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
-    await startRelay({ port: Number(arg('port') || 8765), token: arg('token'), allow: listOf(arg('allow')), deny: listOf(arg('deny')) });
+    const forward = listOf(arg('forward')).map((f) => { const [host, board] = f.split(':'); return { host: Number(host), board: Number(board || 80) }; });
+    await startRelay({ port: Number(arg('port') || 8765), token: arg('token'), allow: listOf(arg('allow')), deny: listOf(arg('deny')), forward });
 }

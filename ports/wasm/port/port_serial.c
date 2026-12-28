@@ -23,8 +23,10 @@
 #include "port/serial.h"
 #include "port/port_memory.h"
 
-// (No port_serial_early_init or port_serial_init: the rings are part of
-// port_mem and ready from the start.)
+// (No port_serial_early_init: the rings are part of port_mem and ready from the start.  port_serial_init, which
+// serial_init calls as the workflows start (supervisor/shared/workflow.c), has nothing to set up either.)
+void port_serial_init(void) {
+}
 
 // The page's terminal plays the host's USB serial terminal on the console's CDC interface; with usb_cdc's console off
 // (boot.py's usb_cdc.enable(console=False)) a board's USB serial shows nothing of the REPL and takes nothing typed, as

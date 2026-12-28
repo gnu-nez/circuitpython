@@ -49,6 +49,15 @@ const NETWORK_POLICY = {
     allow: list(flag('allow') ?? process.env.CPWASM_NETWORK_ALLOW),
     deny: list(flag('deny') ?? process.env.CPWASM_NETWORK_DENY),
 };
+// A port on this computer for each online board's web workflow (or a program's own server), so the user can open it
+// in a real browser: --forward=HOSTPORT[:BOARDPORT] (BOARDPORT 80 if left out; or CPWASM_FORWARD).  127.0.0.1 only.
+// Each online board gets one: HOSTPORT for the first, the next free port after it for the others.  Off by default.
+const FORWARD = (() => {
+    const v = flag('forward') ?? process.env.CPWASM_FORWARD;
+    if (!v) return null;
+    const [host, board] = v.split(':').map(Number);
+    return Number.isInteger(host) ? { host, board: Number.isInteger(board) ? board : 80 } : null;
+})();
 const DEMOS_DIR = path.join(PORT_DIR, 'boards/adafruit_magtag_2.9_grayscale/demos');
 let sim = null;                 // the board the tools act on: the one launched or selected last, or the one a tool's target names
 const sims = new Map();         // every running board, by its launch name
@@ -308,6 +317,13 @@ server.registerTool('launch', {
             if (data) { await sim.writeDriveFile(rel, data, { internal: true }); standinsMade.push('/' + rel); }
         }
     }
+    // The user's forwarded port (--forward), for an online board: its web workflow in a real browser.
+    let forwarded;
+    if (FORWARD && network === 'online') {
+        for (let p = FORWARD.host; p < FORWARD.host + 20 && !forwarded; p++) {
+            try { forwarded = await sim.forward({ hostPort: p, boardPort: FORWARD.board }); } catch { /* in use: the next */ }
+        }
+    }
     const libraryReport = await libraryCheck(sim, install_libraries);
     let started = false;
     if (run) {
@@ -318,7 +334,9 @@ server.registerTool('launch', {
     return text({ name, board, power: sim.power, speed: sim.speed || { mode: 'full' }, running_boards: [...sims.keys()], panel: sim.devices.panel?.kind, drive: dir, build: sim.wasmPath,
         demo_files: demo ? demoFiles : undefined, standins_made: standinsMade.length ? standinsMade : undefined, ...libraryReport,
         custom_board: sim.custom ? { name: `CUSTOM - ${sim.custom.name}`, base: sim.custom.base, parts: sim.custom.parts.map((p) => `${p.id} (${p.type})`), warnings: sim.customWarnings.length ? sim.customWarnings : undefined } : undefined, libraries_installed: libsInstalled.length ? libsInstalled : undefined,
-        shared_drive: sim.driveShared ? 'on: code and this server both may write CIRCUITPY, NOT like a board' : undefined, running_code_py: started, console: sim.readConsole() });
+        shared_drive: sim.driveShared ? 'on: code and this server both may write CIRCUITPY, NOT like a board' : undefined,
+        forwarded: forwarded ? `${forwarded.url} on this computer goes to the board's port ${forwarded.boardPort} (the web workflow's pages in a real browser, given settings.toml's CIRCUITPY_WIFI_SSID, CIRCUITPY_WIFI_PASSWORD and CIRCUITPY_WEB_API_PASSWORD, on a board whose firmware has it)` : undefined,
+        running_code_py: started, console: sim.readConsole() });
 }));
 
 server.registerTool('running', {
@@ -737,7 +755,8 @@ server.registerTool('network', {
 }, async ({ last }) => guarded(async () => {
     const s = sim;
     return text({ server_allows_network: NETWORK_POLICY.allowed, allow: NETWORK_POLICY.allow, deny: NETWORK_POLICY.deny,
-        board: s ? s.network.status() : null, log: s ? s.network.logLines.slice(-last) : [] });
+        board: s ? { ...s.network.status(), listening: s.network.listening(), forwarded: s.forwards.map((f) => ({ url: f.url, board_port: f.boardPort })) } : null,
+        log: s ? s.network.logLines.slice(-last) : [] });
 }));
 
 server.registerTool('attach', {

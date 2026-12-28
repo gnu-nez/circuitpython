@@ -4,6 +4,9 @@ ifneq ($(VARIANT),browser)
 $(error The PyPortal needs the browser variant (displayio): add VARIANT=browser)
 endif
 WASM_CHIP = samd51j20
+# The real board's USB IDs (its mpconfigboard.mk): the web workflow's creator and creation IDs.
+USB_VID = 0x239A
+USB_PID = 0x8036
 
 
 # The real board's frozen libraries (its mpconfigboard.mk).
@@ -20,7 +23,7 @@ FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 # builds the rest).
 WASM_MODULES_OFF = bitops lvfontio bitmapfilter qrio keypad_demux analogbufio
 # frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
-WASM_MODULES_ON = frequencyio spitarget ps2io samd sharpdisplay rgbmatrix max3421e floppyio usb_hid usb_midi usb_cdc airlift
+WASM_MODULES_ON = frequencyio spitarget ps2io samd sharpdisplay rgbmatrix max3421e floppyio usb_hid usb_midi usb_cdc airlift web_workflow
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio

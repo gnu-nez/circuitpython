@@ -59,13 +59,7 @@ void assert_heap_ok(void) {}
 MP_WEAK void board_deinit(void) {
 }
 
-// ── Autoreload stub ──
-// WHO: displayio_background, supervisor main loop
-// WHAT: Checks if autoreload has been triggered and is ready to execute
-// WHY STUB: Running the program again when a file changes is the
-//   host's to do.  The C side doesn't need to poll for it.
-
-bool autoreload_ready(void) { return false; }
+// (autoreload_ready and the rest of auto-reload: port/port_step.c.)
 
 // ── NLR jump fail ──
 // WHO: py/nlrsetjmp.c (NLR exception mechanism)

@@ -3,7 +3,8 @@
 # (update-500, Node 22 and Node 26; 2026-12-19), three by hand: the MagTag's three panels (174, which those logs gave
 # to the line after it, MagTag test_speaker: 2, timed here), and the synthio test at Node 22's 6 (its Node 26 time,
 # 250, came from the console backpressure under JSPI, fixed with this table); the Raspberry Pi Pico 2's suite (added
-# 2026-12-27) as the Pico 2 W's, and the status bar test (the same day) estimated.  Refresh from a run's journals:
+# 2026-12-27) as the Pico 2 W's, and the status bar test (the same day) and the web workflow's (2026-12-28)
+# estimated.  Refresh from a run's journals:
 #   python3 tools/test_times.py test-results*/*.tsv > tools/test_times.txt
 Bluetooth between boards	1
 CI's list of files no build reads	2
@@ -51,6 +52,7 @@ _bleio: HCI and native, an AirLift part	3
 _eve: display-list words against gd2-lib	1
 a chip reset: the memory at power-on, what the chip keeps	17
 a program as a server (socketpool, the host's visitors)	1
+the web workflow on the AirLift boards (PyPortal, Fruit Jam)	70
 a program's output all out before it ends	1
 an empty generated header made again (an interrupted build)	2
 an error that nothing handles	2

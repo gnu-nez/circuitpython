@@ -90,7 +90,10 @@ A static host sends no cross-origin isolation headers, so the logic analyzer tim
 clock (about 0.1 ms; `tools/serve.py` gives about 5 us locally).  The simulated network works there through the
 browser (sites that allow it) or the Learning Guides' stand-ins; the local relay is for a page served from your own
 computer.  No path, the relay and the MCP server included, sends a ping to the real network: the simulator answers
-pings itself (`modules/network_sim/README.md`, "Raw sockets and ping").
+pings itself (`modules/network_sim/README.md`, "Raw sockets and ping").  The PyPortal's and the Fruit Jam's web workflow
+(CircuitPython's own, given `settings.toml`'s network and password) runs on any host; a real browser reaches it
+through the relay's `--forward` from the page, or `--forward` on the MCP server (`modules/network_sim/README.md`, "The
+web workflow").
 
 ## As a download
 

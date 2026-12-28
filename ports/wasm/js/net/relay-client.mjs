@@ -8,8 +8,9 @@
 // Node 22+).
 
 export function relayBackend(url) {
-    let ws = null, ready = null, next = 1;
+    let ws = null, ready = null, next = 1, bridge = null;
     const waiting = new Map(), conns = new Map();
+    const write = (id, bytes) => { const out = new Uint8Array(4 + bytes.length); new DataView(out.buffer).setUint32(0, id); out.set(bytes, 4); ws.send(out); };
     const connect = () => {
         if (ready) return ready;
         ready = new Promise((resolve, reject) => {
@@ -26,6 +27,18 @@ export function relayBackend(url) {
                     else if (m.op === 'opened') conns.get(m.id)?.opened(m.remote);
                     else if (m.op === 'failed') { conns.get(m.id)?.failed(m.code); conns.delete(m.id); }
                     else if (m.op === 'closed') { conns.get(m.id)?.closed(); conns.delete(m.id); }
+                    else if (m.op === 'hello') {
+                        backend.forwards = m.forwards || [];
+                        for (const f of backend.forwards) bridge?.log(`http://127.0.0.1:${f.host}/ on this computer goes to the board's port ${f.board} (the relay's --forward)`);
+                    }
+                    else if (m.op === 'incoming') {
+                        // A browser's connection to one of the relay's forwarded ports: to the board's port, as a
+                        // visitor on its network (refused, closed at once, if nothing listens there).
+                        const v = bridge?.visit(m.port, { from: m.from, onData: (b) => { if (ws?.readyState === 1) write(m.id, b); },
+                            onClose: () => { if (conns.delete(m.id) && ws?.readyState === 1) ws.send(JSON.stringify({ op: 'close', id: m.id })); } });
+                        if (!v) ws.send(JSON.stringify({ op: 'close', id: m.id }));
+                        else conns.set(m.id, { data: (b) => v.send(b.slice()), closed: () => v.close(), opened() {}, failed() {} });
+                    }
                     waiting.delete(m.id);
                 } else {
                     const view = new DataView(e.data);
@@ -35,9 +48,13 @@ export function relayBackend(url) {
         });
         return ready;
     };
-    return {
+    const backend = {
         name: 'relay',
         url,
+        forwards: [],               // the relay's forwarded ports ({host, board}), told as it connects
+        // The bridge this backend serves: connected at once, so the relay's forwarded ports reach the board before
+        // it goes online itself.
+        attach(b) { bridge = b; connect().catch(() => {}); },
         resolve: async (host) => {
             await connect();
             const id = next++;
@@ -49,9 +66,10 @@ export function relayBackend(url) {
             conns.set(id, ev);
             ws.send(JSON.stringify({ op: 'open', id, kind: req.kind, host: req.host, port: req.port, tls: req.tls, servername: req.serverName }));
             return {
-                write: (bytes) => { const out = new Uint8Array(4 + bytes.length); new DataView(out.buffer).setUint32(0, id); out.set(bytes, 4); ws.send(out); },
+                write: (bytes) => write(id, bytes),
                 close: () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ op: 'close', id })); conns.delete(id); },
             };
         },
     };
+    return backend;
 }

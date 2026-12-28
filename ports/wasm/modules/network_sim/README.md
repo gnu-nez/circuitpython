@@ -49,6 +49,34 @@ used for the same name next time.  Without this, the transport waited out its 10
 `adafruit_esp32spi` given its pins waits in Python, which can pause, and gets the real answer everywhere; the fetch
 and stand-in backends answer at once, so they never need a stand-in address.
 
+## The web workflow (the PyPortal, the Fruit Jam)
+
+The boards whose real firmware runs the web workflow over their AirLift (CircuitPython 11.0.1's PyPortal and Fruit Jam:
+`CIRCUITPY_WEB_WORKFLOW = 1`, `CIRCUITPY_MDNS = 0`) run CircuitPython's own (`supervisor/shared/web_workflow`): the
+file browser, the serial page (a websocket), the display page (VNC over a websocket) and the file API, over HTTP on
+port 80.  It starts as on the board, given `CIRCUITPY_WIFI_SSID`, `CIRCUITPY_WIFI_PASSWORD` and
+`CIRCUITPY_WEB_API_PASSWORD` in `settings.toml` and the network on: the ESP32 joins the simulated access point, the
+status bar shows the board's address (`192.168.4.3`), and the board answers browsers on its network.  Without the
+settings the bar says `Wi-Fi: off`; with the network off, `Wi-Fi: No IP`.  There's no mDNS on these boards, so it's
+reached by address, as the real one is.
+
+A file written through it (the file browser, the code editor, the file API) auto-reloads, as on the board: a running
+program stops ("Code stopped by auto-reload. Reloading soon.") and runs again 750 ms after the last write, an idle
+board runs its program again, and the REPL holds it off.  Keys typed on the serial page reach the board as on its USB
+serial: Ctrl-C stops the program, a key at "Press any key" enters the REPL, Ctrl-D reloads.
+
+Where a browser reaches it:
+- **MCP and the tests:** the bridge's `visit(80)` (`sim_tests/net/visitor.mjs` speaks HTTP and websockets over it).
+- **A real browser, from Node:** `sim.forward({ hostPort })` (`js/net/forward.mjs`) opens a port on this computer
+  (127.0.0.1 only) whose connections go to the board: `http://127.0.0.1:<port>/` shows the board's own pages.  The MCP
+  server does it for each online board when started with `--forward=PORT` (or `CPWASM_FORWARD`); `launch` says where.
+- **A real browser, from the page:** the local relay with `--forward=PORT` (`node tools/netrelay.mjs --forward=8080`):
+  connections to `http://127.0.0.1:8080/` go to the page that connected to the relay last, as visitors to its board.
+  The page's network log says where once it connects.
+
+The Wi-Fi boards' own (the MagTag's ESP32-S2, the Pico 2 W's and the Unicorns' CYW43) needs CircuitPython's C `wifi`
+and `socketpool`, which those boards don't have here (the stand-ins above are Python), so it isn't there yet.
+
 ## Raw sockets and ping
 
 **A limitation: no ping reaches the real network**, on any host: not from the page, not through the local relay, and

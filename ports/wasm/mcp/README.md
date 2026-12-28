@@ -78,6 +78,7 @@ claude mcp add circuitpython-wasm -- node /path/to/ports/wasm/mcp/server.mjs --n
 - Private and loopback addresses are blocked unless you list them.
 - No ping reaches the real network: the server carries DNS, TCP, TLS and UDP, and the simulator itself answers a ping or an ICMP echo, 20 ms from any address (`modules/network_sim/README.md`, "Raw sockets and ping").
 - Everything is logged: `[net] ...` lines in the console, and the `network` tool.
+- `--forward=PORT` (or `CPWASM_FORWARD`; `PORT:BOARDPORT` for a port other than 80) opens a port on your computer, 127.0.0.1 only, for each online board: `http://127.0.0.1:PORT/` reaches the board's port 80, so you can open the web workflow of a board whose firmware has it (the PyPortal, the Fruit Jam; given `CIRCUITPY_WIFI_SSID`, `CIRCUITPY_WIFI_PASSWORD` and `CIRCUITPY_WEB_API_PASSWORD` in its `settings.toml`) in your own browser, or a program's own server. The first online board gets `PORT`, others the next free one; `launch` and the `network` tool say where. Off unless you set it.
 
 ## Tools
 

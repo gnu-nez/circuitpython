@@ -162,12 +162,31 @@ endif
 # core's sockets over it, CircuitPython's own (shared-module/_airlift), built on request (WASM_MODULES_ON) for the
 # boards whose real firmware has them (the PyPortal), on the board's CIRCUITPY_AIRLIFT_* pins and its SPI bus; the
 # ESP32 is the simulated one (js/devices/esp32spi.mjs).  (SocketPool() takes only the core's own network interface,
-# which Python can't reach, as on the board: the web workflow uses it, which the simulator doesn't run.)
+# which Python can't reach, as on the board: the web workflow uses it, below.)
 ifneq ($(filter airlift,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_AIRLIFT=1 -DCIRCUITPY_SOCKETPOOL=1
 SRC_C += shared-bindings/_airlift/__init__.c \
 	$(addprefix shared-module/_airlift/, __init__.c network.c socketpool.c transport.c) \
 	$(addprefix shared-bindings/socketpool/, __init__.c SocketPool.c Socket.c)
+endif
+
+# The web workflow: CircuitPython's own (supervisor/shared/web_workflow, and supervisor/shared/workflow.c, which starts
+# it and runs it in the background): the file browser, the serial page (a websocket), the display page and the file
+# API over HTTP, given CIRCUITPY_WIFI_SSID, CIRCUITPY_WIFI_PASSWORD and CIRCUITPY_WEB_API_PASSWORD in settings.toml.
+# Built on request (WASM_MODULES_ON) for the boards whose real firmware has it over an AirLift (the PyPortal's and the
+# Fruit Jam's mpconfigboard.mk: CIRCUITPY_WEB_WORKFLOW = 1, CIRCUITPY_MDNS = 0, so reached by address), with _airlift.
+# Its pages are compressed into the build as supervisor/supervisor.mk does it (tools/gen_web_workflow_static.py).
+ifneq ($(filter web_workflow,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_WEB_WORKFLOW=1
+# /cp/devices.json's creator_id and creation_id: the board's USB IDs, as supervisor/supervisor.mk gives them.
+CFLAGS += -DCIRCUITPY_CREATOR_ID=$(USB_VID) -DCIRCUITPY_CREATION_ID=$(USB_PID)
+SRC_C += supervisor/shared/workflow.c \
+	$(addprefix supervisor/shared/web_workflow/, web_workflow.c websocket.c display_stream.c)
+SRC_C_NO_QSTR += $(BUILD)/autogen_web_workflow_static.c
+WEB_WORKFLOW_STATIC = $(sort $(wildcard $(TOP)/supervisor/shared/web_workflow/static/*))
+$(BUILD)/autogen_web_workflow_static.c: $(TOP)/tools/gen_web_workflow_static.py $(WEB_WORKFLOW_STATIC) | $(HEADER_BUILD)
+	$(STEPECHO) "GEN $@"
+	$(Q)$(PYTHON) $< --output_c_file $@ $(WEB_WORKFLOW_STATIC)
 endif
 
 # hmac: CircuitPython's own (shared-bindings/hmac: new, update, digest, hexdigest, copy, compare_digest), built on

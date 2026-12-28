@@ -24,6 +24,7 @@ import { HardwareBus } from '../js/bus.mjs';
 import { BOARDS as REGISTRY } from '../js/boards/index.mjs';
 import { BoardPose } from '../js/ui/pose.mjs';
 import { NetworkBridge, nodeBackend, offlineBackend } from '../js/net/bridge.mjs';
+import { forwardPort } from '../js/net/forward.mjs';
 import { relayBackend } from '../js/net/relay-client.mjs';
 import { fetchBackend } from '../js/net/fetch-http.mjs';
 import { standinsBackend } from '../js/net/standins.mjs';
@@ -332,7 +333,20 @@ export class Simulator {
         return this._debug;
     }
 
+    /** A port on this computer (127.0.0.1; 0: any free one) whose connections go to the board's port boardPort, as a
+     *  browser on the board's network would reach it: the web workflow's pages in a real browser, or a program's own
+     *  server.  Closed with the simulator.  Resolves with { hostPort, boardPort, url, close() }. */
+    get forwards() { return this._forwards || []; }
+
+    async forward({ hostPort = 0, boardPort = 80 } = {}) {
+        const f = await forwardPort(() => this.network, { hostPort, boardPort, log: (line) => this._lines.host(line + '\n') });
+        (this._forwards ||= []).push(f);
+        return f;
+    }
+
     close() {
+        for (const f of this._forwards || []) f.close();
+        this._forwards = [];
         this._saveDriveImageSync();       // a drive image keeps what the board wrote
         this._closed = true;              // the loop stops (also after a frame in flight ends)
         clearTimeout(this._timer);

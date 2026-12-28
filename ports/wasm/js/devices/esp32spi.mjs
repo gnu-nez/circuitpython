@@ -296,8 +296,8 @@ export class Esp32Spi {
         case 0x44: {                                                                // write (TCP)
             const s = sock(p[0]);
             if (!s || s.id === null || !net) return this._reply(cmd, [[0]]);
-            const n = net.send(s.id, p[1]);
-            return this._reply(cmd, [[Math.max(0, n)]]);
+            const n = Math.max(0, net.send(s.id, p[1]));
+            return this._reply(cmd, [[n & 255, n >> 8]]);           // (nina-fw's sendDataTcp: the count, 16 bits)
         }
         case 0x46: {                                                                // write (UDP, buffered)
             const s = sock(p[0]);

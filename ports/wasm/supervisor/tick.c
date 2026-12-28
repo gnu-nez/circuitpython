@@ -33,6 +33,12 @@
 #if CIRCUITPY_DISPLAYIO
 #include "shared-module/displayio/__init__.h"
 #endif
+#if CIRCUITPY_AIRLIFT && CIRCUITPY_SOCKETPOOL && CIRCUITPY_WEB_WORKFLOW
+#include "shared-module/_airlift/socketpool.h"
+#endif
+#if CIRCUITPY_WEB_WORKFLOW
+#include "supervisor/shared/web_workflow/display_stream.h"
+#endif
 
 // ── Tick state ──
 
@@ -57,6 +63,22 @@ void supervisor_tick(void) {
     #if CIRCUITPY_KEYPAD
     keypad_tick();      // schedules key scans at each scanner's interval
     #endif
+    #endif
+    #if CIRCUITPY_AIRLIFT && CIRCUITPY_SOCKETPOOL && CIRCUITPY_WEB_WORKFLOW
+    // supervisor/shared/tick.c's AirLift tick: it counts milliseconds down to the web workflow's next pass over the
+    // ESP32, so it's given each one that went by since the last tick (up to a frame's worth at a time).
+    {
+        static uint64_t airlift_ms;
+        uint64_t now = supervisor_ticks_ms64();
+        uint64_t n = now > airlift_ms ? now - airlift_ms : 0;
+        airlift_ms = now;
+        for (uint64_t i = 0; i < MIN(n, (uint64_t)50); i++) {
+            airlift_socketpool_tick();
+        }
+    }
+    #endif
+    #if CIRCUITPY_WEB_WORKFLOW
+    display_stream_tick();
     #endif
     background_callback_add(&tick_callback, supervisor_background_tick, NULL);
 }

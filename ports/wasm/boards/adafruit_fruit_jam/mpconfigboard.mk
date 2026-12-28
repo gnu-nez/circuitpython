@@ -5,6 +5,9 @@ $(error The Fruit Jam needs the browser variant (displayio, picodvi, as the RP23
 endif
 WASM_CHIP = rp2350
 WASM_CHIP_PACKAGE = B
+# The real board's USB IDs (its mpconfigboard.mk): the web workflow's creator and creation IDs.
+USB_VID = 0x239A
+USB_PID = 0x816C
 FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 
 # The heap is in the 8 MB PSRAM and DMA-capable buffers (the DVI framebuffer) in internal RAM, as ports/raspberrypi's
@@ -18,7 +21,7 @@ CIRCUITPY_INTERNAL_MEMORY = 1
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiotap audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
-WASM_MODULES_ON = picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video usb_hid usb_midi usb_cdc async_spi picogame sdioio airlift usb_host_audio usb_host_bulk
+WASM_MODULES_ON = picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video usb_hid usb_midi usb_cdc async_spi picogame sdioio airlift web_workflow usb_host_audio usb_host_bulk
 
 # picogame as the real board builds it (CIRCUITPY_PICOGAME_FRAMEBUFFER, CIRCUITPY_PICOGAME3D): the RAM framebuffer
 # target over picodvi's scanout buffer, and picogame3d in float (the RP2350's Cortex-M33 has an FPU).

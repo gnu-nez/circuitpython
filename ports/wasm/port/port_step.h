@@ -51,6 +51,7 @@
 #define SUB_BOOT_PY      5  // boot.py runs first, after a power-on or a real deep sleep's wake
 #define SUB_SAFE_MODE_WINDOW 7  // the start-up window before boot.py (safe mode: a reset in it enters it)
 #define SUB_FLUSH_OUTPUT 6  // the program has ended: its output still queued (port/serial.c's spill) goes out first
+#define SUB_AUTORELOAD_WAIT 8  // stopped by auto-reload: waiting out the delay after the last write, then a reload
 
 // ── Frame entry point ──
 

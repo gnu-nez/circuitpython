@@ -149,14 +149,16 @@ static bool _rerun;               // supervisor.reload(): run _code_path again
 // the board starts again by itself, else kept (_situation_pending) for the host's next start or the REPL.
 #include "shared-bindings/supervisor/__init__.h"
 #include "shared-bindings/os/__init__.h"
+#include "shared-bindings/supervisor/Runtime.h"      // the run reason (auto-reload's)
 #include "supervisor/shared/reload.h"
 static char _base_path[256];
 static uint8_t _run_options;
 static uint8_t _situation;
 static bool _situation_pending;
 static uint8_t _pending_situation;
-enum { RESTART_NONE, RESTART_RELOAD, RESTART_AT_ONCE };
+enum { RESTART_NONE, RESTART_RELOAD, RESTART_AT_ONCE, RESTART_AUTO_RELOAD };
 static uint8_t _restart;          // the run ended so that the board starts again by itself (after its cleanup)
+static bool _own_run;               // the board started this run by itself (an idle board's auto-reload)
 static bool _board_run;           // the run was the board's program (not one of the hosts' helper programs)
 #include "supervisor/port_heap.h"
 #endif
@@ -238,6 +240,10 @@ static bool vm_ended(void) {
 void wasm_uart_reset(void);             // common-hal/busio/UART.c
 #if CIRCUITPY_AIRLIFT
 #include "shared-module/_airlift/transport.h"
+#endif
+#if CIRCUITPY_WEB_WORKFLOW
+#include "supervisor/workflow.h"
+#include "supervisor/shared/web_workflow/websocket.h"
 #endif
 #if CIRCUITPY_USB_HOST_AUDIO
 #include "shared-module/usb_host_audio/USBIn.h"
@@ -410,6 +416,11 @@ void port_step_start_code(void) {
     if (wasm_board_stopped()) {
         return;
     }
+    #if CIRCUITPY_SUPERVISOR
+    _own_run = false;                   // (the host's run: the host announces its end)
+    autoreload_resume(AUTORELOAD_SUSPEND_REPL);
+    autoreload_reset();                 // (an auto-reload still waiting: this run is the program's again already)
+    #endif
     status_repl_ended();
     port_mem.state.phase = PHASE_CODE;
     port_mem.state.sub_phase = SUB_START_MP;
@@ -429,6 +440,9 @@ void port_step_go_idle(void) {
     if (wasm_board_stopped()) {
         return;
     }
+    #if CIRCUITPY_SUPERVISOR
+    autoreload_resume(AUTORELOAD_SUSPEND_REPL);
+    #endif
     status_repl_ended();
     port_mem.state.phase = PHASE_IDLE;
     port_mem.state.sub_phase = 0;
@@ -438,6 +452,9 @@ void port_step_soft_reboot(void) {
     if (wasm_board_stopped()) {
         return;
     }
+    #if CIRCUITPY_SUPERVISOR
+    autoreload_resume(AUTORELOAD_SUSPEND_REPL);
+    #endif
     status_repl_ended();                // (before the cleanup, as main.c's: Ctrl-D at the prompt)
     status_program_ended(MP_OBJ_NULL);  // (a program the host stopped)
     drop_resumable();
@@ -725,6 +742,13 @@ static void core_init(void) {
     wasm_card_relink();
     #endif
 
+    #if CIRCUITPY_WEB_WORKFLOW
+    // As start_mp's first step on a board (with CIRCUITPY mounted, as there): the web workflow told of the VM's start
+    // (supervisor/shared/workflow.c).  It starts once settings.toml has the network and a password; once started, a
+    // reset closes the connection a browser had open, unless a request waits for the VM to end.
+    supervisor_workflow_reset();
+    #endif
+
     // sys.path as CircuitPython's main.c sets it: '', '/', '.frozen', '/lib',
     // so libraries in CIRCUITPY/lib import as they do on a board.
     mp_sys_path = mp_obj_new_list(0, NULL);
@@ -959,8 +983,30 @@ static uint32_t step_init(void) {
     return RC_DONE;
 }
 
+#if CIRCUITPY_SUPERVISOR
+static uint32_t idle_autoreload(void);
+static uint32_t own_rerun(void);
+#endif
+
 static uint32_t step_idle(void) {
     wasm_status_led_step();             // (the end-of-program cycle: main.c's loop while it waits)
+    #if CIRCUITPY_SUPERVISOR
+    if (autoreload_pending()) {
+        return idle_autoreload();
+    }
+    #endif
+    #if CIRCUITPY_WEB_WORKFLOW && CIRCUITPY_SUPERVISOR
+    // A key from the web workflow's serial page while the board waits, as main.c's loop takes any serial key: Ctrl-D
+    // runs the program again, any other key enters the REPL (and is used up).  (The host's own keys are its own.)
+    if (websocket_available()) {
+        if (websocket_read_char() == CHAR_CTRL_D) {
+            supervisor_set_run_reason(RUN_REASON_REPL_RELOAD);
+            return own_rerun();
+        }
+        port_step_start_repl();
+        return RC_YIELD;
+    }
+    #endif
     #if CIRCUITPY_EPAPERDISPLAY
     // As CircuitPython's main.c does while it waits after a program that ended without a deep
     // sleep (maybe_refresh_epaperdisplay): the e-paper display is refreshed to the terminal, so
@@ -1354,25 +1400,129 @@ static void choose_program(void) {
 // reload_on_success or reload_on_error: main.c's loop, without its wait), with what main.c prints (run_code_py's
 // "Code done running.", then the loop's "soft reboot"), or waits (idle) for its host, which prints the end of the
 // program.
+#if CIRCUITPY_SUPERVISOR
+// ── Auto-reload, as CircuitPython's supervisor/shared/reload.c and main.c have it ──
+// A write to CIRCUITPY from inside the board (the web workflow's file API) triggers it.  With auto-reload on and
+// nothing holding it off (the REPL; the web workflow while a file comes in), a running program stops with a reload,
+// and the board waits until CIRCUITPY_AUTORELOAD_DELAY_MS have passed since the last write, then runs the program
+// again.  An idle board (after "Press any key ...") does the same without the stop.  (supervisor.runtime.autoreload
+// is supervisor/port.c's; the hosts' own saves run the program again themselves.)
+static uint32_t _autoreload_suspended;
+static uint32_t _last_autoreload_trigger;
+#ifndef CIRCUITPY_AUTORELOAD_DELAY_MS
+#define CIRCUITPY_AUTORELOAD_DELAY_MS 750   // (py/circuitpy_mpconfig.h's)
+#endif
+
+void autoreload_suspend(uint32_t suspend_reason_mask) {
+    _autoreload_suspended |= suspend_reason_mask;
+}
+
+void autoreload_resume(uint32_t suspend_reason_mask) {
+    _autoreload_suspended &= ~suspend_reason_mask;
+}
+
+bool autoreload_is_suspended(uint32_t suspend_reason_mask) {
+    return (_autoreload_suspended & suspend_reason_mask) != 0;
+}
+
+void autoreload_reset(void) {
+    _last_autoreload_trigger = 0;
+}
+
+bool autoreload_pending(void) {
+    return _last_autoreload_trigger > 0;
+}
+
+bool autoreload_ready(void) {
+    if (_last_autoreload_trigger == 0 || _autoreload_suspended != 0) {
+        return false;
+    }
+    return supervisor_ticks_ms32() - _last_autoreload_trigger > CIRCUITPY_AUTORELOAD_DELAY_MS;
+}
+
+void autoreload_trigger(void) {
+    if (!autoreload_is_enabled() || _autoreload_suspended != 0) {
+        return;
+    }
+    bool reload_initiated = autoreload_pending();
+    _last_autoreload_trigger = supervisor_ticks_ms32();
+    if (_last_autoreload_trigger == 0) {
+        _last_autoreload_trigger = 1;
+    }
+    if (reload_initiated) {
+        return;
+    }
+    if (port_mem.state.phase == PHASE_CODE && port_mem.state.sub_phase == SUB_EXECUTE) {
+        reload_initiate(RUN_REASON_AUTO_RELOAD);    // (the reload exception stops the program)
+    } else {
+        supervisor_set_run_reason(RUN_REASON_AUTO_RELOAD);
+    }
+}
+
+// The board starts again by itself, as main.c's loop does after a reload: "soft reboot", then a fresh VM runs the
+// program again (or the next code file).
+static uint32_t reload_now(void) {
+    mp_printf(&mp_plat_print, "soft reboot\n");
+    _restart = RESTART_NONE;
+    if (_board_run) {
+        apply_situation(_situation);
+    }
+    _situation_pending = false;
+    // (What the run left is let go before its heap goes, as at any program's start: its atexit functions' list
+    // is on that heap.  The reload used to restart the VM first, and freeing that list from the new heap hung
+    // the board: Fruit Jam OS's launcher, which registers one, starting an app.)
+    cleanup_between_runs();
+    vm_restart(false);
+    _waking = false;
+    _rerun = true;
+    port_mem.state.phase = PHASE_CODE;
+    port_mem.state.sub_phase = SUB_START_MP;
+    return RC_YIELD;
+}
+
+// An idle board's auto-reload, as main.c's wait after "Press any key ..." ends: once the delay after the last write has
+// passed, the board's program runs again ("soft reboot"), without its host.  The board's program is the one the host
+// last ran in code.py's place, else code.py's list (main.c's run_code_py) as on a board.  Its end is announced here.
+static uint32_t idle_autoreload(void) {
+    if (!autoreload_ready()) {
+        return RC_DONE;
+    }
+    autoreload_reset();
+    return own_rerun();
+}
+
+// The board runs its program again by itself (an idle board's auto-reload; Ctrl-D from the web workflow's serial
+// page, which no host sees), and announces its end itself.
+static uint32_t own_rerun(void) {
+    if (_base_path[0] == '\0' || is_helper_program(_base_path)) {
+        static const char *const names[] = { "/code.txt", "/code.py", "/main.py", "/main.txt" };
+        strcpy(_base_path, "/code.py");
+        for (size_t i = 0; i < MP_ARRAY_SIZE(names); i++) {
+            if (mp_import_stat(names[i]) == MP_IMPORT_STAT_FILE) {
+                strcpy(_base_path, names[i]);
+                break;
+            }
+        }
+    }
+    strcpy(_code_path, _base_path);
+    _own_run = true;
+    status_repl_ended();
+    return reload_now();
+}
+#endif
+
 static uint32_t end_of_run(void) {
     #if CIRCUITPY_SUPERVISOR
+    if (_restart == RESTART_AUTO_RELOAD) {
+        // As main.c: its words for a program auto-reload stopped, then its loop's wait until the delay after the last
+        // write has passed (no "Press any key" meanwhile), in the code phase still; then the reload (SUB_AUTORELOAD_WAIT).
+        serial_write_compressed(MP_ERROR_TEXT("\nCode stopped by auto-reload. Reloading soon.\n"));
+        port_mem.state.sub_phase = SUB_AUTORELOAD_WAIT;
+        return RC_YIELD;
+    }
     if (_restart != RESTART_NONE) {
         serial_write_compressed(MP_ERROR_TEXT("\nCode done running.\n"));
-        mp_printf(&mp_plat_print, "soft reboot\n");
-        _restart = RESTART_NONE;
-        if (_board_run) {
-            apply_situation(_situation);
-        }
-        _situation_pending = false;
-        // (What the run left is let go before its heap goes, as at any program's start: its atexit functions' list
-        // is on that heap.  The reload used to restart the VM first, and freeing that list from the new heap hung
-        // the board: Fruit Jam OS's launcher, which registers one, starting an app.)
-        cleanup_between_runs();
-        vm_restart(false);
-        _waking = false;
-        _rerun = true;
-        port_mem.state.sub_phase = SUB_START_MP;
-        return RC_YIELD;
+        return reload_now();
     }
     if (_board_run) {
         _situation_pending = true;      // (applied at the host's next start of the board's program, or the REPL)
@@ -1381,6 +1531,12 @@ static uint32_t end_of_run(void) {
     #endif
     status_led_program_ended();
     port_step_go_idle();
+    #if CIRCUITPY_SUPERVISOR
+    if (_own_run) {
+        _own_run = false;
+        cp_announce_end();              // (a run the board started: no host announces it)
+    }
+    #endif
     return RC_DONE;
 }
 
@@ -1499,6 +1655,17 @@ static uint32_t step_code(void) {
             boot_output_end();
         }
     boot_done:
+        #if CIRCUITPY_WEB_WORKFLOW
+        // Once the chip has started and the boot step is done (boot.py or none), as main.c starts the workflows
+        // right after run_boot_py: the web workflow, if settings.toml asks for it.  (A chip reset puts the flag back.)
+        {
+            static bool workflows_started;
+            if (!_boot_pending && !workflows_started) {
+                workflows_started = true;
+                supervisor_workflow_start();
+            }
+        }
+        #endif
         #if WASM_USB_DEVICE
         // The boot step done (boot.py or none): the host enumerates the board now if it hasn't (with no boot.py the
         // program runs in this VM, started before it: usb_hid's devices are on by default).
@@ -1599,7 +1766,8 @@ static uint32_t step_code(void) {
                     // the pins: end_of_run), then a fresh VM runs the program again, or the next code file.
                     status_program_ended(exc);
                     _situation = SUPERVISOR_NEXT_CODE_OPT_NEWLY_SET | SUPERVISOR_NEXT_CODE_OPT_STICKY_ON_RELOAD;
-                    _restart = RESTART_RELOAD;
+                    // (auto-reload's: the board waits out the delay after the last write first, as main.c's loop)
+                    _restart = supervisor_get_run_reason() == RUN_REASON_AUTO_RELOAD ? RESTART_AUTO_RELOAD : RESTART_RELOAD;
                     _code_state = NULL;
                     wasm_vm_set_top(NULL);
                     port_mem.state.sub_phase = SUB_CLEANUP;
@@ -1801,6 +1969,9 @@ static uint32_t step_code(void) {
         unmount_heap_mounts();
         filesystem_flush();
         wasm_card_export();
+        #if CIRCUITPY_WEB_WORKFLOW
+        supervisor_workflow_reset();    // (cleanup_after_vm's last step: the workflows told the VM has ended)
+        #endif
         // As a board's serial, whose print waits for USB to take the bytes: all of the program's output is out
         // before it ends.  What the ring couldn't take in the last frame is in the spill (port/serial.c), moved
         // into the ring each frame; until the host has read it, the program hasn't ended (a long final burst was
@@ -1810,6 +1981,15 @@ static uint32_t step_code(void) {
             return RC_YIELD;
         }
         return end_of_run();
+
+    #if CIRCUITPY_SUPERVISOR
+    case SUB_AUTORELOAD_WAIT:
+        if (!autoreload_ready()) {
+            return RC_DONE;             // (waiting, as main.c's loop: nothing to do until the next frame)
+        }
+        autoreload_reset();             // (a write after this starts another wait)
+        return reload_now();
+    #endif
 
     case SUB_FLUSH_OUTPUT:
         serial_tx_flush_pending();
@@ -1855,6 +2035,9 @@ static uint32_t step_repl(void) {
         mp_pystack_init(_vm_pystack, _vm_pystack + _vm_pystack_size);
         #endif
         status_repl_started();
+        #if CIRCUITPY_SUPERVISOR
+        autoreload_suspend(AUTORELOAD_SUSPEND_REPL);    // (main.c's run_repl: no auto-reload at the prompt)
+        #endif
         pyexec_event_repl_init();
         _repl_initialized = true;
     }
@@ -1887,6 +2070,9 @@ static uint32_t step_repl(void) {
     }
 
     while (serial_bytes_available()) {
+        #if CIRCUITPY_WEB_WORKFLOW && CIRCUITPY_SUPERVISOR
+        bool from_web = websocket_available();     // (serial_read takes the web workflow's keys first)
+        #endif
         int c = serial_read();
         pyexec_mode_kind_t mode = pyexec_mode_kind;
         int ret = pyexec_event_repl_process_char(c);
@@ -1896,6 +2082,14 @@ static uint32_t step_repl(void) {
         if (ret & PYEXEC_FORCED_EXIT) {
             _repl_initialized = false;
             port_step_soft_reboot();
+            #if CIRCUITPY_WEB_WORKFLOW && CIRCUITPY_SUPERVISOR
+            if (from_web) {
+                // Ctrl-D from the web workflow's serial page: main.c's soft reboot, then the program, by the board
+                // itself (the host runs it again after its own Ctrl-D).
+                supervisor_set_run_reason(RUN_REASON_REPL_RELOAD);
+                return own_rerun();
+            }
+            #endif
             return RC_DONE;
         }
         if (_repl_busy) {
@@ -1909,6 +2103,9 @@ static uint32_t step_repl(void) {
 // ── Main dispatch ──
 
 uint32_t port_step(void) {
+    // Ctrl-C is the interrupt character while Python runs, as pyexec makes it for code.py and each REPL statement (-1
+    // otherwise, so it's a key): the web workflow's serial page and a USB keyboard compare what they get with it.
+    mp_hal_set_interrupt_char(port_python_running() ? CHAR_CTRL_C : -1);
     // The VM first, whatever phase the host has asked for.  cp_exec and cp_start_repl set the
     // phase; when they came before the first frame (a page that starts its program as soon as
     // the board is made, on a slow computer), PHASE_INIT's step never ran, and Python started

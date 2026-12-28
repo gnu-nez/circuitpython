@@ -83,6 +83,10 @@ export class NetworkBridge {
         this._handles = new Map();
     }
 
+    // The backend; one that brings connections to the board (the relay's forwarded ports) is told of this bridge.
+    get backend() { return this._backend; }
+    set backend(b) { this._backend = b; b?.attach?.(this); }
+
     log(line) {
         const text = `[net] ${line}`;
         this.logLines.push({ t: new Date().toISOString(), text });
@@ -246,14 +250,20 @@ export class NetworkBridge {
      * would (the page, MCP, a test): null if nothing listens there (refused).  The visitor sends
      * (send(text or bytes)), reads what came back (text(), bytes()), and response(timeoutMs) waits
      * until the program closes the connection, or an HTTP reply is complete by its Content-Length.
+     * A stream instead (a real browser's connection, forwarded from a port on this computer:
+     * js/net/forward.mjs, tools/netrelay.mjs): onData(bytes) gets what the program sends as it
+     * sends it (then nothing is kept for bytes()), onClose() its close.
      */
-    visit(port, { from = '192.168.4.10' } = {}) {
+    visit(port, { from = '192.168.4.10', onData = null, onClose = null } = {}) {
         const listener = [...this._handles.values()].find((h) => h.kind === 'listen' && h.port === port);
         if (!listener) { this.log(`visit port ${port}: refused (nothing listens there)`); return null; }
         const id = this._next++, chunks = [];
         let closed = false;
         const h = { kind: 'tcp', host: from, port, inbound: true, state: STATE.OPEN, error: 0, inbox: [], rx: 0, tx: 0,
-            conn: { write: (bytes) => { chunks.push(bytes.slice()); }, close: () => { closed = true; } } };
+            conn: {
+                write: (bytes) => { if (onData) onData(bytes.slice()); else chunks.push(bytes.slice()); },
+                close: () => { if (!closed) { closed = true; onClose?.(); } },
+            } };
         this._handles.set(id, h);
         listener.queue.push(id);
         this.log(`visit port ${port} from ${from}`);
