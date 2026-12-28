@@ -3,7 +3,7 @@
 # (update-500, Node 22 and Node 26; 2026-12-19), three by hand: the MagTag's three panels (174, which those logs gave
 # to the line after it, MagTag test_speaker: 2, timed here), and the synthio test at Node 22's 6 (its Node 26 time,
 # 250, came from the console backpressure under JSPI, fixed with this table); the Raspberry Pi Pico 2's suite (added
-# 2026-12-27) as the Pico 2 W's.  Refresh from a run's journals:
+# 2026-12-27) as the Pico 2 W's, and the status bar test (the same day) estimated.  Refresh from a run's journals:
 #   python3 tools/test_times.py test-results*/*.tsv > tools/test_times.txt
 Bluetooth between boards	1
 CI's list of files no build reads	2
@@ -128,6 +128,7 @@ the pin tables up to date	1
 the settings stamp covers the per-object flags	2
 the stand-ins' replies, for the fields each guide reads	1
 the status LED, as CircuitPython's: each board's, its cycles, the window, the REPL	29
+the status bar on a screen: Done.. after a program, REPL.. at the prompt	8
 usb_audio on the Bluefruit: enable's rules, the host's rate, microphone and speaker	3
 usb_audio on the Pico 2 W (RP2)	3
 usb_audio: the CPB Morse guide, as published and corrected	11

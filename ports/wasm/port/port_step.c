@@ -259,6 +259,107 @@ static void reset_run_pins(void) {
     release_unclaimed_pin_roles();
 }
 
+// ── The status bar's text ──
+// CircuitPython's own status bar (supervisor/shared/status_bar.c) asks what the board is doing: main.c's
+// supervisor_execution_status(), here from what the port runs.  The file running ("code.py", "boot.py", a next code
+// file as it was set), "REPL" at the prompt, else, as a program ends, the line, file and type of the exception that
+// ended it, or "Done".  Updated when main.c updates it: as a program starts and ends, and as the REPL starts and
+// ends.  The hosts' helper programs ("/." and "/__") aren't the board's: they leave it alone.
+#if CIRCUITPY_STATUS_BAR
+static const char *_status_file;            // NULL: nothing running
+static char _status_file_name[64];
+static bool _status_program;                // a program of the board's is running
+static int _status_exception_line;          // > 0 only while the program's end is shown
+static char _status_exception_file[33];     // (pyexec_result_t's 32 characters)
+static qstr _status_exception_type;
+static const char _status_repl[] = "REPL";
+
+void supervisor_execution_status(void) {
+    if (_status_file != NULL) {
+        serial_write(_status_file);
+    } else if (_status_exception_line > 0) {
+        mp_printf(&mp_plat_print, "%d@%s %q", _status_exception_line, _status_exception_file, _status_exception_type);
+    } else {
+        serial_write_compressed(MP_ERROR_TEXT("Done"));
+    }
+}
+
+// The board's program, boot.py or a next code file starts.  main.c names the board's own as its list does
+// ("code.py") and a next code file as it was set.
+static void status_program_started(const char *path) {
+    if (strncmp(path, "/.", 2) == 0 || strncmp(path, "/__", 3) == 0) {
+        return;
+    }
+    static const char *const own[] = { "/code.txt", "/code.py", "/main.py", "/main.txt", "/boot.py", "/boot.txt" };
+    const char *name = path;
+    for (size_t i = 0; i < MP_ARRAY_SIZE(own); i++) {
+        if (strcmp(path, own[i]) == 0) {
+            name = path + 1;
+        }
+    }
+    strncpy(_status_file_name, name, sizeof(_status_file_name) - 1);
+    _status_file_name[sizeof(_status_file_name) - 1] = '\0';
+    _status_file = _status_file_name;
+    _status_program = true;
+    supervisor_status_bar_update();
+}
+
+// It ended, before its cleanup (main.c's run_code_py): exc what ended it, or MP_OBJ_NULL.  An exception pyexec
+// counts as unhandled (PYEXEC_UNHANDLED_EXCEPTION: not SystemExit, a reload or a deep sleep's request) shows its
+// line, file and type until the next update, which says "Done" (main.c clears the exception at the cleanup).
+static void status_program_ended(mp_obj_t exc) {
+    if (!_status_program) {
+        return;
+    }
+    _status_program = false;
+    _status_file = NULL;
+    _status_exception_line = 0;
+    if (exc != MP_OBJ_NULL && mp_obj_is_exception_instance(exc)) {
+        const mp_obj_type_t *type = mp_obj_get_type(exc);
+        bool unhandled = !mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(type), MP_OBJ_FROM_PTR(&mp_type_SystemExit));
+        #if CIRCUITPY_SUPERVISOR
+        unhandled = unhandled && type != &mp_type_ReloadException;
+        #endif
+        #if CIRCUITPY_ALARM
+        unhandled = unhandled && type != &mp_type_DeepSleepRequest;
+        #endif
+        size_t n, *values;
+        mp_obj_exception_get_traceback(exc, &n, &values);
+        if (unhandled && values != NULL) {
+            _status_exception_line = values[1];
+            strncpy(_status_exception_file, qstr_str(values[0]), sizeof(_status_exception_file) - 1);
+            _status_exception_file[sizeof(_status_exception_file) - 1] = '\0';
+            _status_exception_type = type->name;
+        }
+    }
+    supervisor_status_bar_update();
+    _status_exception_line = 0;
+}
+
+static void status_repl_started(void) {
+    _status_file = _status_repl;
+    supervisor_status_bar_update();
+}
+
+static void status_repl_ended(void) {
+    if (_status_file == _status_repl) {
+        _status_file = NULL;
+        supervisor_status_bar_update();
+    }
+}
+#else
+static void status_program_started(const char *path) {
+    (void)path;
+}
+static void status_program_ended(mp_obj_t exc) {
+    (void)exc;
+}
+static void status_repl_started(void) {
+}
+static void status_repl_ended(void) {
+}
+#endif
+
 // ── Phase transitions ──
 
 // (Once an error that nothing handled has stopped the board, port/main.c, nothing changes its
@@ -267,6 +368,7 @@ void port_step_start_code(void) {
     if (wasm_board_stopped()) {
         return;
     }
+    status_repl_ended();
     port_mem.state.phase = PHASE_CODE;
     port_mem.state.sub_phase = SUB_START_MP;
 }
@@ -285,6 +387,7 @@ void port_step_go_idle(void) {
     if (wasm_board_stopped()) {
         return;
     }
+    status_repl_ended();
     port_mem.state.phase = PHASE_IDLE;
     port_mem.state.sub_phase = 0;
 }
@@ -293,6 +396,8 @@ void port_step_soft_reboot(void) {
     if (wasm_board_stopped()) {
         return;
     }
+    status_repl_ended();                // (before the cleanup, as main.c's: Ctrl-D at the prompt)
+    status_program_ended(MP_OBJ_NULL);  // (a program the host stopped)
     drop_resumable();
     #if CIRCUITPY_DISPLAYIO
     displays_vm_stop();                 // (before the pins: a display that's kept keeps its own)
@@ -542,8 +647,14 @@ static void core_init(void) {
     #endif
 
     #if CIRCUITPY_STATUS_BAR
-    supervisor_status_bar_init();
-    supervisor_status_bar_start();
+    // Once, at power-on, as main.c's: supervisor.status_bar's console and display on (what boot.py sets reaches
+    // code.py), and the bar's first text.
+    static bool status_bar_set_up;
+    if (!status_bar_set_up) {
+        status_bar_set_up = true;
+        supervisor_status_bar_init();
+        supervisor_status_bar_start();
+    }
     #endif
 
     // CIRCUITPY as on a board: CircuitPython's own FAT filesystem on its flash (here RAM:
@@ -1295,6 +1406,7 @@ static uint32_t step_code(void) {
                 if (boot != NULL) {
                     _has_run = true;
                     _vm_ran_program = true;
+                    status_program_started("/boot.py");
                     start_resumable(boot);
                     port_mem.state.sub_phase = SUB_BOOT_PY;
                     return RC_YIELD;
@@ -1345,6 +1457,7 @@ static uint32_t step_code(void) {
             return RC_DONE;
         }
         wasm_vm_set_top(_code_state);   // frames chained to this one may pause
+        status_program_started(_code_path);
         port_mem.state.sub_phase = SUB_EXECUTE;
         return RC_YIELD;
 
@@ -1389,6 +1502,7 @@ static uint32_t step_code(void) {
                 if (mp_obj_get_type(exc) == &mp_type_ReloadException) {
                     // supervisor.reload(): the program's end and its cleanup, as main.c's (atexit, the displays,
                     // the pins: end_of_run), then a fresh VM runs the program again, or the next code file.
+                    status_program_ended(exc);
                     _situation = SUPERVISOR_NEXT_CODE_OPT_NEWLY_SET | SUPERVISOR_NEXT_CODE_OPT_STICKY_ON_RELOAD;
                     _restart = RESTART_RELOAD;
                     _code_state = NULL;
@@ -1415,6 +1529,7 @@ static uint32_t step_code(void) {
                     // the console doesn't show (the page's status, MCP's state).
                     // Then, over USB, what CircuitPython prints; on battery the
                     // chip really sleeps and says nothing.
+                    status_program_ended(exc);
                     char alarms[160];
                     mp_printf(&mp_plat_print, "\x1b]cpwasm;deep-sleep;%s\x1b\\",
                         wasm_alarm_describe(alarms, sizeof(alarms)));
@@ -1444,10 +1559,12 @@ static uint32_t step_code(void) {
                     mp_obj_print_exception(&mp_plat_print, exc);
                     _status_exception = true;   // (pyexec.c: unhandled, Ctrl-C's included; SystemExit isn't)
                 }
+                status_program_ended(exc);
             }
             #if CIRCUITPY_SUPERVISOR
             else {
                 // It ran to its end: a success for the next code file's rules.
+                status_program_ended(MP_OBJ_NULL);
                 _situation = SUPERVISOR_NEXT_CODE_OPT_NEWLY_SET | SUPERVISOR_NEXT_CODE_OPT_STICKY_ON_SUCCESS;
                 if (_run_options & SUPERVISOR_NEXT_CODE_OPT_RELOAD_ON_SUCCESS) {
                     _restart = RESTART_AT_ONCE;
@@ -1465,6 +1582,7 @@ static uint32_t step_code(void) {
         if (!run_resumable(&exc)) {
             return RC_YIELD;
         }
+        status_program_ended(exc);
         if (exc != MP_OBJ_NULL && !mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
             MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
             mp_obj_print_exception(&mp_plat_print, exc);
@@ -1640,6 +1758,7 @@ static uint32_t step_repl(void) {
         // a statement that was dropped while paused (a soft reboot) go.
         mp_pystack_init(_vm_pystack, _vm_pystack + _vm_pystack_size);
         #endif
+        status_repl_started();
         pyexec_event_repl_init();
         _repl_initialized = true;
     }

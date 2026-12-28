@@ -89,7 +89,7 @@ SRC_C += $(SRC_DISPLAYIO)
 # ── Port-specific display files ──
 SRC_C += \
 	supervisor/shared/display.c \
-	supervisor/status_bar.c \
+	supervisor/shared/status_bar.c \
 	common-hal/displayio/__init__.c
 
 # The generic board's display, a framebuffer the page draws (board_display.c's

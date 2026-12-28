@@ -59,24 +59,6 @@ void assert_heap_ok(void) {}
 MP_WEAK void board_deinit(void) {
 }
 
-// ── Supervisor execution status ──
-// WHO: supervisor/status_bar.c
-// WHAT: Renders the current execution state into the status bar
-// Reads from port_step_phase() (the lifecycle state machine).
-
-#include "supervisor/shared/serial.h"
-#include "port/port_step.h"
-
-void supervisor_execution_status(void) {
-    switch (port_step_phase()) {
-        case PHASE_INIT:     serial_write("init");    break;
-        case PHASE_IDLE:     serial_write("idle");    break;
-        case PHASE_CODE:     serial_write("code.py"); break;
-        case PHASE_REPL:     serial_write("REPL");    break;
-        default:             serial_write("???");     break;
-    }
-}
-
 // ── Autoreload stub ──
 // WHO: displayio_background, supervisor main loop
 // WHAT: Checks if autoreload has been triggered and is ready to execute
