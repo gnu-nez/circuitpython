@@ -9,6 +9,13 @@
 // as on a board.  The hosts used to print the end lines themselves, to the console only, and none printed the first
 // or the auto-reload line.  The real Galactic's matrix, 8 characters wide, showed the last of them wrapped, "eload.",
 // its "l" between the logo and the bar; the PyPortal Titano's screen shows them whole.
+// The rest of main.c's bar, read from the titles the console gets (the same update writes the screen's): a program that
+// doesn't compile shows "2@code.py SyntaxError", its traceback naming "code.py" as main.c runs it (the port compiled
+// it as "/code.py"); boot.py runs with the bar suspended, so "boot.py" never shows; the raw REPL (Ctrl-A) runs
+// suspended after the friendly REPL's "Done", and Ctrl-B brings back "REPL"; safemode.py shows as any program does,
+// with "safemode.py output:".  In safe mode main.c doesn't turn auto-reload on, and prints the reason after the
+// auto-reload line, once the board waits.  The port showed boot.py and the raw REPL on the bar, "Done" after a
+// syntax error, "Auto-reload is on." in safe mode, and the reason as the run started.
 //   node sim_tests/supervisor/test_status_bar.mjs        (from ports/wasm; the Galactic Unicorn built; the Titano too, or
 //                                                         its part is skipped)
 import { Simulator, findBuild } from '../../mcp/simulator.mjs';
@@ -18,6 +25,9 @@ import path from 'node:path';
 
 const END = '\nCode done running.\nAuto-reload is on. Simply save files over USB to run them or enter REPL to disable.\n'
     + '\nPress any key to enter the REPL. Use CTRL-D to reload.\n';
+
+// A title's text without the snake and the version: "Done", "code.py", "2@code.py SyntaxError".
+const text = (t) => t.replace(/^\u{1F40D}/u, '').replace(/ \S+$/, '');
 
 let failed = 0;
 const check = (ok, what, got = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log('   got:', JSON.stringify(got).slice(0, 700)); } };
@@ -60,7 +70,73 @@ await sim.waitFor({ timeoutMs: 15000, minMs: 20, until: () => /bar: '/.test(sim.
 const repl = (sim.log.slice(from).match(/bar: '([^']*)'/) || [])[1];
 check(repl === 'REPL..', `at the REPL the bar reads "${repl}" (REPL, then the version cut to its two dots)`, sim.log.slice(from));
 
+// The raw REPL: Ctrl-A ends the friendly REPL ("Done") and suspends the bar; a statement leaves it; Ctrl-B, "REPL".
+{
+    const n0 = sim.titles.length;
+    const at = sim.log.length;
+    sim.typeInput('\x01');
+    await sim.waitFor({ timeoutMs: 10000, minMs: 20, until: () => /raw REPL; CTRL-B to exit\n>$/.test(sim.log.slice(at)) });
+    const a = sim.titles.slice(n0).map(text);
+    check(a.join() === 'Done', `Ctrl-A: the bar says "Done" as the friendly REPL ends (titles ${JSON.stringify(a)})`, a);
+    const n1 = sim.titles.length;
+    sim.typeInput('print(1)\x04');
+    await sim.waitFor({ timeoutMs: 10000, minMs: 20, until: () => /OK1\n\x04\x04>$/.test(sim.log.slice(at)) });
+    await pause(200);
+    check(sim.titles.length === n1, 'a statement in the raw REPL: no update while the bar is suspended', sim.titles.slice(n1));
+    const at2 = sim.log.length;
+    sim.typeInput('\x02');
+    await sim.waitFor({ timeoutMs: 10000, minMs: 20, until: () => />>> $/.test(sim.log.slice(at2)) });
+    const b = sim.titles.slice(n1).map(text);
+    check(b.join() === 'REPL', `Ctrl-B: back at the friendly prompt, "REPL" (titles ${JSON.stringify(b)})`, b);
+}
+
 sim.close();
+
+// One drive's run on the Galactic: its console (all of it, across a reset) and the titles' text.
+async function runOn(files, until) {
+    const d = tempDir('statusbar-run-');
+    for (const [n, c] of Object.entries(files)) writeFileSync(path.join(d, n), c);
+    const s = new Simulator({ board: 'pimoroni_galactic_unicorn', drive: d });
+    await s.start();
+    s.runFile('/code.py');
+    await s.waitFor({ timeoutMs: 30000, minMs: 20, until: () => until.test(s.readConsole({ all: true })) });
+    await pause(300);
+    const out = s.readConsole({ all: true });
+    const titles = s.titles.map(text);
+    s.close();
+    return { out, titles };
+}
+
+// A program that doesn't compile.
+{
+    const { out, titles } = await runOn({ 'code.py': 'print("ok"\n' }, /Press any key/);
+    check(out.startsWith('code.py output:\nTraceback (most recent call last):\n  File "code.py", line 2\nSyntaxError: invalid syntax\n'),
+        'a program that doesn\'t compile: its traceback names "code.py"', out);
+    check(titles.at(-2) === 'code.py' && titles.at(-1) === '2@code.py SyntaxError',
+        `... and the bar shows "code.py", then "2@code.py SyntaxError" (titles ${JSON.stringify(titles)})`, titles);
+}
+
+// boot.py: its output on the console, never on the bar.
+{
+    const { out, titles } = await runOn({ 'boot.py': 'print("boot ran")\n', 'code.py': 'print("code ran")\n' }, /Press any key/);
+    check(out.startsWith('boot.py output:\nboot ran\ncode.py output:\ncode ran\n'), 'boot.py, then code.py, each with its output line', out);
+    check(!titles.some((t) => t.includes('boot.py')) && titles.includes('code.py'),
+        `the bar never shows boot.py, then shows code.py (titles ${JSON.stringify(titles)})`, titles);
+}
+
+// Safe mode: safemode.py as a program, then the end lines with auto-reload off and the reason.
+{
+    const ask = 'import microcontroller\nmicrocontroller.on_next_reset(microcontroller.RunMode.SAFE_MODE)\nmicrocontroller.reset()\n';
+    const { out, titles } = await runOn({ 'code.py': ask, 'safemode.py': 'import supervisor\nprint("reason", supervisor.runtime.safe_mode_reason)\n' },
+        /safe mode because[\s\S]*Press any key/);
+    const tail = 'safemode.py output:\nreason supervisor.SafeModeReason.PROGRAMMATIC\nAuto-reload is off.\n'
+        + 'Running in safe mode! Not running saved code.\n\nYou are in safe mode because:\n'
+        + 'The `microcontroller` module was used to boot into safe mode.\nPress reset to exit safe mode.\n'
+        + '\nPress any key to enter the REPL. Use CTRL-D to reload.\n';
+    check(out.endsWith(tail) && !out.includes('Code done running.'),
+        'safe mode: "safemode.py output:", then "Auto-reload is off.", the reason, and the prompt, with no "Code done running."', out);
+    check(titles.includes('safemode.py'), `safemode.py on the bar while it runs (titles ${JSON.stringify(titles)})`, titles);
+}
 
 // A program that turns auto-reload off: "Auto-reload is off." (supervisor.runtime.autoreload, as main.c reads it).
 {

@@ -39,6 +39,7 @@
 
 #if WASM_DEBUGGER
 #include "py/profile.h"
+#include "supervisor/compile.h"
 
 
 #define MAX_BREAKPOINTS 64
@@ -228,13 +229,28 @@ static void out_repr(mp_obj_t obj) {
     vstr_clear(&vstr);
 }
 
+// A file as the hosts name it: the drive's path.  The board's own programs are compiled by their lists' names, as
+// main.c's ("code.py" in tracebacks: cp_program_name), and given back with their "/".
+static const char *host_file(const char *compiled, char *buf, size_t size) {
+    if (compiled[0] != '/' && strlen(compiled) + 2 <= size) {
+        buf[0] = '/';
+        strcpy(buf + 1, compiled);
+        if (strcmp(cp_program_name(buf), compiled) == 0) {
+            return buf;
+        }
+    }
+    return compiled;
+}
+
 static void out_frame(mp_code_state_t *cs) {
     qstr file, name;
     size_t line;
     frame_info(cs, &file, &name, &line);
     char num[24];
+    char path[24];
+    const char *shown = host_file(qstr_str(file), path, sizeof(path));
     out_str("{\"file\":");
-    out_json_string(qstr_str(file), strlen(qstr_str(file)));
+    out_json_string(shown, strlen(shown));
     out_str(",\"function\":");
     out_json_string(qstr_str(name), strlen(qstr_str(name)));
     snprintf(num, sizeof(num), ",\"line\":%u", (unsigned)line);
@@ -321,7 +337,12 @@ void dbg_set_breakpoints(const char *text, uint32_t len) {
             }
         }
         if (colon) {
-            bps[n_bps].file = qstr_from_strn(p, colon - p);
+            // ("/code.py" from the hosts is compiled as "code.py": cp_program_name)
+            char path[64];
+            size_t n = MIN((size_t)(colon - p), sizeof(path) - 1);
+            memcpy(path, p, n);
+            path[n] = '\0';
+            bps[n_bps].file = qstr_from_str(cp_program_name(path));
             bps[n_bps].line = strtoul(colon + 1, NULL, 10);
             n_bps++;
         }

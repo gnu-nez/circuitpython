@@ -128,7 +128,7 @@ the pin tables up to date	1
 the settings stamp covers the per-object flags	2
 the stand-ins' replies, for the fields each guide reads	1
 the status LED, as CircuitPython's: each board's, its cycles, the window, the REPL	29
-the status bar and the lines around a program, on the console and a screen	12
+the status bar (programs, boot.py, the raw REPL, safe mode) and the lines around a program, on the console and a screen	12
 usb_audio on the Bluefruit: enable's rules, the host's rate, microphone and speaker	3
 usb_audio on the Pico 2 W (RP2)	3
 usb_audio: the CPB Morse guide, as published and corrected	11

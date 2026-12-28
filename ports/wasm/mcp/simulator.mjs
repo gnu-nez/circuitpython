@@ -121,6 +121,7 @@ export class Simulator {
         this.pose = new BoardPose();
         this.log = '';
         this._osc = new OscFilter();        // (the escape sequences that aren't text, even in two pieces: js/osc.mjs)
+        this.titles = [];                   // the status bar's titles as the console got them, the last 50
         // The console's writes: the host's own lines ([net] ..., announcements) after what the program has printed,
         // never inside a line of it (js/console-lines.mjs).
         this._lines = new ConsoleLines((text) => this._append(text), () => this._serial && this._drain());
@@ -430,6 +431,10 @@ export class Simulator {
         const { text: shown, sequences } = this._osc.feed(text);
         for (const q of sequences) {
             if (q.startsWith('cpwasm;deep-sleep;')) this._sleepingFor = q.slice('cpwasm;deep-sleep;'.length);
+            else if (q.startsWith('0;')) {
+                this.titles.push(q.slice(2));
+                if (this.titles.length > 50) this.titles.shift();
+            }
         }
         const clean = shown.replace(/\r/g, '');
         this.log += clean;

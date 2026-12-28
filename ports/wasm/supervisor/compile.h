@@ -23,3 +23,7 @@ mp_code_state_t *cp_compile_str(const char *src, size_t len,
 // Compile a .py file to a ready-to-run code_state on pystack.
 // Returns NULL on error (already printed).
 mp_code_state_t *cp_compile_file(const char *path);
+// What stopped cp_compile_file's last compile (a SyntaxError, say), or MP_OBJ_NULL: until the next compile.
+extern mp_obj_t cp_compile_error;
+// A program's name as main.c gives it ("code.py" for /code.py; a next code file as it was set).
+const char *cp_program_name(const char *path);

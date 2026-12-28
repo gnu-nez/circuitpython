@@ -357,7 +357,7 @@ if has pyportal; then
 fi
 has titano   && suite "PyPortal Titano" sim_tests/run_all.sh build-adafruit_pyportal_titano-browser sim_tests/boards/adafruit_pyportal_titano
 has galactic && suite "Galactic Unicorn" sim_tests/run_all.sh build-pimoroni_galactic_unicorn-browser sim_tests/boards/pimoroni_galactic_unicorn
-has galactic && node_test "the status bar and the lines around a program, on the console and a screen" sim_tests/supervisor/test_status_bar.mjs
+has galactic && node_test "the status bar (programs, boot.py, the raw REPL, safe mode) and the lines around a program, on the console and a screen" sim_tests/supervisor/test_status_bar.mjs
 has cosmic   && suite "Cosmic Unicorn" sim_tests/run_all.sh build-pimoroni_cosmic_unicorn-browser sim_tests/boards/pimoroni_cosmic_unicorn
 has stellar  && suite "Stellar Unicorn" sim_tests/run_all.sh build-pimoroni_stellar_unicorn-browser sim_tests/boards/pimoroni_stellar_unicorn
 has pico2w   && suite "Raspberry Pi Pico 2 W" sim_tests/run_all.sh build-raspberry_pi_pico2_w-browser sim_tests/boards/raspberry_pi_pico2_w

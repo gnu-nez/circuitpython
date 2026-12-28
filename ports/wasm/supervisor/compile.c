@@ -87,13 +87,31 @@ mp_code_state_t *cp_compile_str(const char *src, size_t len,
     return cs;
 }
 
+mp_obj_t cp_compile_error;
+
+// A program's name as main.c gives it: the board's own files by their lists' names, run from "/" ("code.py", which
+// tracebacks, "code.py output:" and the status bar show), anything else (a next code file) as it was set.
+const char *cp_program_name(const char *path) {
+    static const char *const own[] = {
+        "/code.txt", "/code.py", "/main.py", "/main.txt", "/boot.py", "/boot.txt", "/safemode.txt", "/safemode.py",
+    };
+    for (size_t i = 0; i < MP_ARRAY_SIZE(own); i++) {
+        if (strcmp(path, own[i]) == 0) {
+            return path + 1;
+        }
+    }
+    return path;
+}
+
 mp_code_state_t *cp_compile_file(const char *path) {
     mp_obj_t module_fun = MP_OBJ_NULL;
+    cp_compile_error = MP_OBJ_NULL;
 
     nlr_buf_t nlr;
     if (nlr_push(&nlr) == 0) {
         bool directives = false;
         mp_lexer_t *lex = wasm_lexer_for_file(qstr_from_str(path), &directives);
+        lex->source_name = qstr_from_str(cp_program_name(path));    // (the file is read by its path)
         qstr source_name = lex->source_name;
         if (directives) {
             mp_store_global(MP_QSTR___logic__, MP_OBJ_FROM_PTR(&wasm_logic_obj));
@@ -113,7 +131,8 @@ mp_code_state_t *cp_compile_file(const char *path) {
         module_fun = mp_compile(&parse_tree, source_name, false);
         nlr_pop();
     } else {
-        mp_obj_print_exception(&mp_plat_print, MP_OBJ_FROM_PTR(nlr.ret_val));
+        cp_compile_error = MP_OBJ_FROM_PTR(nlr.ret_val);
+        mp_obj_print_exception(&mp_plat_print, cp_compile_error);
         return NULL;
     }
 

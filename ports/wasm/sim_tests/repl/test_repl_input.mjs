@@ -190,7 +190,7 @@ check(/42\n>>>/.test(sim.readConsole()), 'paste mode (Ctrl-E ... Ctrl-D) runs th
     type('\x03');
     const atSleep = await within(/interrupted at the sleep\nName\? $/, from); await wait(300);
     type('\x03');
-    const atInput = await within(/File "\/code.py", line 7, in <module>\nKeyboardInterrupt: \n[\s\S]*Code done/, from);
+    const atInput = await within(/File "code.py", line 7, in <module>\nKeyboardInterrupt: \n[\s\S]*Code done/, from);
     from = sim.log.length;
     sim.replLine('import time; time.sleep(30)'); await wait(300);
     type('\x03');

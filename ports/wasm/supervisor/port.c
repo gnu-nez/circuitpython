@@ -147,7 +147,8 @@ void reload_initiate(supervisor_run_reason_t run_reason) {
 }
 
 // supervisor.runtime.autoreload: kept as a setting.  (The browser host's own
-// file-change reload doesn't consult it yet.)
+// file-change reload doesn't consult it yet.)  On at power-on, as main.c turns it on; off when the board starts in
+// safe mode (port/port_step.c's safe_mode_start).
 static bool _autoreload = true;
 void autoreload_enable(void) { _autoreload = true; }
 void autoreload_disable(void) { _autoreload = false; }

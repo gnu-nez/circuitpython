@@ -259,24 +259,13 @@ static void reset_run_pins(void) {
     release_unclaimed_pin_roles();
 }
 
-// A program's name as main.c prints it ("code.py output:") and the status bar shows it: the board's own and boot.py as
-// its lists name them ("code.py"), a next code file as it was set.
-static const char *program_name(const char *path) {
-    static const char *const own[] = { "/code.txt", "/code.py", "/main.py", "/main.txt", "/boot.py", "/boot.txt" };
-    for (size_t i = 0; i < MP_ARRAY_SIZE(own); i++) {
-        if (strcmp(path, own[i]) == 0) {
-            return path + 1;
-        }
-    }
-    return path;
-}
-
 // ── The status bar's text ──
 // CircuitPython's own status bar (supervisor/shared/status_bar.c) asks what the board is doing: main.c's
-// supervisor_execution_status(), here from what the port runs.  The file running ("code.py", "boot.py", a next code
-// file as it was set), "REPL" at the prompt, else, as a program ends, the line, file and type of the exception that
-// ended it, or "Done".  Updated when main.c updates it: as a program starts and ends, and as the REPL starts and
-// ends.  The hosts' helper programs ("/." and "/__") aren't the board's: they leave it alone.
+// supervisor_execution_status(), here from what the port runs.  The file running ("code.py", "safemode.py", a next
+// code file as it was set), "REPL" at the prompt, else, as a program ends, the line, file and type of the exception
+// that ended it, or "Done".  Updated when main.c updates it: as a program starts and ends, and as the REPL starts and
+// ends; suspended while boot.py and the raw REPL run.  The hosts' helper programs ("/." and "/__") aren't the
+// board's: they leave it alone.
 #if CIRCUITPY_STATUS_BAR
 static const char *_status_file;            // NULL: nothing running
 static char _status_file_name[64];
@@ -296,13 +285,13 @@ void supervisor_execution_status(void) {
     }
 }
 
-// The board's program, boot.py or a next code file starts.  main.c names the board's own as its list does
+// The board's program, safemode.py or a next code file starts.  main.c names the board's own as its list does
 // ("code.py") and a next code file as it was set.
 static void status_program_started(const char *path) {
     if (strncmp(path, "/.", 2) == 0 || strncmp(path, "/__", 3) == 0) {
         return;
     }
-    strncpy(_status_file_name, program_name(path), sizeof(_status_file_name) - 1);
+    strncpy(_status_file_name, cp_program_name(path), sizeof(_status_file_name) - 1);
     _status_file_name[sizeof(_status_file_name) - 1] = '\0';
     _status_file = _status_file_name;
     _status_program = true;
@@ -341,15 +330,57 @@ static void status_program_ended(mp_obj_t exc) {
     _status_exception_line = 0;
 }
 
+// boot.py: main.c suspends the bar while boot_out.txt is written (no "boot.py" on it), and its resume asks for an
+// update, which says "Done" until code.py starts.
+static bool _status_boot;
+
+static void status_boot_started(void) {
+    _status_boot = true;
+    supervisor_status_bar_suspend();
+}
+
+static void status_boot_ended(void) {
+    if (_status_boot) {
+        _status_boot = false;
+        supervisor_status_bar_resume();
+    }
+}
+
+// The REPL: "REPL" at the friendly prompt.  main.c runs the raw REPL (Ctrl-A) with the bar suspended, after the
+// friendly REPL's end ("Done"), and resumes it when the raw REPL returns.
+static bool _status_raw;
+
 static void status_repl_started(void) {
+    if (pyexec_mode_kind == PYEXEC_MODE_RAW_REPL) {
+        _status_raw = true;
+        supervisor_status_bar_suspend();
+        return;
+    }
     _status_file = _status_repl;
     supervisor_status_bar_update();
 }
 
 static void status_repl_ended(void) {
-    if (_status_file == _status_repl) {
+    if (_status_raw) {
+        _status_raw = false;
+        supervisor_status_bar_resume();
+    } else if (_status_file == _status_repl) {
         _status_file = NULL;
         supervisor_status_bar_update();
+    }
+}
+
+// A character switched the REPL between friendly and raw (Ctrl-A, Ctrl-B).
+static void status_repl_mode(void) {
+    bool raw = pyexec_mode_kind == PYEXEC_MODE_RAW_REPL;
+    if (raw && !_status_raw) {
+        status_repl_ended();                // "Done"
+        _status_raw = true;
+        supervisor_status_bar_suspend();
+    } else if (!raw && _status_raw) {
+        _status_raw = false;
+        supervisor_status_bar_resume();
+        status_repl_started();              // "REPL"
     }
 }
 #else
@@ -359,9 +390,15 @@ static void status_program_started(const char *path) {
 static void status_program_ended(mp_obj_t exc) {
     (void)exc;
 }
+static void status_boot_started(void) {
+}
+static void status_boot_ended(void) {
+}
 static void status_repl_started(void) {
 }
 static void status_repl_ended(void) {
+}
+static void status_repl_mode(void) {
 }
 #endif
 
@@ -1159,21 +1196,26 @@ uint32_t cp_safe_mode_reason(void) {
 }
 
 // What main.c prints once the board's program has ended and the board waits for a key (run_code_py's end, then
-// print_code_py_status_message and the prompt), through the serial output, so the board's own screen shows it too.
-// The hosts call it when a program they ran as the board's has ended.  In safe mode no code ran: the prompt only
-// (the reason was printed as the run started).
+// print_code_py_status_message, print_safe_mode_message and the prompt), through the serial output, so the board's
+// own screen shows it too.  The hosts call it when a program they ran as the board's has ended.  In safe mode no
+// code ran: no "Code done running.", and the reason after the auto-reload line.
 __attribute__((export_name("cp_announce_end")))
 void cp_announce_end(void) {
-    if (get_safe_mode() == SAFE_MODE_NONE) {
+    safe_mode_t safe_mode = get_safe_mode();
+    if (safe_mode == SAFE_MODE_NONE) {
         serial_write_compressed(MP_ERROR_TEXT("\nCode done running.\n"));
-        #if CIRCUITPY_SUPERVISOR
-        if (autoreload_is_enabled()) {
-            serial_write_compressed(
-                MP_ERROR_TEXT("Auto-reload is on. Simply save files over USB to run them or enter REPL to disable.\n"));
-        } else {
-            serial_write_compressed(MP_ERROR_TEXT("Auto-reload is off.\n"));
-        }
-        #endif
+    }
+    #if CIRCUITPY_SUPERVISOR
+    if (autoreload_is_enabled()) {
+        serial_write_compressed(
+            MP_ERROR_TEXT("Auto-reload is on. Simply save files over USB to run them or enter REPL to disable.\n"));
+    } else {
+        serial_write_compressed(MP_ERROR_TEXT("Auto-reload is off.\n"));
+    }
+    #endif
+    if (safe_mode != SAFE_MODE_NONE) {
+        serial_write_compressed(MP_ERROR_TEXT("Running in safe mode! Not running saved code.\n"));
+        print_safe_mode_message(safe_mode);
     }
     serial_write("\r\n");
     serial_write_compressed(MP_ERROR_TEXT("Press any key to enter the REPL. Use CTRL-D to reload.\n"));
@@ -1187,7 +1229,7 @@ uint32_t cp_safe_mode_window_open(void) {
 }
 
 // True when the start-up window must run first.
-static bool safe_mode_start(void) {
+static bool safe_mode_decide(void) {
     _safe_mode_decided = true;
     wasm_status_led_clear();            // (main.c 1002-1004: the status LED cleared at the start)
     if (!filesystem_present()) {
@@ -1223,6 +1265,16 @@ static bool safe_mode_start(void) {
     _safe_mode_window_end = _safe_mode_window_start + delay_ms;
     wasm_status_led_window_begin();     // (safe_mode.c: the window's yellow)
     return true;
+}
+
+// The decision, then auto-reload as main.c leaves it: on (supervisor/port.c's power-on value) unless the board starts
+// in safe mode, where main.c doesn't turn it on ("Auto-reload is off.").  A reset in the window starts again.
+static bool safe_mode_start(void) {
+    bool window = safe_mode_decide();
+    if (get_safe_mode() != SAFE_MODE_NONE) {
+        autoreload_disable();
+    }
+    return window;
 }
 
 // The program's end, for the status LED's cycle (not the hosts' helper programs, which a board doesn't run).
@@ -1405,7 +1457,13 @@ static uint32_t step_code(void) {
                 const char *name = mp_import_stat("/safemode.py") == MP_IMPORT_STAT_FILE ? "/safemode.py"
                     : mp_import_stat("/safemode.txt") == MP_IMPORT_STAT_FILE ? "/safemode.txt" : NULL;
                 if (name != NULL) {
+                    // "safemode.py output:" and the bar's "safemode.py", as maybe_run_list gives any program it runs
+                    mp_printf(&mp_plat_print, "%s output:\n", cp_program_name(name));
+                    status_program_started(name);
                     mp_code_state_t *smpy = cp_compile_file(name);
+                    if (smpy == NULL) {
+                        status_program_ended(cp_compile_error);
+                    }
                     if (smpy != NULL) {
                         _has_run = true;
                         _vm_ran_program = true;
@@ -1432,7 +1490,7 @@ static uint32_t step_code(void) {
                 if (boot != NULL) {
                     _has_run = true;
                     _vm_ran_program = true;
-                    status_program_started("/boot.py");
+                    status_boot_started();
                     start_resumable(boot);
                     port_mem.state.sub_phase = SUB_BOOT_PY;
                     return RC_YIELD;
@@ -1451,8 +1509,7 @@ static uint32_t step_code(void) {
         // In safe mode no code runs (main.c's run_code_py), but the hosts' own helper programs ("/." and "/__"),
         // which are the host's, not the board's; CircuitPython's own words for it.
         if (get_safe_mode() != SAFE_MODE_NONE && strncmp(_code_path, "/.", 2) != 0 && strncmp(_code_path, "/__", 3) != 0) {
-            serial_write_compressed(MP_ERROR_TEXT("Running in safe mode! Not running saved code.\n"));
-            print_safe_mode_message(get_safe_mode());
+            // (what main.c prints about it comes as the board waits: cp_announce_end)
             _code_state = NULL;
         } else {
             #if CIRCUITPY_SUPERVISOR
@@ -1461,13 +1518,19 @@ static uint32_t step_code(void) {
             // console and its screen; not before the hosts' helper programs or a file a test runs in code.py's place.
             if (_board_run && (is_board_program(_code_path) || strcmp(_code_path, _base_path) != 0)
                 && mp_import_stat(_code_path) == MP_IMPORT_STAT_FILE) {
-                mp_hal_stdout_tx_str(program_name(_code_path));
+                mp_hal_stdout_tx_str(cp_program_name(_code_path));
                 serial_write_compressed(MP_ERROR_TEXT(" output:\n"));
             }
             #endif
+            if (_code_path[0] != '\0' && mp_import_stat(_code_path) == MP_IMPORT_STAT_FILE) {
+                status_program_started(_code_path);
+            }
             _code_state = (_code_path[0] != '\0')
                 ? cp_compile_file(_code_path)
                 : NULL;
+            if (_code_state == NULL) {
+                status_program_ended(cp_compile_error);     // "2@code.py SyntaxError", as main.c's after pyexec
+            }
         }
         #if CIRCUITPY_ALARM
         wasm_alarm_boot(_waking || _woke_reset);
@@ -1490,7 +1553,6 @@ static uint32_t step_code(void) {
             return RC_DONE;
         }
         wasm_vm_set_top(_code_state);   // frames chained to this one may pause
-        status_program_started(_code_path);
         port_mem.state.sub_phase = SUB_EXECUTE;
         return RC_YIELD;
 
@@ -1616,6 +1678,7 @@ static uint32_t step_code(void) {
             return RC_YIELD;
         }
         status_program_ended(exc);
+        status_boot_ended();
         if (exc != MP_OBJ_NULL && !mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(exc)),
             MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
             mp_obj_print_exception(&mp_plat_print, exc);
@@ -1825,7 +1888,11 @@ static uint32_t step_repl(void) {
 
     while (serial_bytes_available()) {
         int c = serial_read();
+        pyexec_mode_kind_t mode = pyexec_mode_kind;
         int ret = pyexec_event_repl_process_char(c);
+        if (pyexec_mode_kind != mode) {
+            status_repl_mode();
+        }
         if (ret & PYEXEC_FORCED_EXIT) {
             _repl_initialized = false;
             port_step_soft_reboot();
