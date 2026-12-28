@@ -1383,9 +1383,9 @@ export class CircuitPython {
         // keeps the VM's phase "code"): what CircuitPython prints then.
         if (this._ctx0IsCode && this._exports.cp_state() === 0 && this._phase() !== 'code') {
             this._ctx0IsCode = false;
-            // In safe mode no code ran: CircuitPython prints its reason (the build has) and the prompt, not "Code done running."
-            this._handleStdout(this._exports.cp_safe_mode_reason?.() ? '\r\nPress any key to enter the REPL. Use CTRL-D to reload.\r\n'
-                : '\r\nCode done running.\r\n\r\nPress any key to enter the REPL. Use CTRL-D to reload.\r\n');
+            // Printed by the build (port/port_step.c), so the board's own screen shows it too.
+            this._exports.cp_announce_end();
+            this._flushSerial();
         }
 
         this._frameCount++;

@@ -259,6 +259,18 @@ static void reset_run_pins(void) {
     release_unclaimed_pin_roles();
 }
 
+// A program's name as main.c prints it ("code.py output:") and the status bar shows it: the board's own and boot.py as
+// its lists name them ("code.py"), a next code file as it was set.
+static const char *program_name(const char *path) {
+    static const char *const own[] = { "/code.txt", "/code.py", "/main.py", "/main.txt", "/boot.py", "/boot.txt" };
+    for (size_t i = 0; i < MP_ARRAY_SIZE(own); i++) {
+        if (strcmp(path, own[i]) == 0) {
+            return path + 1;
+        }
+    }
+    return path;
+}
+
 // ── The status bar's text ──
 // CircuitPython's own status bar (supervisor/shared/status_bar.c) asks what the board is doing: main.c's
 // supervisor_execution_status(), here from what the port runs.  The file running ("code.py", "boot.py", a next code
@@ -290,14 +302,7 @@ static void status_program_started(const char *path) {
     if (strncmp(path, "/.", 2) == 0 || strncmp(path, "/__", 3) == 0) {
         return;
     }
-    static const char *const own[] = { "/code.txt", "/code.py", "/main.py", "/main.txt", "/boot.py", "/boot.txt" };
-    const char *name = path;
-    for (size_t i = 0; i < MP_ARRAY_SIZE(own); i++) {
-        if (strcmp(path, own[i]) == 0) {
-            name = path + 1;
-        }
-    }
-    strncpy(_status_file_name, name, sizeof(_status_file_name) - 1);
+    strncpy(_status_file_name, program_name(path), sizeof(_status_file_name) - 1);
     _status_file_name[sizeof(_status_file_name) - 1] = '\0';
     _status_file = _status_file_name;
     _status_program = true;
@@ -1153,6 +1158,27 @@ uint32_t cp_safe_mode_reason(void) {
     return (uint32_t)get_safe_mode();
 }
 
+// What main.c prints once the board's program has ended and the board waits for a key (run_code_py's end, then
+// print_code_py_status_message and the prompt), through the serial output, so the board's own screen shows it too.
+// The hosts call it when a program they ran as the board's has ended.  In safe mode no code ran: the prompt only
+// (the reason was printed as the run started).
+__attribute__((export_name("cp_announce_end")))
+void cp_announce_end(void) {
+    if (get_safe_mode() == SAFE_MODE_NONE) {
+        serial_write_compressed(MP_ERROR_TEXT("\nCode done running.\n"));
+        #if CIRCUITPY_SUPERVISOR
+        if (autoreload_is_enabled()) {
+            serial_write_compressed(
+                MP_ERROR_TEXT("Auto-reload is on. Simply save files over USB to run them or enter REPL to disable.\n"));
+        } else {
+            serial_write_compressed(MP_ERROR_TEXT("Auto-reload is off.\n"));
+        }
+        #endif
+    }
+    serial_write("\r\n");
+    serial_write_compressed(MP_ERROR_TEXT("Press any key to enter the REPL. Use CTRL-D to reload.\n"));
+}
+
 // Whether the start-up window is open now: the hosts wait it out before saying what a program did (the MCP's tools:
 // with a board's 1 s they reported the drive's owner before boot.py had run, 2026-12-01).
 __attribute__((export_name("cp_safe_mode_window_open")))
@@ -1431,6 +1457,13 @@ static uint32_t step_code(void) {
         } else {
             #if CIRCUITPY_SUPERVISOR
             choose_program();
+            // "code.py output:" before the board's program or a next code file (main.c's maybe_run_list), on the
+            // console and its screen; not before the hosts' helper programs or a file a test runs in code.py's place.
+            if (_board_run && (is_board_program(_code_path) || strcmp(_code_path, _base_path) != 0)
+                && mp_import_stat(_code_path) == MP_IMPORT_STAT_FILE) {
+                mp_hal_stdout_tx_str(program_name(_code_path));
+                serial_write_compressed(MP_ERROR_TEXT(" output:\n"));
+            }
             #endif
             _code_state = (_code_path[0] != '\0')
                 ? cp_compile_file(_code_path)

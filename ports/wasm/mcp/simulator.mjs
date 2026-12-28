@@ -402,12 +402,12 @@ export class Simulator {
             this._write("\n[sim] The board stopped: an error that nothing handles (above). It can't go on from here: launch the board again.\n");
         }
         // A program run as a board runs code.py has ended: what CircuitPython
-        // prints then (not after a deep sleep starts, nor for exec's snippets).
+        // prints then (not after a deep sleep starts, nor for exec's snippets),
+        // printed by the build, so the board's own screen shows it too.
         if (this._announceEnd && this._ex.cp_state() === 0 && this.state().phase !== 'code') {
             this._announceEnd = false;
-            // In safe mode no code ran: CircuitPython prints its reason (the build has) and the prompt, not "Code done running."
-            this._write(this._ex.cp_safe_mode_reason?.() ? '\nPress any key to enter the REPL. Use CTRL-D to reload.\n'
-                : '\nCode done running.\n\nPress any key to enter the REPL. Use CTRL-D to reload.\n');
+            this._ex.cp_announce_end();
+            this._drain();
         }
     }
 
