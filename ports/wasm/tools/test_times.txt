@@ -3,8 +3,8 @@
 # (update-500, Node 22 and Node 26; 2026-12-19), three by hand: the MagTag's three panels (174, which those logs gave
 # to the line after it, MagTag test_speaker: 2, timed here), and the synthio test at Node 22's 6 (its Node 26 time,
 # 250, came from the console backpressure under JSPI, fixed with this table); the Raspberry Pi Pico 2's suite (added
-# 2026-12-27) as the Pico 2 W's, and the status bar test (the same day) and the web workflow's (2026-12-28)
-# estimated.  Refresh from a run's journals:
+# 2026-12-27) as the Pico 2 W's, and the status bar test (the same day), the web workflow's (2026-12-28) and the
+# network modules' (2026-12-29) estimated.  Refresh from a run's journals:
 #   python3 tools/test_times.py test-results*/*.tsv > tools/test_times.txt
 Bluetooth between boards	1
 CI's list of files no build reads	2
@@ -88,6 +88,7 @@ logic analyzer: recording and decoding	1
 logic analyzer: the PIO emulator	1
 max3421e: a MAX3421E's USB keyboard	2
 mdns: two boards on the simulated LAN	22
+the network modules' names, values and messages against CircuitPython's (MagTag, Pico 2 W)	10
 memorymap on the Bluefruit (nRF52840): its rules, GPIO P0 on the pins	1
 memorymap on the Feather RP2040: its table and SIO offsets	1
 memorymap on the Pico 2 W (RP2350): RP2's rules (and a CircuitPython bug), SIO on the pins	1

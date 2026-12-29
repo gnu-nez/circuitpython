@@ -1,0 +1,97 @@
+names wifi: AuthMode Monitor Network Packet PowerManagement Radio Station radio
+names wifi.Radio: addresses addresses_ap ap_active ap_info connect connected dns enabled hostname ipv4_address ipv4_address_ap ipv4_dns ipv4_gateway ipv4_gateway_ap ipv4_subnet ipv4_subnet_ap mac_address mac_address_ap ping power_management set_ipv4_address set_ipv4_address_ap start_ap start_dhcp start_dhcp_ap start_scanning_networks start_station stations_ap stop_ap stop_dhcp stop_dhcp_ap stop_scanning_networks stop_station tx_power version
+names wifi.Network: authmode bssid channel country rssi ssid
+names wifi.AuthMode: ENTERPRISE OPEN PSK WEP WPA WPA2 WPA3
+names wifi.PowerManagement: MAX MIN NONE UNKNOWN
+names wifi.Packet: CH LEN RAW RSSI
+names wifi.Monitor: channel deinit lost packet queue queued
+names socketpool: Socket SocketPool
+names socketpool.SocketPool: AF_INET AF_INET6 EAI_NONAME IPPROTO_ICMP IPPROTO_IP IPPROTO_IPV6 IPPROTO_RAW IPPROTO_TCP IPPROTO_UDP IP_MULTICAST_TTL SOCK_DGRAM SOCK_RAW SOCK_STREAM SOL_SOCKET SO_REUSEADDR TCP_NODELAY gaierror getaddrinfo socket
+names socketpool.Socket: accept bind close connect listen recv_into recvfrom_into send sendall sendto setblocking setsockopt settimeout type
+names a socket: accept bind close connect listen recv_into recvfrom_into send sendall sendto setblocking setsockopt settimeout type
+names ssl: SSLContext create_default_context
+names ssl.SSLContext: check_hostname load_cert_chain load_verify_locations set_default_verify_paths wrap_socket
+names an SSL socket: accept bind close connect listen recv_into send setblocking setsockopt settimeout
+names ipaddress: IPv4Address ip_address
+names ipaddress.IPv4Address: packed
+names mdns: RemoteService Server
+names mdns.Server: advertise_service deinit find hostname instance_name
+names mdns.RemoteService: hostname instance_name ipv4_address port protocol service_type
+radio enabled, connected: True False
+radio.version: None
+radio.tx_power: ('float', 20.0)
+radio.power_management: wifi.PowerManagement.MIN
+AuthMode.WPA2, PowerManagement.MIN, Packet.CH: (wifi.AuthMode.WPA2, wifi.PowerManagement.MIN, wifi.Packet.CH)
+type(AuthMode.WPA2) is AuthMode: True
+mac types and lengths: ('bytes', 6, 'bytes', 6)
+mac_address_ap - mac_address (last byte): 1
+hostname type: str
+wifi.Station: <class 'WifiRadioStation'>
+stations_ap with no access point: None
+ap_active, ap_info with no access point: (False, ())
+hostname = '': ValueError ('hostname length must be 1-253',)
+hostname = '-x': ValueError ('invalid hostname',)
+hostname = 'a_b': ValueError ('invalid hostname',)
+hostname = 64 letters: ValueError ('invalid hostname',)
+hostname = 5: TypeError ('object with buffer protocol required',)
+mac_address = 5 bytes: ValueError ('Invalid MAC address',)
+power_management = 1: TypeError ('power_management must be of type PowerManagement, not int',)
+power_management = UNKNOWN: ValueError ('Invalid power_management',)
+dns = two addresses: ValueError ('dns length must be <= 1',)
+connect(): TypeError ("'ssid' argument required",)
+connect(''): ValueError ('ssid length must be 1-32',)
+connect(33 letters): ValueError ('ssid length must be 1-32',)
+connect('x', 'short'): ValueError ('password length must be 8-64',)
+connect('x', 64 non-hex): ValueError ('Invalid hex password',)
+connect('x', bssid=5 bytes): ValueError ('Invalid BSSID',)
+connect('x', network=5): TypeError ('network must be of type Network, not int',)
+connect('x', channel='a'): TypeError ("can't convert str to int",)
+start_scanning_networks(start_channel=0): ValueError ('start_channel must be 1-165',)
+start_ap(''): ValueError ('ssid length must be 1-32',)
+start_ap('x', authmode=('WPA2',)): TypeError ('authmode must be of type AuthMode, not str',)
+start_ap('x', 'password1', authmode=(OPEN,)): ValueError ('AuthMode.OPEN is not used with password',)
+wifi.Network(): TypeError ("cannot create 'Network' instances",)
+wifi.AuthMode(): TypeError ("cannot create 'AuthMode' instances",)
+a second scan after the first ran out: RuntimeError ('Already scanning for wifi networks',)
+constants: (2, 10, 1, 2, 3, 4095, 4, 1, 0, 1, 6, 17, 41, 255, 5, -2)
+getaddrinfo('1.2.3.4', 80): [(2, 0, 0, '', ('1.2.3.4', 80))]
+getaddrinfo('1.2.3.4', 80, 0, SOCK_DGRAM): [(2, 2, 0, '', ('1.2.3.4', 80))]
+getaddrinfo('1.2.3.4', 80, proto=0): TypeError ("unexpected keyword argument 'proto'",)
+socket type: 1
+socket.listen(): TypeError ('function takes 2 positional arguments but 1 were given',)
+socket.send() unconnected: BrokenPipeError (32,)
+socket.sendall() unconnected: BrokenPipeError (32,)
+socket.recv_into(4 bytes, 8): ValueError ('buffer too small for requested bytes',)
+socket.recv_into(0 bytes): 0
+socket.bind(('', -1)): ValueError ('port must be >= 0',)
+socket.connect(('1.2.3.4',)): ValueError ('requested length 2 but object has length 1',)
+socket.connect(address=...): TypeError ("function doesn't take keyword arguments",)
+socket.send() closed: OSError (9,)
+socket.recv_into() closed: OSError (9,)
+socket.accept() closed: OSError (9,)
+pool.socket(AF_INET, 99): Socket
+check_hostname: True
+load_verify_locations(cafile='x'): NotImplementedError ('cafile',)
+load_verify_locations(capath='x'): NotImplementedError ('capath',)
+wrap_socket(UDP): RuntimeError ('Invalid socket for TLS',)
+wrap_socket(server_side=True, server_hostname='x'): ValueError ('Server side context cannot have hostname',)
+wrap_socket(sock, True): TypeError ('function takes 2 positional arguments but 3 were given',)
+SSL socket type: SSLSocket
+IPv4Address(0x7F000001): 1.0.0.127
+ip_address(0x0100007F): 127.0.0.1
+ip_address(-1): 255.255.255.255
+ip_address(0xC0A80001): OverflowError ('overflow converting long int to machine word',)
+repr(ip_address('1.2.3.4')): 1.2.3.4
+ip_address(' 1.2.3.4 '): 1.2.3.4
+ip_address('1.2.3'): ValueError ('Not a valid IP string',)
+ip_address('1.2.3.256'): ValueError ('Not a valid IP string',)
+ip_address(b'1234'): ValueError ('Only int or string supported for ip',)
+IPv4Address(b'1234'): 49.50.51.52
+IPv4Address(b'123'): ValueError ('Address must be 4 bytes long',)
+IPv4Address(1.5): ValueError ('Invalid address',)
+IPv4Address(ip_address('1.2.3.4')): ValueError ('Invalid address',)
+ip_address('1.2.3.4') == '1.2.3.4': False
+packed: b'\x01\x02\x03\x04'
+mdns.Server(object()): ValueError ('mDNS only works with built-in WiFi',)
+two mdns.Server(wifi.radio): second: RuntimeError ('mDNS already initialized',)
+done

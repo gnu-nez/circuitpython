@@ -4,7 +4,7 @@ import wifi, socketpool, ssl, ipaddress
 print("radio", type(wifi.radio).__name__, wifi.radio.enabled, wifi.radio.connected, wifi.radio.ipv4_address)
 print("scan", list(wifi.radio.start_scanning_networks()))
 try:
-    wifi.radio.connect("my-network", "secret")
+    wifi.radio.connect("my-network", "my-password")
 except ConnectionError as e:
     print("connect:", e)
 pool = socketpool.SocketPool(wifi.radio)

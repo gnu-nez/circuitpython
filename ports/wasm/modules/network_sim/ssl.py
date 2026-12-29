@@ -1,93 +1,107 @@
 # SPDX-License-Identifier: MIT
 """ssl for the simulator: TLS is done by the network bridge (with real
 certificate checks), so a wrapped socket just asks the bridge for TLS.
+The names, arguments and messages are CircuitPython's (shared-bindings/ssl).
 See README.md."""
 
-CERT_NONE = 0
-CERT_OPTIONAL = 1
-CERT_REQUIRED = 2
+
+from socketpool import _args
 
 
 class SSLSocket:
     """A TLS socket: a socketpool socket that connects with TLS."""
 
-    def __init__(self, sock, server_hostname=None):
+    def __init__(self, sock, server_hostname):
         self._sock = sock
         sock._tls = True
         sock._server_hostname = server_hostname
-        self.server_hostname = server_hostname
 
-    # The socket's calls, each passed on by a method of its own.  (They were passed on by
-    # __getattr__, which hands back a bound method: calling one goes through C, and below a C
-    # caller time.sleep() can't pause without JSPI, so every wait of a TLS socket (connect,
-    # recv_into) busy-waited while the host, which opens the connection and brings the data,
-    # couldn't run: each ended in its timeout.  A method of the class is called inline.)
-    def settimeout(self, value):
+    # The socket's calls, each passed on by a method of its own (a method of the class is called inline, so a wait
+    # inside it can pause the VM; see README.md).
+    def settimeout(self, *args, **kw):
+        value, = _args(args, kw, 1, 1)
         return self._sock.settimeout(value)
 
-    def setblocking(self, flag):
+    def setblocking(self, *args, **kw):
+        flag, = _args(args, kw, 1, 1)
         return self._sock.setblocking(flag)
 
-    def setsockopt(self, level, optname, value):
+    def setsockopt(self, *args, **kw):
+        level, optname, value = _args(args, kw, 3, 3)
         return self._sock.setsockopt(level, optname, value)
 
-    def connect(self, address):
+    def connect(self, *args, **kw):
+        address, = _args(args, kw, 1, 1)
         return self._sock.connect(address)
 
-    def bind(self, address):
+    def bind(self, *args, **kw):
+        address, = _args(args, kw, 1, 1)
         return self._sock.bind(address)
 
-    def listen(self, backlog=0):
+    def listen(self, *args, **kw):
+        backlog, = _args(args, kw, 1, 1)
         return self._sock.listen(backlog)
 
-    def accept(self):
+    def accept(self, *args, **kw):
+        _args(args, kw, 0, 0)
         return self._sock.accept()
 
-    def send(self, data):
+    def send(self, *args, **kw):
+        data, = _args(args, kw, 1, 1)
         return self._sock.send(data)
 
-    def sendall(self, data):
-        return self._sock.sendall(data)
-
-    def sendto(self, data, address):
-        return self._sock.sendto(data, address)
-
-    def recv_into(self, buffer, bufsize=0):
+    def recv_into(self, *args, **kw):
+        buffer, bufsize = _args(args, kw, 1, 2, (0,))
         return self._sock.recv_into(buffer, bufsize)
 
-    def recvfrom_into(self, buffer):
-        return self._sock.recvfrom_into(buffer)
-
-    def close(self):
+    def close(self, *args, **kw):
+        _args(args, kw, 0, 0)
         return self._sock.close()
-
-    def __getattr__(self, name):            # anything else (type, family, proto, ...)
-        return getattr(self._sock, name)
 
     def __enter__(self):
         return self
 
-    def __exit__(self, *args):
+    def __exit__(self, exc_type, exc_value, traceback):
         self._sock.close()
 
 
 class SSLContext:
+    """Settings for TLS connections."""
+
     def __init__(self):
-        self.check_hostname = True
-        self.verify_mode = CERT_REQUIRED
+        self._check_hostname = True
+
+    @property
+    def check_hostname(self):
+        return self._check_hostname
+
+    @check_hostname.setter
+    def check_hostname(self, value):
+        self._check_hostname = bool(value)
 
     def load_verify_locations(self, cafile=None, capath=None, cadata=None):
-        pass
+        if cafile is not None:
+            raise NotImplementedError("cafile")
+        if capath is not None:
+            raise NotImplementedError("capath")
 
     def set_default_verify_paths(self):
         pass
 
-    def load_cert_chain(self, certfile, keyfile):
+    def load_cert_chain(self, certfile, keyfile=None):
         pass
 
-    def wrap_socket(self, sock, server_side=False, server_hostname=None):
-        return SSLSocket(sock, server_hostname)
+    def wrap_socket(self, sock, *, server_side=False, server_hostname=None):
+        if server_side and server_hostname is not None:
+            raise ValueError("Server side context cannot have hostname")
+        if sock.type != 1:
+            raise RuntimeError("Invalid socket for TLS")
+        return _SSLSocket(sock, server_hostname)
 
 
 def create_default_context():
     return SSLContext()
+
+
+_SSLSocket = SSLSocket
+del SSLSocket

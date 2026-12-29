@@ -28,7 +28,7 @@ const relay = await startRelay({ port: 0, allow: ['127.0.0.1'], log: () => {} })
 const program = (udp) => [
     'import wifi, socketpool, struct, adafruit_requests',
     'try:',
-    '    wifi.radio.connect("test-ap", "secret")',
+    '    wifi.radio.connect("test-ap", "secret-password")',
     'except ConnectionError as e:',
     '    print("wifi:", e)',
     'pool = socketpool.SocketPool(wifi.radio)',
@@ -116,7 +116,7 @@ if (process.env.CPWASM_BUNDLE_LIB) {
     const sim = new Simulator({ board: 'adafruit_magtag_2.9_grayscale', drive, network: { allow: ['127.0.0.1'] } });
     await sim.start();
     await sim.writeDriveFile('t.py', ['import wifi, socketpool', 'import adafruit_minimqtt.adafruit_minimqtt as MQTT',
-        'wifi.radio.connect("test-ap", "secret")', 'got = []',
+        'wifi.radio.connect("test-ap", "secret-password")', 'got = []',
         `mqtt = MQTT.MQTT(broker="127.0.0.1", port=${broker.address().port}, socket_pool=socketpool.SocketPool(wifi.radio), is_ssl=False)`,
         'mqtt.on_message = lambda client, topic, message: got.append((topic, message))',
         'mqtt.connect()', 'mqtt.subscribe("magtag/test")', 'mqtt.publish("magtag/test", "hello mqtt")',

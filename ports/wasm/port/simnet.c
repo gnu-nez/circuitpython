@@ -93,6 +93,27 @@ static mp_obj_t simnet_radio_network(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_radio_network_obj, 0, 3, simnet_radio_network);
 
+// The web workflow's mDNS server, for the mdns stand-in (port/mdns_sim.c): mdns_workflow() its state or None;
+// mdns_workflow(field, value) a change ("hostname", "instance_name", "deinit").
+#if CIRCUITPY_MDNS
+extern mp_obj_t wasm_mdns_workflow(void);
+extern void wasm_mdns_workflow_set(const char *field, const char *value);
+#endif
+static mp_obj_t simnet_mdns_workflow(size_t n_args, const mp_obj_t *args) {
+    #if CIRCUITPY_MDNS
+    if (n_args == 2) {
+        wasm_mdns_workflow_set(mp_obj_str_get_str(args[0]), mp_obj_str_get_str(args[1]));
+        return mp_const_none;
+    }
+    return wasm_mdns_workflow();
+    #else
+    (void)n_args;
+    (void)args;
+    return mp_const_none;
+    #endif
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_mdns_workflow_obj, 0, 2, simnet_mdns_workflow);
+
 static mp_obj_t simnet_radio_esp(void) {
     return mp_obj_new_bool(strstr(MICROPY_HW_MCU_NAME, "ESP32") != NULL);
 }
@@ -247,6 +268,7 @@ static const mp_rom_map_elem_t simnet_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_radio_hostname_set), MP_ROM_PTR(&simnet_radio_hostname_set_obj) },
     { MP_ROM_QSTR(MP_QSTR_radio_network), MP_ROM_PTR(&simnet_radio_network_obj) },
     { MP_ROM_QSTR(MP_QSTR_radio_esp), MP_ROM_PTR(&simnet_radio_esp_obj) },
+    { MP_ROM_QSTR(MP_QSTR_mdns_workflow), MP_ROM_PTR(&simnet_mdns_workflow_obj) },
     #endif
     { MP_ROM_QSTR(MP_QSTR_host_mac), MP_ROM_PTR(&simnet_host_mac_obj) },
     { MP_ROM_QSTR(MP_QSTR_resolve), MP_ROM_PTR(&simnet_resolve_obj) },

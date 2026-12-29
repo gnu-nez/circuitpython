@@ -260,7 +260,7 @@ check(ring === 10 && ledOn, `CPX: button A lights all ${ring} NeoPixels; touchin
 await page.goto(`${base}/board.html?safemodewait=0&board=adafruit_magtag_2.9_grayscale`);
 await waitFor(() => window.sim && /Ready/.test(document.getElementById('status').textContent));
 const netCode = ['import time, wifi, socketpool, adafruit_requests',
-    'try:', '    wifi.radio.connect("my-network", "pw")', 'except ConnectionError as e:', '    print("wifi:", e)', '    raise SystemExit',
+    'try:', '    wifi.radio.connect("my-network", "my-password")', 'except ConnectionError as e:', '    print("wifi:", e)', '    raise SystemExit',
     'pool = socketpool.SocketPool(wifi.radio)', 'requests = adafruit_requests.Session(pool)',
     `print("got:", requests.get("${base}/api/magtag").text)`].join('\n');
 await page.fill('#code', netCode);

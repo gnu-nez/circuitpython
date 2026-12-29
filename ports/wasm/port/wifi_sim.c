@@ -134,6 +134,14 @@ void common_hal_wifi_radio_set_enabled(wifi_radio_obj_t *self, bool enabled) {
     wasm_radio_enabled = enabled;
     if (!enabled) {
         wasm_radio_ssid[0] = '\0';          // (off, the radio leaves its network)
+        #if CIRCUITPY_MDNS
+        if (radio_is_esp()) {
+            // The ESP's mdns_server_deinit_singleton(): the web workflow's server, if it's the one up (a program's own
+            // is the stand-in's: modules/network_sim/wifi.py).
+            extern void wasm_mdns_workflow_set(const char *field, const char *value);
+            wasm_mdns_workflow_set("deinit", "");
+        }
+        #endif
     }
 }
 

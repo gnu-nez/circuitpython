@@ -487,7 +487,7 @@ const call2 = async (name, args = {}) => {
 await call2('launch', { board: 'adafruit_magtag_2.9_grayscale', run: false, network: 'online' });
 const net = await call2('exec', { timeout_ms: 30000, code: [
     'import wifi, socketpool, adafruit_requests',
-    'wifi.radio.connect("test-ap", "secret")',
+    'wifi.radio.connect("test-ap", "secret-password")',
     'print("ip", wifi.radio.ipv4_address)',
     'pool = socketpool.SocketPool(wifi.radio)',
     'requests = adafruit_requests.Session(pool)',

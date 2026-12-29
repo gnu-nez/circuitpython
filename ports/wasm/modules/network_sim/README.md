@@ -1,6 +1,6 @@
 # Network modules (simulated)
 
-`wifi`, `socketpool`, `ssl` and `ipaddress` for simulated boards whose chip has Wi-Fi (the MagTag's ESP32-S2), frozen into those boards only. They keep CircuitPython's API, names and errors, and reach the network through `_simnet` (`port/simnet.c`) and the JS network bridge (`js/net/bridge.mjs`).
+`wifi`, `socketpool`, `ssl`, `ipaddress` and `mdns` for the simulated boards whose chip has Wi-Fi (the MagTag's ESP32-S2; the Pico 2 W's and the Unicorns' CYW43), frozen into those boards only. They keep CircuitPython's names, arguments, values and messages, each port's where the ports differ (below, "How close to a board"), and reach the network through `_simnet` (`port/simnet.c`) and the JS network bridge (`js/net/bridge.mjs`).
 
 There are three situations:
 - **Network off** (the default). The radio finds no networks: `wifi.radio.connect()` raises `ConnectionError: No network with that ssid`, and nothing goes out. Code that doesn't go online runs normally.
@@ -140,10 +140,46 @@ its own answers; with the network off, `find` finds nothing.  It follows each bo
 ports/raspberrypi common-hal/mdns/Server.c) and CircuitPython's binding (shared-bindings/mdns) for its arguments
 (all keyword-only for `find` and `advertise_service`) and messages:
 
-- `Server(network_interface)`: "mDNS only works with built-in WiFi" unless it's `wifi.radio`; "mDNS already
-  initialized" while another is live; no connection needed;
+- `Server(network_interface)`: "mDNS only works with built-in WiFi" unless it's `wifi.radio`.  While the web workflow
+  has a server (its Wi-Fi joined and `CIRCUITPY_WEB_API_PASSWORD` set), a program is given that one, on either port:
+  the same object each time, its instance name `CIRCUITPY_WEB_INSTANCE_NAME` or the board's name; `deinit()` ends it
+  until the workflow next starts (after the program).  Otherwise a server of the program's own: the ESP allows one at a
+  time ("mDNS already initialized"), the RP2 any number (its port never sets the flag it checks); no connection needed.
+  The ESP's radio turned off ends the server that's up;
 - hostname: the RP2's, a hostname a program set on the radio, else `cpy-` and the MAC's last three bytes; the ESP's,
   the radio's (the interface's); the instance name is the hostname until one is set;
 - `advertise_service(..., txt_records=...)`: the binding's check ("Failed to add service TXT record; non-string or
   bytes found in txt_records"); the ESP port rejects any TXT records (`NotImplementedError: txt_records`);
 - `find(service_type=, protocol=, timeout=1)` listens for the whole timeout, as a board does.
+
+## How close to a board
+
+`sim_tests/net/test_net_api.mjs` runs `sim_tests/net/net_api_probe.py` on the MagTag and the Pico 2 W and compares
+what it prints with `net_api_probe.<board>.txt`, written from CircuitPython 11.0.1's sources (shared-bindings and
+each port's common-hal): every module's, class's and object's names; values (enums, constants, defaults); and the
+messages of refusals made before the radio acts.  The probe runs unchanged on a real board, to check those files.
+
+Where the ports differ, each board follows its own: the ESP's access-point MAC is the station's + 1 and both MACs are
+settable (6 bytes, else "Invalid MAC address"), the RP2's are one and read-only; transmit power 20.0 dBm on the ESP
+(the port sets it), 31.0 on the CYW43 (to be confirmed on a board); a scan run to its end ends on the RP2, and on the
+ESP only at `stop_scanning_networks()` ("Already scanning for wifi networks" otherwise); `getaddrinfo` gives back the
+type and protocol asked for on the ESP (lwIP's), always `SOCK_STREAM` and 0 on the RP2; `wifi.Monitor` exists on the
+ESP (no packets are simulated, so none come) and raises `NotImplementedError` on the RP2; mDNS as above.
+
+CircuitPython's own quirks are kept: an int given to `ipaddress` is the address as a 32-bit word in the chip's
+(little-endian) byte order, so `IPv4Address(0x7F000001)` is 1.0.0.127, and one that doesn't fit 32 bits raises
+`OverflowError`; `getaddrinfo`'s fifth argument is named `port` in the binding, so `proto=` is refused ("unexpected
+keyword argument 'proto'"); a socket's methods take no keyword arguments.
+
+Still different from a board:
+- **Memory.** The stand-ins take about 8 KB of heap once imported (`net_api_probe.py` prints it); a board's modules
+  are C, in flash.  The C versions would need JSPI on every host (FUTURE-WORK).
+- **The wording of some argument errors.** Where CircuitPython's binding parses keyword arguments, an extra
+  positional argument or a missing one reads "extra positional arguments given" or "'ssid' argument required" on a
+  board, MicroPython's wording for a Python function here; the exception is the same (`TypeError`).
+- **Addresses from `getaddrinfo`.** The backend's (Node's, the relay's), or a stand-in `10.73.x.y` when it has none
+  (fetch) or another name already has it (the stand-ins answer one address for every name); a connection to either goes
+  to the bridge by name, so its lists and TLS see the host the program asked for.
+- **What only a radio does:** `stations_ap` lists no stations (the host's visitors don't join), monitor mode hears
+  nothing, and `set_ipv4_address()` changes what the radio reports, not the address the host's visitors reach
+  (192.168.4.2).

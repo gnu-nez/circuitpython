@@ -302,6 +302,7 @@ if has pyportal; then
   node_test "sharpdisplay: a Sharp Memory LCD" sim_tests/sharp/test_sharpdisplay.mjs
   node_test "rgbmatrix: a HUB75 panel (Protomatter)" sim_tests/rgbmatrix/test_rgbmatrix.mjs
   node_test "mdns: two boards on the simulated LAN" sim_tests/mdns/test_mdns.mjs
+  node_test "the network modules' names, values and messages against CircuitPython's (MagTag, Pico 2 W)" sim_tests/net/test_net_api.mjs
   node_test "_bleio: HCI and native, an AirLift part" sim_tests/ble/test_bleio_hci.mjs
   node_test "usb_host: a USB keyboard, usb.core and the keyboard workflow" sim_tests/usb_host/test_usb_host.mjs
   node_test "max3421e: a MAX3421E's USB keyboard" sim_tests/max3421e/test_max3421e.mjs

@@ -93,7 +93,10 @@ computer.  No path, the relay and the MCP server included, sends a ping to the r
 pings itself (`modules/network_sim/README.md`, "Raw sockets and ping").  The web workflow (CircuitPython's own, given
 `settings.toml`'s network and password) runs on every board whose firmware has it (the PyPortal, the Fruit Jam, the
 MagTag, the Pico 2 W, the Unicorns) on any host; a real browser reaches it through the relay's `--forward` from the
-page, or `--forward` on the MCP server (`modules/network_sim/README.md`, "The web workflow").
+page, or `--forward` on the MCP server (`modules/network_sim/README.md`, "The web workflow").  The network modules a program
+imports on the Wi-Fi boards are Python stand-ins with CircuitPython's names, values and messages, each port's where
+they differ; `sim_tests/net/test_net_api.mjs` checks them, and what still differs is listed in
+`modules/network_sim/README.md`, "How close to a board".
 
 ## As a download
 

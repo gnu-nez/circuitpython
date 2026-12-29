@@ -17,6 +17,7 @@
 #include "shared-bindings/mdns/RemoteService.h"
 #include "shared-bindings/wifi/__init__.h"
 #include "port/hw_imports.h"
+#include "supervisor/shared/web_workflow/web_workflow.h"
 
 extern char wasm_radio_hostname[64];
 
@@ -41,6 +42,39 @@ void mdns_server_construct(mdns_server_obj_t *self, bool workflow) {
 
 bool common_hal_mdns_server_deinited(mdns_server_obj_t *self) {
     return !self->inited;
+}
+
+// The server a program's mdns.Server(wifi.radio) is given while the web workflow has one (shared-bindings/mdns/Server.c:
+// supervisor_web_workflow_mdns()), for the mdns stand-in (port/simnet.c: mdns_workflow): None without it, else its
+// hostname, instance name and whether it's deinited.
+mp_obj_t wasm_mdns_workflow(void) {
+    mdns_server_obj_t *server = supervisor_web_workflow_mdns(MP_OBJ_FROM_PTR(&common_hal_wifi_radio_obj));
+    if (server == NULL) {
+        return mp_const_none;
+    }
+    mp_obj_t t[3] = { mp_obj_new_str_from_cstr(server->hostname),
+                      mp_obj_new_str_from_cstr(common_hal_mdns_server_get_instance_name(server)),
+                      mp_obj_new_bool(!server->inited) };
+    return mp_obj_new_tuple(3, t);
+}
+
+// A program's change to that server: its hostname or instance name set, or deinit() (its services leave the LAN; the
+// web workflow starts it again when it next starts, as on a board).
+void wasm_mdns_workflow_set(const char *field, const char *value) {
+    mdns_server_obj_t *server = supervisor_web_workflow_mdns(MP_OBJ_FROM_PTR(&common_hal_wifi_radio_obj));
+    if (server == NULL) {
+        return;
+    }
+    if (strcmp(field, "hostname") == 0) {
+        strlcpy(server->hostname, value, sizeof(server->hostname));
+    } else if (strcmp(field, "instance_name") == 0) {
+        common_hal_mdns_server_set_instance_name(server, value);
+    } else if (strcmp(field, "deinit") == 0 && server->inited) {
+        server->inited = false;
+        static const char req[] = "{\"op\":\"withdraw\"}";
+        char reply[8];
+        hw_net_mdns(req, sizeof(req) - 1, reply, sizeof(reply));
+    }
 }
 
 const char *common_hal_mdns_server_get_hostname(mdns_server_obj_t *self) {

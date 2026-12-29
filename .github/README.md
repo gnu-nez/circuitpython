@@ -29,7 +29,7 @@ firmware freezes in, so a program written for the board runs here as it would th
 | Pimoroni Stellar Unicorn | RP2040 (Pico W) | 16×16 RGB LED matrix |
 | Raspberry Pi Pico 2 W | RP2350 | Wi-Fi chip and its LED, GP0-GP28 for parts of your own |
 | Raspberry Pi Pico 2 | RP2350 | The Pico 2 W without Wi-Fi: its LED on GP25, GP0-GP28 for parts of your own |
-| Adafruit Fruit Jam | RP2350B | DVI video out (its display starts at boot), 8 MB PSRAM, USB host, NeoPixels, buttons |
+| Adafruit Fruit Jam | RP2350B + ESP32-C6 | DVI video out (its display starts at boot), 8 MB PSRAM, USB host (keyboard, mouse, microphone), TLV320DAC3100 audio to headphones and speaker, microSD, ESP32-C6 Wi-Fi coprocessor, NeoPixels, buttons, IR receiver |
 | Adafruit Feather RP2040 RFM95 | RP2040 + SX1276 | LoRa radio, FeatherWings |
 | Adafruit Feather RP2040 RFM69 | RP2040 + SX1231 | Packet radio, FeatherWings |
 | Generic WASM board | WebAssembly | A framebuffer display, pins and buses for parts wired in code |
@@ -38,8 +38,8 @@ And any of them as the base of **a board of your own**, with parts wired to its 
 
 ## What it does
 
-- **CircuitPython itself, not an imitation.** Its VM, supervisor, safe mode, status LED and drivers, built for
-  WebAssembly. A fidelity check compares each board with its real firmware: the same modules, settings and frozen
+- **CircuitPython itself, not an imitation.** Its VM, supervisor, safe mode, status LED and status bar, auto-reload
+  and drivers, built for WebAssembly. A fidelity check compares each board with its real firmware: the same modules, settings and frozen
   libraries.
 - **Hardware you can see and handle.** E-paper that refreshes as e-paper does, touchscreens to press, LED matrices,
   NeoPixels, buttons and switches to click, the board's pose to drag in 3D (or shake and tap) for its accelerometer,
@@ -49,7 +49,10 @@ And any of them as the base of **a board of your own**, with parts wired to its 
   FeatherWings. A Crickit attaches itself when a program looks for one.
 - **Boards that talk to each other.** Two browser tabs: LoRa, packet radio, Bluetooth LE and infrared between them.
   A phone on the page, like Adafruit's Bluefruit Connect app. Wi-Fi through the browser, a local relay, or offline
-  stand-ins for the web services Adafruit's Learning Guides use.
+  stand-ins for the web services Adafruit's Learning Guides use. Boards find each other by mDNS.
+- **The web workflow.** On every board whose firmware has it (the Wi-Fi boards and the AirLift ones), CircuitPython's
+  own web pages: the file browser, the serial console and the display, in your real browser through the local relay
+  or the MCP server.
 - **A board's own limits, if you want them.** Its real memory (a program that runs out on the board runs out here),
   and a speed setting that runs it at about the real chip's pace.
 - **A drive like CIRCUITPY.** A FAT drive that CircuitPython formats and guards, kept in your browser between
@@ -132,10 +135,10 @@ and commands for chips, levels and timing for pins.
 | Kind | Parts |
 | --- | --- |
 | Displays | E-paper (SSD1680, IL0373; a 4.2" SSD1683 tri-colour e-ink), TFTs (ILI9341, HX8357, ST7789 240×240, the TFT Gizmo), OLEDs (SSD1306 128×64 and 128×32, SSD1327 128×128 grayscale), Sharp Memory LCDs, HUB75 RGB LED matrices (rgbmatrix), the IS31FL3731 CharliePlex matrix, Pimoroni's Unicorn matrices, a DVI monitor (picodvi) |
-| Inputs | Push buttons, slide switches, rotary encoders (with a push switch), potentiometers, capacitive touch pads, resistive touchscreens and the TSC2007 touch controller, the NeoKey 1x4, the Mini I2C Gamepad, a PS/2 keyboard, a USB keyboard on a USB host port, infrared remotes (Adafruit's Mini Remote; NEC, Sony, Samsung and Philips RC5 codes) |
-| Sensors | LIS3DH accelerometer, AHT20 and Si7021 (temperature and humidity), MCP9808 and ADT7410 (temperature), MCP9600 thermocouple amplifier, DS18B20 on OneWire, STEMMA soil sensor, Sensirion STCC4 CO₂, MAX17048 LiPo fuel gauge, light sensors, thermistors, a PDM microphone (or your computer's microphone) |
-| Outputs | LEDs, NeoPixel strips and rings, speakers (PWM, DAC and I2S, through your computer's sound), the Crickit (servos, DC motors, steppers, drives, signal pins, touch pads, NeoPixels, speaker), the AW9523 GPIO expander and LED driver, an infrared LED |
-| Radios and networks | Wi-Fi (the ESP32-S2's own, an ESP32 coprocessor or AirLift through adafruit_esp32spi, the Pico W's CYW43439; a program's server, the board's own access point, raw ICMP sockets), Bluetooth LE (the nRF52840's own, or an AirLift's), LoRa (SX1276: RFM95, the LoRa FeatherWing), packet radio (SX1231: RFM69), ESP-NOW, CAN (canio, or an MCP2515 on SPI) |
+| Inputs | Push buttons, slide switches, rotary encoders (with a push switch), potentiometers, capacitive touch pads, resistive touchscreens and the TSC2007 touch controller, the NeoKey 1x4, the Mini I2C Gamepad, a PS/2 keyboard, a USB keyboard and mouse on a USB host port, infrared remotes (Adafruit's Mini Remote; NEC, Sony, Samsung and Philips RC5 codes) |
+| Sensors | LIS3DH accelerometer, AHT20 and Si7021 (temperature and humidity), MCP9808 and ADT7410 (temperature), MCP9600 thermocouple amplifier, DS18B20 on OneWire, STEMMA soil sensor, Sensirion STCC4 CO₂, MAX17048 LiPo fuel gauge, light sensors, thermistors, a PDM microphone (or your computer's microphone), a USB microphone on a USB host port |
+| Outputs | LEDs, NeoPixel strips and rings, speakers (PWM, DAC and I2S, through your computer's sound), the TLV320DAC3100 audio DAC (the Fruit Jam's headphones and speaker), the Crickit (servos, DC motors, steppers, drives, signal pins, touch pads, NeoPixels, speaker), the AW9523 GPIO expander and LED driver, an infrared LED |
+| Radios and networks | Wi-Fi (the ESP32-S2's own, an ESP32 coprocessor or AirLift through adafruit_esp32spi, the Pico W's CYW43439; a program's server, the board's own access point, raw ICMP sockets, mDNS, the web workflow), Bluetooth LE (the nRF52840's own, or an AirLift's), LoRa (SX1276: RFM95, the LoRa FeatherWing), packet radio (SX1231: RFM69), ESP-NOW, CAN (canio, or an MCP2515 on SPI) |
 | Storage and time | The CIRCUITPY drive, SD cards, a PC floppy drive (floppyio), the PCF8523 real-time clock |
 | Camera | OV5640 (imagecapture), showing a test pattern or your webcam |
 | USB | A board's USB devices (HID keyboard, mouse and consumer control, MIDI, serial, audio, video), seen by a simulated computer at the other end of the cable |

@@ -79,7 +79,7 @@ const out = sim.readConsole({ all: true });
 sim.close();
 
 const line = (re) => out.match(re);
-check(/lookup: www\.adafruit\.com/.test(out), 'a lookup by name answers (not "Name or service not known" at the first poll)');
+check(/lookup: \d+\.\d+\.\d+\.\d+\r?\n/.test(out), 'a lookup by name answers with an address, as on a board (not "Name or service not known" at the first poll); the GETs below go to the name it was looked up by');
 check(/quote: 200 Stand-in, Workshop Sayings/.test(out), 'an HTTPS GET through adafruit_requests: the quotes stand-in answers, its JSON read');
 check(/weather, no key: 401/.test(out), 'OpenWeatherMap without its key: 401, as the real one');
 check(/weather: Boston Clouds 72 12\.2/.test(out), `OpenWeatherMap with a key: the city asked for, and the fields the guide reads (${line(/weather: .*/)?.[0] || 'none'})`);
