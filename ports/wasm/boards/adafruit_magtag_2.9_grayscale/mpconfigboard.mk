@@ -3,6 +3,9 @@
 
 # The ESP32-S2's pins (chips/esp32s2: GPIO0-21, 26-46; USB, PSRAM and flash pins kept in use, as CircuitPython does)
 WASM_CHIP = esp32s2
+# The real board's USB IDs (its mpconfigboard.mk): the web workflow's creator and creation IDs.
+USB_VID = 0x239A
+USB_PID = 0x80E6
 ifneq ($(VARIANT),browser)
 $(error The MagTag needs the browser variant (displayio): add VARIANT=browser)
 endif
@@ -27,7 +30,7 @@ CIRCUITPY_ALARM_PRESERVE_DIOS = 1
 # builds the rest).
 WASM_MODULES_OFF = bitops paralleldisplaybus i2ctarget
 # frequencyio, as this board's real firmware has it (the browser variant builds it only on request).
-WASM_MODULES_ON = frequencyio ps2io espidf sharpdisplay rgbmatrix max3421e espcamera canio espnow espulp memorymap _eve usb_hid usb_midi usb_cdc hmac hardwarekey cryptography
+WASM_MODULES_ON = frequencyio ps2io espidf sharpdisplay rgbmatrix max3421e espcamera canio espnow espulp memorymap _eve usb_hid usb_midi usb_cdc hmac hardwarekey cryptography wifi web_workflow
 # CircuitPython's own audio, as this board's real firmware has it (audio_c.mk).
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiofilewriter audioi2sin

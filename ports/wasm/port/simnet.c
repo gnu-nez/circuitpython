@@ -25,19 +25,79 @@
 #include "port/hw_imports.h"
 
 // The Wi-Fi radio's state, one truth for the wifi stand-in (modules/network_sim/wifi.py) and the C code that asks it
-// (the ESP espnow chip layer, through port/espnow_sim.c's common_hal_wifi_* functions): whether it's enabled, and its
-// MAC (the per-port identity the stand-in gives it).
+// (port/wifi_sim.c: the web workflow, the ESP espnow chip layer, os.uname()): whether it's enabled, its MAC, the network
+// it joined and its hostname.
 bool wasm_radio_enabled = true;
 uint8_t wasm_radio_mac[6];
-bool wasm_radio_mac_set = false;     // (the wifi stand-in has published it: port/espnow_sim.c initialises it if not)
+bool wasm_radio_mac_set = false;     // (port/wifi_sim.c's wasm_radio_identity sets it, once)
+char wasm_radio_ssid[33];            // the network joined; "" while not connected
+uint8_t wasm_radio_channel;
+bool wasm_radio_secured;
+char wasm_radio_hostname[64];        // "" until set: the port's default
+
+#if CIRCUITPY_WIFI
+#include "shared-bindings/wifi/__init__.h"
+void wasm_radio_identity(void);
+#endif
 
 static mp_obj_t simnet_radio_enabled(size_t n_args, const mp_obj_t *args) {
     if (n_args) {
+        #if CIRCUITPY_WIFI
+        common_hal_wifi_radio_set_enabled(&common_hal_wifi_radio_obj, mp_obj_is_true(args[0]));
+        #else
         wasm_radio_enabled = mp_obj_is_true(args[0]);
+        #endif
     }
     return mp_obj_new_bool(wasm_radio_enabled);
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_radio_enabled_obj, 0, 1, simnet_radio_enabled);
+
+#if CIRCUITPY_WIFI
+// The stand-in's way to the radio's C side (port/wifi_sim.c): init (as the wifi module's import does on a board: a
+// program's start of the radio), the hostname, the network joined, and which port's rules apply (the ESP's).
+static mp_obj_t simnet_radio_init(void) {
+    common_hal_wifi_init(true);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(simnet_radio_init_obj, simnet_radio_init);
+
+static mp_obj_t simnet_radio_hostname(size_t n_args, const mp_obj_t *args) {
+    if (n_args) {
+        strlcpy(wasm_radio_hostname, mp_obj_str_get_str(args[0]), sizeof(wasm_radio_hostname));
+    }
+    return mp_obj_new_str_from_cstr(wifi_get_hostname_raw());
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_radio_hostname_obj, 0, 1, simnet_radio_hostname);
+
+static mp_obj_t simnet_radio_hostname_set(void) {
+    return mp_obj_new_bool(wasm_radio_hostname[0] != '\0');
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(simnet_radio_hostname_set_obj, simnet_radio_hostname_set);
+
+// radio_network() -> None | (ssid, channel, secured); radio_network(ssid, channel, secured) joins; radio_network(None)
+// leaves.
+static mp_obj_t simnet_radio_network(size_t n_args, const mp_obj_t *args) {
+    if (n_args == 1) {
+        wasm_radio_ssid[0] = '\0';
+    } else if (n_args == 3) {
+        strlcpy(wasm_radio_ssid, mp_obj_str_get_str(args[0]), sizeof(wasm_radio_ssid));
+        wasm_radio_channel = mp_obj_get_int(args[1]);
+        wasm_radio_secured = mp_obj_is_true(args[2]);
+    }
+    if (wasm_radio_ssid[0] == '\0') {
+        return mp_const_none;
+    }
+    mp_obj_t t[3] = { mp_obj_new_str_from_cstr(wasm_radio_ssid), MP_OBJ_NEW_SMALL_INT(wasm_radio_channel),
+                      mp_obj_new_bool(wasm_radio_secured) };
+    return mp_obj_new_tuple(3, t);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_radio_network_obj, 0, 3, simnet_radio_network);
+
+static mp_obj_t simnet_radio_esp(void) {
+    return mp_obj_new_bool(strstr(MICROPY_HW_MCU_NAME, "ESP32") != NULL);
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(simnet_radio_esp_obj, simnet_radio_esp);
+#endif
 
 static mp_obj_t simnet_radio_mac(size_t n_args, const mp_obj_t *args) {
     if (n_args) {
@@ -46,6 +106,9 @@ static mp_obj_t simnet_radio_mac(size_t n_args, const mp_obj_t *args) {
         memcpy(wasm_radio_mac, b.buf, b.len < 6 ? b.len : 6);
         wasm_radio_mac_set = true;
     }
+    #if CIRCUITPY_WIFI
+    wasm_radio_identity();
+    #endif
     return mp_obj_new_bytes(wasm_radio_mac, 6);
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(simnet_radio_mac_obj, 0, 1, simnet_radio_mac);
@@ -178,6 +241,13 @@ static const mp_rom_map_elem_t simnet_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_enabled), MP_ROM_PTR(&simnet_enabled_obj) },
     { MP_ROM_QSTR(MP_QSTR_radio_enabled), MP_ROM_PTR(&simnet_radio_enabled_obj) },
     { MP_ROM_QSTR(MP_QSTR_radio_mac), MP_ROM_PTR(&simnet_radio_mac_obj) },
+    #if CIRCUITPY_WIFI
+    { MP_ROM_QSTR(MP_QSTR_radio_init), MP_ROM_PTR(&simnet_radio_init_obj) },
+    { MP_ROM_QSTR(MP_QSTR_radio_hostname), MP_ROM_PTR(&simnet_radio_hostname_obj) },
+    { MP_ROM_QSTR(MP_QSTR_radio_hostname_set), MP_ROM_PTR(&simnet_radio_hostname_set_obj) },
+    { MP_ROM_QSTR(MP_QSTR_radio_network), MP_ROM_PTR(&simnet_radio_network_obj) },
+    { MP_ROM_QSTR(MP_QSTR_radio_esp), MP_ROM_PTR(&simnet_radio_esp_obj) },
+    #endif
     { MP_ROM_QSTR(MP_QSTR_host_mac), MP_ROM_PTR(&simnet_host_mac_obj) },
     { MP_ROM_QSTR(MP_QSTR_resolve), MP_ROM_PTR(&simnet_resolve_obj) },
     { MP_ROM_QSTR(MP_QSTR_mdns), MP_ROM_PTR(&simnet_mdns_obj) },

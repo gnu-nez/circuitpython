@@ -49,16 +49,25 @@ used for the same name next time.  Without this, the transport waited out its 10
 `adafruit_esp32spi` given its pins waits in Python, which can pause, and gets the real answer everywhere; the fetch
 and stand-in backends answer at once, so they never need a stand-in address.
 
-## The web workflow (the PyPortal, the Fruit Jam)
+## The web workflow
 
-The boards whose real firmware runs the web workflow over their AirLift (CircuitPython 11.0.1's PyPortal and Fruit Jam:
-`CIRCUITPY_WEB_WORKFLOW = 1`, `CIRCUITPY_MDNS = 0`) run CircuitPython's own (`supervisor/shared/web_workflow`): the
+Every board whose real firmware has the web workflow runs CircuitPython's own (`supervisor/shared/web_workflow`): the
 file browser, the serial page (a websocket), the display page (VNC over a websocket) and the file API, over HTTP on
 port 80.  It starts as on the board, given `CIRCUITPY_WIFI_SSID`, `CIRCUITPY_WIFI_PASSWORD` and
-`CIRCUITPY_WEB_API_PASSWORD` in `settings.toml` and the network on: the ESP32 joins the simulated access point, the
-status bar shows the board's address (`192.168.4.3`), and the board answers browsers on its network.  Without the
-settings the bar says `Wi-Fi: off`; with the network off, `Wi-Fi: No IP`.  There's no mDNS on these boards, so it's
-reached by address, as the real one is.
+`CIRCUITPY_WEB_API_PASSWORD` in `settings.toml` and the network on, and the status bar shows the board's address.
+Without the settings the bar says `Wi-Fi: off` (a Galactic Unicorn's six characters: `Wi-F..`, as on the board).
+
+- **The AirLift boards** (CircuitPython 11.0.1's PyPortal and Fruit Jam: `CIRCUITPY_WEB_WORKFLOW = 1`,
+  `CIRCUITPY_MDNS = 0`): over `_airlift` and the simulated ESP32, which joins the simulated access point
+  (`192.168.4.3`).  With the network off the bar says `Wi-Fi: No IP`.  No mDNS, so it's reached by address, as the
+  real ones are.
+- **The Wi-Fi boards** (the MagTag, the Pico 2 W, the Unicorns; `CIRCUITPY_MDNS = 1` too): over the radio
+  (`port/wifi_sim.c`, which the `wifi` stand-in shares), with the workflow's own sockets and mDNS server on the
+  network bridge (`port/socketpool_sim.c`, `port/mdns_sim.c`: the sockets and the mdns server programs make are the
+  stand-ins').  The board joins at power-on (`192.168.4.2`), advertises `_circuitpython._tcp` on the simulated LAN
+  under its mDNS hostname (the port's rule: `cpy-` and the MAC's end on the RP2, the network hostname on the ESP), and
+  `/cp/devices.json` lists the other simulated boards that do.  With the network off the radio can't join and is
+  turned off again: `Wi-Fi: off`.
 
 A file written through it (the file browser, the code editor, the file API) auto-reloads, as on the board: a running
 program stops ("Code stopped by auto-reload. Reloading soon.") and runs again 750 ms after the last write, an idle
@@ -74,8 +83,8 @@ Where a browser reaches it:
   connections to `http://127.0.0.1:8080/` go to the page that connected to the relay last, as visitors to its board.
   The page's network log says where once it connects.
 
-The Wi-Fi boards' own (the MagTag's ESP32-S2, the Pico 2 W's and the Unicorns' CYW43) needs CircuitPython's C `wifi`
-and `socketpool`, which those boards don't have here (the stand-ins above are Python), so it isn't there yet.
+At a program's end the board closes the sockets the program left open (both ports' `socket_user_reset`); the web
+workflow's stay.  The chip's start closes all of them.
 
 ## Raw sockets and ping
 
@@ -113,8 +122,15 @@ go through the bridge's internet.  `stations_ap` lists none (the visitors don't 
   `cpy-` + the end of the board ID (trimmed to fit 32 characters, a leading `_` skipped) + `-` + the whole MAC in hex:
   `cpy-2.9_grayscale-7cdfa1005e01` (ports/espressif/common-hal/wifi/__init__.c);
 - the Pico 2 W and the Unicorns (RP2350/RP2040 with CYW43): a Raspberry Pi-style MAC (made up) and the CYW43
-  driver's default hostname, `PYBD` (lib/cyw43-driver/src/cyw43_lwip.c, CYW43_HOST_NAME; CircuitPython's RP2 port
-  doesn't set one).  Setting `wifi.radio.hostname` is recorded: the RP2's mdns uses only a hostname a program set.
+  driver's default hostname, `PicoW`: CYW43_HOST_NAME, which the Pico SDK's cyw43_configport.h sets (it was `PYBD`
+  here until 11-77, the driver's own fallback, which the SDK's setting overrides).  A hostname set (by
+  `CIRCUITPY_WIFI_HOSTNAME` or a program) is recorded: the RP2's mdns uses only a hostname set.
+
+The radio is one for the stand-in and the C code that asks it (the web workflow, ESP-NOW, `os.uname().nodename`):
+its state is C's (`port/wifi_sim.c`, through `_simnet`), with the ports' rules for who started it.  A program's import
+of `wifi` starts it, and a program's end turns a radio the program started off again (both ports' `wifi_user_reset`);
+one the web workflow started at power-on stays on its network, so a program sees `wifi.radio.connected` already, as on
+a board.  `os.uname().nodename` is the hostname (11.0.1's, for a board with Wi-Fi).
 
 ## mdns
 

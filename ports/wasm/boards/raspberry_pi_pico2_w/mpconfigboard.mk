@@ -4,6 +4,9 @@ ifneq ($(VARIANT),browser)
 $(error The Pico 2 W needs the browser variant (displayio, Wi-Fi, as the RP2350 build has): add VARIANT=browser)
 endif
 WASM_CHIP = rp2350
+# The real board's USB IDs (its mpconfigboard.mk): the web workflow's creator and creation IDs.
+USB_VID = 0x239A
+USB_PID = 0x8162
 FROZEN_MANIFEST = $(BOARD_DIR)/manifest.py
 
 # The display modules the real Pico 2 W firmware has: CircuitPython enables fourwire, busdisplay,
@@ -22,4 +25,4 @@ CIRCUITPY_INTERNAL_MEMORY = 1
 WASM_AUDIO_C = 1
 WASM_AUDIO_MODULES = audiomixer audiomp3 synthio audiodelays audiofilters audiofreeverb audiospeed audiotap audiofilewriter audioi2sin
 WASM_AUDIO_OUTS = audiopwmio audiobusio
-WASM_MODULES_ON = cyw43 picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video _eve usb_hid usb_midi usb_cdc hmac async_spi picogame
+WASM_MODULES_ON = cyw43 picodvi imagecapture sharpdisplay rgbmatrix usb_host usb_audio floppyio memorymap usb_video _eve usb_hid usb_midi usb_cdc hmac async_spi picogame wifi web_workflow

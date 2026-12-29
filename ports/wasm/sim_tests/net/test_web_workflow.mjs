@@ -1,18 +1,20 @@
-// The web workflow on the AirLift boards (the PyPortal, the Fruit Jam), CircuitPython's own
-// (supervisor/shared/web_workflow), as their real 11.0.1 firmware has it: with settings.toml's
+// The web workflow, CircuitPython's own (supervisor/shared/web_workflow), on each board whose real 11.0.1 firmware
+// has it: over an AirLift (the PyPortal, the Fruit Jam) and over the Wi-Fi radio (the Pico 2 W, the MagTag, the
+// Galactic Unicorn; the Cosmic and Stellar are the Galactic's build).  With settings.toml's
 // CIRCUITPY_WIFI_SSID, CIRCUITPY_WIFI_PASSWORD and CIRCUITPY_WEB_API_PASSWORD, and the network on, the
-// board joins through its ESP32, shows its address on the status bar, and answers browsers on its network
+// board joins (its ESP32, or its radio), shows its address on the status bar, and answers browsers on its network
 // (the network bridge's visitors): the JSON endpoints, the file API with its password, the pages, the
 // serial page's websocket (output, input, Ctrl-C) and the display page's (RFB).  A file written through it
 // auto-reloads the program, as on a board: an idle board runs it again, a running one stops ("Code stopped
 // by auto-reload"), the REPL holds it off.  Without settings.toml the bar says "Wi-Fi: off".  A port on this
 // computer reaches it too (sim.forward(): real fetch and WebSocket), and so does the local relay's --forward to a page
-// (here a Node one on the relay's backend, as the page's).
+// (here a Node one on the relay's backend, as the page's).  On the Wi-Fi boards, mDNS: its hostname by the port's
+// rule, and another board's web workflow in /cp/devices.json.  A board not built is skipped.
 //   node sim_tests/net/test_web_workflow.mjs     (from ports/wasm, the PyPortal and Fruit Jam built)
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tempDir } from '../tmpdir.mjs';
-import { Simulator } from '../../mcp/simulator.mjs';
+import { Simulator, findBuild } from '../../mcp/simulator.mjs';
 import { startRelay } from '../../tools/netrelay.mjs';
 import { http, websocket } from './visitor.mjs';
 
@@ -24,9 +26,20 @@ const text = (t) => t.replace(/^\u{1F40D}/u, '').replace(/ \S+$/, '');       // 
 const count = (s, re) => (s.match(re) || []).length;
 const pause = (sim, ms) => sim.waitFor({ timeoutMs: ms + 1000, minMs: ms });
 
+const AIRLIFT = ['adafruit_pyportal', 'adafruit_fruit_jam'];
 const ARGS = process.argv.slice(2);
-const BOARDS = ARGS.length ? ARGS : ['adafruit_pyportal', 'adafruit_fruit_jam'];
-const NAMES = { adafruit_pyportal: ['Adafruit PyPortal', 'pyportal', 0x239A, 0x8036], adafruit_fruit_jam: ['Adafruit Fruit Jam', 'adafruit_fruit_jam', 0x239A, 0x816C] };
+const BOARDS = [];
+for (const b of ARGS.length ? ARGS : ['adafruit_pyportal', 'adafruit_fruit_jam', 'raspberry_pi_pico2_w', 'adafruit_magtag_2.9_grayscale', 'pimoroni_galactic_unicorn']) {
+    if (ARGS.length || await findBuild(b)) BOARDS.push(b);
+    else console.log(`SKIP ${b}: not built`);
+}
+const NAMES = {
+    adafruit_pyportal: ['Adafruit PyPortal', 'pyportal', 0x239A, 0x8036],
+    adafruit_fruit_jam: ['Adafruit Fruit Jam', 'adafruit_fruit_jam', 0x239A, 0x816C],
+    raspberry_pi_pico2_w: ['Raspberry Pi Pico 2 W', 'raspberry_pi_pico2_w', 0x239A, 0x8162],
+    'adafruit_magtag_2.9_grayscale': ['Adafruit MagTag', 'adafruit_magtag_2.9_grayscale', 0x239A, 0x80E6],
+    pimoroni_galactic_unicorn: ['Pimoroni Galactic Unicorn', 'pimoroni_galactic_unicorn', 0x2E8A, 0x0000],
+};
 
 async function boot(board, files, network = { backend: 'standins' }) {
     const drive = await tempDir('web-workflow-');
@@ -65,8 +78,22 @@ for (const board of BOARDS) {
     check(r.status === 200 && j.board_name === boardName && j.board_id === boardId && j.creator_id === vid && j.creation_id === pid
         && j.ip === ip && j.port === 80 && j.web_api_version === 4 && /^11\.0\.1/.test(j.version),
         `${board}: /cp/version.json (${boardName}, ${boardId}, its USB IDs, ${ip}, port 80)`, r.body);
-    r = await http(sim, 80, { path: '/cp/devices.json' });
-    check(r.status === 200 && JSON.stringify(JSON.parse(r.body)) === '{"total":0,"devices":[]}', `${board}: /cp/devices.json (no mDNS on this board: none found)`, r.body);
+    if (AIRLIFT.includes(board)) {
+        r = await http(sim, 80, { path: '/cp/devices.json' });
+        check(r.status === 200 && JSON.stringify(JSON.parse(r.body)) === '{"total":0,"devices":[]}', `${board}: /cp/devices.json (no mDNS on this board: none found)`, r.body);
+    } else {
+        // mDNS: its hostname (the port's rule), and another board running the web workflow on the simulated LAN.
+        const want = board.startsWith('adafruit_magtag') ? /^cpy-2\.9_grayscale-[0-9a-f]{12}$/ : /^cpy-[0-9a-f]{6}$/;
+        check(want.test(j.hostname), `${board}: version.json's hostname, its mDNS name by the port's rule ("${j.hostname}")`);
+        const other = await boot(board, { 'settings.toml': SETTINGS + 'CIRCUITPY_WEB_INSTANCE_NAME = "the other one"\n', 'code.py': 'pass\n' });
+        other.runFile('/code.py');
+        await other.waitFor({ timeoutMs: 20000, minMs: 50, until: () => /Press any key/.test(other.log) && other.network.listening().includes(80) });
+        r = await http(sim, 80, { path: '/cp/devices.json' });
+        const d = r.status === 200 ? JSON.parse(r.body) : {};
+        check(r.status === 200 && d.total === 1 && d.devices[0].instance_name === 'the other one' && d.devices[0].port === 80 && d.devices[0].ip === '192.168.4.2',
+            `${board}: /cp/devices.json finds the other board's web workflow over mDNS`, r.body);
+        other.close();
+    }
     r = await http(sim, 80, { path: '/cp/diskinfo.json' });
     j = r.status === 200 ? JSON.parse(r.body) : [];
     check(r.status === 200 && Array.isArray(j) && j.some((d) => d.root === '/' && d.writable === true), `${board}: /cp/diskinfo.json (CIRCUITPY, writable through the workflow)`, r.body);
@@ -192,7 +219,9 @@ for (const board of BOARDS) {
     await off.waitFor({ timeoutMs: 20000, minMs: 50, until: () => /Press any key/.test(off.log) });
     await pause(off, 500);
     const tt = off.titles.map(text);
-    check(off.network.listening().length === 0 && tt.at(-1) === 'Wi-Fi: No IP Done', `${board}: the network off: nothing listens, the bar "Wi-Fi: No IP" (${JSON.stringify(tt.at(-1))})`, JSON.stringify(tt));
+    // (An AirLift that can't join says it has no address; a Wi-Fi radio that can't is turned off again.)
+    const offBar = AIRLIFT.includes(board) ? 'Wi-Fi: No IP Done' : 'Wi-Fi: off Done';
+    check(off.network.listening().length === 0 && tt.at(-1) === offBar, `${board}: the network off: nothing listens, the bar "${offBar.slice(0, -5)}" (${JSON.stringify(tt.at(-1))})`, JSON.stringify(tt));
     off.close();
 
     // The local relay's --forward, to a page on the relay (the first board only).

@@ -31,6 +31,7 @@
 #include "shared-bindings/microcontroller/Processor.h"
 #include "genhdr/mpversion.h"
 #include <stdio.h>
+#include "port/hw_imports.h"
 #include "py/builtin.h"
 #include <stdbool.h>
 #include <stdlib.h>
@@ -245,12 +246,21 @@ void wasm_uart_reset(void);             // common-hal/busio/UART.c
 #include "supervisor/workflow.h"
 #include "supervisor/shared/web_workflow/websocket.h"
 #endif
+#if CIRCUITPY_WIFI
+#include "shared-bindings/wifi/__init__.h"
+#endif
 #if CIRCUITPY_USB_HOST_AUDIO
 #include "shared-module/usb_host_audio/USBIn.h"
 #endif
 static void reset_run_pins(void) {
     #if CIRCUITPY_AIRLIFT
     airlift_user_reset();               // (main.c's cleanup_after_vm: the sockets code left open on the ESP32 closed)
+    #endif
+    // The program's sockets closed, as the ports' socket_user_reset does (the web workflow's stay), and the radio
+    // turned off if the program started it (wifi_user_reset; one the web workflow started stays up).
+    hw_net_reset(1);
+    #if CIRCUITPY_WIFI
+    wifi_user_reset();
     #endif
     #if CIRCUITPY_USB_HOST_AUDIO
     usb_host_audio_reset();
@@ -649,6 +659,7 @@ static void core_init(void) {
     }
     if (!fat_mounted) {
         power_on_mount();
+        hw_net_reset(0);                // (the chip's start: its network stack starts empty)
     }
     #if MICROPY_ENABLE_PYSTACK
     _vm_pystack = vm_allocate("CIRCUITPY_PYSTACK_SIZE", CIRCUITPY_PYSTACK_SIZE, &_vm_pystack_size);
@@ -1027,6 +1038,19 @@ static uint32_t step_idle(void) {
 
 // Frames go on with the board idle while an e-paper display has a refresh to make or to finish
 // (its stop sequence is sent from a background task once the panel is no longer busy).
+// The web workflow up (its network joined: the AirLift's transport in use, or the radio's sockets open): an idle board
+// keeps its frames, so the workflow's background pass answers browsers while it waits, as a board's does.
+bool wasm_workflow_wants_frames(void) {
+    #if CIRCUITPY_WEB_WORKFLOW && CIRCUITPY_AIRLIFT
+    return airlift_transport_active();
+    #elif CIRCUITPY_WEB_WORKFLOW
+    extern bool wasm_socketpool_sim_open(void);
+    return wasm_socketpool_sim_open();
+    #else
+    return false;
+    #endif
+}
+
 bool wasm_epaper_wants_frames(void) {
     #if CIRCUITPY_EPAPERDISPLAY
     if (_epaper_refresh_due) {

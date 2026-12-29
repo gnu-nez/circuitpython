@@ -1,8 +1,8 @@
 // The status bar on a board's own screen, as CircuitPython 11.0.1 writes it (supervisor/shared/status_bar.c, updated
-// when main.c updates it): as a program starts and ends and as the REPL starts and ends; its text the file running,
-// "Done" or "REPL", then the version, cut to fit with "..".  The Galactic Unicorn's 53 x 11 matrix leaves it six
-// characters beside the logo, so a display a program keeps shows "Done.." once the program has ended.  The real board
-// showed "Wi-F.." there on 2026-12-27: its Wi-Fi status comes first, from the web workflow, which isn't simulated.  The
+// when main.c updates it): as a program starts and ends and as the REPL starts and ends; its text the web workflow's
+// Wi-Fi part ("Wi-Fi: off" without settings.toml), the file running, "Done" or "REPL", then the version, cut to fit
+// with "..".  The Galactic Unicorn's 53 x 11 matrix leaves it six characters beside the logo, so it reads "Wi-F..", as
+// the real board's did on 2026-12-27 (before the web workflow was simulated it read "Done.." and "REPL..").  The
 // port's own status bar, which this replaced, left the bar empty.
 // The lines around a program, as 11.0.1's main.c prints them: "code.py output:" before it, then "Code done running.",
 // "Auto-reload is on. ..." (or off) and "Press any key ...", printed by the build, so they reach a board's own screen
@@ -26,8 +26,9 @@ import path from 'node:path';
 const END = '\nCode done running.\nAuto-reload is on. Simply save files over USB to run them or enter REPL to disable.\n'
     + '\nPress any key to enter the REPL. Use CTRL-D to reload.\n';
 
-// A title's text without the snake and the version: "Done", "code.py", "2@code.py SyntaxError".
-const text = (t) => t.replace(/^\u{1F40D}/u, '').replace(/ \S+$/, '');
+// A title's text without the snake, the Wi-Fi part and the version: "Done", "code.py", "2@code.py SyntaxError".
+const WIFI = 'Wi-Fi: off ';
+const text = (t) => t.replace(/^\u{1F40D}/u, '').replace(WIFI, '').replace(/ \S+$/, '');
 
 let failed = 0;
 const check = (ok, what, got = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) { failed++; console.log('   got:', JSON.stringify(got).slice(0, 700)); } };
@@ -61,14 +62,15 @@ await pause(500);
 const done = tiles();
 check(sim.log === `code.py output:\nkept\n${END}`, 'the console: "code.py output:", the program, then the end lines with "Auto-reload is on."', sim.log);
 check(done.slice(0, 4).every((n) => n > 4) && done[4] === 2 && done[5] === 2,
-    `after a program that keeps the matrix as its display, the bar reads "Done..": four letters, then two dots (lit pixels per tile ${done.join(' ')})`, done);
+    `after a program that keeps the matrix as its display, the bar reads four letters, then two dots (lit pixels per tile ${done.join(' ')})`, done);
+check(sim.titles.length > 0 && sim.titles.every((t) => t.startsWith('\u{1F40D}' + WIFI)), `the bar starts with the web workflow's "Wi-Fi: off", as the board's firmware writes it`, sim.titles);
 
-// At the prompt the bar says "REPL" (main.c updates it as the REPL starts): read from its tiles.
+// At the prompt the bar's text, read from its tiles: "Wi-F..", the Wi-Fi part cut to fit, as on the real board.
 const from = sim.log.length;
 sim.replLine('import displayio, terminalio; t = {terminalio.FONT.get_glyph(c).tile_index: chr(c) for c in range(32, 127) if terminalio.FONT.get_glyph(c)}; b = displayio.CIRCUITPYTHON_TERMINAL[-1]; print("bar:", repr("".join(t.get(b[x, 0], "?") for x in range(b.width))))');
 await sim.waitFor({ timeoutMs: 15000, minMs: 20, until: () => /bar: '/.test(sim.log.slice(from)) });
 const repl = (sim.log.slice(from).match(/bar: '([^']*)'/) || [])[1];
-check(repl === 'REPL..', `at the REPL the bar reads "${repl}" (REPL, then the version cut to its two dots)`, sim.log.slice(from));
+check(repl === 'Wi-F..', `at the REPL the bar reads "${repl}" (the Wi-Fi part, cut to its two dots, as the real board's photo shows)`, sim.log.slice(from));
 
 // The raw REPL: Ctrl-A ends the friendly REPL ("Done") and suspends the bar; a statement leaves it; Ctrl-B, "REPL".
 {

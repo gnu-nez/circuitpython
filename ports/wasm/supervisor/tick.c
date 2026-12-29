@@ -77,6 +77,11 @@ void supervisor_tick(void) {
         }
     }
     #endif
+    #if CIRCUITPY_WEB_WORKFLOW && !CIRCUITPY_AIRLIFT
+    // The web workflow's sockets on the Wi-Fi radio (port/socketpool_sim.c): its background pass while one is open.
+    extern void wasm_socketpool_sim_tick(void);
+    wasm_socketpool_sim_tick();
+    #endif
     #if CIRCUITPY_WEB_WORKFLOW
     display_stream_tick();
     #endif

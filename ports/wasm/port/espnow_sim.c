@@ -7,8 +7,8 @@
 // at most 20 peers (ESP_ERR_ESPNOW_FULL); a peer added twice: ESP_ERR_ESPNOW_EXIST.  Frames go over the air the boards
 // of a realm share (js/devices/espnow_air.mjs), by the radio's MAC (port/simnet.c: the per-port identity); the send
 // callback's status is success when a board got the frame; received frames reach the receive callback from the
-// background task (wasm_espnow_task, port/vm_abort.c), as the Wi-Fi task delivers them on a board.  Also the three
-// Wi-Fi radio functions the chip layer calls, over the radio state the wifi stand-in shares.
+// background task (wasm_espnow_task, port/vm_abort.c), as the Wi-Fi task delivers them on a board.  The Wi-Fi radio
+// functions the chip layer calls are port/wifi_sim.c's, over the radio state the wifi stand-in shares.
 #include <string.h>
 #include "py/runtime.h"
 #include "esp_now.h"
@@ -19,32 +19,9 @@ extern bool wasm_radio_enabled;
 extern uint8_t wasm_radio_mac[6];
 extern bool wasm_radio_mac_set;
 
-// The radio as Wi-Fi's start-up leaves it, which the chip layer's calls imply (on a board ESP-NOW starts Wi-Fi, and the
-// radio's MAC is the hardware's whether or not a program imports wifi): the wifi stand-in, imported if no program has
-// yet, publishes the radio's state and MAC (its one source: the per-port identity, or the run's own).
-static void ensure_radio(void) {
-    if (!wasm_radio_mac_set) {
-        mp_import_name(MP_QSTR_wifi, mp_const_none, MP_OBJ_NEW_SMALL_INT(0));
-    }
-}
-
-wifi_radio_obj_t common_hal_wifi_radio_obj;
-
-void common_hal_wifi_init(bool user_initiated) {
-    (void)user_initiated;
-    ensure_radio();
-}
-
-bool common_hal_wifi_radio_get_enabled(wifi_radio_obj_t *self) {
-    (void)self;
-    ensure_radio();
-    return wasm_radio_enabled;
-}
-
-void common_hal_wifi_radio_set_enabled(wifi_radio_obj_t *self, bool enabled) {
-    (void)self;
-    wasm_radio_enabled = enabled;
-}
+// The radio's identity (its MAC: port/wifi_sim.c, which also has the Wi-Fi radio functions the chip layer calls).
+void wasm_radio_identity(void);
+#define ensure_radio wasm_radio_identity
 
 static bool inited = false;
 static esp_now_recv_cb_t recv_cb = NULL;

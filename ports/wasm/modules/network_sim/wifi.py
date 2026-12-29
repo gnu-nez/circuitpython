@@ -33,48 +33,41 @@ class Radio:
     """Native Wi-Fi radio."""
 
     def __init__(self):
-        # (The radio's enabled flag and MAC are _simnet's, shared with C, as the ESP espnow chip layer turns the radio on;
-        # enabled at each run, as a board's Wi-Fi reset leaves it.)
-        _simnet.radio_enabled(True)
-        import os
-        self._esp = "ESP32" in os.uname().machine      # (the MagTag: the ESP port's rules; else the RP2's, CYW43)
-        if self._esp:
-            # An Espressif-style MAC (made up), and the ESP port's default hostname (ports/espressif/common-hal/wifi/
-            # __init__.c): "cpy-", the board ID's end (trimmed to fit 32 characters with the MAC, a leading "_"
-            # skipped), "-", the whole MAC in hex: the MagTag's "cpy-2.9_grayscale-7cdfa1005e01".
-            # The station MAC is the chip's base MAC, which is also microcontroller.cpu.uid on an ESP32-S2
-            # (ports/espressif: esp_efuse_mac_get_default): the run's own when given, else 7c:df:a1:00:5e:01
-            # (common-hal/microcontroller/Processor.c), one source for both, as on the chip.
-            import microcontroller
-            self._mac = bytes(microcontroller.cpu.uid)
-            import board
-            bid = board.board_id
-            keep = min(32 - (6 * 2 + 6), len(bid))
-            trim = len(bid) - keep
-            if bid[trim] == "_":
-                trim += 1
-            self._hostname = "cpy-" + bid[trim:] + "-" + "".join("{:02x}".format(b) for b in self._mac)
-        else:
-            # A Raspberry Pi-style MAC (made up), and the CYW43 driver's default hostname, "PYBD" (lib/cyw43-driver/
-            # src/cyw43_lwip.c, CYW43_HOST_NAME; CircuitPython's RP2 port doesn't set one).
-            self._mac = _simnet.host_mac() or b"\x28\xcd\xc1\x00\x5e\x01"   # (the run's own, when given)
-            self._hostname = "PYBD"
-        self._hostname_set = False          # (the RP2's mdns uses a hostname a program set, else its own cpy-XXXXXX)
-        _simnet.radio_mac(self._mac)      # (C's view of the radio's MAC: ESP-NOW's packets carry it)
+        # The radio's C side (port/wifi_sim.c, through _simnet), one radio for this and the C code (the web workflow,
+        # ESP-NOW, os.uname()): its init, as the wifi module's import does on a board (a program's start of the radio);
+        # its MAC, hostname and the network joined.  A connection the web workflow made from settings.toml at start-up
+        # shows here as on a board.  The rules are the board's port's: the ESP's on the MagTag (its MAC the chip's base
+        # MAC, microcontroller.cpu.uid; its hostname "cpy-<board>-<MAC>"), the RP2's (CYW43) on the others (a made-up
+        # Raspberry Pi MAC, or the run's own; the Pico SDK's hostname, "PicoW").
+        _simnet.radio_init()
+        self._esp = _simnet.radio_esp()
+        self._mac = _simnet.radio_mac()
         self.tx_power = 20.0
         self.listen_interval = 0
         self.power_management = None
-        self._ap = None                            # the Network joined, when connected
         self._own_ap = None                        # the board's own access point, when started: (ssid, channel)
 
     @property
     def hostname(self):
-        return self._hostname
+        return _simnet.radio_hostname()
 
     @hostname.setter
     def hostname(self, value):
-        self._hostname = str(value)
-        self._hostname_set = True
+        _simnet.radio_hostname(str(value))
+
+    @property
+    def _hostname_set(self):
+        return _simnet.radio_hostname_set()     # (the RP2's mdns uses a hostname set, else its own cpy-XXXXXX)
+
+    # The network joined (a scan's Network for it), when connected.
+    @property
+    def _ap(self):
+        joined = _simnet.radio_network()
+        if joined is None:
+            return None
+        ssid, channel, secured = joined
+        return Network(ssid=ssid, bssid=b"\x02\x00\x00\x5e\x00\x01", rssi=-48, channel=channel, country="US",
+                       authmode=(AuthMode.WPA2, AuthMode.PSK) if secured else (AuthMode.OPEN,))
 
     @property
     def enabled(self):
@@ -82,9 +75,8 @@ class Radio:
 
     @enabled.setter
     def enabled(self, value):
-        _simnet.radio_enabled(bool(value))
+        _simnet.radio_enabled(bool(value))      # (off, the radio leaves its network)
         if not value:
-            self._ap = None
             self._own_ap = None
 
     @property
@@ -97,7 +89,7 @@ class Radio:
 
     @property
     def connected(self):
-        return self._ap is not None
+        return _simnet.radio_network() is not None
 
     def _addr(self, text):
         if self._ap is None:
@@ -149,7 +141,7 @@ class Radio:
         pass
 
     def stop_station(self):
-        self._ap = None
+        _simnet.radio_network(None)
 
     def start_ap(self, ssid, password=b"", *, channel=1, authmode=(), max_connections=4):
         # The checks shared-bindings/wifi/Radio.c makes, then the port's (ESP-IDF's on the MagTag, CYW43's on the RP2).
@@ -203,8 +195,7 @@ class Radio:
             raise ConnectionError("No network with that ssid")
         if isinstance(ssid, (bytes, bytearray)):
             ssid = ssid.decode()
-        self._ap = Network(ssid=ssid, bssid=b"\x02\x00\x00\x5e\x00\x01", rssi=-48, channel=channel or 6,
-                           country="US", authmode=(AuthMode.WPA2, AuthMode.PSK) if password else (AuthMode.OPEN,))
+        _simnet.radio_network(ssid, channel or 6, bool(password))
 
     def ping(self, ip, *, timeout=0.5):
         # As the bridge answers an ICMP echo (socketpool's raw sockets): 20 ms from every address, when connected; None

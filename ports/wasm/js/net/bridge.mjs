@@ -222,6 +222,28 @@ export class NetworkBridge {
         return id;
     }
 
+    /** The board's network stack reset, as a board's is: at a program's end (scope 1) what the program opened goes (the
+     *  ports' socket_user_reset), its supervisor's (the web workflow's) stays; at the chip's start (scope 0) all of
+     *  it.  Only what the board opened itself (through the hw imports): an ESP32 co-processor's model keeps its own. */
+    reset(scope) {
+        for (const [id, h] of this._handles) {
+            if (h.stack === 'supervisor' ? scope === 0 : h.stack === 'program') { h.state = STATE.CLOSED; this.close(id); }
+        }
+        if (scope === 0) this.withdrawMdns();          // (its mDNS responder starts again too)
+    }
+
+    /** The board's mDNS services leave the simulated LAN: its chip's start, its power off (the simulator closed). */
+    withdrawMdns() {
+        for (const [k, v] of MDNS_LAN) if (v.owner === this._mdnsId) MDNS_LAN.delete(k);
+    }
+
+    // A handle the board opened through its hw imports, marked with whose it is (net_reset).
+    _stack(id, stack) {
+        const h = id > 0 ? this._handles.get(id) : null;
+        if (h) h.stack = stack;
+        return id;
+    }
+
     /** The next connection waiting on a listening socket: its id, or -EAGAIN while none waits. */
     accept(id) {
         const h = this._handles.get(id);
@@ -255,7 +277,7 @@ export class NetworkBridge {
      * sends it (then nothing is kept for bytes()), onClose() its close.
      */
     visit(port, { from = '192.168.4.10', onData = null, onClose = null } = {}) {
-        const listener = [...this._handles.values()].find((h) => h.kind === 'listen' && h.port === port);
+        const listener = [...this._handles.values()].reverse().find((h) => h.kind === 'listen' && h.port === port);
         if (!listener) { this.log(`visit port ${port}: refused (nothing listens there)`); return null; }
         const id = this._next++, chunks = [];
         let closed = false;
@@ -309,7 +331,10 @@ export class NetworkBridge {
                     reply = [...MDNS_LAN.values()].filter((v) => v.owner !== me && v.type === req.type && v.proto === req.proto)
                         .map(({ owner, ...v }) => v);
                 }
-                const text = new TextEncoder().encode(JSON.stringify(reply));
+                // (format "tsv", for C (port/mdns_sim.c): a line each, hostname, instance, port and address, tab-separated)
+                const text = new TextEncoder().encode(req.format === 'tsv'
+                    ? reply.map((v) => [v.hostname, v.instance, v.port, v.ip || ''].join('\t')).join('\n')
+                    : JSON.stringify(reply));
                 bus._bytes(outPtr, Math.min(outCap, text.length)).set(text.subarray(0, outCap));
                 return Math.min(outCap, text.length);
             },
@@ -323,10 +348,12 @@ export class NetworkBridge {
                 return Math.min(outCap, text.length);
             },
             net_open: (udp, hostPtr, hostLen, port, tls, sniPtr, sniLen) =>
-                this.open(udp ? 'udp' : 'tcp', str(hostPtr, hostLen), port, Boolean(tls), sniLen ? str(sniPtr, sniLen) : null),
+                this._stack(this.open(udp ? 'udp' : 'tcp', str(hostPtr, hostLen), port, Boolean(tls), sniLen ? str(sniPtr, sniLen) : null), 'program'),
             net_state: (id) => this.state(id),
-            net_listen: (port) => this.listen(port & 0xFFFF, { ownAp: (port & 0x10000) !== 0 }),
-            net_accept: (id) => this.accept(id),
+            // (Bit 16: on the board's own access point; bit 17: the supervisor's, the web workflow's, which a
+            // program's end leaves open.  What's opened here is the board's own stack's: net_reset's.)
+            net_listen: (port) => this._stack(this.listen(port & 0xFFFF, { ownAp: (port & 0x10000) !== 0 }), (port & 0x20000) ? 'supervisor' : 'program'),
+            net_accept: (id) => this._stack(this.accept(id), this._handles.get(id)?.stack || 'program'),
             net_send: (id, ptr, len, toPtr, toLen, toPort) =>
                 this.send(id, bus._bytes(ptr, len).slice(), toLen ? str(toPtr, toLen) : null, toPort),
             net_recv: (id, ptr, cap) => {
@@ -335,6 +362,7 @@ export class NetworkBridge {
                 const st = this.state(id);
                 return st === STATE.CLOSED ? 0 : st < 0 ? st : -E.AGAIN;
             },
+            net_reset: (scope) => { this.reset(scope); return 0; },
             net_close: (id) => { this.close(id); return 0; },
         };
     }

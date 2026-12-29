@@ -52,7 +52,7 @@ _bleio: HCI and native, an AirLift part	3
 _eve: display-list words against gd2-lib	1
 a chip reset: the memory at power-on, what the chip keeps	17
 a program as a server (socketpool, the host's visitors)	1
-the web workflow on the AirLift boards (PyPortal, Fruit Jam)	70
+the web workflow (PyPortal, Fruit Jam, Pico 2 W, MagTag, Galactic Unicorn)	135
 a program's output all out before it ends	1
 an empty generated header made again (an interrupted build)	2
 an error that nothing handles	2

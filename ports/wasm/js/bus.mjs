@@ -52,7 +52,7 @@ const MP_ENODEV = 19;
 const NO_NETWORK = {
     net_enabled: () => 0, net_resolve: () => 0, net_result: () => -23, net_open: () => 0, net_mdns: () => -23,
     net_state: () => -23, net_send: () => -23, net_recv: () => -23, net_close: () => 0,
-    net_listen: () => -23, net_accept: () => -23,
+    net_listen: () => -23, net_accept: () => -23, net_reset: () => 0,
 };
 
 // hw.audio_* without an audio sink: the sound goes nowhere.

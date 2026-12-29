@@ -1,7 +1,16 @@
 // This file is part of the CircuitPython project: https://circuitpython.org
+//
 // SPDX-License-Identifier: MIT
+
 #pragma once
 
-// socketpool on a board with an AirLift (the PyPortal, CIRCUITPY_AIRLIFT): CircuitPython's own over its ESP32
-// (shared-module/_airlift/socketpool.c), as ports/atmel-samd has it.
+#if CIRCUITPY_AIRLIFT
 #include "shared-module/_airlift/socketpool.h"
+#else
+#include "py/obj.h"
+
+typedef struct {
+    mp_obj_base_t base;
+    mp_obj_t radio;
+} socketpool_socketpool_obj_t;
+#endif

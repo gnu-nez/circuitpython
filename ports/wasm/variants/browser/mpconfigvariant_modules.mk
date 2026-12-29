@@ -170,14 +170,28 @@ SRC_C += shared-bindings/_airlift/__init__.c \
 	$(addprefix shared-bindings/socketpool/, __init__.c SocketPool.c Socket.c)
 endif
 
+# The Wi-Fi radio C code sees (port/wifi_sim.c: the web workflow, ESP-NOW, os.uname()'s nodename) on the boards with
+# the Wi-Fi stand-ins (modules/network_sim), one radio with the wifi stand-in programs import (its state _simnet's).
+# CIRCUITPY_WIFI, as the boards' firmware has it, for the C code that asks: os.uname().nodename is the hostname.
+ifneq ($(filter wifi,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_WIFI=1
+SRC_C += port/wifi_sim.c supervisor/shared/network.c
+endif
+
 # The web workflow: CircuitPython's own (supervisor/shared/web_workflow, and supervisor/shared/workflow.c, which starts
 # it and runs it in the background): the file browser, the serial page (a websocket), the display page and the file
 # API over HTTP, given CIRCUITPY_WIFI_SSID, CIRCUITPY_WIFI_PASSWORD and CIRCUITPY_WEB_API_PASSWORD in settings.toml.
-# Built on request (WASM_MODULES_ON) for the boards whose real firmware has it over an AirLift (the PyPortal's and the
-# Fruit Jam's mpconfigboard.mk: CIRCUITPY_WEB_WORKFLOW = 1, CIRCUITPY_MDNS = 0, so reached by address), with _airlift.
+# Built on request (WASM_MODULES_ON) for the boards whose real firmware has it: over an AirLift (the PyPortal's and
+# the Fruit Jam's mpconfigboard.mk: CIRCUITPY_WEB_WORKFLOW = 1, CIRCUITPY_MDNS = 0, so reached by address), with
+# _airlift; over the Wi-Fi radio (the MagTag, the Pico 2 W, the Unicorns: CIRCUITPY_MDNS too), with its own sockets
+# and mDNS server on the network bridge (port/socketpool_sim.c, port/mdns_sim.c: programs' are the stand-ins').
 # Its pages are compressed into the build as supervisor/supervisor.mk does it (tools/gen_web_workflow_static.py).
 ifneq ($(filter web_workflow,$(WASM_MODULES_ON)),)
 CFLAGS += -DCIRCUITPY_WEB_WORKFLOW=1
+ifeq ($(filter airlift,$(WASM_MODULES_ON)),)
+CFLAGS += -DCIRCUITPY_SOCKETPOOL=1 -DCIRCUITPY_MDNS=1
+SRC_C += port/socketpool_sim.c port/mdns_sim.c
+endif
 # /cp/devices.json's creator_id and creation_id: the board's USB IDs, as supervisor/supervisor.mk gives them.
 CFLAGS += -DCIRCUITPY_CREATOR_ID=$(USB_VID) -DCIRCUITPY_CREATION_ID=$(USB_PID)
 SRC_C += supervisor/shared/workflow.c \

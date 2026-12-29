@@ -305,8 +305,9 @@ uint32_t port_frame(uint32_t now_us, uint32_t budget_us) {
     // Keep frames coming while spilled serial output is still waiting.
     serial_tx_flush_pending();
     extern bool wasm_epaper_wants_frames(void);     // port/port_step.c
+    extern bool wasm_workflow_wants_frames(void);   // port/port_step.c
     bool frames_wanted = (int32_t)(wasm_frames_wanted_until_ms - (uint32_t)mp_hal_ticks_ms()) > 0
-        || wasm_epaper_wants_frames();
+        || wasm_epaper_wants_frames() || wasm_workflow_wants_frames();
     ffi_request_frame(((st->phase == PHASE_IDLE && !frames_wanted) || board_stopped) && !serial_tx_pending() ? 0xFFFFFFFF : 0);
 
     return result;

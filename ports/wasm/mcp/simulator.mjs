@@ -165,6 +165,7 @@ export class Simulator {
         bus.onLogic = (d) => this.onLogic?.(d);   // the program's logic-analyzer directives (the MCP server's)
         // The network bridge: off unless this run was launched with it on.
         const n = this.networkOptions;
+        this.network?.withdrawMdns();     // (the board powered off: its mDNS services leave the LAN)
         this.network = bus.attachNetwork(new NetworkBridge({
             enabled: Boolean(n),
             allow: n?.allow || [], deny: n?.deny || [],
@@ -345,6 +346,7 @@ export class Simulator {
     }
 
     close() {
+        this.network?.withdrawMdns();
         for (const f of this._forwards || []) f.close();
         this._forwards = [];
         this._saveDriveImageSync();       // a drive image keeps what the board wrote

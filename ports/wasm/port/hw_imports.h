@@ -100,6 +100,11 @@ __attribute__((import_module("hw"), import_name("net_listen")))
 int32_t hw_net_listen(int32_t port);
 __attribute__((import_module("hw"), import_name("net_accept")))
 int32_t hw_net_accept(int32_t id);
+// The board's network stack reset: scope 1 at a program's end (what the program opened goes, the supervisor's stays),
+// scope 0 at the chip's start (all of it).  A listen with bit 17 set is the supervisor's (the web workflow's).
+__attribute__((import_module("hw"), import_name("net_reset")))
+int32_t hw_net_reset(int32_t scope);
+#define HW_NET_LISTEN_SUPERVISOR 0x20000
 
 // ── audio out (js/audio/sink.mjs) ──
 // audio_play: PCM samples (bits 8 or 16, signed or not, 1-2 channels,
